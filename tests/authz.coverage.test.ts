@@ -121,7 +121,7 @@ describe.runIf(Boolean(DATABASE_URL))('authorization coverage with PostgreSQL', 
   const routes: RouteOptions[] = [];
   let prisma: PrismaClient;
   let app: ReturnType<typeof buildServer>;
-  let ids: { practice: string; deadline: string; assistance: string };
+  let ids: { practice: string; deadline: string; assistance: string; document: string };
   let other: { tenantId: string; adminId: string };
 
   beforeAll(async () => {
@@ -155,7 +155,34 @@ describe.runIf(Boolean(DATABASE_URL))('authorization coverage with PostgreSQL', 
     const assistance = await prisma.assistanceRequest.create({
       data: { tenantId: tenantA.id, userId: adminA.id, topic: 'OTHER', channel: 'TELEGRAM' },
     });
-    ids = { practice: practice.id, deadline: deadline.id, assistance: assistance.id };
+    // Fase 2A: a document of the archive of A, which B must never reach.
+    const document = await prisma.companyDocument.create({
+      data: {
+        orgId: tenantA.id,
+        title: `Visura coverage ${run}`,
+        category: 'identity',
+        source: 'dashboard',
+        uploadedBy: adminA.id,
+        versions: {
+          create: {
+            orgId: tenantA.id,
+            version: 1,
+            fileName: 'visura.pdf',
+            mimeType: 'application/pdf',
+            fileSize: 8,
+            storagePath: `coverage/${run}.pdf`,
+            contentHash: `coverage-${run}`,
+            ocrStatus: 'FAILED',
+          },
+        },
+      },
+    });
+    ids = {
+      practice: practice.id,
+      deadline: deadline.id,
+      assistance: assistance.id,
+      document: document.id,
+    };
     other = { tenantId: tenantB.id, adminId: adminB.id };
     app = build(prisma, routes);
     await app.ready();
@@ -180,8 +207,14 @@ describe.runIf(Boolean(DATABASE_URL))('authorization coverage with PostgreSQL', 
     expect(withId.map((r) => `${String(r.method)} ${r.url}`).sort()).toEqual([
       'DELETE /miniapp/sector/:feature/records/:id/attachments/:attachmentId',
       'DELETE /sector/:feature/records/:id/attachments/:attachmentId',
+      'GET /documents/:id',
+      'GET /documents/:id/versions/:version/download',
       'GET /grants/:grantId/sector/:feature/records/:id/attachments/:attachmentId/download',
       'GET /grants/:grantId/sector/:feature/records/:id/versions',
+      'GET /grants/:id/documents',
+      'GET /grants/:id/documents/:documentId',
+      'GET /grants/:id/documents/:documentId/versions/:version/download',
+      'GET /grants/:id/documents/export',
       'GET /grants/:id/modules',
       'GET /grants/:id/practices',
       'GET /grants/:id/practices/:practiceId',
@@ -199,18 +232,26 @@ describe.runIf(Boolean(DATABASE_URL))('authorization coverage with PostgreSQL', 
       'GET /sector/:feature/records/:id',
       'GET /sector/:feature/records/:id/attachments/:attachmentId/download',
       'GET /sector/:feature/records/:id/versions',
+      'PATCH /documents/:id',
       'PATCH /grants/:grantId/sector/:feature/records/:id',
+      'PATCH /grants/:id/documents/:documentId',
       'PATCH /miniapp/sector/:feature/records/:id',
       'PATCH /sector/:feature/records/:id',
       'POST /assistance/:id/close',
       'POST /assistance/:id/take',
       'POST /compliance/deadlines/:id/certainty',
       'POST /compliance/deadlines/:id/close',
+      'POST /documents/:id/archive',
+      'POST /documents/:id/verification',
+      'POST /documents/:id/versions',
       'POST /grants/:grantId/sector/:feature/records/:id/attachments',
       'POST /grants/:grantId/sector/:feature/records/:id/void',
       'POST /grants/:id/beneficiaries',
       'POST /grants/:id/beneficiaries/approve',
       'POST /grants/:id/beneficiaries/remove',
+      'POST /grants/:id/documents',
+      'POST /grants/:id/documents/:documentId/verification',
+      'POST /grants/:id/documents/:documentId/versions',
       'POST /grants/:id/export',
       'POST /grants/:id/practices',
       'POST /grants/:id/practices/:practiceId/attachments',
@@ -247,7 +288,20 @@ describe.runIf(Boolean(DATABASE_URL))('authorization coverage with PostgreSQL', 
       'POST /sector/:feature/records/:id/void',
       'PUT /grants/:id/profile',
     ]);
+    const textFile = {
+      fileName: 'nota.txt',
+      mimeType: 'text/plain',
+      contentBase64: Buffer.from('fattura').toString('base64'),
+    };
     const payloads: Record<string, unknown> = {
+      '/documents/:id': { title: 'Altro titolo' },
+      '/documents/:id/archive': { reason: 'Non serve più' },
+      '/documents/:id/verification': { outcome: 'VERIFIED' },
+      '/documents/:id/versions': textFile,
+      '/grants/:id/documents': textFile,
+      '/grants/:id/documents/:documentId': { title: 'Altro titolo' },
+      '/grants/:id/documents/:documentId/verification': { outcome: 'VERIFIED' },
+      '/grants/:id/documents/:documentId/versions': textFile,
       '/sector/:feature/records/:id': { data: {}, reason: 'Errore di battitura' },
       '/sector/:feature/records/:id/void': { reason: 'Inserita per errore' },
       '/miniapp/sector/:feature/records/:id/void': { reason: 'Inserita per errore' },
@@ -309,11 +363,14 @@ describe.runIf(Boolean(DATABASE_URL))('authorization coverage with PostgreSQL', 
         ? ids.deadline
         : route.url.startsWith('/assistance')
           ? ids.assistance
-          : ids.practice;
+          : route.url.startsWith('/documents')
+            ? ids.document
+            : ids.practice;
       const res = await app.inject({
         method: String(route.method) as 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
         url: route.url
           .replace(':feature', 'field_book')
+          .replace(':version', '1')
           .replace(':id', id)
           .replace(/:[a-zA-Z]+/g, () => randomUUID()),
         headers: authHeaders(other.tenantId, other.adminId, 'ADMIN'),

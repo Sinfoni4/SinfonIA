@@ -19,6 +19,12 @@ const CORE_PERMISSIONS = [
   'attachment.create',
   'attachment.read',
   'attachment.validate',
+  // Fase 2A: the archive of the company's documents.
+  'document.read',
+  'document.create',
+  'document.validate',
+  'document.manage',
+  'document.confidential',
   'ai.execute',
   'ai.traces.read',
   'compliance.read',
@@ -96,6 +102,11 @@ const STAFF: Partial<Record<Permission, PermissionScope>> = {
   'attachment.read': 'tenant',
   // A1: confirming or correcting the data read from documents of the organization.
   'attachment.validate': 'tenant',
+  // Fase 2A: staff read, check and keep in order the whole archive; whoever uploads owns it.
+  'document.read': 'tenant',
+  'document.create': 'own',
+  'document.validate': 'tenant',
+  'document.manage': 'tenant',
   // The AI works on the caller's own practices, whatever the role.
   'ai.execute': 'own',
   'ai.traces.read': 'tenant',
@@ -125,6 +136,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Partial<Record<Permission, Permi
     // MF8 (D3): delegations given by the organization, and the people named for those received.
     'grant.issue': 'tenant',
     'grant.beneficiaries': 'tenant',
+    // Fase 2A: the documents of the archive visible only to administrators.
+    'document.confidential': 'tenant',
   },
   // D5: an OPERATOR exports its own practices; the organization only with an extra permission.
   // MF9: operators of a network read its aggregate statistics (D4).
@@ -140,6 +153,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, Partial<Record<Permission, Permi
     'attachment.create': 'own',
     'attachment.read': 'own',
     'attachment.validate': 'own',
+    // Fase 2A: a member sends documents to the archive and sees only those they sent; staff
+    // check them.
+    'document.read': 'own',
+    'document.create': 'own',
     'ai.execute': 'own',
     'compliance.read': 'own',
     'assistance.request': 'own',

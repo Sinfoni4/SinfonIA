@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { Layout } from './components/Layout';
 import { MiniApp } from './miniapp/MiniApp';
 import { ActivityPage, AssistantUsagePage } from './pages/ActivityPage';
+import { ArchivePage, DelegatedArchivePage } from './pages/ArchivePage';
 import { AssistancePage } from './pages/AssistancePage';
 import { BoardPage } from './pages/BoardPage';
 import { ChooseOrganizationPage } from './pages/ChooseOrganizationPage';
@@ -70,6 +71,8 @@ export function App() {
         <Route path="deleghe/:grantId" element={<DelegatedPracticesPage />} />
         <Route path="deleghe/:grantId/profilo" element={<DelegatedProfilePage />} />
         <Route path="deleghe/:grantId/moduli" element={<DelegatedModuleCatalogPage />} />
+        <Route path="deleghe/:grantId/archivio" element={<DelegatedArchivePage />} />
+        <Route path="deleghe/:grantId/archivio/:documentId" element={<DelegatedArchivePage />} />
         <Route
           path="deleghe/:grantId/registri/:featureId"
           element={<DelegatedRegisterPage me={me} />}
@@ -94,6 +97,8 @@ export function App() {
         <Route path="impostazioni" element={<SettingsPage me={me} />} />
         <Route path="profilo-aziendale" element={<CompanyProfilePage me={me} />} />
         <Route path="moduli-agricoli" element={<ModuleCatalogPage me={me} />} />
+        <Route path="archivio" element={<ArchivePage me={me} />} />
+        <Route path="archivio/:documentId" element={<ArchivePage me={me} />} />
         <Route path="profilo" element={<ProfilePage me={me} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

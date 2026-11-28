@@ -95,3 +95,13 @@ export {
   type ModuleSuggestion,
   type TechnicalState,
 } from './agri-catalog.js';
+
+/** Fase 2A: the categories of the documents of a company's archive. */
+export {
+  DEFAULT_DOCUMENT_CATEGORY,
+  DOCUMENT_CATEGORIES,
+  documentCategoriesOf,
+  documentCategoryLabel,
+  suggestDocumentCategory,
+  type DocumentCategory,
+} from './document-categories.js';

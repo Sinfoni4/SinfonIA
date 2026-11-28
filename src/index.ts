@@ -26,6 +26,10 @@ import {
 import { ComplianceService } from './core/compliance/compliance.service.js';
 import { GrantExpiringHandler } from './core/delegation/grant-reminders.js';
 import { expireDemoAccounts, startDemo } from './core/demo/demo-access.js';
+import {
+  CompanyDocumentService,
+  DOCUMENT_OCR,
+} from './core/documents/company-document.service.js';
 import { SimulatedEmailSender } from './core/email/email.sender.js';
 import { ChannelLinkService } from './core/identity/channel-link.service.js';
 import { ChatInviteService } from './core/identity/chat-invite.service.js';
@@ -44,6 +48,7 @@ import {
   AttachmentReadHandler,
 } from './core/outbox/attachment-ocr.handler.js';
 import { ComplianceReminderHandler } from './core/outbox/compliance-reminder.handler.js';
+import { DocumentOcrHandler } from './core/outbox/document-ocr.handler.js';
 import { OutboxDispatcher } from './core/outbox/outbox.dispatcher.js';
 import { PracticeExportHandler } from './core/outbox/practice-export.handler.js';
 import {
@@ -211,6 +216,11 @@ async function main() {
     maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
     storageService,
   });
+  // Fase 2A: the archive of the company's documents (dashboard, delegations and chat).
+  const documentService = new CompanyDocumentService(prisma, {
+    storage: storageService,
+    maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
+  });
   const executorService = new ExecutorService({ practiceService });
   // A02: the AI gets the sector instructions of the organization's module.
   const contextService = new ContextService(
@@ -307,6 +317,19 @@ async function main() {
     companyCard: (actor: Principal) => getCompanyCard(prisma, complianceService, actor),
     practicesWithOpenRequests: (input: { tenantId: string; userId: string }) =>
       practicesWithOpenRequests(prisma, input),
+    // Fase 2A: a chat file kept in the company's archive, to be checked in the dashboard.
+    archiveDocument: async (
+      actor: Principal,
+      file: Parameters<CompanyDocumentService['upload']>[1],
+    ) => {
+      const doc = await documentService.upload({ kind: 'member', principal: actor }, file);
+      return {
+        title: doc.title,
+        categoryLabel: doc.categoryLabel,
+        ocrStatus: doc.file?.ocrStatus ?? 'FAILED',
+        expiresOn: doc.expiresOn,
+      };
+    },
     revealCompanyIdentifiers: (actor: Principal, channel: string) =>
       revealCompanyIdentifiers(prisma, actor, channel),
     memory: conversationMemory,
@@ -337,6 +360,7 @@ async function main() {
     principals: createPrismaPrincipalResolver(prisma),
     prisma,
     storage: storageService,
+    documentService,
     // Email login (MF6): only where enabled; in production only with SMTP (D11).
     // Telegram Mini App: sessions without email login (no email routes, no console then).
     emailLogin: config.AUTH_EMAIL_LOGIN,
@@ -431,12 +455,18 @@ async function main() {
         storageService,
         maxAttempts: Math.min(config.OCR_MAX_ATTEMPTS, config.OUTBOX_MAX_ATTEMPTS),
       }),
+      // Fase 2A: the files of the archive not read on upload.
+      new DocumentOcrHandler(prisma, {
+        ocrService: defaultDocumentOcrService,
+        storageService,
+        maxAttempts: Math.min(config.OCR_MAX_ATTEMPTS, config.OUTBOX_MAX_ATTEMPTS),
+      }),
     ],
   });
   const dispatcher = new OutboxDispatcher(prisma, {
     maxAttempts: config.OUTBOX_MAX_ATTEMPTS,
     log: logger,
-    except: [ATTACHMENT_OCR],
+    except: [ATTACHMENT_OCR, DOCUMENT_OCR],
     handlers: [
       new PracticeExportHandler(prisma, outboxChannels),
       new ComplianceReminderHandler(prisma, outboxChannels),

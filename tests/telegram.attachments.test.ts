@@ -350,6 +350,71 @@ describe('Telegram bot: choosing the practice for a received file', () => {
     expect(sent.at(-1)).toContain('Crea prima una pratica');
   });
 
+  // Fase 2A: the company's archive as a place for a file, besides the practices.
+  const withArchive = (deps: BotDeps) => {
+    const archiveDocument = vi.fn().mockResolvedValue({
+      title: 'Visura camerale',
+      categoryLabel: 'Identità, visure e statuto',
+      ocrStatus: 'COMPLETED',
+      expiresOn: '2027-03-31',
+    });
+    (deps as { archiveDocument?: unknown }).archiveDocument = archiveDocument;
+    return archiveDocument;
+  };
+
+  it('offers the archive when there is no practice, and keeps the file only after «sì»', async () => {
+    const { send, sent, addAttachment, photo, deps } = setup('user-111', []);
+    const archiveDocument = withArchive(deps);
+
+    await send({ photo });
+    expect(archiveDocument).not.toHaveBeenCalled();
+    expect(sent.at(-1)).toContain("lo metto nell'archivio dell'azienda?");
+
+    await send({ text: 'sì' });
+    expect(addAttachment).not.toHaveBeenCalled();
+    expect(archiveDocument).toHaveBeenCalledTimes(1);
+    const [actor, file] = archiveDocument.mock.calls[0] as [
+      { tenantId: string },
+      { channel: string; allowDuplicate: boolean },
+    ];
+    expect(actor.tenantId).toBe(tenantId);
+    expect(file).toMatchObject({ channel: 'telegram', allowDuplicate: false });
+    expect(sent.at(-1)).toContain("Messo nell'archivio dell'azienda: «Visura camerale»");
+    expect(sent.at(-1)).toContain('Scadenza letta: 31/03/2027');
+    expect(sent.at(-1)).toContain('È da verificare');
+  });
+
+  it('lists the archive after the practices, numbered last', async () => {
+    const { send, sent, addAttachment, photo, deps } = setup('user-112', twoPractices);
+    const archiveDocument = withArchive(deps);
+
+    await send({ photo });
+    expect(sent.at(-1)).toContain("3) 📁 Archivio dell'azienda");
+    await send({ text: '3' });
+    expect(archiveDocument).toHaveBeenCalledTimes(1);
+    expect(addAttachment).not.toHaveBeenCalled();
+  });
+
+  it('still attaches to a practice when the archive is offered', async () => {
+    const { send, addAttachment, photo, deps } = setup('user-113', twoPractices);
+    const archiveDocument = withArchive(deps);
+
+    await send({ photo });
+    await send({ text: '1' });
+    expect(addAttachment).toHaveBeenCalledTimes(1);
+    expect(archiveDocument).not.toHaveBeenCalled();
+  });
+
+  it('does nothing with the file when the archive is refused', async () => {
+    const { send, sent, photo, deps } = setup('user-114', []);
+    const archiveDocument = withArchive(deps);
+
+    await send({ photo });
+    await send({ text: 'annulla' });
+    expect(archiveDocument).not.toHaveBeenCalled();
+    expect(sent.at(-1)).toContain('non è stato associato');
+  });
+
   it('rejects oversized files before asking or downloading', async () => {
     const { send, sent, addAttachment, bot } = setup('user-105', twoPractices);
 

@@ -32,7 +32,16 @@ export const FEATURE_LABELS: Record<Feature, string> = {
 
 export const FEATURE_PERMISSIONS: Record<Feature, readonly Permission[]> = {
   ai_chat: ['ai.execute'],
-  documents: ['attachment.create', 'attachment.read', 'attachment.validate'],
+  documents: [
+    'attachment.create',
+    'attachment.read',
+    'attachment.validate',
+    'document.read',
+    'document.create',
+    'document.validate',
+    'document.manage',
+    'document.confidential',
+  ],
   deadlines: ['compliance.read', 'compliance.manage'],
   assistance: ['assistance.request', 'assistance.manage'],
   exports: ['practice.export'],

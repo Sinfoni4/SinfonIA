@@ -143,6 +143,7 @@ function IssuedTab({ me }: { me: Me }) {
               <p className="muted">Registri: {g.registers?.map((r) => r.label).join(', ')}</p>
             )}
             {g.profile && <p className="muted">Comprende il profilo aziendale</p>}
+            {g.documents && <p className="muted">Comprende l'archivio dei documenti</p>}
             {g.granteeType === 'ORGANIZATION' && (
               <div>
                 <strong>Persone che possono usarla</strong>
@@ -241,6 +242,8 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
     me.organizations.find((o) => o.orgId === me.current.orgId),
   );
   const [profile, setProfile] = useState(false);
+  // Fase 2A: the archive of documents.
+  const [documents, setDocuments] = useState(false);
   const [kind, setKind] = useState<'org' | 'person'>('org');
   const [target, setTarget] = useState('');
   const [operations, setOperations] = useState<GrantOperation[]>(['READ']);
@@ -257,6 +260,7 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           validUntil: endDateIn(chosenMonths),
           ...(registers.length > 0 ? { registers } : {}),
           ...(profile ? { profile: true } : {}),
+          ...(documents ? { documents: true } : {}),
         },
       }),
     onSuccess: async () => {
@@ -340,6 +344,10 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           Comprende il profilo aziendale (con «aggiornare» può anche modificarlo e verificarlo)
         </label>
       )}
+      <label className="check">
+        <input type="checkbox" checked={documents} onChange={() => setDocuments((d) => !d)} />
+        Comprende l'archivio dei documenti (con «approvare» può anche verificarli)
+      </label>
       <label htmlFor="grant-months">Durata</label>
       <select
         id="grant-months"
@@ -447,6 +455,11 @@ function ReceivedTab({ me }: { me: Me }) {
                   {g.profile && (
                     <Link to={`/deleghe/${g.id}/moduli`} className="button secondary">
                       Moduli agricoli
+                    </Link>
+                  )}
+                  {g.documents && (
+                    <Link to={`/deleghe/${g.id}/archivio`} className="button secondary">
+                      Archivio documenti
                     </Link>
                   )}
                 </div>
