@@ -18,6 +18,7 @@ import { HomePage } from './pages/HomePage';
 import { InvitationPage } from './pages/InvitationPage';
 import { LoginPage } from './pages/LoginPage';
 import { MemberCardPage } from './pages/MemberCardPage';
+import { DelegatedModuleCatalogPage, ModuleCatalogPage } from './pages/ModuleCatalogPage';
 import { MembershipsPage, NetworkMembersPage, NetworkStatsPage } from './pages/NetworkPages';
 import { NewPracticePage } from './pages/NewPracticePage';
 import { PeoplePage } from './pages/PeoplePage';
@@ -68,6 +69,7 @@ export function App() {
         <Route path="deleghe" element={<DelegationsPage me={me} />} />
         <Route path="deleghe/:grantId" element={<DelegatedPracticesPage />} />
         <Route path="deleghe/:grantId/profilo" element={<DelegatedProfilePage />} />
+        <Route path="deleghe/:grantId/moduli" element={<DelegatedModuleCatalogPage />} />
         <Route
           path="deleghe/:grantId/registri/:featureId"
           element={<DelegatedRegisterPage me={me} />}
@@ -91,6 +93,7 @@ export function App() {
         <Route path="settore/:featureId" element={<SectorFeaturePage me={me} />} />
         <Route path="impostazioni" element={<SettingsPage me={me} />} />
         <Route path="profilo-aziendale" element={<CompanyProfilePage me={me} />} />
+        <Route path="moduli-agricoli" element={<ModuleCatalogPage me={me} />} />
         <Route path="profilo" element={<ProfilePage me={me} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

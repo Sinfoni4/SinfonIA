@@ -57,6 +57,7 @@ La **parte comune** (accesso, organizzazioni, reti e deleghe, ruoli, pratiche, d
 
 - Persona da avvisare (patentini, corsi, visite mediche, PR #113), registri con delega (PR #114), titoli delle scadenze con il tipo di voce (PR #115), PDF con celle a capo (PR #110).
 - Dati dimostrativi in TerreFVG (prova) in tutti i 7 registri.
+- Specifica «SinfonIA Agricoltura», Fase 1 (fondazioni): storico, rettifiche e annullamento delle voci dei registri (PR #117); affidabilità delle scadenze — confermata, da verificare, informativa (PR #118); profilo aziendale multiattività versionato, verificabile da un delegato (PR #119); catalogo dei moduli AGR-01…AGR-15 con stato tecnico, conformità «non verificata» e suggerimenti motivati dal profilo, senza attivazioni automatiche (pagina «Moduli agricoli», Fase 1D). Stati commerciali, prezzi e fatturazione dei moduli sono rimandati.
 
 **Manca**: verifica dei contenuti dei registri con TerreFVG (voce 4), misura dell'OCR sui documenti agricoli reali (36), configurazione reale del pilota e collegamento delle persone (37–39), connettore al gestionale (29, bloccato da H8).
 

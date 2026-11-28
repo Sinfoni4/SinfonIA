@@ -22,6 +22,11 @@ import {
   type ExternalRefs,
 } from '../organization/company-identifiers.js';
 import { profileActivitiesOf } from '../organization/company-profile.service.js';
+import {
+  buildModuleCatalog,
+  suggestionSummary,
+  type ModuleSuggestionSummary,
+} from '../organization/module-catalog.service.js';
 import { replaceOrganizationLogo } from '../organization/organization-logo.js';
 
 import type { StorageService } from '../../data/storage/storage.service.js';
@@ -188,6 +193,11 @@ export type OrganizationDetail = OrganizationRow & {
    * null when the organization has no company profile.
    */
   profileActivities: Array<{ id: string; label: string }> | null;
+  /**
+   * Fase 1D: the modules of the catalog the declared activities suggest, and whether they are on;
+   * null without a catalog. Suggestions only: nothing is switched on from them.
+   */
+  moduleSuggestions: ModuleSuggestionSummary | null;
 };
 
 export type CompanyIdentifiers = {
@@ -237,6 +247,13 @@ export async function getOrganization(
       where: { orgId, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
     }),
   ]);
+  const profileActivities = await profileActivitiesOf(prisma, org);
+  const catalog = profileActivities
+    ? buildModuleCatalog(
+        org,
+        profileActivities.map((a) => a.id),
+      )
+    : undefined;
   return {
     id: org.id,
     name: org.name,
@@ -264,7 +281,8 @@ export async function getOrganization(
       externalRefs: readExternalRefs(org.externalRefs),
     },
     logoUpdatedAt: org.logoPath ? org.logoUpdatedAt : null,
-    profileActivities: await profileActivitiesOf(prisma, org),
+    profileActivities,
+    moduleSuggestions: catalog ? suggestionSummary(catalog) : null,
   };
 }
 

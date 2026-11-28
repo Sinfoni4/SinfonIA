@@ -69,6 +69,13 @@ export type OrganizationDetail = OrganizationRow & {
   logoUpdatedAt?: string | null;
   /** Fase 1C: the activities declared in the company profile, never the details; null: none. */
   profileActivities?: Array<{ id: string; label: string }> | null;
+  /** Fase 1D: modules suggested by the declared activities, never switched on by themselves. */
+  moduleSuggestions?: Array<{
+    code: string;
+    title: string;
+    becauseOf: string[];
+    on: boolean;
+  }> | null;
 };
 
 export type PlatformAuditRow = {

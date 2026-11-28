@@ -1,5 +1,6 @@
 import {
   AudioLines,
+  Boxes,
   Building2,
   CalendarClock,
   ChartColumn,
@@ -116,6 +117,11 @@ function sections(me: Me): NavGroup[] {
           to: '/profilo-aziendale',
           label: 'Profilo aziendale',
           icon: <ClipboardList aria-hidden />,
+        }),
+        ...item(admin && hasCompanyProfile(current), {
+          to: '/moduli-agricoli',
+          label: 'Moduli agricoli',
+          icon: <Boxes aria-hidden />,
         }),
         ...item(admin, {
           to: '/impostazioni',

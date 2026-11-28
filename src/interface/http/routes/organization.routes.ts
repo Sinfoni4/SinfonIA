@@ -9,6 +9,7 @@ import {
   listProfileVersions,
   saveCompanyProfile,
 } from '../../../core/organization/company-profile.service.js';
+import { getModuleCatalog } from '../../../core/organization/module-catalog.service.js';
 import { readOrganizationAppearance } from '../../../core/organization/organization-appearance.js';
 import {
   LOGO_MAX_BYTES,
@@ -392,6 +393,20 @@ export const organizationRoutes: FastifyPluginCallback<OrganizationRoutesDeps> =
             }),
           ),
         );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // --- Fase 1D: the catalog of the modules and the suggestions of the profile (reading only) ---
+  app.get(
+    '/organization/modules',
+    { config: { permission: 'organization.manage' } },
+    async (req, reply) => {
+      try {
+        const auth = requirePermission(req, 'organization.manage').principal;
+        return reply.send(ok(await getModuleCatalog(deps.prisma, auth.tenantId)));
       } catch (err: unknown) {
         return sendError(reply, err);
       }

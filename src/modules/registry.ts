@@ -80,3 +80,18 @@ export {
   type CompanyProfileDefinition,
   type ProfileActivity,
 } from './agri-profile.js';
+
+/** The catalog of the modules of each sector and the suggestions from the profile (Fase 1D). */
+export {
+  AGRI_CATALOG,
+  ALWAYS_TO_EVALUATE,
+  catalogOf,
+  COMPLIANCE_STATES,
+  suggestModules,
+  TECHNICAL_STATES,
+  type AgriCatalog,
+  type CatalogModule,
+  type ComplianceState,
+  type ModuleSuggestion,
+  type TechnicalState,
+} from './agri-catalog.js';

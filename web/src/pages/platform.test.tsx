@@ -324,6 +324,27 @@ describe('platform console (FE7)', () => {
     );
   });
 
+  it('shows the modules the profile suggests, without switching anything on', async () => {
+    api({
+      [`GET /platform/organizations/${ORG}`]: () =>
+        ok({
+          ...DETAIL,
+          profileActivities: [{ id: 'brewery', label: 'Birrificio' }],
+          moduleSuggestions: [
+            { code: 'AGR-06', title: 'Birrifici', becauseOf: ['Birrificio'], on: false },
+            { code: 'AGR-09', title: 'Rifiuti', becauseOf: [], on: true },
+          ],
+        }),
+    });
+    openAt(`/piattaforma/organizzazioni/${ORG}`, 'platform');
+    const card = await screen.findByRole('region', { name: 'Moduli suggeriti' });
+    expect(within(card).getByText(/per: Birrificio/)).toBeTruthy();
+    expect(
+      within(card).getByText(/da valutare per ogni azienda \(funzioni già attive\)/),
+    ).toBeTruthy();
+    expect(within(card).getByText(/non attivano nulla/)).toBeTruthy();
+  });
+
   it('uploads the logo of the Mini App and previews it on the dark grey', async () => {
     let logo: unknown = null;
     api({

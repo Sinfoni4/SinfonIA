@@ -665,6 +665,89 @@ describe('company profile (Fase 1C)', () => {
     openAt('/');
     const sidebar = await screen.findByRole('complementary', { name: 'Menu della dashboard' });
     expect(within(sidebar).queryByRole('link', { name: 'Profilo aziendale' })).toBeNull();
+    expect(within(sidebar).queryByRole('link', { name: 'Moduli agricoli' })).toBeNull();
+  });
+});
+
+describe('catalog of the agricultural modules (Fase 1D)', () => {
+  const feature = (id: string, label: string, on: boolean) => ({
+    id,
+    label,
+    ready: true,
+    inSector: true,
+    on,
+  });
+  const module = (code: string, over: object = {}) => ({
+    code,
+    title: `Modulo ${code}`,
+    description: 'Descrizione.',
+    limits: 'Nessuna certificazione.',
+    technical: 'DESIGNED',
+    compliance: 'NOT_VERIFIED',
+    features: [],
+    on: false,
+    suggested: false,
+    becauseOf: [],
+    ...over,
+  });
+  const CATALOG = {
+    edition: '2026-11',
+    profiled: true,
+    activities: [{ id: 'brewery', label: 'Birrificio' }],
+    modules: [
+      module('AGR-01', {
+        technical: 'IN_TESTING',
+        features: [feature('field_book', 'Quaderno di campagna', true)],
+        on: true,
+      }),
+      module('AGR-06', { suggested: true, becauseOf: [{ id: 'brewery', label: 'Birrificio' }] }),
+      module('AGR-09', { suggested: true }),
+    ],
+    extraFeatures: [feature('farm_fuel', 'Carburante agricolo', false)],
+  };
+  const agriMe = () =>
+    ok({
+      userId: 'u-1',
+      email: 'mario@coop.it',
+      organizations: [
+        { orgId: ORG, name: 'Azienda', role: 'ADMIN', type: 'COMPANY', module: 'agri' },
+      ],
+      current: { orgId: ORG, role: 'ADMIN' },
+    });
+
+  it('shows the state of every module, why one is suggested, and filters', async () => {
+    api('ADMIN', { 'GET /auth/me': agriMe, 'GET /organization/modules': () => ok(CATALOG) });
+    openAt('/moduli-agricoli');
+    expect(await screen.findByRole('heading', { name: 'AGR-01 · Modulo AGR-01' })).toBeTruthy();
+    const sidebar = screen.getByRole('complementary', { name: 'Menu della dashboard' });
+    expect(within(sidebar).getByRole('link', { name: 'Moduli agricoli' })).toBeTruthy();
+    expect(screen.getByText('in collaudo')).toBeTruthy();
+    expect(screen.getAllByText('conformità non verificata')).toHaveLength(3);
+    expect(screen.getByText('Quaderno di campagna: attiva')).toBeTruthy();
+    expect(screen.getByText('Perché hai dichiarato: Birrificio')).toBeTruthy();
+    expect(screen.getByText('Da valutare per ogni azienda')).toBeTruthy();
+    expect(screen.getByText('Carburante agricolo: non attiva')).toBeTruthy();
+    expect(screen.getByText(/non attivano né fanno pagare nulla/)).toBeTruthy();
+
+    await userEvent.selectOptions(screen.getByLabelText('Mostra'), 'suggested');
+    expect(screen.queryByRole('heading', { name: 'AGR-01 · Modulo AGR-01' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'AGR-06 · Modulo AGR-06' })).toBeTruthy();
+    await userEvent.selectOptions(screen.getByLabelText('Mostra'), 'on');
+    expect(screen.getByRole('heading', { name: 'AGR-01 · Modulo AGR-01' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'AGR-06 · Modulo AGR-06' })).toBeNull();
+    // Reading only: nothing is ever sent from this page.
+    expect(calls.filter((c) => c.method !== 'GET' && c.path !== '/auth/token')).toEqual([]);
+  });
+
+  it('asks to fill in the profile before suggesting', async () => {
+    api('ADMIN', {
+      'GET /auth/me': agriMe,
+      'GET /organization/modules': () =>
+        ok({ ...CATALOG, profiled: false, activities: [], modules: [module('AGR-01')] }),
+    });
+    openAt('/moduli-agricoli');
+    expect(await screen.findByText(/non è ancora compilato/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Compila il profilo' })).toBeTruthy();
   });
 });
 
