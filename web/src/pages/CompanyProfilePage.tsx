@@ -84,7 +84,16 @@ function ProfileEditor({ channel }: { channel: ProfileChannel }) {
         </h1>
         <p className="m-0 text-muted-foreground">
           Le attività dell’azienda e i loro dati principali. Non attiva nulla da solo: serve a
-          capire quali registri e moduli possono essere utili.
+          capire quali registri e moduli possono essere utili.{' '}
+          <Link
+            to={
+              typeof channel === 'object'
+                ? `/deleghe/${channel.grantId}/moduli`
+                : '/moduli-agricoli'
+            }
+          >
+            Vedi i moduli suggeriti
+          </Link>
         </p>
       </div>
       {query.isPending && <p className="m-0 text-muted-foreground">Caricamento…</p>}

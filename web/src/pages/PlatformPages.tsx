@@ -670,6 +670,29 @@ function OrganizationPage() {
             </section>
           )}
 
+          {org.moduleSuggestions && org.moduleSuggestions.length > 0 && (
+            <section className="card" aria-labelledby="module-suggestions-title">
+              <h2 id="module-suggestions-title">Moduli suggeriti</h2>
+              <ul>
+                {org.moduleSuggestions.map((m) => (
+                  <li key={m.code}>
+                    <strong>
+                      {m.code} · {m.title}
+                    </strong>
+                    {m.becauseOf.length > 0
+                      ? ` — per: ${m.becauseOf.join(', ')}`
+                      : ' — da valutare per ogni azienda'}
+                    {m.on ? ' (funzioni già attive)' : ''}
+                  </li>
+                ))}
+              </ul>
+              <p className="muted">
+                Solo suggerimenti dal profilo: non attivano nulla. Le funzioni si accendono qui
+                sotto, una per una.
+              </p>
+            </section>
+          )}
+
           <NetworkLinksCard org={org} />
 
           <section className="card" aria-labelledby="admins-title">

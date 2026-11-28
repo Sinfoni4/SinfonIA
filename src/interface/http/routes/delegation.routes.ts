@@ -19,6 +19,7 @@ import {
   reviewCompanyProfile,
   saveCompanyProfile,
 } from '../../../core/organization/company-profile.service.js';
+import { getModuleCatalog } from '../../../core/organization/module-catalog.service.js';
 import { validateAttachment } from '../../../core/practice/attachment-validation.js';
 import {
   practiceChecklist,
@@ -662,6 +663,19 @@ export const delegationRoutes: FastifyPluginCallback<DelegationRoutesDeps> = (ap
       const profile = await getCompanyProfile(deps.prisma, a.grantorOrgId);
       await auditDelegatedUse(deps.prisma, a, userId, 'profile');
       return reply.send(ok({ ...profile, delegation: delegationView(a) }));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // Fase 1D: the catalog of the modules of the grantor, with the suggestions of its profile.
+  app.get('/grants/:id/modules', { config: { permission: 'grant.use' } }, async (req, reply) => {
+    try {
+      const { id } = IdSchema.parse(req.params);
+      const { access: a, userId } = await profileAccess(req, id, 'READ');
+      const catalog = await getModuleCatalog(deps.prisma, a.grantorOrgId);
+      await auditDelegatedUse(deps.prisma, a, userId, 'modules');
+      return reply.send(ok({ ...catalog, delegation: delegationView(a) }));
     } catch (err: unknown) {
       return sendError(reply, err);
     }

@@ -311,6 +311,9 @@ describe('delegations (MF8)', () => {
       'POST /grants/g-3/profile/review': () => ok(profile),
     });
     openAt('/deleghe');
+    expect(
+      (await screen.findByRole('link', { name: 'Moduli agricoli' })).getAttribute('href'),
+    ).toBe('/app/deleghe/g-3/moduli');
     await userEvent.click(await screen.findByRole('link', { name: 'Profilo aziendale' }));
     expect(
       await screen.findByRole('heading', { name: 'Profilo aziendale di Azienda Agricola Collio' }),

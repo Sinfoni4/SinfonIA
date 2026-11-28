@@ -444,6 +444,11 @@ function ReceivedTab({ me }: { me: Me }) {
                       Profilo aziendale
                     </Link>
                   )}
+                  {g.profile && (
+                    <Link to={`/deleghe/${g.id}/moduli`} className="button secondary">
+                      Moduli agricoli
+                    </Link>
+                  )}
                 </div>
               ) : (
                 g.state === 'ACTIVE' &&
