@@ -814,6 +814,9 @@ textarea {
 
 input[type='checkbox'],
 input[type='radio'] {
+  /* Their own size, not the full width of the text fields: beside a label they stay at its start. */
+  width: auto;
+  flex-shrink: 0;
   min-height: 0;
   box-shadow: none;
   accent-color: var(--accent);
