@@ -59,7 +59,7 @@ test('creates a practice, finds it, opens it and validates it', async () => {
   await page.getByRole('link', { name }).click();
   await page.getByRole('button', { name: 'Valida' }).click();
   await page.getByRole('button', { name: 'Conferma' }).click();
-  await expect(page.getByText('Validata', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('In verifica (validata)', { exact: true }).first()).toBeVisible();
 });
 
 test('assigns a practice on the board and moves it after a confirmation', async () => {
@@ -67,7 +67,7 @@ test('assigns a practice on the board and moves it after a confirmation', async 
   await createPractice(name);
 
   await openSection(page, 'Bacheca');
-  const created = page.getByRole('region', { name: /^Creata/ });
+  const created = page.getByRole('region', { name: /^Aperta/ });
   const card = created.getByRole('listitem').filter({ has: page.getByRole('link', { name }) });
   await card.getByRole('combobox', { name: `Assegna «${name}»` }).selectOption({
     label: 'e2e.operatore@sinfonia.test',
@@ -75,7 +75,7 @@ test('assigns a practice on the board and moves it after a confirmation', async 
   await expect(card.getByRole('combobox', { name: `Assegna «${name}»` })).not.toHaveValue('');
   await card.getByRole('button', { name: 'Valida' }).click();
   await card.getByRole('button', { name: 'Conferma' }).click();
-  const validated = page.getByRole('region', { name: /^Validata/ });
+  const validated = page.getByRole('region', { name: /^In verifica \(validata\)/ });
   await expect(validated.getByRole('link', { name })).toBeVisible();
   await expect(validated.getByRole('combobox', { name: `Assegna «${name}»` })).not.toHaveValue('');
 });
