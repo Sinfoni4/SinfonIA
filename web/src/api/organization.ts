@@ -151,6 +151,28 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'NETWORK_STATS_VIEWED',
     ],
   },
+  // Fase 2A and Fase 1: the archive of documents, the registers of the sector, the profile.
+  documents: {
+    label: 'Archivio, registri e profilo',
+    types: [
+      'DOCUMENT_ADDED',
+      'DOCUMENT_VERSION_ADDED',
+      'DOCUMENT_UPDATED',
+      'DOCUMENT_VERIFIED',
+      'DOCUMENT_REJECTED',
+      'DOCUMENT_ARCHIVED',
+      'DOCUMENT_READ_RETRIED',
+      'DOCUMENT_READ_FAILED',
+      'SECTOR_RECORD_CREATED',
+      'SECTOR_RECORD_UPDATED',
+      'SECTOR_RECORD_VOIDED',
+      'SECTOR_RECORD_FILE_ADDED',
+      'SECTOR_RECORD_FILE_REMOVED',
+      'SECTOR_RECORDS_EXPORTED',
+      'COMPANY_PROFILE_UPDATED',
+      'COMPANY_PROFILE_REVIEWED',
+    ],
+  },
   delegations: {
     label: 'Deleghe',
     types: [
@@ -206,6 +228,10 @@ const CHANNEL_LABELS: Record<string, string> = {
   whatsapp: 'WhatsApp',
   TELEGRAM: 'Telegram',
   WHATSAPP: 'WhatsApp',
+  // The registers and the archive (Fase 1A, 2A).
+  dashboard: 'dashboard',
+  miniapp: 'Mini App',
+  delegate: 'delega',
 };
 
 const PERIOD_LABELS: Record<string, string> = {
@@ -246,6 +272,21 @@ const DELEGATED_ACTIONS: Record<string, string> = {
   document_request: 'richiesta di un documento',
   document_request_cancel: 'richiesta di un documento annullata',
   document_request_fulfil: 'file collegato a una richiesta',
+  // Fase 1C and 1D: the company profile and the catalog of the modules.
+  profile: 'profilo aziendale',
+  profile_history: 'storico del profilo aziendale',
+  profile_update: 'aggiornamento del profilo aziendale',
+  profile_review: 'verifica del profilo aziendale',
+  modules: 'moduli agricoli',
+  // Fase 2A: the archive of documents.
+  documents: "elenco dell'archivio",
+  documents_export: "export dell'archivio",
+  document_upload: "caricamento nell'archivio",
+  document_read: "documento dell'archivio",
+  document_download: "download dall'archivio",
+  document_update: "modifica di un documento dell'archivio",
+  document_version: "nuova versione nell'archivio",
+  document_verification: "verifica di un documento dell'archivio",
 };
 
 const TOPIC_LABELS: Record<string, string> = {
@@ -428,6 +469,38 @@ export function describeEvent(event: AuditEvent): string {
         : 'Logo caricato';
     case 'ORGANIZATION_LOGO_REMOVED':
       return d.byPlatform === true ? 'Logo tolto dal gestore della piattaforma' : 'Logo tolto';
+    case 'DOCUMENT_ADDED':
+      return `Documento caricato nell'archivio${channel}`;
+    case 'DOCUMENT_VERSION_ADDED':
+      return `Nuova versione di un documento dell'archivio${channel}`;
+    case 'DOCUMENT_UPDATED':
+      return "Dati di un documento dell'archivio modificati";
+    case 'DOCUMENT_VERIFIED':
+      return "Documento dell'archivio verificato";
+    case 'DOCUMENT_REJECTED':
+      return "Documento dell'archivio rifiutato";
+    case 'DOCUMENT_ARCHIVED':
+      return "Documento tolto dall'elenco dell'archivio (non cancellato)";
+    case 'DOCUMENT_READ_RETRIED':
+      return "Documento dell'archivio letto al nuovo tentativo";
+    case 'DOCUMENT_READ_FAILED':
+      return "Documento dell'archivio non leggibile, da compilare a mano";
+    case 'SECTOR_RECORD_CREATED':
+      return `Nuova voce di un registro${channel}`;
+    case 'SECTOR_RECORD_UPDATED':
+      return `Voce di un registro rettificata${channel}`;
+    case 'SECTOR_RECORD_VOIDED':
+      return `Voce di un registro annullata${channel}`;
+    case 'SECTOR_RECORD_FILE_ADDED':
+      return `File aggiunto a una voce di un registro${channel}`;
+    case 'SECTOR_RECORD_FILE_REMOVED':
+      return `File tolto da una voce di un registro${channel}`;
+    case 'SECTOR_RECORDS_EXPORTED':
+      return `Registro esportato${channel}`;
+    case 'COMPANY_PROFILE_UPDATED':
+      return 'Profilo aziendale aggiornato';
+    case 'COMPANY_PROFILE_REVIEWED':
+      return 'Profilo aziendale verificato da un delegato';
     case 'USAGE_EVENT_REVERSED':
       return 'Un consumo è stato stornato dal gestore della piattaforma';
     case 'COMPANY_IDENTIFIERS_VIEWED':

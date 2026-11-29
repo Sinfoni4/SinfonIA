@@ -173,6 +173,24 @@ describe('activity helpers', () => {
         }),
       ),
     ).toBe('Impostazioni: codice fiscale / CUAA aggiornato, partita IVA tolta');
+    // Fase 2A and Fase 1: the archive, the registers and the profile, in Italian.
+    expect(describeEvent(event({ type: 'DOCUMENT_ADDED', details: { channel: 'telegram' } }))).toBe(
+      "Documento caricato nell'archivio (Telegram)",
+    );
+    expect(describeEvent(event({ type: 'DOCUMENT_VERIFIED', details: {} }))).toBe(
+      "Documento dell'archivio verificato",
+    );
+    expect(
+      describeEvent(event({ type: 'SECTOR_RECORD_VOIDED', details: { channel: 'miniapp' } })),
+    ).toBe('Voce di un registro annullata (Mini App)');
+    expect(describeEvent(event({ type: 'COMPANY_PROFILE_UPDATED', details: {} }))).toBe(
+      'Profilo aziendale aggiornato',
+    );
+    expect(
+      describeEvent(
+        event({ type: 'DELEGATED_ACCESS', details: { action: 'document_verification' } }),
+      ),
+    ).toBe("Accesso per delega (verifica di un documento dell'archivio)");
     expect(
       describeEvent(
         event({ type: 'COMPANY_IDENTIFIERS_VIEWED', details: { channel: 'telegram' } }),

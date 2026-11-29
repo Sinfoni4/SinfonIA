@@ -395,10 +395,16 @@ function toDetail(row: DocumentRow, reach: Reach, today: string): DocumentDetail
             : [],
         }
       : null;
+  // The confirmed fields in the order of the form (the database keeps JSON keys in its own order).
+  const confirmed = current?.validatedData as unknown as ValidatedData | null | undefined;
+  const ordered = confirmed
+    ? readValues({ documentType: confirmed.documentType, ...confirmed.fields })
+    : null;
   const validated =
-    current?.validatedData && current.validatedAt
+    confirmed && ordered?.documentType && current?.validatedAt
       ? {
-          ...(current.validatedData as unknown as ValidatedData),
+          documentType: ordered.documentType,
+          fields: ordered.fields,
           at: current.validatedAt.toISOString(),
         }
       : null;
