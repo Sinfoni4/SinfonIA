@@ -32,6 +32,8 @@ import { ChannelLinkService } from './core/identity/channel-link.service.js';
 import { ChatInviteService } from './core/identity/chat-invite.service.js';
 import { LoginService } from './core/identity/login.service.js';
 import { setScheduledExport } from './core/identity/member-access.service.js';
+import { NotificationLogService } from './core/notifications/notification-log.service.js';
+import { quietHoursResolver } from './core/notifications/quiet-hours.js';
 import {
   getCompanyCard,
   revealCompanyIdentifiers,
@@ -464,6 +466,9 @@ async function main() {
     maxAttempts: config.OUTBOX_MAX_ATTEMPTS,
     log: logger,
     except: [ATTACHMENT_OCR, DOCUMENT_OCR],
+    // Fase 2C: notices to people wait for the end of the quiet hours; every send is logged.
+    quietHours: quietHoursResolver(prisma),
+    sendLog: new NotificationLogService(prisma),
     handlers: [
       new PracticeExportHandler(prisma, outboxChannels),
       new ComplianceReminderHandler(prisma, outboxChannels),

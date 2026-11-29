@@ -94,7 +94,12 @@ export type AuditEvent = {
       | 'miniAppBackground'
       // Fase 2B: a practice saved as a draft; a withdrawn internal note.
       | 'draft'
-      | 'internal',
+      | 'internal'
+      // Fase 2C: a deadline that follows a document or a practice; the quiet hours.
+      | 'source'
+      | 'quietHours'
+      | 'quietFrom'
+      | 'quietTo',
       string | number | boolean
     >
   >;
@@ -208,6 +213,7 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'COMPLIANCE_DEADLINE_CREATED',
       'COMPLIANCE_DEADLINE_CLOSED',
       'COMPLIANCE_DEADLINE_CERTAINTY_CHANGED',
+      'COMPLIANCE_DEADLINE_DATE_CHANGED',
       'COMPLIANCE_DEADLINE_REMINDER',
     ],
   },
@@ -473,9 +479,18 @@ export function describeEvent(event: AuditEvent): string {
         ? `Pratica ${practice} non più assegnata`
         : `Pratica ${practice} assegnata a ${target}`;
     case 'COMPLIANCE_DEADLINE_CREATED':
+      // Fase 2C: a deadline that follows a document or a practice.
+      if (d.source === 'document') return 'Nuova scadenza dalla data di un documento';
+      if (d.source === 'practice') return 'Nuova scadenza dal termine di una pratica';
       return `Nuova scadenza: ${category}`;
     case 'COMPLIANCE_DEADLINE_CLOSED':
+      if (d.source === 'document') return 'Scadenza di un documento chiusa';
+      if (d.source === 'practice') return 'Scadenza di una pratica chiusa';
       return 'Scadenza chiusa';
+    case 'COMPLIANCE_DEADLINE_DATE_CHANGED':
+      return d.source === 'practice'
+        ? 'Scadenza spostata: è cambiato il termine della pratica'
+        : 'Scadenza spostata: è cambiata la data del documento';
     case 'COMPLIANCE_DEADLINE_CERTAINTY_CHANGED': {
       const to = typeof d.to === 'string' ? CERTAINTY_LABELS[d.to as DeadlineCertainty] : null;
       return to ? `Scadenza segnata come «${to.toLowerCase()}»` : 'Scadenza modificata';
@@ -561,6 +576,17 @@ export function describeEvent(event: AuditEvent): string {
           d.miniAppBackground === 'default'
             ? 'sfondo della Mini App predefinito'
             : `sfondo della Mini App ${d.miniAppBackground}`,
+        );
+      if (typeof d.quietHours === 'boolean')
+        parts.push(`fascia di silenzio ${d.quietHours ? 'attivata' : 'disattivata'}`);
+      if (typeof d.quietFrom === 'number' || typeof d.quietTo === 'number')
+        parts.push(
+          `fascia di silenzio ${[
+            typeof d.quietFrom === 'number' ? `dalle ${hourLabel(d.quietFrom)}` : '',
+            typeof d.quietTo === 'number' ? `alle ${hourLabel(d.quietTo)}` : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}`,
         );
       return `Impostazioni: ${parts.join(', ') || 'modificate'}`;
     }
@@ -673,7 +699,18 @@ export type Settings = {
   reminderDays: number[];
   /** The background of the Telegram Mini App (#rrggbb); null for the default dark grey. */
   miniAppBackground: string | null;
+  /** Fase 2C: hours (0-23, Rome) in which notices to people wait; missing on older APIs. */
+  quietHours?: QuietHours;
 };
+
+export type QuietHours = { enabled: boolean; from: number; to: number };
+
+export const DEFAULT_QUIET_HOURS: QuietHours = { enabled: true, from: 21, to: 8 };
+
+/** «21:00» for 21. */
+export function hourLabel(hour: number): string {
+  return `${String(hour).padStart(2, '0')}:00`;
+}
 
 /** MF9: the types that can have member organizations (G5). */
 export const NETWORK_TYPES: OrganizationType[] = [

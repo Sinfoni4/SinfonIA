@@ -24,6 +24,7 @@ import {
   type Principal,
 } from '../authz/authorization.service.js';
 import { daysUntil, parseIsoDate, toIsoDate, todayInRome } from '../compliance/compliance.dates.js';
+import { syncDocumentDeadline } from '../compliance/linked-deadlines.js';
 import { AttachmentRejectedError } from '../errors/attachment.errors.js';
 import {
   checkValidation,
@@ -868,6 +869,13 @@ export class CompanyDocumentService {
             ...(upload.allowDuplicate ? { duplicateKept: true } : {}),
           },
         });
+        // Fase 2C: its expiry is a deadline, kept in step with the document.
+        await syncDocumentDeadline(tx, {
+          orgId: reach.orgId,
+          documentId: document.id,
+          now: this.now(),
+          actorUserId: reach.userId,
+        });
         return { documentId: document.id, versionId: version.id };
       },
     );
@@ -921,6 +929,13 @@ export class CompanyDocumentService {
           documentType: file.ocrResult?.documentType ?? null,
           channel: reach.delegate ? 'delegate' : (upload.channel ?? 'dashboard'),
         },
+      });
+      // Fase 2C: its expiry is a deadline, kept in step with the document.
+      await syncDocumentDeadline(tx, {
+        orgId: reach.orgId,
+        documentId: id,
+        now: this.now(),
+        actorUserId: reach.userId,
       });
       return { documentId: id, versionId: version.id };
     });
@@ -1008,6 +1023,13 @@ export class CompanyDocumentService {
         // Names of the changed fields only, never their values.
         payload: { documentId: id, changedFields: changed },
       });
+      // Fase 2C: its expiry is a deadline, kept in step with the document.
+      await syncDocumentDeadline(tx, {
+        orgId: reach.orgId,
+        documentId: id,
+        now: this.now(),
+        actorUserId: reach.userId,
+      });
     });
     return this.get(who, id);
   }
@@ -1068,6 +1090,13 @@ export class CompanyDocumentService {
           ...(data ? { documentType: data.documentType, correctedFields } : {}),
         },
       });
+      // Fase 2C: its expiry is a deadline, kept in step with the document.
+      await syncDocumentDeadline(tx, {
+        orgId: reach.orgId,
+        documentId: id,
+        now: this.now(),
+        actorUserId: reach.userId,
+      });
     });
     return this.get(who, id);
   }
@@ -1088,6 +1117,13 @@ export class CompanyDocumentService {
         userId: reach.userId,
         eventType: 'DOCUMENT_ARCHIVED',
         payload: { documentId: id },
+      });
+      // Fase 2C: its expiry is a deadline, kept in step with the document.
+      await syncDocumentDeadline(tx, {
+        orgId: reach.orgId,
+        documentId: id,
+        now: this.now(),
+        actorUserId: reach.userId,
       });
     });
     return this.get(who, id);

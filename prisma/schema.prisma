@@ -45,6 +45,11 @@ model Tenant {
   logoUpdatedAt       DateTime?          @map("logo_updated_at") @db.Timestamptz
   /// The background of the Telegram Mini App (#rrggbb, dark enough for white text); null = default.
   miniAppBackground   String?            @map("miniapp_background")
+  /// Fase 2C: automatic notices to people born between quietFrom and quietTo (hours, Europe/Rome)
+  /// wait until quietTo; webhooks are not held.
+  quietHoursEnabled   Boolean            @default(true) @map("quiet_hours_enabled")
+  quietFrom           Int                @default(21) @map("quiet_from") @db.SmallInt
+  quietTo             Int                @default(8) @map("quiet_to") @db.SmallInt
   deactivatedAt       DateTime?          @map("deactivated_at")
   deletionScheduledAt DateTime?          @map("deletion_scheduled_at")
   createdAt           DateTime           @default(now()) @map("created_at")
@@ -68,6 +73,7 @@ model Tenant {
   documents           CompanyDocument[]
   practiceComments    PracticeComment[]
   documentVersions    CompanyDocumentVersion[]
+  notificationLogs    NotificationLog[]
   whatsappIdentities  WhatsappIdentity[]
   aiTraces            AiTrace[]
   conversationStates  ConversationState[]
@@ -202,6 +208,8 @@ model Practice {
   documentRequests DocumentRequest[]
   archiveDocuments CompanyDocument[]
   comments         PracticeComment[]
+  /// Fase 2C: the deadline that follows its «termine di presentazione», if any.
+  deadline         ComplianceDeadline?
 
   @@index([tenantId])
   @@index([tenantId, assignedTo])
@@ -400,12 +408,18 @@ model ComplianceDeadline {
   updatedAt  DateTime                 @updatedAt @map("updated_at")
 
   /// The entry of a sector register this deadline follows (its expiry), if any.
-  sectorRecordId String? @unique @map("sector_record_id") @db.Uuid
+  sectorRecordId    String? @unique @map("sector_record_id") @db.Uuid
+  /// Fase 2C: the archive document whose expiry it follows, if any.
+  companyDocumentId String? @unique @map("company_document_id") @db.Uuid
+  /// Fase 2C: the practice whose «termine di presentazione» it follows, if any.
+  practiceId        String? @unique @map("practice_id") @db.Uuid
 
-  tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  user         User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
-  sectorRecord SectorRecord?        @relation(fields: [sectorRecordId], references: [id], onDelete: Cascade)
-  reminders    ComplianceReminder[]
+  tenant          Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user            User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sectorRecord    SectorRecord?        @relation(fields: [sectorRecordId], references: [id], onDelete: Cascade)
+  companyDocument CompanyDocument?     @relation(fields: [companyDocumentId], references: [id], onDelete: Cascade)
+  practice        Practice?            @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  reminders       ComplianceReminder[]
 
   @@index([tenantId, status, dueDate])
   @@index([status, dueDate])
@@ -1122,6 +1136,8 @@ model CompanyDocument {
   uploader User?                    @relation("DocumentUploader", fields: [uploadedBy], references: [id], onDelete: SetNull)
   practice Practice?                @relation(fields: [practiceId], references: [id], onDelete: SetNull)
   versions CompanyDocumentVersion[]
+  /// Fase 2C: the deadline that follows its expiry, if any.
+  deadline ComplianceDeadline?
 
   @@index([orgId, archivedAt, createdAt])
   @@index([orgId, category])
@@ -1183,4 +1199,28 @@ model PracticeComment {
 
   @@index([tenantId, practiceId, createdAt])
   @@map("practice_comment")
+}
+
+/// Fase 2C: one line per delivery attempt of a notice to one recipient: what kind of notice, who,
+/// on which channel, how it went. Never the text, never the chat identifier.
+model NotificationLog {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  outboxMessageId String   @map("outbox_message_id") @db.Uuid
+  eventType       String   @map("event_type")
+  /// telegram, whatsapp, webhook, email
+  channel         String
+  /// The person reached, when the channel is a person's chat; null for a webhook.
+  userId          String?  @map("user_id") @db.Uuid
+  /// SENT, RETRY (a temporary error, tried again later), FAILED, DEFERRED (quiet hours)
+  outcome         String
+  /// Our own short error label; never message content.
+  error           String?
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([outboxMessageId])
+  @@map("notification_log")
 }

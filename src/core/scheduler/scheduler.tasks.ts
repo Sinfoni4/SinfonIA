@@ -60,13 +60,21 @@ export class ExportPracticesTask implements SchedulerTaskHandler {
   }
 }
 
-/** Daily compliance check: enqueues the 30/15/7/1-day and due-date reminders. */
+/**
+ * Daily compliance check: enqueues the 30/15/7/1-day and due-date reminders. Fase 2C: the
+ * deadlines that follow archive documents and practices are brought up to date first.
+ */
 export class ComplianceDeadlinesTask implements SchedulerTaskHandler {
   readonly type = 'CHECK_COMPLIANCE_DEADLINES' as const;
 
-  constructor(private readonly compliance: Pick<ComplianceService, 'sendDueReminders'>) {}
+  constructor(
+    private readonly compliance: Pick<ComplianceService, 'sendDueReminders'>,
+    private readonly reconcile?: (tenantId: string, now: Date) => Promise<Record<string, number>>,
+  ) {}
 
   async run({ tenant, now }: SchedulerTaskContext): Promise<Record<string, unknown>> {
-    return this.compliance.sendDueReminders({ tenantId: tenant.id, now });
+    const linked = this.reconcile ? await this.reconcile(tenant.id, now) : undefined;
+    const reminders = await this.compliance.sendDueReminders({ tenantId: tenant.id, now });
+    return linked ? { ...reminders, linked } : reminders;
   }
 }

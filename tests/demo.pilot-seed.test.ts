@@ -67,7 +67,17 @@ describe.runIf(Boolean(DATABASE_URL))('demo data of the pilot scenario', () => {
         ['SUBMITTED', 'under_review'],
       ].sort(),
     );
-    expect(await prisma.complianceDeadline.count({ where: { tenantId: first.companyId } })).toBe(4);
+    expect(
+      await prisma.complianceDeadline.count({
+        where: { tenantId: first.companyId, practiceId: null },
+      }),
+    ).toBe(4);
+    // Fase 2C: the term of the practice still open is a deadline too; those already sent closed.
+    expect(
+      await prisma.complianceDeadline.count({
+        where: { tenantId: first.companyId, practiceId: { not: null }, status: 'OPEN' },
+      }),
+    ).toBe(1);
     expect(await prisma.practiceAttachment.count({ where: { tenantId: first.companyId } })).toBe(1);
 
     const consultant = await prisma.user.findFirstOrThrow({

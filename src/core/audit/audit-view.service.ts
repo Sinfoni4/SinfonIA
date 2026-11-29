@@ -51,6 +51,12 @@ const SHOWN_FIELDS = [
   // Fase 2B: a practice saved as a draft; a withdrawn comment that was an internal note.
   'draft',
   'internal',
+  // Fase 2C: a deadline that follows a document or a practice («document», «practice»), and the
+  // quiet hours of the organization (on or off, first and last hour).
+  'source',
+  'quietHours',
+  'quietFrom',
+  'quietTo',
 ] as const;
 
 type ShownField = (typeof SHOWN_FIELDS)[number];

@@ -86,7 +86,21 @@ export type ComplianceDeadlineView = {
   notes: string | null;
   closedAt: string | null;
   createdAt: string;
+  /**
+   * Fase 2C: what the deadline follows, if anything: an archive document, a practice («termine di
+   * presentazione») or an entry of a sector register. Its date comes from there.
+   */
+  source: DeadlineSource | null;
 };
+
+export type DeadlineSource = { kind: 'document' | 'practice' | 'register'; id: string };
+
+function sourceOf(row: ComplianceDeadlineDTO): DeadlineSource | null {
+  if (row.companyDocumentId) return { kind: 'document', id: row.companyDocumentId };
+  if (row.practiceId) return { kind: 'practice', id: row.practiceId };
+  if (row.sectorRecordId) return { kind: 'register', id: row.sectorRecordId };
+  return null;
+}
 
 const MAX_TITLE_LENGTH = 200;
 const MAX_NOTES_LENGTH = 2000;
@@ -107,6 +121,7 @@ export function toDeadlineView(row: ComplianceDeadlineDTO, today: string): Compl
     notes: row.notes,
     closedAt: row.closedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
+    source: sourceOf(row),
   };
 }
 
