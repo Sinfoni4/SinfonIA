@@ -1,5 +1,6 @@
 import { permits } from '../../core/authz/authorization.service.js';
 import { parseComplianceCommand } from '../../core/compliance/compliance.commands.js';
+import { DuplicateDocumentError } from '../../core/documents/company-document.service.js';
 import {
   AttachmentRejectedError,
   DuplicateAttachmentError,
@@ -25,6 +26,7 @@ import { handleDevState } from '../telegram/commands/devstate.command.js';
 import { executeComplianceCommand } from '../telegram/compliance.command.js';
 import { formatPracticeCommandResult } from '../telegram/practice.command.formatter.js';
 import {
+  ARCHIVE_CHOICE_LABEL,
   formatAttachmentQuestion,
   parseAttachmentSelection,
   PENDING_FILE_TTL_MS,
@@ -117,6 +119,14 @@ export type ChatAnswer = {
   confirmTransition?: { practiceId: string; nextState: PracticeState };
 };
 
+/** Fase 2A: what the chat says of a file kept in the archive. */
+export type ArchivedDocument = {
+  title: string;
+  categoryLabel: string;
+  ocrStatus: string;
+  expiresOn: string | null;
+};
+
 export type ConversationDeps = {
   practiceService: Pick<PracticeApplicationService, 'executeCommand'> & {
     addAttachment?: PracticeApplicationService['addAttachment'];
@@ -126,6 +136,20 @@ export type ConversationDeps = {
   complianceService?: Pick<ComplianceService, 'listDeadlines' | 'createDeadline' | 'closeDeadline'>;
   /** AGX-06: the person's practices with an open document request, proposed first for a file. */
   practicesWithOpenRequests?: (input: { tenantId: string; userId: string }) => Promise<string[]>;
+  /**
+   * Fase 2A: keeps a chat file in the company's archive (read, proposed, to be checked). Offered
+   * among the choices for a file when the person may upload to the archive.
+   */
+  archiveDocument?: (
+    actor: Principal,
+    file: {
+      fileName: string;
+      content: Buffer;
+      hint?: string;
+      channel: string;
+      allowDuplicate?: boolean;
+    },
+  ) => Promise<ArchivedDocument>;
   /** The AI for free text; a ChatAnswer also says when it asked a question back. */
   handleMessage: (input: string, identity: ConversationIdentity) => Promise<string | ChatAnswer>;
   /**
@@ -752,6 +776,55 @@ export class ConversationService {
       }
     };
 
+    // Fase 2A: the company's archive as a place for a chat file, besides the practices.
+    const archiveOn =
+      Boolean(deps.archiveDocument) && featureOn('documents') && permits(dbUser, 'document.create');
+    const uploadToArchive = async (file: InboundFile, allowDuplicate = false) => {
+      if (!deps.archiveDocument) return;
+      try {
+        const content = await file.download();
+        const doc = await deps.archiveDocument(actor, {
+          fileName: file.fileName,
+          content,
+          hint: file.hint,
+          channel: this.channel.name,
+          allowDuplicate,
+        });
+        const [y, m, d] = (doc.expiresOn ?? '').split('-');
+        await reply(
+          `📁 Messo nell'archivio dell'azienda: «${doc.title}»\n` +
+            `Categoria proposta: ${doc.categoryLabel}` +
+            (doc.expiresOn ? `\nScadenza letta: ${d}/${m}/${y}` : '') +
+            (doc.ocrStatus === 'PENDING'
+              ? '\n⏳ La lettura del documento è in corso.'
+              : doc.ocrStatus === 'FAILED'
+                ? '\n⚠️ Non sono riuscito a leggerlo: i dati li inserirà una persona.'
+                : '') +
+            '\nÈ da verificare: categoria, date e dati li conferma una persona nella dashboard ' +
+            '(«Archivio»).',
+        );
+      } catch (err) {
+        if (err instanceof AttachmentRejectedError) {
+          await reply(formatAttachmentRejection(err));
+          return;
+        }
+        if (err instanceof DuplicateDocumentError) {
+          await this.savePendingFile(tenant.id, dbUser.id, file, {
+            stage: 'duplicate',
+            candidates: [],
+            suggested: false,
+            archive: true,
+          });
+          await reply(`⚠️ ${err.message}\nLo metto di nuovo nell'archivio?`, { buttons: YES_NO });
+          return;
+        }
+        deps.log?.error({ error: errorLabel(err), requestId }, 'Archive upload error');
+        await reply(
+          "⚠️ Si è verificato un errore durante l'acquisizione del documento. Riprova più tardi.",
+        );
+      }
+    };
+
     if (message.file) {
       if (!featureOn('documents')) {
         await reply(FEATURE_OFF);
@@ -784,6 +857,22 @@ export class ConversationService {
         : [];
       const target = resolveAttachmentTarget(practices, text, requested);
 
+      if (target.type === 'none' && archiveOn) {
+        // AGX-01: never kept without the person saying where, even when only the archive is left.
+        await this.savePendingFile(tenant.id, dbUser.id, file, {
+          stage: 'choose',
+          candidates: [],
+          suggested: true,
+          archive: true,
+        });
+        await reply(formatAttachmentQuestion([], true, true), {
+          buttons: [
+            { label: "✅ Sì, nell'archivio", answer: 'sì' },
+            { label: 'Annulla', answer: 'annulla' },
+          ],
+        });
+        return;
+      }
       if (target.type === 'none') {
         await reply(
           '📄 Ho ricevuto il tuo file, ma non ho trovato nessuna pratica a cui associarlo.\nCrea prima una pratica (es. "crea pratica Mario Rossi") e poi rimanda il file.',
@@ -795,14 +884,18 @@ export class ConversationService {
         stage: 'choose',
         candidates: target.candidates,
         suggested: target.suggested,
+        ...(archiveOn ? { archive: true } : {}),
       });
-      await reply(formatAttachmentQuestion(target.candidates, target.suggested), {
+      await reply(formatAttachmentQuestion(target.candidates, target.suggested, archiveOn), {
         buttons: [
           ...target.candidates.map((c, i) => ({
             label:
               target.suggested && i === 0 ? `✅ Sì, ${buttonLabel(c.name)}` : buttonLabel(c.name),
             answer: String(i + 1),
           })),
+          ...(archiveOn
+            ? [{ label: ARCHIVE_CHOICE_LABEL, answer: String(target.candidates.length + 1) }]
+            : []),
           { label: 'Annulla', answer: 'annulla' },
         ],
       });
@@ -814,7 +907,19 @@ export class ConversationService {
       await reply('⌛ Non riesco più a recuperare il file che avevi inviato: mandalo di nuovo.');
       return;
     }
-    if (pending?.record.stage === 'duplicate' && pending.record.practice) {
+    if (
+      pending?.record.stage === 'duplicate' &&
+      pending.record.archive &&
+      !pending.record.practice
+    ) {
+      await this.clearPendingFile(tenant.id, dbUser.id);
+      if (CONFIRMATION.test(trimmed) && archiveOn) {
+        await uploadToArchive(pending.file, true);
+        return;
+      }
+      await reply("Ok, il file non è stato messo di nuovo nell'archivio.");
+      if (!this.isCommand(trimmed)) return;
+    } else if (pending?.record.stage === 'duplicate' && pending.record.practice) {
       await this.clearPendingFile(tenant.id, dbUser.id);
       if (CONFIRMATION.test(trimmed)) {
         await uploadToPractice(pending.file, pending.record.practice, true);
@@ -824,10 +929,20 @@ export class ConversationService {
       if (!this.isCommand(trimmed)) return;
     } else if (pending) {
       const { candidates, suggested } = pending.record;
-      const selection = parseAttachmentSelection(trimmed, candidates.length, suggested);
+      const archive = pending.record.archive === true && archiveOn;
+      const selection = parseAttachmentSelection(
+        trimmed,
+        candidates.length + (archive ? 1 : 0),
+        suggested,
+      );
       if (selection === 'cancel') {
         await this.clearPendingFile(tenant.id, dbUser.id);
         await reply('Ok, il file non è stato associato a nessuna pratica.');
+        return;
+      }
+      if (archive && selection === candidates.length + 1) {
+        await this.clearPendingFile(tenant.id, dbUser.id);
+        await uploadToArchive(pending.file);
         return;
       }
       const chosen = typeof selection === 'number' ? candidates[selection - 1] : null;

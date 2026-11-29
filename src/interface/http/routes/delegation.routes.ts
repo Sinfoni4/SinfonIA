@@ -85,6 +85,8 @@ const IssueBodySchema = z
       .optional(),
     /** Fase 1C: the company profile of the grantor too. */
     profile: z.boolean().optional(),
+    /** Fase 2A: the archive of documents of the grantor too. */
+    documents: z.boolean().optional(),
   })
   .strict();
 const ReviewBodySchema = z
@@ -160,6 +162,7 @@ export const delegationRoutes: FastifyPluginCallback<DelegationRoutesDeps> = (ap
         validUntil: body.validUntil,
         registers: body.registers,
         profile: body.profile,
+        documents: body.documents,
       });
       return reply.status(201).send(ok(created));
     } catch (err: unknown) {

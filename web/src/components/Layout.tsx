@@ -12,6 +12,7 @@ import {
   Handshake,
   History,
   Inbox,
+  Archive,
   Layers,
   LayoutDashboard,
   LifeBuoy,
@@ -58,6 +59,12 @@ function sections(me: Me): NavGroup[] {
           to: '/scadenze',
           label: 'Scadenze',
           icon: <CalendarClock aria-hidden />,
+        }),
+        // Fase 2A: the company's archive; members see what they sent.
+        ...item(on('documents'), {
+          to: '/archivio',
+          label: 'Archivio',
+          icon: <Archive aria-hidden />,
         }),
         ...item(on('documents'), {
           to: '/verifica',

@@ -19,6 +19,10 @@ import { PermissionDeniedError } from '../../../core/authz/authorization.service
 import { CustomRoleError } from '../../../core/authz/custom-roles.service.js';
 import { PlatformAccessError } from '../../../core/authz/platform.js';
 import { DelegationError } from '../../../core/delegation/delegation.service.js';
+import {
+  CompanyDocumentError,
+  DuplicateDocumentError,
+} from '../../../core/documents/company-document.service.js';
 import { FeatureDisabledError } from '../../../core/features/features.js';
 import { ChannelLinkError } from '../../../core/identity/channel-link.service.js';
 import { ChatInviteError } from '../../../core/identity/chat-invite.service.js';
@@ -93,7 +97,9 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
     err instanceof NetworkError ||
     err instanceof DelegationError ||
     err instanceof SectorRecordError ||
-    err instanceof CompanyProfileError
+    err instanceof CompanyProfileError ||
+    err instanceof CompanyDocumentError ||
+    err instanceof DuplicateDocumentError
   ) {
     return { statusCode: err.statusCode, code: err.code, message: err.message };
   }

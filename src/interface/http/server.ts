@@ -22,6 +22,7 @@ import { attachmentReviewRoutes } from './routes/attachment-review.routes.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { complianceRoutes } from './routes/compliance.routes.js';
 import { delegationRoutes } from './routes/delegation.routes.js';
+import { documentRoutes } from './routes/document.routes.js';
 import { membersRoutes } from './routes/members.routes.js';
 import { networkRoutes } from './routes/network.routes.js';
 import { organizationRoutes } from './routes/organization.routes.js';
@@ -40,6 +41,7 @@ import type { AITracer } from '../../ai/tracing/ai.tracer.js';
 import type { PrincipalResolver } from '../../core/authz/authorization.service.js';
 import type { Permission } from '../../core/authz/permissions.js';
 import type { ComplianceService } from '../../core/compliance/compliance.service.js';
+import type { CompanyDocumentService } from '../../core/documents/company-document.service.js';
 import type { ChannelLinkService } from '../../core/identity/channel-link.service.js';
 import type { ChatInviteService } from '../../core/identity/chat-invite.service.js';
 import type { LoginService } from '../../core/identity/login.service.js';
@@ -92,6 +94,8 @@ export type ServerDeps = {
   appChat?: AppChat;
   /** The attachment storage, for the logos of the organizations; the logo routes need it. */
   storage?: StorageService;
+  /** Fase 2A: the archive of documents (the one shared with the chat); built here otherwise. */
+  documentService?: CompanyDocumentService;
 };
 
 /** Access tokens issued by a login session last 10 minutes (§5, D7). */
@@ -232,6 +236,13 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
     void app.register(delegationRoutes, {
       prisma: deps.prisma,
       practiceService: deps.practiceService,
+    });
+    // Fase 2A: the archive of the company's documents.
+    void app.register(documentRoutes, {
+      prisma: deps.prisma,
+      ...(storage ? { storage } : {}),
+      maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
+      ...(deps.documentService ? { documentService: deps.documentService } : {}),
     });
     void app.register(organizationRoutes, {
       prisma: deps.prisma,

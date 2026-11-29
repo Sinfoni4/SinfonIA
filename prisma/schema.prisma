@@ -65,6 +65,8 @@ model Tenant {
   sectorVersions      SectorRecordVersion[]
   profileVersions     CompanyProfileVersion[]
   profileReviews      CompanyProfileReview[]
+  documents           CompanyDocument[]
+  documentVersions    CompanyDocumentVersion[]
   whatsappIdentities  WhatsappIdentity[]
   aiTraces            AiTrace[]
   conversationStates  ConversationState[]
@@ -134,6 +136,7 @@ model User {
   sectorVersions      SectorRecordVersion[]
   profileVersions     CompanyProfileVersion[]
   profileReviews      CompanyProfileReview[]
+  uploadedDocuments   CompanyDocument[]        @relation("DocumentUploader")
   whatsappIdentity    WhatsappIdentity?
   conversationState   ConversationState?
   memberships         Membership[]
@@ -178,6 +181,7 @@ model Practice {
   holder           User?                @relation("PracticeHolder", fields: [holderUserId], references: [id], onDelete: SetNull)
   attachments      PracticeAttachment[]
   documentRequests DocumentRequest[]
+  archiveDocuments CompanyDocument[]
 
   @@index([tenantId])
   @@index([tenantId, assignedTo])
@@ -1046,4 +1050,94 @@ model CompanyProfileReview {
   @@index([orgId, createdAt])
   @@index([versionId])
   @@map("company_profile_review")
+}
+
+/// Fase 2A: whether a document of the archive was checked by a person of the company (or a
+/// delegate): never by the reader on its own.
+enum DocumentVerification {
+  TO_REVIEW
+  VERIFIED
+  REJECTED
+}
+
+/// Fase 2A: who sees a document of the archive. ADMINS: only who has `document.confidential`
+/// (never members, operators or delegates).
+enum DocumentVisibility {
+  ORGANIZATION
+  ADMINS
+}
+
+/// Fase 2A: a document of the company's archive, with or without a practice. Its files are the
+/// versions; the document is archived, never deleted (retention rules still to be decided).
+model CompanyDocument {
+  id              String               @id @default(uuid()) @db.Uuid
+  orgId           String               @map("org_id") @db.Uuid
+  title           String
+  /// A category of src/modules/document-categories.ts, validated by the application.
+  category        String
+  documentDate    DateTime?            @map("document_date") @db.Date
+  expiresOn       DateTime?            @map("expires_on") @db.Date
+  /// Where it came from: dashboard, telegram, whatsapp, delegate.
+  source          String
+  uploadedBy      String?              @map("uploaded_by") @db.Uuid
+  /// The organization that uploaded it through a delegation, if any.
+  actorOrgId      String?              @map("actor_org_id") @db.Uuid
+  verification    DocumentVerification @default(TO_REVIEW)
+  verifiedAt      DateTime?            @map("verified_at")
+  verifiedBy      String?              @map("verified_by") @db.Uuid
+  rejectionReason String?              @map("rejection_reason")
+  visibility      DocumentVisibility   @default(ORGANIZATION)
+  /// Informative: until when it is to be kept; nothing is deleted automatically.
+  retainUntil     DateTime?            @map("retain_until") @db.Date
+  practiceId      String?              @map("practice_id") @db.Uuid
+  notes           String?
+  currentVersion  Int                  @default(1) @map("current_version")
+  archivedAt      DateTime?            @map("archived_at")
+  archivedBy      String?              @map("archived_by") @db.Uuid
+  archiveReason   String?              @map("archive_reason")
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime             @updatedAt @map("updated_at")
+
+  org      Tenant                   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  uploader User?                    @relation("DocumentUploader", fields: [uploadedBy], references: [id], onDelete: SetNull)
+  practice Practice?                @relation(fields: [practiceId], references: [id], onDelete: SetNull)
+  versions CompanyDocumentVersion[]
+
+  @@index([orgId, archivedAt, createdAt])
+  @@index([orgId, category])
+  @@index([orgId, expiresOn])
+  @@index([orgId, uploadedBy])
+  @@map("company_document")
+}
+
+/// Fase 2A: one file of a document of the archive. A new file is a new version; the earlier ones
+/// stay downloadable. What was read stays in `ocrResult`; what a person confirmed in
+/// `validatedData`.
+model CompanyDocumentVersion {
+  id            String    @id @default(uuid()) @db.Uuid
+  orgId         String    @map("org_id") @db.Uuid
+  documentId    String    @map("document_id") @db.Uuid
+  version       Int
+  fileName      String    @map("file_name")
+  mimeType      String    @map("mime_type")
+  fileSize      Int       @map("file_size")
+  storagePath   String    @map("storage_path")
+  contentHash   String    @map("content_hash")
+  ocrStatus     OcrStatus @default(PENDING) @map("ocr_status")
+  ocrResult     Json?     @map("ocr_result")
+  /// Mean confidence of the OCR, 0-100; null when no OCR was needed or it failed.
+  ocrConfidence Float?    @map("ocr_confidence")
+  validatedData Json?     @map("validated_data")
+  validatedAt   DateTime? @map("validated_at")
+  validatedBy   String?   @map("validated_by") @db.Uuid
+  uploadedBy    String?   @map("uploaded_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  org      Tenant          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  document CompanyDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, version])
+  @@index([orgId, contentHash])
+  @@index([orgId, ocrStatus])
+  @@map("company_document_version")
 }

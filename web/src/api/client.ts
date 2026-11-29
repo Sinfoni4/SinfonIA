@@ -142,6 +142,12 @@ const EXPLAINED_CODES = new Set([
   'CHANNEL_LINK_FAILED',
   'ORGANIZATION_SETTINGS_INVALID',
   'COMPANY_IDENTIFIERS_INVALID',
+  // Fase 2A: the archive of documents.
+  'DOCUMENT_INVALID',
+  'DUPLICATE_DOCUMENT',
+  'DOCUMENT_ARCHIVED',
+  'DOCUMENT_CHANGED',
+  'DOCUMENTS_NOT_DELEGATED',
 ]);
 
 /** A message the person can act on, in Italian, for an error of the API. */

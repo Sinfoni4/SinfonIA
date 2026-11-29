@@ -138,6 +138,14 @@ export function coversProfile(scope: unknown): boolean {
   return Array.isArray(types) && types.includes(PROFILE_TYPE);
 }
 
+/** Fase 2A: the archive of documents of the grantor (read, upload, update, check, export). */
+const DOCUMENTS_TYPE = 'documents';
+
+export function coversDocuments(scope: unknown): boolean {
+  const types = (scope as { types?: unknown } | null)?.types;
+  return Array.isArray(types) && types.includes(DOCUMENTS_TYPE);
+}
+
 export function registersOf(scope: unknown): string[] {
   const types = (scope as { types?: unknown } | null)?.types;
   return Array.isArray(types)
@@ -165,6 +173,8 @@ export type IssuedGrant = {
   registers: GrantRegister[];
   /** Whether the company profile of the grantor is covered (Fase 1C). */
   profile: boolean;
+  /** Whether the archive of documents of the grantor is covered (Fase 2A). */
+  documents: boolean;
   validFrom: Date;
   validUntil: Date;
   state: GrantState;
@@ -205,6 +215,7 @@ function toIssued(g: GrantRow, now: Date): IssuedGrant {
     operations: g.operations,
     registers: registerViews(g.scope),
     profile: coversProfile(g.scope),
+    documents: coversDocuments(g.scope),
     validFrom: g.validFrom,
     validUntil: g.validUntil,
     state: grantState(g, now),
@@ -245,6 +256,8 @@ export async function issueGrant(
     registers?: readonly string[];
     /** Whether the company profile of the grantor is covered too (Fase 1C). */
     profile?: boolean;
+    /** Whether the archive of documents of the grantor is covered too (Fase 2A). */
+    documents?: boolean;
   },
 ): Promise<{ id: string }> {
   const operations = checkDelegation(input.operations, input.validUntil);
@@ -310,6 +323,7 @@ export async function issueGrant(
             'practices',
             ...registers.map((r) => `${REGISTER_PREFIX}${r}`),
             ...(input.profile ? [PROFILE_TYPE] : []),
+            ...(input.documents ? [DOCUMENTS_TYPE] : []),
           ],
         },
         operations,
@@ -480,6 +494,8 @@ export type ReceivedGrant = {
   registers: GrantRegister[];
   /** Whether the company profile of the grantor is covered (Fase 1C). */
   profile: boolean;
+  /** Whether the archive of documents of the grantor is covered (Fase 2A). */
+  documents: boolean;
   validUntil: Date;
   state: GrantState;
   /** Whether the person asking can use it now. */
@@ -516,6 +532,7 @@ export async function listReceivedGrants(
       operations: g.operations,
       registers: registerViews(g.scope),
       profile: coversProfile(g.scope),
+      documents: coversDocuments(g.scope),
       validUntil: g.validUntil,
       state,
       usable,
@@ -603,6 +620,8 @@ export type DelegatedAccess = {
   registers: string[];
   /** Whether it covers the company profile of the grantor (Fase 1C). */
   profile: boolean;
+  /** Whether it covers the archive of documents of the grantor (Fase 2A). */
+  documents: boolean;
   validUntil: Date;
 };
 
@@ -661,6 +680,7 @@ export async function resolveDelegatedAccess(
     operations: grant.operations,
     registers: registersOf(grant.scope),
     profile: coversProfile(grant.scope),
+    documents: coversDocuments(grant.scope),
     validUntil: grant.validUntil,
   };
 }

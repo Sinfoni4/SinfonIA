@@ -94,14 +94,31 @@ export function parseAttachmentSelection(
   return choice >= 1 && choice <= candidateCount ? choice : null;
 }
 
+/** Fase 2A: the line offering the archive, numbered after the practices. */
+export const ARCHIVE_CHOICE_LABEL = "📁 Archivio dell'azienda";
+
+/**
+ * @param archive Fase 2A: the company's archive is offered after the practices (its number is
+ *   the last one); with no practice it is the only choice, proposed with «sì».
+ */
 export function formatAttachmentQuestion(
   candidates: AttachmentCandidate[],
   suggested = false,
+  archive = false,
 ): string {
-  const lines = candidates.map((c, i) => `${i + 1}) ${c.name} (${c.status})`);
+  if (candidates.length === 0 && archive) {
+    return [
+      "📄 Ho ricevuto il file. Non hai pratiche aperte: lo metto nell'archivio dell'azienda?",
+      'Rispondi «sì», oppure "annulla".',
+    ].join('\n');
+  }
+  const lines = [
+    ...candidates.map((c, i) => `${i + 1}) ${c.name} (${c.status})`),
+    ...(archive ? [`${candidates.length + 1}) ${ARCHIVE_CHOICE_LABEL}`] : []),
+  ];
   const [first] = candidates;
   if (suggested && first) {
-    if (candidates.length === 1) {
+    if (candidates.length === 1 && !archive) {
       return [
         `📄 Ho ricevuto il file. Lo associo alla pratica «${first.name}»?`,
         'Rispondi «sì», oppure "annulla".',
@@ -109,13 +126,17 @@ export function formatAttachmentQuestion(
     }
     return [
       `📄 Ho ricevuto il file. Lo associo alla pratica «${first.name}»?`,
-      "Rispondi «sì», oppure scegli un'altra pratica con il numero:",
+      archive
+        ? "Rispondi «sì», oppure scegli un'altra pratica o l'archivio con il numero:"
+        : "Rispondi «sì», oppure scegli un'altra pratica con il numero:",
       ...lines,
       'Per non associarlo rispondi "annulla".',
     ].join('\n');
   }
   return [
-    '📄 Ho ricevuto il file. A quale pratica lo associo?',
+    archive
+      ? "📄 Ho ricevuto il file. A quale pratica lo associo, o lo metto nell'archivio?"
+      : '📄 Ho ricevuto il file. A quale pratica lo associo?',
     ...lines,
     'Rispondi con il numero, oppure "annulla".',
   ].join('\n');
@@ -152,6 +173,11 @@ const PendingFileSchema = z.object({
   suggested: z.boolean(),
   /** `duplicate`: the practice chosen, waiting for «sì» to send the file again. */
   practice: CandidateSchema.optional(),
+  /**
+   * Fase 2A: the company's archive is offered after the candidates (`choose`), or is where the
+   * file already is (`duplicate` without a practice).
+   */
+  archive: z.boolean().optional(),
   expiresAt: z.number(),
 });
 

@@ -22,6 +22,8 @@ export type IssuedGrant = {
   registers?: GrantRegister[];
   /** Fase 1C: the company profile is covered (missing on older APIs: no). */
   profile?: boolean;
+  /** Fase 2A: the archive of documents is covered (missing on older APIs: no). */
+  documents?: boolean;
   validFrom: string;
   validUntil: string;
   state: GrantState;
@@ -36,6 +38,7 @@ export type ReceivedGrant = {
   operations: GrantOperation[];
   registers?: GrantRegister[];
   profile?: boolean;
+  documents?: boolean;
   validUntil: string;
   state: GrantState;
   usable: boolean;
