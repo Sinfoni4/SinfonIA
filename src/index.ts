@@ -26,10 +26,7 @@ import {
 import { ComplianceService } from './core/compliance/compliance.service.js';
 import { GrantExpiringHandler } from './core/delegation/grant-reminders.js';
 import { expireDemoAccounts, startDemo } from './core/demo/demo-access.js';
-import {
-  CompanyDocumentService,
-  DOCUMENT_OCR,
-} from './core/documents/company-document.service.js';
+import { CompanyDocumentService, DOCUMENT_OCR } from './core/documents/company-document.service.js';
 import { SimulatedEmailSender } from './core/email/email.sender.js';
 import { ChannelLinkService } from './core/identity/channel-link.service.js';
 import { ChatInviteService } from './core/identity/chat-invite.service.js';
