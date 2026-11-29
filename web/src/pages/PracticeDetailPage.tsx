@@ -11,6 +11,7 @@ import {
   isMine,
   kindLabel,
   OCR_LABELS,
+  isClosed,
   PRIORITIES,
   PRIORITY_LABELS,
   WAITING_LABEL,
@@ -300,7 +301,7 @@ export function PracticeDetailPage({ me }: { me: Me }) {
           </p>
         )}
         {/* Fase 2B: the priority, for who may set it. */}
-        {p.actions?.prioritize && (
+        {p.actions?.prioritize && !isClosed(p.status) && (
           <div className="actions">
             <label htmlFor="priority">Priorità</label>
             <select
@@ -387,6 +388,8 @@ export function PracticeDetailPage({ me }: { me: Me }) {
             ['document-requests', id],
             ['attachments', id],
             ['checklist', id],
+            // Fase 2B: an open request makes the practice wait for the company.
+            ['practice', id],
           ]}
         />
       )}

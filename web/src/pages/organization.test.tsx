@@ -152,6 +152,43 @@ describe('activity helpers', () => {
         }),
       ),
     ).toBe('Pratica «pratica eliminata»: da aperta a in verifica (validata)');
+    // Fase 2B: «ad» before a vowel a, drafts, priority and notes.
+    expect(
+      describeEvent(
+        event({
+          type: 'PRACTICE_STATE_CHANGED',
+          practice: { id: 'p', name: 'PAC' },
+          details: { from: 'DRAFT', to: 'CREATED' },
+        }),
+      ),
+    ).toBe('Pratica «PAC»: da bozza ad aperta');
+    expect(
+      describeEvent(
+        event({
+          type: 'PRACTICE_PRIORITY_CHANGED',
+          practice: { id: 'p', name: 'PAC' },
+          details: { from: 'NORMAL', to: 'HIGH' },
+        }),
+      ),
+    ).toBe('Pratica «PAC»: priorità da normale ad alta');
+    expect(
+      describeEvent(
+        event({
+          type: 'PRACTICE_CREATED',
+          practice: { id: 'p', name: 'PAC' },
+          details: { draft: true },
+        }),
+      ),
+    ).toBe('Pratica «PAC» salvata come bozza per giulia@coop.it');
+    expect(
+      describeEvent(
+        event({
+          type: 'PRACTICE_COMMENT_WITHDRAWN',
+          practice: { id: 'p', name: 'PAC' },
+          details: { internal: true },
+        }),
+      ),
+    ).toBe('Nota interna ritirata sulla pratica «PAC»');
     expect(
       describeEvent(
         event({ type: 'EXPORT_GENERATED', period: 'month', details: { channel: 'web', rows: 1 } }),

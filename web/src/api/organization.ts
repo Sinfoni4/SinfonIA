@@ -318,6 +318,11 @@ function stateName(value: unknown): string {
     : String(value);
 }
 
+/** «a» before a word, «ad» before one starting with «a» (ad annullata, ad alta). */
+function toWord(word: string): string {
+  return `${/^a/i.test(word) ? 'ad' : 'a'} ${word}`;
+}
+
 /** Fase 2B: a priority in Italian, lower case. */
 function priorityName(value: unknown): string {
   return typeof value === 'string' && value in PRIORITY_LABELS
@@ -430,7 +435,7 @@ export function describeEvent(event: AuditEvent): string {
         : `Pratica ${practice} ${what}`;
     }
     case 'PRACTICE_PRIORITY_CHANGED':
-      return `Pratica ${practice}: priorità da ${priorityName(d.from)} a ${priorityName(d.to)}`;
+      return `Pratica ${practice}: priorità da ${priorityName(d.from)} ${toWord(priorityName(d.to))}`;
     case 'PRACTICE_COMMENT_ADDED':
       return `Commento sulla pratica ${practice}${channel}`;
     case 'PRACTICE_NOTE_ADDED':
@@ -440,7 +445,7 @@ export function describeEvent(event: AuditEvent): string {
         ? `Nota interna ritirata sulla pratica ${practice}`
         : `Commento ritirato sulla pratica ${practice}`;
     case 'PRACTICE_STATE_CHANGED':
-      return `Pratica ${practice}: da ${stateName(d.from)} a ${stateName(d.to)}`;
+      return `Pratica ${practice}: da ${stateName(d.from)} ${toWord(stateName(d.to))}`;
     case 'PRACTICE_DELETED':
       return `Pratica ${practice} eliminata`;
     case 'ATTACHMENT_EXPECTED_SET':
