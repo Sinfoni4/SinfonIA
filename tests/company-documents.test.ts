@@ -377,6 +377,18 @@ describe.runIf(Boolean(DATABASE_URL))('archive of documents with PostgreSQL', ()
       verification: 'VERIFIED',
       validated: { documentType: 'certificate', fields: { holderName: `Azienda ${run}` } },
     });
+    // The confirmed fields come back in the order of the form, whatever the database keeps.
+    const again = await call('GET', `/documents/${ids.bio}`, as('admin'));
+    const validated = again.body!.data.validated as { fields: Record<string, unknown> };
+    expect(Object.keys(validated.fields)).toEqual([
+      'category',
+      'title',
+      'issuer',
+      'holderName',
+      'certificateNumber',
+      'issueDate',
+      'expiryDate',
+    ]);
     const audit = await prisma.auditLog.findFirst({
       where: { tenantId: org.farm, eventType: 'DOCUMENT_VERIFIED' },
     });
