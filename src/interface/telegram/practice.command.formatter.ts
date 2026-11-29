@@ -1,3 +1,5 @@
+import { CLOSED_STATES, practiceStateLabel } from '../../core/workflow/state-machine.js';
+
 import type { ChecklistState } from '../../core/practice/document-checklist.js';
 import type {
   ChatFileState,
@@ -8,7 +10,9 @@ import type { PracticeState } from '../../core/types/workflow.types.js';
 
 /** The verb of a transition, as in «vuoi davvero validarla?». */
 export const TRANSITION_VERBS: Record<PracticeState, string> = {
-  CREATED: 'riportare a «creata»',
+  DRAFT: 'riportare a bozza',
+  CREATED: 'aprire',
+  CANCELLED: 'annullare',
   VALIDATED: 'validare',
   SUBMITTED: 'segnare come inviata',
   FAILED: 'segnare come non riuscita',
@@ -16,7 +20,15 @@ export const TRANSITION_VERBS: Record<PracticeState, string> = {
 };
 
 /** States that cannot be changed any more. */
-export const FINAL_STATES: ReadonlySet<PracticeState> = new Set(['COMPLETED', 'FAILED']);
+export const FINAL_STATES: ReadonlySet<PracticeState> = new Set(CLOSED_STATES);
+
+/**
+ * Fase 2B: the state in the words of the specification, with «in attesa dell'azienda» when an
+ * open request waits for documents.
+ */
+export function stateText(p: { status: PracticeState; waitingOnCompany?: boolean }): string {
+  return practiceStateLabel(p.status) + (p.waitingOnCompany ? ", in attesa dell'azienda" : '');
+}
 
 function shortDate(date: Date): string {
   return date.toISOString().slice(0, 10).split('-').reverse().join('/');
@@ -97,7 +109,7 @@ export function formatPracticeCommandResult(result: PracticeCommandResult): stri
     }
 
     case 'status':
-      return `📋 Stato pratica ${result.practice.name}: ${result.practice.status}`;
+      return `📋 Stato pratica ${result.practice.name}: ${stateText(result.practice)}`;
 
     case 'confirm_delete':
       return (
@@ -136,7 +148,7 @@ export function formatPracticeCommandResult(result: PracticeCommandResult): stri
     case 'org_list': {
       if (result.total === 0) return "🏢 Nessuna pratica nell'azienda";
       const list = result.practices
-        .map((p) => `- ${p.name}: ${p.status}${p.own ? ' (tua)' : ''}`)
+        .map((p) => `- ${p.name}: ${stateText(p)}${p.own ? ' (tua)' : ''}`)
         .join('\n');
       const more =
         result.page < result.totalPages
@@ -150,13 +162,13 @@ export function formatPracticeCommandResult(result: PracticeCommandResult): stri
 
     case 'org_status':
       return (
-        `🏢 Stato pratica ${result.practice.name}: ${result.practice.status}` +
+        `🏢 Stato pratica ${result.practice.name}: ${stateText(result.practice)}` +
         (result.own ? ' (tua)' : '')
       );
 
     case 'ambiguous': {
       const list = result.practices
-        .map((p) => `- ${p.name}: ${p.status}, creata il ${shortDate(p.createdAt)}`)
+        .map((p) => `- ${p.name}: ${stateText(p)}, creata il ${shortDate(p.createdAt)}`)
         .join('\n');
       return (
         `⚠️ Nell'azienda ci sono ${result.practices.length} pratiche chiamate ${result.name}:\n` +
@@ -169,12 +181,32 @@ export function formatPracticeCommandResult(result: PracticeCommandResult): stri
 
     case 'confirm_transition':
       return (
-        `⚠️ La pratica ${result.practice.name} (${result.practice.status}) non è tua.\n` +
+        `⚠️ La pratica ${result.practice.name} (${stateText(result.practice)}) non è tua.\n` +
         `Vuoi davvero ${TRANSITION_VERBS[result.nextState]} questa pratica? ` +
         'Rispondi «sì» per confermare, qualsiasi altra risposta annulla.'
       );
 
     case 'transitioned':
-      return `✅ Pratica ${result.practice.name}: ${result.practice.status}`;
+      return `✅ Pratica ${result.practice.name}: ${stateText(result.practice)}`;
+
+    case 'cancel_needs_reason':
+      return (
+        `✍️ Per annullare la pratica ${result.name} scrivi anche il motivo, così:\n` +
+        `«annulla pratica ${result.name}: motivo»`
+      );
+
+    case 'cancel_closed':
+      return `ℹ️ La pratica ${result.practice.name} è già chiusa (${stateText(result.practice)}).`;
+
+    case 'confirm_cancel':
+      return (
+        `🚫 Vuoi davvero annullare la pratica ${result.practice.name}?\n` +
+        `Motivo: ${result.reason}\n` +
+        'La pratica resta con i suoi documenti, ma non si potrà più cambiarne lo stato. ' +
+        "Rispondi «sì» per confermare, qualsiasi altra risposta lascia tutto com'è."
+      );
+
+    case 'cancelled':
+      return `🚫 Pratica ${result.practice.name} annullata.`;
   }
 }

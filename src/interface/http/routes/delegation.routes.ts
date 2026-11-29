@@ -32,6 +32,11 @@ import {
   listDelegatedOpenRequests,
   listDocumentRequests,
 } from '../../../core/practice/document-request.js';
+import {
+  addPracticeComment,
+  listPracticeComments,
+  withdrawPracticeComment,
+} from '../../../core/practice/practice-comment.service.js';
 import { moduleOfTenant, setPracticeSubState } from '../../../core/practice/practice-module.js';
 import { deadlineCategoriesOf } from '../../../modules/registry.js';
 import { requirePermission } from '../auth/guards.js';
@@ -42,6 +47,7 @@ import {
   DocumentRequestBodySchema,
   DocumentRequestFulfilBodySchema,
   PracticeAttachmentQuerySchema,
+  PracticeCommentBodySchema,
   PracticeCreateBodySchema,
   PracticeExportBodySchema,
   PracticeListQuerySchema,
@@ -98,6 +104,7 @@ const ReviewBodySchema = z
   .strict();
 const IdSchema = z.object({ id: z.string().uuid() });
 const PracticeParamsSchema = z.object({ id: z.string().uuid(), practiceId: z.string().uuid() });
+const CommentParamsSchema = PracticeParamsSchema.extend({ commentId: z.string().uuid() });
 const AttachmentParamsSchema = PracticeParamsSchema.extend({ attachmentId: z.string().uuid() });
 const RequestParamsSchema = PracticeParamsSchema.extend({ requestId: z.string().uuid() });
 /** AGX-04: a practice opened through a delegation: name, kind and fields, never an owner. */
@@ -319,6 +326,8 @@ export const delegationRoutes: FastifyPluginCallback<DelegationRoutesDeps> = (ap
       const result = await deps.practiceService.listPracticesPaginated({
         tenantId: a.grantorOrgId,
         status: query.status,
+        priority: query.priority,
+        waiting: query.waiting,
         search: query.search,
         page: query.page,
         limit: query.limit,
@@ -357,6 +366,7 @@ export const delegationRoutes: FastifyPluginCallback<DelegationRoutesDeps> = (ap
         return reply.send(
           ok({
             ...practice,
+            waitingOnCompany: await deps.practiceService.isWaiting(a.grantorOrgId, practiceId),
             attachments,
             // AGX-05: what is still missing, to check or rejected.
             checklist: await practiceChecklist(deps.prisma, {
@@ -398,6 +408,79 @@ export const delegationRoutes: FastifyPluginCallback<DelegationRoutesDeps> = (ap
           to: body.nextState,
         });
         return reply.send(ok(practice));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // Fase 2B: comments and internal notes of the grantor's practices. Who works through a
+  // delegation reads and writes the notes too; each use is recorded like the other accesses.
+  const delegatedActor = (a: DelegatedAccess, userId: string, orgId: string) => ({
+    tenantId: a.grantorOrgId,
+    userId,
+    notes: true,
+    actorOrgId: orgId,
+  });
+
+  app.get(
+    '/grants/:id/practices/:practiceId/comments',
+    { config: { permission: 'grant.use' } },
+    async (req, reply) => {
+      try {
+        const { id, practiceId } = PracticeParamsSchema.parse(req.params);
+        const { access: a, userId, orgId } = await access(req, id, 'READ');
+        await deps.practiceService.getPractice({ tenantId: a.grantorOrgId, practiceId });
+        const comments = await listPracticeComments(
+          deps.prisma,
+          delegatedActor(a, userId, orgId),
+          practiceId,
+        );
+        await auditDelegatedUse(deps.prisma, a, userId, 'comments', { practiceId });
+        return reply.send(ok(comments));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.post(
+    '/grants/:id/practices/:practiceId/comments',
+    { config: { permission: 'grant.use' } },
+    async (req, reply) => {
+      try {
+        const { id, practiceId } = PracticeParamsSchema.parse(req.params);
+        const { access: a, userId, orgId } = await access(req, id, 'UPDATE');
+        await deps.practiceService.getPractice({ tenantId: a.grantorOrgId, practiceId });
+        const body = PracticeCommentBodySchema.parse(req.body);
+        const created = await addPracticeComment(deps.prisma, delegatedActor(a, userId, orgId), {
+          practiceId,
+          body: body.body,
+          internal: body.internal,
+          channel: 'delegate',
+        });
+        await auditDelegatedUse(deps.prisma, a, userId, 'comment', { practiceId });
+        return reply.status(201).send(ok(created));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.post(
+    '/grants/:id/practices/:practiceId/comments/:commentId/withdraw',
+    { config: { permission: 'grant.use' } },
+    async (req, reply) => {
+      try {
+        const { id, practiceId, commentId } = CommentParamsSchema.parse(req.params);
+        const { access: a, userId, orgId } = await access(req, id, 'UPDATE');
+        const withdrawn = await withdrawPracticeComment(
+          deps.prisma,
+          delegatedActor(a, userId, orgId),
+          { practiceId, commentId },
+        );
+        await auditDelegatedUse(deps.prisma, a, userId, 'comment_withdraw', { practiceId });
+        return reply.send(ok(withdrawn));
       } catch (err: unknown) {
         return sendError(reply, err);
       }

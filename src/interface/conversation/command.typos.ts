@@ -23,6 +23,7 @@ const COMMANDS: CommandSpec[] = [
   { phrase: 'lista scadenze', readOnly: true },
   { phrase: 'crea pratica', readOnly: false },
   { phrase: 'elimina pratica', readOnly: false },
+  { phrase: 'annulla pratica', readOnly: false },
   { phrase: 'valida pratica azienda', readOnly: false },
   { phrase: 'completa pratica azienda', readOnly: false },
   { phrase: 'nuova scadenza', readOnly: false },

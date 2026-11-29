@@ -56,7 +56,7 @@ export class DocumentRequestDueTask implements SchedulerTaskHandler {
         status: 'OPEN',
         dueDate: { lte: soon },
         remindedDueAt: null,
-        practice: { status: { notIn: ['COMPLETED', 'FAILED'] } },
+        practice: { status: { notIn: ['COMPLETED', 'FAILED', 'CANCELLED'] } },
       },
       select: {
         id: true,

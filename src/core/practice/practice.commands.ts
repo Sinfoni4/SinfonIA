@@ -20,7 +20,11 @@ export type PracticeCommand =
   // command on another person's practice (C2) or proposed by the AI (S02).
   | { type: 'CONFIRM_TRANSITION'; payload: { practiceId: string; nextState: PracticeState } }
   // Never parsed from text: sent by the chat after the person confirms a deletion (S05).
-  | { type: 'CONFIRM_DELETE'; payload: { practiceId: string } };
+  | { type: 'CONFIRM_DELETE'; payload: { practiceId: string } }
+  // Fase 2B: «annulla pratica <nome>: <motivo>»; the reason is required (null: asked for).
+  | { type: 'CANCEL_PRACTICE'; payload: { name: string; reason: string | null } }
+  // Never parsed from text: sent by the chat after the person confirms a cancellation.
+  | { type: 'CONFIRM_CANCEL'; payload: { practiceId: string; reason: string } };
 
 /** States a practice can be moved to with a chat command. */
 export type ChatTransition = Extract<PracticeState, 'VALIDATED' | 'COMPLETED'>;
@@ -54,6 +58,18 @@ export function parsePracticeCommand(input: string): PracticeCommand | null {
   for (const [prefix, nextState] of ORG_TRANSITIONS) {
     const name = extractAfterPrefix(trimmed, prefix);
     if (name !== null) return { type: 'TRANSITION_ORG_PRACTICE', payload: { name, nextState } };
+  }
+
+  // Fase 2B: «annulla pratica X: motivo» or «annulla pratica X perché motivo».
+  const toCancel = extractAfterPrefix(trimmed, 'annulla pratica ');
+  if (toCancel !== null) {
+    const split = /^(.+?)\s*(?::|\s+perch[eé]\s+)\s*(.+)$/i.exec(toCancel);
+    const name = (split?.[1] ?? toCancel).trim();
+    const reason = split?.[2]?.trim() ?? '';
+    return {
+      type: 'CANCEL_PRACTICE',
+      payload: { name, reason: reason.length >= 3 ? reason.slice(0, 500) : null },
+    };
   }
 
   const createName = extractAfterPrefix(trimmed, 'crea pratica ');

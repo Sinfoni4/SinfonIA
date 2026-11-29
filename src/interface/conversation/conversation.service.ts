@@ -301,8 +301,10 @@ type PendingTransition = {
   tenantId: string;
   practiceId: string;
   /** S05: a deletion waiting for «sì»; otherwise a transition to `nextState`. */
-  kind?: 'transition' | 'delete';
+  kind?: 'transition' | 'delete' | 'cancel';
   nextState?: PracticeState;
+  /** Fase 2B: the reason of a cancellation waiting for «sì». */
+  reason?: string;
   expiresAt: number;
 };
 
@@ -1050,15 +1052,23 @@ export class ConversationService {
         CONFIRMATION.test(trimmed)
       ) {
         const confirmed: PracticeCommand =
-          pendingTransition.kind === 'delete' || !pendingTransition.nextState
-            ? { type: 'CONFIRM_DELETE', payload: { practiceId: pendingTransition.practiceId } }
-            : {
-                type: 'CONFIRM_TRANSITION',
+          pendingTransition.kind === 'cancel' && pendingTransition.reason
+            ? {
+                type: 'CONFIRM_CANCEL',
                 payload: {
                   practiceId: pendingTransition.practiceId,
-                  nextState: pendingTransition.nextState,
+                  reason: pendingTransition.reason,
                 },
-              };
+              }
+            : pendingTransition.kind === 'delete' || !pendingTransition.nextState
+              ? { type: 'CONFIRM_DELETE', payload: { practiceId: pendingTransition.practiceId } }
+              : {
+                  type: 'CONFIRM_TRANSITION',
+                  payload: {
+                    practiceId: pendingTransition.practiceId,
+                    nextState: pendingTransition.nextState,
+                  },
+                };
         const result = await deps.practiceService.executeCommand(confirmed, actor, {
           channel: this.channel.name,
         });
@@ -1207,9 +1217,20 @@ export class ConversationService {
           expiresAt: Date.now() + TRANSITION_CONFIRMATION_MS,
         });
       }
+      if (result.type === 'confirm_cancel') {
+        this.pendingTransitions.set(dbUser.id, {
+          tenantId: tenant.id,
+          practiceId: result.practice.id,
+          kind: 'cancel',
+          reason: result.reason,
+          expiresAt: Date.now() + TRANSITION_CONFIRMATION_MS,
+        });
+      }
       await reply(
         formatPracticeCommandResult(result),
-        result.type === 'confirm_transition' || result.type === 'confirm_delete'
+        result.type === 'confirm_transition' ||
+          result.type === 'confirm_delete' ||
+          result.type === 'confirm_cancel'
           ? { buttons: YES_NO }
           : undefined,
       );

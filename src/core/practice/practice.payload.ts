@@ -15,6 +15,10 @@ export const PRACTICE_PAYLOAD_TYPES = [
   'generic_practice',
   'agri_practice',
   'artisan_practice',
+  // Fase 2B: agricultural types.
+  'agri_cap_practice',
+  'agri_grant_practice',
+  'agri_cert_practice',
   'legacy_practice',
 ] as const;
 export type PracticePayloadType = (typeof PRACTICE_PAYLOAD_TYPES)[number];

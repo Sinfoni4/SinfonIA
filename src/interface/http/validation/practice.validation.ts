@@ -3,12 +3,17 @@ import { z } from 'zod';
 import { PRACTICE_KINDS } from '../../../modules/registry.js';
 
 export const PracticeStateSchema = z.enum([
+  'DRAFT',
   'CREATED',
   'VALIDATED',
   'SUBMITTED',
   'FAILED',
   'COMPLETED',
+  'CANCELLED',
 ]);
+
+/** Fase 2B: the priority of a practice. */
+export const PracticePrioritySchema = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
 
 export const PracticeKindSchema = z.enum(PRACTICE_KINDS);
 
@@ -31,6 +36,28 @@ export const PracticeCreateBodySchema = z.object({
   metadata: z.record(z.string(), z.unknown()).optional(),
   /** AGX-03: the person the practice is opened for; needs `practice.assign`. */
   holderUserId: z.string().uuid().nullable().optional(),
+  /** Fase 2B: saved as a draft, opened later. */
+  draft: z.boolean().optional(),
+});
+
+/** Fase 2B: a cancellation always says why. */
+export const PracticeCancelBodySchema = z
+  .object({ reason: z.string().trim().min(3).max(500) })
+  .strict();
+
+export const PracticePriorityBodySchema = z.object({ priority: PracticePrioritySchema }).strict();
+
+/** Fase 2B: a comment, or an internal note (`internal`, for who may write notes). */
+export const PracticeCommentBodySchema = z
+  .object({
+    body: z.string().trim().min(1).max(2000),
+    internal: z.boolean().default(false),
+  })
+  .strict();
+
+export const PracticeCommentParamsSchema = z.object({
+  id: z.string().uuid(),
+  commentId: z.string().uuid(),
 });
 
 /** A05: a sub-state of the practice type, or null to clear it. */
@@ -42,11 +69,17 @@ export const PracticeListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   status: PracticeStateSchema.optional(),
+  /** Fase 2B: one priority; `waiting=true` only the practices waiting for the company. */
+  priority: PracticePrioritySchema.optional(),
+  waiting: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
   userId: z.string().uuid().optional(),
   /** A4: `me`, `none` (followed by nobody) or a person. */
   assignedTo: z.union([z.literal('me'), z.literal('none'), z.string().uuid()]).optional(),
   search: z.string().trim().optional(),
-  sortBy: z.enum(['createdAt', 'updatedAt']).default('createdAt'),
+  sortBy: z.enum(['createdAt', 'updatedAt', 'priority']).default('createdAt'),
   sortOrder: z.enum(['asc', 'desc']).default('desc'),
 });
 

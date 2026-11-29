@@ -95,7 +95,7 @@ describeWithDb('export of 10,000 practices (Step 8)', () => {
 
     expect(exported.count).toBe(PRACTICES);
     const lines = exported.csv.trimEnd().split('\n');
-    expect(lines[0]).toBe('Nome,Data Creazione');
+    expect(lines[0]).toBe('Nome,Data Creazione,Stato,Priorità');
     expect(lines).toHaveLength(PRACTICES + 1);
     expect(new Set(lines.slice(1).map((l) => l.split(',')[0])).size).toBe(PRACTICES);
     expect(peak - heapBefore).toBeLessThan(MAX_HEAP_GROWTH_BYTES);

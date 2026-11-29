@@ -17,6 +17,7 @@ import {
   type MiniAppSummary,
 } from '../api/miniapp';
 import {
+  isClosed,
   STATE_LABELS,
   type DocumentChecklist,
   type DocumentRequest,
@@ -512,7 +513,7 @@ export function PracticeScreen({ me, openSheet }: { me: Me; openSheet: (i: Sheet
   const open = (requests.data ?? []).filter((r) => r.status === 'OPEN');
   const steps = (summary.data?.feed ?? []).filter((f) => f.practiceId === id);
   const done = items.filter((i) => i.state === 'valid').length;
-  const closed = p?.status === 'COMPLETED' || p?.status === 'FAILED';
+  const closed = p ? isClosed(p.status) : false;
 
   return (
     <>

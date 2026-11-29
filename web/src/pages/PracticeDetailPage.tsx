@@ -11,6 +11,9 @@ import {
   isMine,
   kindLabel,
   OCR_LABELS,
+  PRIORITIES,
+  PRIORITY_LABELS,
+  WAITING_LABEL,
   confirmedFields,
   readFields,
   STATE_LABELS,
@@ -22,11 +25,13 @@ import {
   type ExpectedDocument,
   type HolderCandidate,
   type PracticeDetail,
+  type PracticePriority,
   type PracticeState,
 } from '../api/practices';
 import { VALIDATION_FIELDS, type DocumentType } from '../api/review';
 import { DocumentChecklist } from '../components/DocumentChecklist';
 import { DocumentRequests } from '../components/DocumentRequests';
+import { PracticeComments } from '../components/PracticeComments';
 import { ValidationForm } from '../components/ValidationForm';
 import { useSession } from '../session/session';
 
@@ -36,6 +41,8 @@ export function PracticeDetailPage({ me }: { me: Me }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
   const [confirm, setConfirm] = useState<PracticeState | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [reason, setReason] = useState('');
 
   const practice = useQuery({
     queryKey: ['practice', id],
@@ -99,6 +106,30 @@ export function PracticeDetailPage({ me }: { me: Me }) {
     },
   });
 
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['practice', id] });
+    await queryClient.invalidateQueries({ queryKey: ['practices'] });
+  };
+  // Fase 2B: priority and cancellation.
+  const priority = useMutation({
+    mutationFn: (value: PracticePriority) =>
+      api(`/practices/${id}/priority`, { method: 'POST', body: { priority: value } }),
+    onSuccess: refresh,
+  });
+  const cancel = useMutation({
+    mutationFn: () =>
+      api(`/practices/${id}/cancel`, { method: 'POST', body: { reason: reason.trim() } }),
+    onSuccess: async () => {
+      setCancelling(false);
+      setReason('');
+      await refresh();
+    },
+  });
+  const submitCancel = (event: FormEvent) => {
+    event.preventDefault();
+    if (reason.trim().length >= 3) cancel.mutate();
+  };
+
   if (practice.isPending) return <p className="muted">Caricamento…</p>;
   if (practice.isError) {
     return (
@@ -138,6 +169,7 @@ export function PracticeDetailPage({ me }: { me: Me }) {
       <div className="page-head">
         <h1>{p.name}</h1>
         <span className={`state state-${p.status.toLowerCase()}`}>{STATE_LABELS[p.status]}</span>
+        {p.waitingOnCompany && <span className="badge warn">{WAITING_LABEL}</span>}
       </div>
       <section className="card">
         <dl className="facts">
@@ -165,6 +197,21 @@ export function PracticeDetailPage({ me }: { me: Me }) {
             <>
               <dt>Aperta per</dt>
               <dd>{holderName}</dd>
+            </>
+          )}
+          {p.priority && p.priority !== 'NORMAL' && (
+            <>
+              <dt>Priorità</dt>
+              <dd>{PRIORITY_LABELS[p.priority]}</dd>
+            </>
+          )}
+          {p.status === 'CANCELLED' && (
+            <>
+              <dt>Annullata</dt>
+              <dd>
+                {p.cancelledAt ? formatDate(p.cancelledAt) : ''}
+                {p.cancelReason ? ` — ${p.cancelReason}` : ''}
+              </dd>
             </>
           )}
           <dt>Creata</dt>
@@ -252,7 +299,66 @@ export function PracticeDetailPage({ me }: { me: Me }) {
             {describeError(setHolder.error)}
           </p>
         )}
+        {/* Fase 2B: the priority, for who may set it. */}
+        {p.actions?.prioritize && (
+          <div className="actions">
+            <label htmlFor="priority">Priorità</label>
+            <select
+              id="priority"
+              value={p.priority ?? 'NORMAL'}
+              disabled={priority.isPending}
+              onChange={(e) => priority.mutate(e.target.value as PracticePriority)}
+            >
+              {PRIORITIES.map((value) => (
+                <option key={value} value={value}>
+                  {PRIORITY_LABELS[value]}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        {priority.isError && (
+          <p className="error" role="alert">
+            {describeError(priority.error)}
+          </p>
+        )}
+        {/* Fase 2B: a cancellation always says why; the practice and its files stay. */}
+        {p.actions?.cancel &&
+          (cancelling ? (
+            <form className="actions" onSubmit={submitCancel}>
+              <label htmlFor="cancel-reason">Motivo dell’annullamento</label>
+              <input
+                id="cancel-reason"
+                value={reason}
+                maxLength={500}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <button type="submit" disabled={cancel.isPending || reason.trim().length < 3}>
+                Annulla la pratica
+              </button>
+              <button type="button" className="link" onClick={() => setCancelling(false)}>
+                Lascia com’è
+              </button>
+            </form>
+          ) : (
+            <div className="actions">
+              <button type="button" className="secondary" onClick={() => setCancelling(true)}>
+                Annulla la pratica…
+              </button>
+            </div>
+          ))}
+        {cancel.isError && (
+          <p className="error" role="alert">
+            {describeError(cancel.error)}
+          </p>
+        )}
       </section>
+
+      <PracticeComments
+        basePath={`/practices/${id}`}
+        canComment={p.actions?.comment ?? false}
+        canNote={p.actions?.note ?? false}
+      />
 
       {checklist.data && <DocumentChecklist checklist={checklist.data} />}
       {!checklist.data && type && type.expectedDocuments.length > 0 && (

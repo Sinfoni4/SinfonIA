@@ -24,6 +24,10 @@ function makePracticeView(): PracticeView {
     holderUserId: null,
     subState: null,
     fields: {},
+    priority: 'NORMAL',
+    cancelledAt: null,
+    cancelReason: null,
+    waitingOnCompany: false,
   };
 }
 

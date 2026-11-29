@@ -13,6 +13,7 @@ import { authorize, scopedUserId, type Principal } from '../authz/authorization.
 import { AttachmentRejectedError, DuplicateAttachmentError } from '../errors/attachment.errors.js';
 import { attachmentUsage, recordUsage } from '../usage/usage.service.js';
 import { PracticeWorkflow } from '../workflow/practice.workflow.js';
+import { isClosedState, practiceStateLabel } from '../workflow/state-machine.js';
 
 import { ATTACHMENT_OCR, type AttachmentOcrPayload } from './attachment-ocr.js';
 import {
@@ -42,7 +43,7 @@ import type { PaginatedResult } from '../../data/repositories/practice.repositor
 import type { PracticeDTO } from '../../data/types/domain.js';
 import type { Permission } from '../authz/permissions.js';
 import type { PracticeState } from '../types/workflow.types.js';
-import type { PrismaClient } from '@prisma/client';
+import type { PracticePriority, PrismaClient } from '@prisma/client';
 
 export type PracticeActor = Principal;
 
@@ -58,6 +59,16 @@ const COMMAND_PERMISSIONS: Record<PracticeCommand['type'], Permission> = {
   TRANSITION_ORG_PRACTICE: 'practice.transition',
   CONFIRM_TRANSITION: 'practice.transition',
   CONFIRM_DELETE: 'practice.delete',
+  CANCEL_PRACTICE: 'practice.cancel',
+  CONFIRM_CANCEL: 'practice.cancel',
+};
+
+/** Fase 2B: the priorities in Italian (export, chat). */
+export const PRIORITY_LABELS: Record<PracticePriority, string> = {
+  LOW: 'bassa',
+  NORMAL: 'normale',
+  HIGH: 'alta',
+  URGENT: 'urgente',
 };
 
 /** Practices per page of the organization list in chat. */
@@ -87,6 +98,11 @@ export type PracticeView = {
   subState: string | null;
   /** A04: the values of the fields the module declares for the kind. */
   fields: Record<string, unknown>;
+  /** Fase 2B: the priority, the cancellation (when and why) and whether it waits for the company. */
+  priority: PracticePriority;
+  cancelledAt: Date | null;
+  cancelReason: string | null;
+  waitingOnCompany: boolean;
 };
 
 export type PracticePaginationParams = {
@@ -97,10 +113,13 @@ export type PracticePaginationParams = {
   reachableBy?: string;
   assignedTo?: string;
   status?: PracticeState;
+  /** Fase 2B: only this priority, only those waiting for the company. */
+  priority?: PracticePriority;
+  waiting?: boolean;
   search?: string;
   page?: number;
   limit?: number;
-  sortBy?: 'createdAt' | 'updatedAt';
+  sortBy?: 'createdAt' | 'updatedAt' | 'priority';
   sortOrder?: 'asc' | 'desc';
 };
 
@@ -143,7 +162,13 @@ export type PracticeCommandResult =
   | { type: 'confirm_delete'; practice: PracticeView }
   /** AGX-03: the practice was opened for the person by someone else, who alone deletes it. */
   | { type: 'delete_denied'; practice: PracticeView }
-  | { type: 'transitioned'; practice: PracticeView };
+  | { type: 'transitioned'; practice: PracticeView }
+  /** Fase 2B: a cancellation needs a reason: the person writes it after the name. */
+  | { type: 'cancel_needs_reason'; name: string }
+  /** Fase 2B: a cancellation is asked before it is done; «sì» confirms it. */
+  | { type: 'confirm_cancel'; practice: PracticeView; reason: string }
+  | { type: 'cancel_closed'; practice: PracticeView }
+  | { type: 'cancelled'; practice: PracticeView };
 
 /** The state of a file for the person: confirmed, being read, to check, unreadable, refused. */
 export type ChatFileState =
@@ -210,6 +235,10 @@ function toView(dto: PracticeDTO): PracticeView {
     holderUserId: dto.holderUserId ?? null,
     subState: visibleSubState(payload, dto.status),
     fields: payload.fields,
+    priority: dto.priority ?? 'NORMAL',
+    cancelledAt: dto.cancelledAt ?? null,
+    cancelReason: dto.cancelReason ?? null,
+    waitingOnCompany: dto.waiting === true,
   };
 }
 
@@ -279,6 +308,8 @@ export class PracticeApplicationService {
     actorUserId?: string;
     /** AGX-07: the organization that acts through a delegation, for the usage events. */
     actorOrgId?: string;
+    /** Fase 2B: saved as a draft, to be opened later. */
+    draft?: boolean;
   }): Promise<PracticeView> {
     const name = input.name.trim();
     if (!name) throw new NotFoundError('Practice name is required');
@@ -301,8 +332,31 @@ export class PracticeApplicationService {
       holderUserId: input.holderUserId,
       actorUserId: input.actorUserId,
       actorOrgId: input.actorOrgId,
+      draft: input.draft,
     });
     return toView(dto);
+  }
+
+  /** Fase 2B: cancels a practice not closed yet; the caller checked `practice.cancel`. */
+  async cancelPractice(input: {
+    tenantId: string;
+    userId: string;
+    practiceId: string;
+    reason: string;
+    actorOrgId?: string;
+  }): Promise<PracticeView> {
+    return toView(await this.workflow.cancelPractice(input));
+  }
+
+  /** Fase 2B: the priority of a practice; the caller checked `practice.prioritize`. */
+  async setPriority(input: {
+    tenantId: string;
+    userId: string;
+    practiceId: string;
+    priority: PracticePriority;
+    actorOrgId?: string;
+  }): Promise<PracticeView> {
+    return toView(await this.workflow.setPriority(input));
   }
 
   async transitionPractice(input: {
@@ -351,6 +405,8 @@ export class PracticeApplicationService {
       reachableBy: input.reachableBy,
       assignedTo: input.assignedTo,
       status: input.status,
+      priority: input.priority,
+      waiting: input.waiting,
       search: input.search,
       page: input.page,
       limit: input.limit,
@@ -389,6 +445,20 @@ export class PracticeApplicationService {
       throw new NotFoundError('Practice not found');
     }
     return toView(dto);
+  }
+
+  /** Fase 2B: whether the practice waits for the company (an open request, an integration). */
+  async isWaiting(tenantId: string, practiceId: string): Promise<boolean> {
+    requireDatabase();
+    return this.repository.isWaiting(tenantId, practiceId);
+  }
+
+  /** The view with «in attesa dell'azienda», for the answers that show one practice. */
+  private async withWaiting(practice: PracticeView): Promise<PracticeView> {
+    return {
+      ...practice,
+      waitingOnCompany: await this.repository.isWaiting(practice.tenantId, practice.id),
+    };
   }
 
   async deletePractice(input: {
@@ -765,7 +835,15 @@ export class PracticeApplicationService {
       });
       for (const row of batch) {
         const name = row.name?.trim() || `Pratica ${row.id.slice(0, 8)}`;
-        lines.push(`${escapeCsvField(name)},${escapeCsvField(row.createdAt.toISOString())}`);
+        // Fase 2B: the state in the words of the specification and the priority.
+        lines.push(
+          [
+            escapeCsvField(name),
+            escapeCsvField(row.createdAt.toISOString()),
+            escapeCsvField(practiceStateLabel(row.status)),
+            escapeCsvField(PRIORITY_LABELS[row.priority]),
+          ].join(','),
+        );
       }
       if (batch.length < EXPORT_BATCH_SIZE) break;
       const last = batch[batch.length - 1];
@@ -789,7 +867,7 @@ export class PracticeApplicationService {
     return {
       filter: input.filter,
       title: exportFilterTitle(input.filter),
-      csv: lines.length === 0 ? '' : `Nome,Data Creazione\n${lines.join('\n')}\n`,
+      csv: lines.length === 0 ? '' : `Nome,Data Creazione,Stato,Priorità\n${lines.join('\n')}\n`,
       count: lines.length,
     };
   }
@@ -837,7 +915,7 @@ export class PracticeApplicationService {
         }
         const open = (
           await this.listPractices({ tenantId: actor.tenantId, userId: actor.userId })
-        ).filter((p) => p.status !== 'COMPLETED' && p.status !== 'FAILED');
+        ).filter((p) => !isClosedState(p.status));
         return {
           type: 'documents',
           practices: await Promise.all(
@@ -852,7 +930,7 @@ export class PracticeApplicationService {
       case 'GET_PRACTICE_STATUS': {
         const practice = await this.findPracticeByName(actor, command.payload.name);
         return practice
-          ? { type: 'status', practice }
+          ? { type: 'status', practice: await this.withWaiting(practice) }
           : {
               type: 'not_found',
               name: command.payload.name,
@@ -887,7 +965,7 @@ export class PracticeApplicationService {
         }
         return {
           type: 'org_status',
-          practice: found[0],
+          practice: await this.withWaiting(found[0]),
           own: isPersonPractice(found[0], actor.userId),
         };
       }
@@ -957,6 +1035,41 @@ export class PracticeApplicationService {
             tenantId: actor.tenantId,
             practiceId: practice.id,
             userId: actor.userId,
+          }),
+        };
+      }
+
+      case 'CANCEL_PRACTICE': {
+        const { name, reason } = command.payload;
+        // Staff look in the whole organization (one practice with that name), others in theirs.
+        let practice: PracticeView | null;
+        if (grant.scope === 'tenant') {
+          const found = await this.findOrgPracticesByName(actor, name);
+          if (found.length > 1) return { type: 'ambiguous', name, practices: found };
+          practice = found[0] ?? null;
+        } else {
+          practice = await this.findPracticeByName(actor, name);
+        }
+        if (!practice) return { type: 'not_found', name };
+        if (isClosedState(practice.status)) return { type: 'cancel_closed', practice };
+        if (!reason) return { type: 'cancel_needs_reason', name: practice.name };
+        return { type: 'confirm_cancel', practice, reason };
+      }
+
+      case 'CONFIRM_CANCEL': {
+        // Checked again at confirmation: the role or the practice may have changed meanwhile.
+        await this.getPractice({
+          tenantId: actor.tenantId,
+          practiceId: command.payload.practiceId,
+          userId: scopedUserId(grant),
+        });
+        return {
+          type: 'cancelled',
+          practice: await this.cancelPractice({
+            tenantId: actor.tenantId,
+            userId: actor.userId,
+            practiceId: command.payload.practiceId,
+            reason: command.payload.reason,
           }),
         };
       }

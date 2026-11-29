@@ -22,7 +22,17 @@ export const MODULES: Readonly<Record<ModuleId, VerticalModule>> = {
  * Every practice kind of every module (a test checks it matches the definitions). Listed here so
  * that the type stays a union the compiler checks.
  */
-export const PRACTICE_KINDS = ['artist', 'music', 'generic', 'agri', 'artisan'] as const;
+export const PRACTICE_KINDS = [
+  'artist',
+  'music',
+  'generic',
+  'agri',
+  'artisan',
+  // Fase 2B: agricultural types.
+  'agri_cap',
+  'agri_grant',
+  'agri_cert',
+] as const;
 export type PracticeKind = (typeof PRACTICE_KINDS)[number];
 
 const TYPES_BY_KIND = new Map<string, PracticeTypeDefinition>(

@@ -59,7 +59,8 @@ export type MemberCard = {
   };
 };
 
-const OPEN: PracticeStatus[] = ['CREATED', 'VALIDATED', 'SUBMITTED'];
+// Fase 2B: a draft is still to be worked on; a cancelled practice is closed.
+const OPEN: PracticeStatus[] = ['DRAFT', 'CREATED', 'VALIDATED', 'SUBMITTED'];
 
 function toPractice(row: {
   id: string;
