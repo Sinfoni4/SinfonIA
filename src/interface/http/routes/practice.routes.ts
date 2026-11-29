@@ -21,9 +21,15 @@ import {
   listOpenDocumentRequests,
 } from '../../../core/practice/document-request.js';
 import { assignPractice, listAssignees } from '../../../core/practice/practice-assignment.js';
+import {
+  addPracticeComment,
+  listPracticeComments,
+  withdrawPracticeComment,
+} from '../../../core/practice/practice-comment.service.js';
 import { listHolderCandidates, setPracticeHolder } from '../../../core/practice/practice-holder.js';
+import { isPersonPractice } from '../../../core/practice/practice-holder.js';
 import { moduleOfTenant, setPracticeSubState } from '../../../core/practice/practice-module.js';
-import { allowedNextStates } from '../../../core/workflow/state-machine.js';
+import { allowedNextStates, canCancel } from '../../../core/workflow/state-machine.js';
 import { deadlineCategoriesOf } from '../../../modules/registry.js';
 import { requirePermission } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
@@ -37,11 +43,15 @@ import {
   PracticeAssignBodySchema,
   PracticeAttachmentParamsSchema,
   PracticeAttachmentQuerySchema,
+  PracticeCancelBodySchema,
+  PracticeCommentBodySchema,
+  PracticeCommentParamsSchema,
   PracticeCreateBodySchema,
   PracticeExportBodySchema,
   PracticeHolderBodySchema,
   PracticeIdParamsSchema,
   PracticeListQuerySchema,
+  PracticePriorityBodySchema,
   PracticeSubStateBodySchema,
   PracticeTransitionBodySchema,
   PracticeTransitionParamsSchema,
@@ -49,6 +59,8 @@ import {
 
 import { attachmentBodyLimit, readAttachmentUpload } from './attachment-upload.js';
 
+import type { Grant, Principal } from '../../../core/authz/authorization.service.js';
+import type { Permission } from '../../../core/authz/permissions.js';
 import type { PracticeApplicationService } from '../../../core/practice/practice.application.service.js';
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyPluginCallback } from 'fastify';
@@ -65,6 +77,15 @@ export type PracticeRoutesDeps = {
   /** A4: assignment of practices; without a database the routes are not registered. */
   prisma?: PrismaClient;
 };
+
+/** The grant of a permission, or null when the person has not got it (role, custom role, feature). */
+function granted(principal: Principal, permission: Permission): Grant | null {
+  try {
+    return authorize(principal, permission);
+  } catch {
+    return null;
+  }
+}
 
 export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, deps, done) => {
   const maxAttachmentBytes = deps.maxAttachmentBytes ?? DEFAULT_MAX_ATTACHMENT_BYTES;
@@ -86,6 +107,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
         fields: body.fields,
         metadata: body.metadata,
         holderUserId: forOther ? body.holderUserId : null,
+        draft: body.draft,
       });
 
       return reply.status(201).send(ok(created));
@@ -109,6 +131,8 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
         ...practiceReach(grant, query.userId),
         assignedTo: query.assignedTo === 'me' ? auth.userId : query.assignedTo,
         status: query.status,
+        priority: query.priority,
+        waiting: query.waiting,
         search: query.search,
         page: query.page,
         limit: query.limit,
@@ -423,6 +447,91 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
       },
     );
 
+    // Fase 2B: comments and internal notes of a practice, for whoever reaches it.
+    const commentActor = (principal: Principal) => ({
+      tenantId: principal.tenantId,
+      userId: principal.userId,
+      notes: granted(principal, 'practice.note')?.scope === 'tenant',
+    });
+
+    app.get(
+      '/practices/:id/comments',
+      { config: { permission: 'practice.read' } },
+      async (req, reply) => {
+        try {
+          const grant = requirePermission(req, 'practice.read');
+          const { id } = PracticeIdParamsSchema.parse(req.params);
+          await deps.practiceService.getPractice({
+            tenantId: grant.principal.tenantId,
+            practiceId: id,
+            ...practiceReach(grant),
+          });
+          return reply.send(
+            ok(await listPracticeComments(prisma, commentActor(grant.principal), id)),
+          );
+        } catch (err: unknown) {
+          const mapped = mapErrorToHttp(err);
+          return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+        }
+      },
+    );
+
+    app.post(
+      '/practices/:id/comments',
+      { config: { permission: 'practice.comment' } },
+      async (req, reply) => {
+        try {
+          const grant = requirePermission(req, 'practice.comment');
+          const { id } = PracticeIdParamsSchema.parse(req.params);
+          await deps.practiceService.getPractice({
+            tenantId: grant.principal.tenantId,
+            practiceId: id,
+            ...practiceReach(grant),
+          });
+          const body = PracticeCommentBodySchema.parse(req.body);
+          const actor = commentActor(grant.principal);
+          if (body.internal && !actor.notes) throw new PermissionDeniedError('practice.note');
+          const created = await addPracticeComment(prisma, actor, {
+            practiceId: id,
+            body: body.body,
+            internal: body.internal,
+            channel: req.headers['x-sinfonia-client'] === 'web' ? 'dashboard' : 'api',
+          });
+          return reply.status(201).send(ok(created));
+        } catch (err: unknown) {
+          const mapped = mapErrorToHttp(err);
+          return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+        }
+      },
+    );
+
+    app.post(
+      '/practices/:id/comments/:commentId/withdraw',
+      { config: { permission: 'practice.comment' } },
+      async (req, reply) => {
+        try {
+          const grant = requirePermission(req, 'practice.comment');
+          const { id, commentId } = PracticeCommentParamsSchema.parse(req.params);
+          await deps.practiceService.getPractice({
+            tenantId: grant.principal.tenantId,
+            practiceId: id,
+            ...practiceReach(grant),
+          });
+          return reply.send(
+            ok(
+              await withdrawPracticeComment(prisma, commentActor(grant.principal), {
+                practiceId: id,
+                commentId,
+              }),
+            ),
+          );
+        } catch (err: unknown) {
+          const mapped = mapErrorToHttp(err);
+          return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+        }
+      },
+    );
+
     // A4: assigns a practice to an administrator or operator, or to nobody (`userId: null`).
     app.post(
       '/practices/:id/assign',
@@ -465,7 +574,21 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
       const allowedTransitions = can(auth.role, 'practice.transition')
         ? allowedNextStates(practice.status)
         : [];
-      return reply.status(200).send(ok({ ...practice, allowedTransitions }));
+      // Fase 2B: what else the caller may do on it; each action checks again.
+      const reaches = (permission: Permission) => {
+        const g = granted(auth, permission);
+        return Boolean(g && (g.scope !== 'own' || isPersonPractice(practice, auth.userId)));
+      };
+      const actions = {
+        cancel: canCancel(practice.status) && reaches('practice.cancel'),
+        prioritize: reaches('practice.prioritize'),
+        comment: reaches('practice.comment'),
+        note: granted(auth, 'practice.note')?.scope === 'tenant',
+      };
+      const waitingOnCompany = await deps.practiceService.isWaiting(auth.tenantId, practice.id);
+      return reply
+        .status(200)
+        .send(ok({ ...practice, waitingOnCompany, allowedTransitions, actions }));
     } catch (err: unknown) {
       const mapped = mapErrorToHttp(err);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
@@ -522,6 +645,62 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
         });
 
         return reply.status(200).send(ok(updated));
+      } catch (err: unknown) {
+        const mapped = mapErrorToHttp(err);
+        return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+      }
+    },
+  );
+
+  // Fase 2B: cancels a practice not closed yet, with a reason. Nothing is deleted.
+  app.post(
+    '/practices/:id/cancel',
+    { config: { permission: 'practice.cancel' } },
+    async (req, reply) => {
+      try {
+        const grant = requirePermission(req, 'practice.cancel');
+        const { id } = PracticeIdParamsSchema.parse(req.params);
+        await deps.practiceService.getPractice({
+          tenantId: grant.principal.tenantId,
+          practiceId: id,
+          ...practiceReach(grant),
+        });
+        const body = PracticeCancelBodySchema.parse(req.body);
+        const updated = await deps.practiceService.cancelPractice({
+          tenantId: grant.principal.tenantId,
+          userId: grant.principal.userId,
+          practiceId: id,
+          reason: body.reason,
+        });
+        return reply.send(ok(updated));
+      } catch (err: unknown) {
+        const mapped = mapErrorToHttp(err);
+        return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+      }
+    },
+  );
+
+  // Fase 2B: the priority of a practice.
+  app.post(
+    '/practices/:id/priority',
+    { config: { permission: 'practice.prioritize' } },
+    async (req, reply) => {
+      try {
+        const grant = requirePermission(req, 'practice.prioritize');
+        const { id } = PracticeIdParamsSchema.parse(req.params);
+        await deps.practiceService.getPractice({
+          tenantId: grant.principal.tenantId,
+          practiceId: id,
+          ...practiceReach(grant),
+        });
+        const body = PracticePriorityBodySchema.parse(req.body);
+        const updated = await deps.practiceService.setPriority({
+          tenantId: grant.principal.tenantId,
+          userId: grant.principal.userId,
+          practiceId: id,
+          priority: body.priority,
+        });
+        return reply.send(ok(updated));
       } catch (err: unknown) {
         const mapped = mapErrorToHttp(err);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));

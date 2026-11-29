@@ -1,6 +1,7 @@
 import type { PracticeKind } from '../practice/practice.payload.js';
 
-export type PracticeState = 'CREATED' | 'VALIDATED' | 'SUBMITTED' | 'FAILED' | 'COMPLETED';
+export type PracticeState =
+  'DRAFT' | 'CREATED' | 'VALIDATED' | 'SUBMITTED' | 'FAILED' | 'COMPLETED' | 'CANCELLED';
 
 export type TransitionInput = {
   tenantId: string;
@@ -9,6 +10,8 @@ export type TransitionInput = {
   userId: string | null;
   /** AGX-07: the organization that acts, when not the practice's one (through a delegation). */
   actorOrgId?: string | null;
+  /** Fase 2B: saved as a draft, opened later (counted as opened only then). */
+  draft?: boolean;
 };
 
 export type CreatePracticeInput = {
@@ -23,4 +26,6 @@ export type CreatePracticeInput = {
   actorUserId?: string;
   /** AGX-07: the organization that acts, when not the practice's one (through a delegation). */
   actorOrgId?: string | null;
+  /** Fase 2B: saved as a draft, opened later (counted as opened only then). */
+  draft?: boolean;
 };

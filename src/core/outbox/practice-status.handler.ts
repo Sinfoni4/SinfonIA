@@ -39,6 +39,14 @@ export function formatPracticeStatusNotice(name: string, to: PracticeState): str
       return `📤 La tua pratica «${name}» è stata inviata.`;
     case 'COMPLETED':
       return `🎉 La tua pratica «${name}» è stata completata.`;
+    case 'CREATED':
+      // Fase 2B: only a draft is opened (no transition goes back to CREATED).
+      return `📂 La tua pratica «${name}» è stata aperta.`;
+    case 'CANCELLED':
+      return (
+        `🚫 La tua pratica «${name}» è stata annullata.\n` +
+        'Il motivo è scritto nella pratica; per chiarimenti scrivi «operatore».'
+      );
     case 'FAILED':
       return (
         `❌ La tua pratica «${name}» non è andata a buon fine.\n` +

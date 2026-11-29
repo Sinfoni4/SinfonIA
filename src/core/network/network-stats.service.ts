@@ -54,7 +54,15 @@ export type NetworkStats = {
   delegatedWork: Array<{ kind: UsageKind; quantity: number }>;
 };
 
-const STATES: PracticeStatus[] = ['CREATED', 'VALIDATED', 'SUBMITTED', 'COMPLETED', 'FAILED'];
+const STATES: PracticeStatus[] = [
+  'DRAFT',
+  'CREATED',
+  'VALIDATED',
+  'SUBMITTED',
+  'COMPLETED',
+  'FAILED',
+  'CANCELLED',
+];
 const CATEGORIES: ComplianceCategory[] = [
   'DURC',
   'SICUREZZA_LAVORO',

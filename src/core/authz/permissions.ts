@@ -16,6 +16,11 @@ const CORE_PERMISSIONS = [
   'practice.export',
   'practice.transition',
   'practice.delete',
+  // Fase 2B: comments, internal notes, cancellation with a reason, priority.
+  'practice.comment',
+  'practice.note',
+  'practice.cancel',
+  'practice.prioritize',
   'attachment.create',
   'attachment.read',
   'attachment.validate',
@@ -87,7 +92,11 @@ function sectorScopes(scope: PermissionScope): Partial<Record<Permission, Permis
 export type PermissionScope = 'own' | 'assigned' | 'tenant';
 
 /** Permissions on which a custom role may use the `assigned` scope. */
-export const ASSIGNABLE: readonly Permission[] = ['practice.read', 'attachment.read'];
+export const ASSIGNABLE: readonly Permission[] = [
+  'practice.read',
+  'attachment.read',
+  'practice.comment',
+];
 
 const STAFF: Partial<Record<Permission, PermissionScope>> = {
   ...sectorScopes('tenant'),
@@ -119,6 +128,12 @@ const STAFF: Partial<Record<Permission, PermissionScope>> = {
   'grant.use': 'own',
   // A4: who follows a practice of the organization.
   'practice.assign': 'tenant',
+  // Fase 2B: staff comment and write internal notes on every practice, cancel it (with a reason)
+  // and set its priority.
+  'practice.comment': 'tenant',
+  'practice.note': 'tenant',
+  'practice.cancel': 'tenant',
+  'practice.prioritize': 'tenant',
 };
 
 export const ROLE_PERMISSIONS: Record<UserRole, Partial<Record<Permission, PermissionScope>>> = {
@@ -150,6 +165,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Partial<Record<Permission, Permi
     'practice.read': 'own',
     'practice.export': 'own',
     'practice.delete': 'own',
+    // Fase 2B: a member comments on their own practices; internal notes are not for them.
+    'practice.comment': 'own',
     'attachment.create': 'own',
     'attachment.read': 'own',
     'attachment.validate': 'own',

@@ -1,7 +1,12 @@
 /** Practices and their attachments, as the API returns them (src/core/practice). */
 
-export type PracticeState = 'CREATED' | 'VALIDATED' | 'SUBMITTED' | 'FAILED' | 'COMPLETED';
-export type PracticeKind = 'generic' | 'music' | 'artist' | 'agri' | 'artisan';
+export type PracticeState =
+  'DRAFT' | 'CREATED' | 'VALIDATED' | 'SUBMITTED' | 'FAILED' | 'COMPLETED' | 'CANCELLED';
+export type PracticeKind =
+  'generic' | 'music' | 'artist' | 'agri' | 'artisan' | 'agri_cap' | 'agri_grant' | 'agri_cert';
+
+/** Fase 2B: how urgent a practice is. */
+export type PracticePriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
 
 export type Practice = {
   id: string;
@@ -21,9 +26,31 @@ export type Practice = {
   subState?: string | null;
   /** A04: the values of the fields of the module (missing on an older backend). */
   fields?: Record<string, unknown>;
+  /** Fase 2B (missing on an older backend): priority, cancellation, waiting for the company. */
+  priority?: PracticePriority;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+  waitingOnCompany?: boolean;
 };
 
-export type PracticeDetail = Practice & { allowedTransitions: PracticeState[] };
+export type PracticeDetail = Practice & {
+  allowedTransitions: PracticeState[];
+  /** Fase 2B: what else the caller may do on it (missing on an older backend). */
+  actions?: { cancel: boolean; prioritize: boolean; comment: boolean; note: boolean };
+};
+
+/** Fase 2B: a comment, or an internal note, on a practice. */
+export type PracticeComment = {
+  id: string;
+  /** Null once withdrawn. */
+  body: string | null;
+  internal: boolean;
+  author: { id: string; label: string } | null;
+  delegated: boolean;
+  mine: boolean;
+  createdAt: string;
+  withdrawnAt: string | null;
+};
 
 export type PracticePage = {
   items: Practice[];
@@ -96,6 +123,9 @@ export type PracticeFilters = {
   page: number;
   search: string;
   status: PracticeState | '';
+  /** Fase 2B: one priority, and only those waiting for the company (both optional). */
+  priority?: PracticePriority | '';
+  waiting?: boolean;
   /** Only the caller's practices (for those who see the whole organization). */
   mine: boolean;
   /** Rows per page; `PAGE_SIZE` when absent. */
@@ -113,6 +143,8 @@ export function practicesQuery(filters: PracticeFilters, userId: string): string
   });
   if (filters.search.trim()) params.set('search', filters.search.trim());
   if (filters.status) params.set('status', filters.status);
+  if (filters.priority) params.set('priority', filters.priority);
+  if (filters.waiting) params.set('waiting', 'true');
   if (filters.mine) params.set('userId', userId);
   return `/practices?${params.toString()}`;
 }
@@ -146,21 +178,33 @@ export type BoardFilter = 'all' | 'me' | 'none';
 
 /** The columns of the board, in the order of the lifecycle. */
 export const BOARD_STATES: PracticeState[] = [
+  'DRAFT',
   'CREATED',
   'VALIDATED',
   'SUBMITTED',
   'COMPLETED',
   'FAILED',
+  'CANCELLED',
 ];
 
-/** Mirror of src/core/workflow/state-machine.ts: the board offers only valid moves. */
+/**
+ * Mirror of src/core/workflow/state-machine.ts: the board offers only valid moves. A cancellation
+ * is not a move: it asks for a reason, in the page of the practice.
+ */
 export const NEXT_STATES: Record<PracticeState, PracticeState[]> = {
+  DRAFT: ['CREATED'],
   CREATED: ['VALIDATED', 'SUBMITTED'],
   VALIDATED: ['SUBMITTED', 'COMPLETED'],
   SUBMITTED: ['COMPLETED', 'FAILED'],
   FAILED: [],
   COMPLETED: [],
+  CANCELLED: [],
 };
+
+/** Fase 2B: no transition leaves these states. */
+export function isClosed(state: PracticeState): boolean {
+  return state === 'COMPLETED' || state === 'FAILED' || state === 'CANCELLED';
+}
 
 export const BOARD_COLUMN_SIZE = 50;
 
@@ -179,17 +223,34 @@ export function assigneeLabel(a: Pick<Assignee, 'email' | 'role'>): string {
   return a.email ?? (a.role === 'ADMIN' ? 'amministratore (solo chat)' : 'operatore (solo chat)');
 }
 
+/** Fase 2B: the states in the words of the specification (§2.5). */
 export const STATE_LABELS: Record<PracticeState, string> = {
-  CREATED: 'Creata',
-  VALIDATED: 'Validata',
-  SUBMITTED: 'Inviata',
-  FAILED: 'Non riuscita',
+  DRAFT: 'Bozza',
+  CREATED: 'Aperta',
+  VALIDATED: 'In verifica (validata)',
+  SUBMITTED: 'In verifica (inviata)',
+  FAILED: 'Esito negativo',
   COMPLETED: 'Completata',
+  CANCELLED: 'Annullata',
 };
+
+/** Fase 2B: shown beside the state while an open request waits for documents. */
+export const WAITING_LABEL = "In attesa dell'azienda";
+
+export const PRIORITY_LABELS: Record<PracticePriority, string> = {
+  LOW: 'Bassa',
+  NORMAL: 'Normale',
+  HIGH: 'Alta',
+  URGENT: 'Urgente',
+};
+
+export const PRIORITIES: PracticePriority[] = ['URGENT', 'HIGH', 'NORMAL', 'LOW'];
 
 /** The button that moves a practice to a state. */
 export const TRANSITION_LABELS: Record<PracticeState, string> = {
-  CREATED: 'Riporta a creata',
+  DRAFT: 'Riporta a bozza',
+  CANCELLED: 'Annulla',
+  CREATED: 'Apri la pratica',
   VALIDATED: 'Valida',
   SUBMITTED: 'Segna come inviata',
   FAILED: 'Segna come non riuscita',
@@ -202,6 +263,9 @@ export const KIND_LABELS: Record<PracticeKind, string> = {
   artist: 'Artista',
   agri: 'Agricola',
   artisan: 'Artigiana',
+  agri_cap: 'Domanda PAC',
+  agri_grant: 'Bando e contributo',
+  agri_cert: 'Certificazione (BIO, SQNPI)',
 };
 
 export const OCR_LABELS: Record<OcrStatus, string> = {

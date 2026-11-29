@@ -31,6 +31,9 @@ type Step = { state?: PracticeState; subState?: string };
 type DemoPractice = { name: string; fields: Record<string, unknown> } & Step;
 
 const PATH: Record<PracticeState, PracticeState[]> = {
+  // Fase 2B: the demo opens no draft and cancels nothing.
+  DRAFT: [],
+  CANCELLED: [],
   CREATED: [],
   VALIDATED: ['VALIDATED'],
   SUBMITTED: ['VALIDATED', 'SUBMITTED'],

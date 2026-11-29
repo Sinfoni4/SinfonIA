@@ -6,7 +6,7 @@ import type { PracticeState } from '../../core/types/workflow.types.js';
 export type PracticeContextItem = {
   id: string;
   name?: string | null;
-  status: 'CREATED' | 'VALIDATED' | 'COMPLETED' | 'SUBMITTED' | 'FAILED';
+  status: PracticeState;
   type: string;
   summary: string;
 };

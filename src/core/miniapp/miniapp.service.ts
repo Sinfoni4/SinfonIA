@@ -15,7 +15,8 @@ import type { Prisma, PracticeStatus, PrismaClient } from '@prisma/client';
  * Names and document contents never enter the feed: only the kind of event and the practice.
  */
 
-const OPEN: PracticeStatus[] = ['CREATED', 'VALIDATED', 'SUBMITTED'];
+// Fase 2B: a draft is still to be worked on; a cancelled practice is closed.
+const OPEN: PracticeStatus[] = ['DRAFT', 'CREATED', 'VALIDATED', 'SUBMITTED'];
 const LIST = 20;
 const FEED = 6;
 const FEED_EVENTS = [

@@ -33,6 +33,7 @@ import { hasCompanyProfile } from '../api/profile';
 import { DocumentChecklist } from '../components/DocumentChecklist';
 import { DocumentRequests } from '../components/DocumentRequests';
 import { FormatSelect } from '../components/ExportFormat';
+import { PracticeComments } from '../components/PracticeComments';
 import { missingRequired, PracticeFieldInputs } from '../components/PracticeFieldInputs';
 import { useSession } from '../session/session';
 
@@ -837,6 +838,9 @@ export function DelegatedPracticeDetailPage() {
           refreshKeys={[key]}
         />
       )}
+
+      {/* Fase 2B: who works through a delegation reads and writes comments and notes. */}
+      <PracticeComments basePath={base} canComment={canUpdate} canNote />
 
       <section className="card" aria-labelledby="attachments-title">
         <h2 id="attachments-title">Allegati</h2>

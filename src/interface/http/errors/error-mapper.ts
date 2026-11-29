@@ -48,6 +48,7 @@ import { AttachmentValidationError } from '../../../core/practice/attachment-val
 import { RejectionError } from '../../../core/practice/document-checklist.js';
 import { DocumentRequestError } from '../../../core/practice/document-request.js';
 import { AssignmentError } from '../../../core/practice/practice-assignment.js';
+import { PracticeCommentError } from '../../../core/practice/practice-comment.service.js';
 import { HolderError } from '../../../core/practice/practice-holder.js';
 import { PracticeModuleError } from '../../../core/practice/practice-module.js';
 import { SectorRecordError } from '../../../core/sector/sector-records.service.js';
@@ -92,6 +93,7 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
     err instanceof HolderError ||
     err instanceof RejectionError ||
     err instanceof DocumentRequestError ||
+    err instanceof PracticeCommentError ||
     err instanceof UsageReversalError ||
     err instanceof PracticeModuleError ||
     err instanceof NetworkError ||

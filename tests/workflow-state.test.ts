@@ -8,7 +8,15 @@ import {
 
 describe('practice state machine', () => {
   it('exposes every persisted state', () => {
-    expect(PRACTICE_STATES).toEqual(['CREATED', 'VALIDATED', 'SUBMITTED', 'FAILED', 'COMPLETED']);
+    expect(PRACTICE_STATES).toEqual([
+      'DRAFT',
+      'CREATED',
+      'VALIDATED',
+      'SUBMITTED',
+      'FAILED',
+      'COMPLETED',
+      'CANCELLED',
+    ]);
   });
 
   it('does not allow completing a practice directly from CREATED', () => {

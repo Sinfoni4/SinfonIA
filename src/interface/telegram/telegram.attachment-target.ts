@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { CLOSED_STATES, practiceStateLabel } from '../../core/workflow/state-machine.js';
+
 import type { PracticeView } from '../../core/practice/practice.application.service.js';
 
 /**
@@ -26,7 +28,8 @@ export type AttachmentTarget =
   | { type: 'ask'; candidates: AttachmentCandidate[]; suggested: boolean };
 
 const MAX_CANDIDATES = 5;
-const TERMINAL_STATES = new Set(['COMPLETED', 'FAILED']);
+// Fase 2B: a cancelled practice is closed like a completed one.
+const TERMINAL_STATES = new Set<string>(CLOSED_STATES);
 
 /**
  * @param practices the user's practices, most recent first
@@ -113,7 +116,7 @@ export function formatAttachmentQuestion(
     ].join('\n');
   }
   const lines = [
-    ...candidates.map((c, i) => `${i + 1}) ${c.name} (${c.status})`),
+    ...candidates.map((c, i) => `${i + 1}) ${c.name} (${practiceStateLabel(c.status)})`),
     ...(archive ? [`${candidates.length + 1}) ${ARCHIVE_CHOICE_LABEL}`] : []),
   ];
   const [first] = candidates;
@@ -148,7 +151,15 @@ export const PENDING_FILE_TTL_MS = 10 * 60_000;
 const CandidateSchema = z.object({
   id: z.string(),
   name: z.string(),
-  status: z.enum(['CREATED', 'VALIDATED', 'SUBMITTED', 'COMPLETED', 'FAILED']),
+  status: z.enum([
+    'DRAFT',
+    'CREATED',
+    'VALIDATED',
+    'SUBMITTED',
+    'COMPLETED',
+    'FAILED',
+    'CANCELLED',
+  ]),
 });
 
 /**

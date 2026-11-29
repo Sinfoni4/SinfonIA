@@ -222,7 +222,7 @@ describe('practices (FE2)', () => {
     expect(screen.getByText('Confermi «Valida» per questa pratica?')).toBeTruthy();
     expect(calls.some((c) => c.path.endsWith('/transition'))).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Conferma' }));
-    expect(await screen.findByText('Validata')).toBeTruthy();
+    expect(await screen.findByText('In verifica (validata)')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Valida' })).toBeNull();
   });
 
@@ -646,5 +646,97 @@ describe('practices (FE2)', () => {
         calls.find((c) => c.method === 'POST' && c.path === `/practices/${P1}/attachments`)?.body,
       ).toEqual({ requestId: 'r-1', file: 'carta.pdf' }),
     );
+  });
+
+  it('sets the priority, cancels with a reason and keeps comments and notes (Fase 2B)', async () => {
+    let state = { status: 'CREATED', priority: 'NORMAL', cancelReason: null as string | null };
+    const comments: Array<Record<string, unknown>> = [
+      {
+        id: 'c-1',
+        body: 'Manca la visura',
+        internal: false,
+        author: { id: OTHER, label: 'anna@coop.it' },
+        delegated: false,
+        mine: false,
+        createdAt: '2026-11-20T10:00:00.000Z',
+        withdrawnAt: null,
+      },
+    ];
+    api('ADMIN', {
+      [`GET /practices/${P1}`]: () =>
+        ok({
+          ...practice(state),
+          waitingOnCompany: state.status === 'CREATED',
+          allowedTransitions: state.status === 'CREATED' ? ['VALIDATED'] : [],
+          actions: {
+            cancel: state.status !== 'CANCELLED',
+            prioritize: true,
+            comment: true,
+            note: true,
+          },
+        }),
+      [`GET /practices/${P1}/attachments`]: () => ok([]),
+      [`GET /practices/${P1}/comments`]: () => ok(comments),
+      [`POST /practices/${P1}/comments`]: (c) => {
+        const body = c.body as { body: string; internal: boolean };
+        comments.push({
+          id: 'c-2',
+          body: body.body,
+          internal: body.internal,
+          author: { id: ME, label: 'mario@coop.it' },
+          delegated: false,
+          mine: true,
+          createdAt: '2026-11-21T10:00:00.000Z',
+          withdrawnAt: null,
+        });
+        return { status: 201, body: { success: true, data: comments[1] } };
+      },
+      [`POST /practices/${P1}/priority`]: (c) => {
+        state = { ...state, priority: (c.body as { priority: string }).priority };
+        return ok(practice(state));
+      },
+      [`POST /practices/${P1}/cancel`]: (c) => {
+        state = {
+          ...state,
+          status: 'CANCELLED',
+          cancelReason: (c.body as { reason: string }).reason,
+        };
+        return ok(practice(state));
+      },
+    });
+    openAt(`/pratiche/${P1}`);
+    const user = userEvent.setup();
+    expect(await screen.findByText("In attesa dell'azienda")).toBeTruthy();
+    expect(await screen.findByText('Manca la visura')).toBeTruthy();
+
+    await user.selectOptions(screen.getByLabelText('Priorità'), 'URGENT');
+    await waitFor(() =>
+      expect(calls.find((c) => c.path.endsWith('/priority'))?.body).toEqual({ priority: 'URGENT' }),
+    );
+
+    await user.type(screen.getByLabelText('Nuovo commento'), 'Sollecitare');
+    await user.click(screen.getByRole('checkbox', { name: /Nota interna/ }));
+    await user.click(screen.getByRole('button', { name: 'Aggiungi la nota' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'POST' && c.path.endsWith('/comments'))?.body).toEqual({
+        body: 'Sollecitare',
+        internal: true,
+      }),
+    );
+    expect(await screen.findByText('Sollecitare')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Annulla la pratica…' }));
+    const submit = screen.getByRole('button', { name: 'Annulla la pratica' });
+    // A reason is required.
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    await user.type(screen.getByLabelText('Motivo dell’annullamento'), 'Domanda ritirata');
+    await user.click(submit);
+    await waitFor(() =>
+      expect(calls.find((c) => c.path.endsWith('/cancel'))?.body).toEqual({
+        reason: 'Domanda ritirata',
+      }),
+    );
+    expect(await screen.findByText(/Domanda ritirata/)).toBeTruthy();
+    expect(screen.getAllByText('Annullata').length).toBeGreaterThan(0);
   });
 });

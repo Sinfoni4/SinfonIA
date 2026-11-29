@@ -20,6 +20,8 @@ export function NewPracticePage({ me }: { me: Me }) {
   const [chosenKind, setKind] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [holder, setHolder] = useState('');
+  // Fase 2B: saved as a draft, opened later from its page.
+  const [draft, setDraft] = useState(false);
   const staff = me.current.role !== 'MEMBER';
   // Refused for a custom role without `practice.assign`: then the choice is simply not shown.
   const holders = useQuery({
@@ -49,6 +51,7 @@ export function NewPracticePage({ me }: { me: Me }) {
           kind: type.kind,
           ...(Object.keys(fields).length > 0 ? { fields } : {}),
           ...(holder ? { holderUserId: holder } : {}),
+          ...(draft ? { draft: true } : {}),
         },
       });
     },
@@ -127,8 +130,12 @@ export function NewPracticePage({ me }: { me: Me }) {
             .
           </p>
         )}
+        <label className="inline">
+          <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} />{' '}
+          Salva come bozza: la apri quando è pronta
+        </label>
         <button type="submit" disabled={!name.trim() || missing || create.isPending}>
-          Crea pratica
+          {draft ? 'Salva la bozza' : 'Crea pratica'}
         </button>
         {create.isError && (
           <p className="error" role="alert">

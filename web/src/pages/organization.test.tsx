@@ -151,7 +151,7 @@ describe('activity helpers', () => {
           details: { from: 'CREATED', to: 'VALIDATED' },
         }),
       ),
-    ).toBe('Pratica «pratica eliminata»: da creata a validata');
+    ).toBe('Pratica «pratica eliminata»: da aperta a in verifica (validata)');
     expect(
       describeEvent(
         event({ type: 'EXPORT_GENERATED', period: 'month', details: { channel: 'web', rows: 1 } }),

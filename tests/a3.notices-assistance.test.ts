@@ -48,7 +48,12 @@ describe('chat notice of a practice state (A3)', () => {
       '✅ La tua pratica «Vendemmia 2026» è stata validata.',
     );
     expect(formatPracticeStatusNotice('Vendemmia 2026', 'FAILED')).toContain('«operatore»');
-    expect(formatPracticeStatusNotice('Vendemmia 2026', 'CREATED')).toBeNull();
+    // Fase 2B: CREATED is reached only by opening a draft; a cancellation is told too.
+    expect(formatPracticeStatusNotice('Vendemmia 2026', 'CREATED')).toBe(
+      '📂 La tua pratica «Vendemmia 2026» è stata aperta.',
+    );
+    expect(formatPracticeStatusNotice('Vendemmia 2026', 'CANCELLED')).toContain('annullata');
+    expect(formatPracticeStatusNotice('Vendemmia 2026', 'DRAFT')).toBeNull();
   });
 });
 

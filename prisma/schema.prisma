@@ -66,6 +66,7 @@ model Tenant {
   profileVersions     CompanyProfileVersion[]
   profileReviews      CompanyProfileReview[]
   documents           CompanyDocument[]
+  practiceComments    PracticeComment[]
   documentVersions    CompanyDocumentVersion[]
   whatsappIdentities  WhatsappIdentity[]
   aiTraces            AiTrace[]
@@ -137,6 +138,7 @@ model User {
   profileVersions     CompanyProfileVersion[]
   profileReviews      CompanyProfileReview[]
   uploadedDocuments   CompanyDocument[]        @relation("DocumentUploader")
+  practiceComments    PracticeComment[]        @relation("PracticeCommentAuthor")
   whatsappIdentity    WhatsappIdentity?
   conversationState   ConversationState?
   memberships         Membership[]
@@ -158,22 +160,39 @@ enum PracticeStatus {
   SUBMITTED
   FAILED
   COMPLETED
+  /// Fase 2B: saved but not opened yet; it can be opened or cancelled.
+  DRAFT
+  /// Fase 2B: withdrawn with a reason; the practice is kept, never deleted.
+  CANCELLED
+}
+
+/// Fase 2B: how urgent a practice is, set by administrators and operators.
+enum PracticePriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
 }
 
 model Practice {
-  id           String         @id @default(uuid()) @db.Uuid
-  tenantId     String         @map("tenant_id") @db.Uuid
-  userId       String         @map("user_id") @db.Uuid
-  status       PracticeStatus @default(CREATED)
-  version      Int            @default(1)
+  id           String           @id @default(uuid()) @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  userId       String           @map("user_id") @db.Uuid
+  status       PracticeStatus   @default(CREATED)
+  version      Int              @default(1)
   payload      Json
-  createdAt    DateTime       @default(now()) @map("created_at")
-  updatedAt    DateTime       @updatedAt @map("updated_at")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
   /// A4: the administrator or operator who follows the practice; null = nobody yet.
-  assignedTo   String?        @map("assigned_to") @db.Uuid
-  assignedAt   DateTime?      @map("assigned_at")
+  assignedTo   String?          @map("assigned_to") @db.Uuid
+  assignedAt   DateTime?        @map("assigned_at")
   /// AGX-03: the person the practice was opened for; null = the creator.
-  holderUserId String?        @map("holder_user_id") @db.Uuid
+  holderUserId String?          @map("holder_user_id") @db.Uuid
+  /// Fase 2B: the priority, and who cancelled the practice, when and why.
+  priority     PracticePriority @default(NORMAL)
+  cancelledAt  DateTime?        @map("cancelled_at")
+  cancelledBy  String?          @map("cancelled_by") @db.Uuid
+  cancelReason String?          @map("cancel_reason")
 
   tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user             User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
@@ -182,6 +201,7 @@ model Practice {
   attachments      PracticeAttachment[]
   documentRequests DocumentRequest[]
   archiveDocuments CompanyDocument[]
+  comments         PracticeComment[]
 
   @@index([tenantId])
   @@index([tenantId, assignedTo])
@@ -1140,4 +1160,27 @@ model CompanyDocumentVersion {
   @@index([orgId, contentHash])
   @@index([orgId, ocrStatus])
   @@map("company_document_version")
+}
+
+/// Fase 2B: a comment on a practice. `internal`: a note only administrators, operators and
+/// delegates read. A comment is never edited: it can be withdrawn, and the withdrawal stays.
+model PracticeComment {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  practiceId  String    @map("practice_id") @db.Uuid
+  authorId    String?   @map("author_id") @db.Uuid
+  /// The organization the author acted for, when through a delegation.
+  actorOrgId  String?   @map("actor_org_id") @db.Uuid
+  internal    Boolean   @default(false)
+  body        String
+  createdAt   DateTime  @default(now()) @map("created_at")
+  withdrawnAt DateTime? @map("withdrawn_at")
+  withdrawnBy String?   @map("withdrawn_by") @db.Uuid
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  practice Practice @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  author   User?    @relation("PracticeCommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, practiceId, createdAt])
+  @@map("practice_comment")
 }

@@ -18,7 +18,16 @@ export const ACTIVITY_DAYS = 90;
 const DAY_MS = 86_400_000;
 const LIST_SIZE = 5;
 
-const STATES: PracticeStatus[] = ['CREATED', 'VALIDATED', 'SUBMITTED', 'FAILED', 'COMPLETED'];
+// Fase 2B: drafts and cancelled practices are counted apart, like the others.
+const STATES: PracticeStatus[] = [
+  'DRAFT',
+  'CREATED',
+  'VALIDATED',
+  'SUBMITTED',
+  'FAILED',
+  'COMPLETED',
+  'CANCELLED',
+];
 
 export type DashboardSummary = {
   practices: { total: number; byStatus: Record<PracticeStatus, number> };

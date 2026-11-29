@@ -161,8 +161,9 @@ describe.runIf(Boolean(DATABASE_URL))('chat default view and explicit requests (
     const second = await c.say('pratiche azienda 2');
     expect(second).toContain('pagina 2 di 2');
     const all = `${first}\n${second}`;
-    expect(all).toContain(`${name('operator')}: CREATED (tua)`);
-    expect(all).toContain(`${name('member')}: CREATED\n`);
+    // Fase 2B: the states in the words of the specification.
+    expect(all).toContain(`${name('operator')}: aperta (tua)`);
+    expect(all).toContain(`${name('member')}: aperta\n`);
   });
 
   it('never widens the view of a MEMBER', async () => {
@@ -183,7 +184,7 @@ describe.runIf(Boolean(DATABASE_URL))('chat default view and explicit requests (
     expect(own).toContain('Nessuna delle tue pratiche');
     expect(own).toContain(`«stato pratica azienda ${name('member')}»`);
     expect(await c.say(`stato pratica azienda ${name('member')}`)).toBe(
-      `🏢 Stato pratica ${name('member')}: CREATED`,
+      `🏢 Stato pratica ${name('member')}: aperta`,
     );
     const twice = await c.say(`stato pratica azienda Doppia ${run}`);
     expect(twice).toContain('ci sono 2 pratiche');
@@ -206,14 +207,14 @@ describe.runIf(Boolean(DATABASE_URL))('chat default view and explicit requests (
     expect((await status()).status).toBe('CREATED');
 
     await c.say(`valida pratica azienda ${name('member')}`);
-    expect(await c.say('sì')).toBe(`✅ Pratica ${name('member')}: VALIDATED`);
+    expect(await c.say('sì')).toBe(`✅ Pratica ${name('member')}: in verifica (validata)`);
     expect((await status()).status).toBe('VALIDATED');
     // A second «sì» confirms nothing.
     expect(await c.say('sì')).not.toContain('✅');
 
     // Own practice: no confirmation needed.
     expect(await chat('admin', 'ADMIN').say(`valida pratica azienda ${name('admin')}`)).toBe(
-      `✅ Pratica ${name('admin')}: VALIDATED`,
+      `✅ Pratica ${name('admin')}: in verifica (validata)`,
     );
     // Same name twice: nothing is changed.
     expect(await c.say(`valida pratica azienda Doppia ${run}`)).toContain('Non ho fatto nulla');

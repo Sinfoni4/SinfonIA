@@ -41,6 +41,10 @@ function createMockPracticeView(overrides: Partial<PracticeView> = {}): Practice
     holderUserId: overrides.holderUserId ?? null,
     subState: null,
     fields: {},
+    priority: 'NORMAL',
+    cancelledAt: null,
+    cancelReason: null,
+    waitingOnCompany: false,
   };
 }
 

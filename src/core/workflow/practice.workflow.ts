@@ -11,7 +11,7 @@ import { notifyNewHolder, practiceRecipient, requireHolder } from '../practice/p
 import { buildPracticePayload } from '../practice/practice.payload.js';
 import { recordUsage } from '../usage/usage.service.js';
 
-import { canTransition } from './state-machine.js';
+import { canCancel, canTransition } from './state-machine.js';
 
 import type { TransactionHost } from '../../data/transactions/transaction.js';
 import type { PracticeDTO } from '../../data/types/domain.js';
@@ -21,6 +21,7 @@ import type {
   PracticeState,
   TransitionInput,
 } from '../types/workflow.types.js';
+import type { PracticePriority } from '@prisma/client';
 
 export function validateTransition(currentState: PracticeState, nextState: PracticeState): void {
   if (!canTransition(currentState, nextState)) {
@@ -52,6 +53,7 @@ export class PracticeWorkflow {
         userId: input.userId,
         holderUserId,
         payload: buildPracticePayload(kind, name, input.metadata),
+        ...(input.draft ? { status: 'DRAFT' as const } : {}),
       });
 
       await audit.logEvent({
@@ -61,19 +63,22 @@ export class PracticeWorkflow {
         payload: {
           practiceId: created.id,
           ...(holderUserId ? { targetUserId: holderUserId } : {}),
+          ...(input.draft ? { draft: true } : {}),
         },
       });
-      // AGX-07: one practice opened, in the same transaction.
-      await recordUsage(tx, [
-        {
-          key: `practice.opened:${created.id}`,
-          tenantId: input.tenantId,
-          kind: 'PRACTICE_OPENED',
-          actorOrgId: input.actorOrgId,
-          userId: input.actorUserId ?? input.userId,
-          practiceId: created.id,
-        },
-      ]);
+      // AGX-07: one practice opened, in the same transaction. Fase 2B: a draft only when opened.
+      if (!input.draft) {
+        await recordUsage(tx, [
+          {
+            key: `practice.opened:${created.id}`,
+            tenantId: input.tenantId,
+            kind: 'PRACTICE_OPENED',
+            actorOrgId: input.actorOrgId,
+            userId: input.actorUserId ?? input.userId,
+            practiceId: created.id,
+          },
+        ]);
+      }
       if (holderUserId) {
         await notifyNewHolder(tx, {
           tenantId: input.tenantId,
@@ -127,6 +132,20 @@ export class PracticeWorkflow {
         },
       });
 
+      // Fase 2B: a draft counts as opened when it is opened (the key keeps it to one event).
+      if (from === 'DRAFT' && to === 'CREATED') {
+        await recordUsage(tx, [
+          {
+            key: `practice.opened:${input.practiceId}`,
+            tenantId: input.tenantId,
+            kind: 'PRACTICE_OPENED',
+            actorOrgId: input.actorOrgId,
+            userId: input.userId,
+            practiceId: input.practiceId,
+          },
+        ]);
+      }
+
       // AGX-07: completion is final (no transition leaves COMPLETED), so it is counted once.
       if (to === 'COMPLETED') {
         await recordUsage(tx, [
@@ -159,6 +178,90 @@ export class PracticeWorkflow {
       if (err instanceof InvalidStateTransitionError) throw err;
       if (err instanceof NotFoundError) throw err;
       throw err;
+    });
+  }
+
+  /**
+   * Fase 2B: cancels a practice not closed yet, with a reason. The practice, its files and its
+   * history stay; only its state changes, and the person it belongs to hears about it.
+   */
+  async cancelPractice(input: {
+    tenantId: string;
+    practiceId: string;
+    userId: string;
+    reason: string;
+    actorOrgId?: string | null;
+  }): Promise<PracticeDTO> {
+    requireDatabase();
+    return withTransaction(this.txHost, async (tx: PrismaTx) => {
+      const repo = new PracticeRepository(tx);
+      const practice = await repo.getPracticeById(input.tenantId, input.practiceId);
+      const from = practice.status;
+      if (!canCancel(from)) throw new InvalidStateTransitionError(from, 'CANCELLED');
+      const res = await tx.practice.updateMany({
+        where: { tenantId: input.tenantId, id: input.practiceId, version: practice.version },
+        data: {
+          status: 'CANCELLED',
+          version: { increment: 1 },
+          cancelledAt: new Date(),
+          cancelledBy: input.userId,
+          cancelReason: input.reason,
+        },
+      });
+      if (res.count !== 1) throw new ConcurrencyError('Practice was modified concurrently');
+      await new AuditService(tx).logEvent({
+        tenantId: input.tenantId,
+        userId: input.userId,
+        eventType: 'PRACTICE_STATE_CHANGED',
+        // The reason is the person's words: it stays on the practice, not in the activity log.
+        payload: {
+          practiceId: input.practiceId,
+          from,
+          to: 'CANCELLED',
+          ...(input.actorOrgId ? { actorOrgId: input.actorOrgId } : {}),
+        },
+      });
+      const recipient = practiceRecipient(practice);
+      if (recipient !== input.userId) {
+        await new OutboxRepository(tx).createMessage({
+          tenantId: input.tenantId,
+          eventType: PRACTICE_STATUS_CHANGED,
+          payload: { practiceId: input.practiceId, userId: recipient, from, to: 'CANCELLED' },
+        });
+      }
+      return repo.getPracticeById(input.tenantId, input.practiceId);
+    });
+  }
+
+  /** Fase 2B: the priority of a practice; the version is not touched (not a state change). */
+  async setPriority(input: {
+    tenantId: string;
+    practiceId: string;
+    userId: string;
+    priority: PracticePriority;
+    actorOrgId?: string | null;
+  }): Promise<PracticeDTO> {
+    requireDatabase();
+    return withTransaction(this.txHost, async (tx: PrismaTx) => {
+      const repo = new PracticeRepository(tx);
+      const practice = await repo.getPracticeById(input.tenantId, input.practiceId);
+      if (practice.priority === input.priority) return practice;
+      await tx.practice.updateMany({
+        where: { tenantId: input.tenantId, id: input.practiceId },
+        data: { priority: input.priority },
+      });
+      await new AuditService(tx).logEvent({
+        tenantId: input.tenantId,
+        userId: input.userId,
+        eventType: 'PRACTICE_PRIORITY_CHANGED',
+        payload: {
+          practiceId: input.practiceId,
+          from: practice.priority,
+          to: input.priority,
+          ...(input.actorOrgId ? { actorOrgId: input.actorOrgId } : {}),
+        },
+      });
+      return repo.getPracticeById(input.tenantId, input.practiceId);
     });
   }
 }

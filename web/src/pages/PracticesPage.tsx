@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { CircleCheck, CircleDashed, CircleX, Plus, Search } from 'lucide-react';
+import { Ban, CircleCheck, CircleDashed, CircleX, Plus, Search } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
@@ -10,10 +10,14 @@ import {
   kindLabel,
   PAGE_SIZE,
   practicesQuery,
+  PRIORITIES,
+  PRIORITY_LABELS,
   STATE_LABELS,
+  WAITING_LABEL,
   type Practice,
   type PracticeFilters,
   type PracticePage,
+  type PracticePriority,
   type PracticeState,
 } from '../api/practices';
 import { DataTable, type DataColumn } from '../components/DataTable';
@@ -27,7 +31,14 @@ import { NativeSelect } from '@/components/ui/native-select';
 
 /** The state of a practice as the status badges of dashboard-01: an icon and the word. */
 export function StateBadge({ state }: { state: PracticeState }) {
-  const Icon = state === 'COMPLETED' ? CircleCheck : state === 'FAILED' ? CircleX : CircleDashed;
+  const Icon =
+    state === 'COMPLETED'
+      ? CircleCheck
+      : state === 'FAILED'
+        ? CircleX
+        : state === 'CANCELLED'
+          ? Ban
+          : CircleDashed;
   return (
     <Badge variant="outline" className="px-1.5 text-muted-foreground">
       <Icon
@@ -45,6 +56,22 @@ export function StateBadge({ state }: { state: PracticeState }) {
   );
 }
 
+/** Fase 2B: the priority, shown only when it is not the normal one. */
+export function PriorityBadge({ priority }: { priority?: PracticePriority }) {
+  if (!priority || priority === 'NORMAL') return null;
+  return (
+    <Badge variant={priority === 'URGENT' || priority === 'HIGH' ? 'warning' : 'outline'}>
+      priorità {PRIORITY_LABELS[priority].toLowerCase()}
+    </Badge>
+  );
+}
+
+/** Fase 2B: an open request waits for documents from the company. */
+export function WaitingBadge({ waiting }: { waiting?: boolean }) {
+  if (!waiting) return null;
+  return <Badge variant="warning">{WAITING_LABEL.toLowerCase()}</Badge>;
+}
+
 /** P3: practices, paginated, with search and status filter; the perimeter is the backend's. */
 export function PracticesPage({ me }: { me: Me }) {
   const { api } = useSession();
@@ -54,6 +81,8 @@ export function PracticesPage({ me }: { me: Me }) {
     page: 1,
     search: '',
     status: '',
+    priority: '',
+    waiting: false,
     mine: false,
     limit: PAGE_SIZE,
   });
@@ -86,6 +115,7 @@ export function PracticesPage({ me }: { me: Me }) {
             {p.holderUserId && p.holderUserId !== me.userId && (
               <Badge variant="outline">aperta per un'altra persona</Badge>
             )}
+            <PriorityBadge priority={p.priority} />
           </span>
         ),
       },
@@ -103,7 +133,12 @@ export function PracticesPage({ me }: { me: Me }) {
         id: 'status',
         header: 'Stato',
         meta: { label: 'Stato' },
-        cell: ({ row }) => <StateBadge state={row.original.status} />,
+        cell: ({ row }) => (
+          <span className="flex flex-wrap items-center gap-1">
+            <StateBadge state={row.original.status} />
+            <WaitingBadge waiting={row.original.waitingOnCompany} />
+          </span>
+        ),
       },
       {
         id: 'updatedAt',
@@ -173,6 +208,38 @@ export function PracticesPage({ me }: { me: Me }) {
                   ))}
                 </NativeSelect>
               </Label>
+              <Label>
+                Priorità
+                <NativeSelect
+                  className="w-auto"
+                  value={filters.priority ?? ''}
+                  onChange={(e) =>
+                    setFilters((f) => ({
+                      ...f,
+                      priority: e.target.value as PracticePriority | '',
+                      page: 1,
+                    }))
+                  }
+                >
+                  <option value="">Tutte</option>
+                  {PRIORITIES.map((p) => (
+                    <option key={p} value={p}>
+                      {PRIORITY_LABELS[p]}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Label>
+              <label className="m-0 flex h-9 items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  className="m-0 size-4 p-0 accent-primary"
+                  checked={filters.waiting ?? false}
+                  onChange={(e) =>
+                    setFilters((f) => ({ ...f, waiting: e.target.checked, page: 1 }))
+                  }
+                />
+                {WAITING_LABEL}
+              </label>
               {seesOrganization && (
                 <label className="m-0 flex h-9 items-center gap-2 text-sm font-medium">
                   <input

@@ -119,8 +119,19 @@ describe('board of practices (A4)', () => {
     });
     openAt('/bacheca');
     expect(await screen.findByText('Vendemmia 2026')).toBeTruthy();
-    for (const column of ['Creata', 'Validata', 'Inviata', 'Completata', 'Non riuscita']) {
-      expect(screen.getByRole('heading', { name: new RegExp(column) })).toBeTruthy();
+    // Fase 2B: the columns in the words of the specification, drafts and cancelled included.
+    for (const column of [
+      'Bozza',
+      'Aperta',
+      'In verifica (validata)',
+      'In verifica (inviata)',
+      'Completata',
+      'Esito negativo',
+      'Annullata',
+    ]) {
+      expect(
+        screen.getByRole('heading', { name: new RegExp(column.replace(/[()]/g, '\\$&')) }),
+      ).toBeTruthy();
     }
     await userEvent.selectOptions(
       screen.getByRole('combobox', { name: 'Assegna «Vendemmia 2026»' }),

@@ -7,7 +7,12 @@ import {
   type DeadlineCategory,
   type DeadlineCertainty,
 } from './compliance';
-import { STATE_LABELS, type PracticeState } from './practices';
+import {
+  PRIORITY_LABELS,
+  STATE_LABELS,
+  type PracticePriority,
+  type PracticeState,
+} from './practices';
 
 export type Summary = {
   practices: { total: number; byStatus: Record<PracticeState, number> };
@@ -86,7 +91,10 @@ export type AuditEvent = {
       | 'vatNumber'
       | 'expectedKey'
       | 'ref'
-      | 'miniAppBackground',
+      | 'miniAppBackground'
+      // Fase 2B: a practice saved as a draft; a withdrawn internal note.
+      | 'draft'
+      | 'internal',
       string | number | boolean
     >
   >;
@@ -130,6 +138,10 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'PRACTICE_ASSIGNED',
       'PRACTICE_HOLDER_CHANGED',
       'PRACTICE_SUB_STATE_CHANGED',
+      'PRACTICE_PRIORITY_CHANGED',
+      'PRACTICE_COMMENT_ADDED',
+      'PRACTICE_NOTE_ADDED',
+      'PRACTICE_COMMENT_WITHDRAWN',
       'ATTACHMENT_VALIDATED',
       'ATTACHMENT_EXPECTED_SET',
       'ATTACHMENT_REJECTED',
@@ -306,6 +318,13 @@ function stateName(value: unknown): string {
     : String(value);
 }
 
+/** Fase 2B: a priority in Italian, lower case. */
+function priorityName(value: unknown): string {
+  return typeof value === 'string' && value in PRIORITY_LABELS
+    ? PRIORITY_LABELS[value as PracticePriority].toLowerCase()
+    : String(value);
+}
+
 /** Who did it: a person by email, a chat account, or SinfonIA by itself (scheduler, reminders). */
 export function actorLabel(event: Pick<AuditEvent, 'actor' | 'details'>): string {
   if (event.details.byPlatform === true) return 'gestore della piattaforma';
@@ -404,10 +423,22 @@ export function describeEvent(event: AuditEvent): string {
       return 'Richiesta di assistenza presa in carico';
     case 'ASSISTANCE_CLOSED':
       return 'Richiesta di assistenza chiusa';
-    case 'PRACTICE_CREATED':
+    case 'PRACTICE_CREATED': {
+      const what = d.draft === true ? 'salvata come bozza' : 'creata';
       return event.target
-        ? `Pratica ${practice} creata per ${target}`
-        : `Pratica ${practice} creata`;
+        ? `Pratica ${practice} ${what} per ${target}`
+        : `Pratica ${practice} ${what}`;
+    }
+    case 'PRACTICE_PRIORITY_CHANGED':
+      return `Pratica ${practice}: priorità da ${priorityName(d.from)} a ${priorityName(d.to)}`;
+    case 'PRACTICE_COMMENT_ADDED':
+      return `Commento sulla pratica ${practice}${channel}`;
+    case 'PRACTICE_NOTE_ADDED':
+      return `Nota interna sulla pratica ${practice}${channel}`;
+    case 'PRACTICE_COMMENT_WITHDRAWN':
+      return d.internal === true
+        ? `Nota interna ritirata sulla pratica ${practice}`
+        : `Commento ritirato sulla pratica ${practice}`;
     case 'PRACTICE_STATE_CHANGED':
       return `Pratica ${practice}: da ${stateName(d.from)} a ${stateName(d.to)}`;
     case 'PRACTICE_DELETED':

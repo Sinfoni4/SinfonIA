@@ -22,7 +22,7 @@ import type { OrganizationType, PracticeStatus, Prisma, PrismaClient } from '@pr
  *   without their values. The codes in other systems never go to the chat.
  */
 
-const CLOSED: PracticeStatus[] = ['COMPLETED', 'FAILED'];
+const CLOSED: PracticeStatus[] = ['COMPLETED', 'FAILED', 'CANCELLED'];
 
 export type CompanyCard = {
   name: string;

@@ -655,7 +655,14 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
         data: { id: string; defaultKind: string; practiceTypes: Array<{ kind: string }> };
       }>().data;
       expect(module.id).toBe('agri');
-      expect(module.practiceTypes.map((t) => t.kind)).toEqual(['generic', 'agri']);
+      expect(module.practiceTypes.map((t) => t.kind)).toEqual([
+        'generic',
+        'agri',
+        // Fase 2B: the agricultural types.
+        'agri_cap',
+        'agri_grant',
+        'agri_cert',
+      ]);
 
       const created = await post(
         '/practices',
