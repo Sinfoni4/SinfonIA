@@ -57,6 +57,7 @@ describe('certainty in the messages', () => {
       notes: null,
       closedAt: null,
       createdAt: '2026-11-01T00:00:00.000Z',
+      source: null,
     };
     const text = formatDeadlineList([
       { ...base, title: 'Sicura', certainty: 'CONFIRMED' },

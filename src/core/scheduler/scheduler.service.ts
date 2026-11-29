@@ -2,8 +2,10 @@ import { SchedulerRepository } from '../../data/repositories/scheduler.repositor
 import { errorLabel } from '../../shared/errors.js';
 import { log } from '../../shared/log.js';
 import { ComplianceService } from '../compliance/compliance.service.js';
+import { reconcileLinkedDeadlines } from '../compliance/linked-deadlines.js';
 import { GrantExpiryTask } from '../delegation/grant-reminders.js';
 import { featureEnabled, type Feature } from '../features/features.js';
+import { DAILY_CHECK_HOUR, romeClock } from '../notifications/quiet-hours.js';
 import { DocumentRequestDueTask } from '../practice/request-reminders.js';
 import { defaultSchedulerTasks, getAllTenants } from '../tenant/tenant.store.js';
 
@@ -109,6 +111,9 @@ export function computeIdempotencyKey(
 /**
  * Tasks every tenant gets, with their own frequency, whatever its scheduler settings: compliance
  * reminders must not depend on the tenant having enabled scheduled exports.
+ *
+ * Fase 2C: they are reminders to people, so they run once a day from 8:00 in Rome (the day is the
+ * day in Rome), never at night.
  */
 const SYSTEM_TASKS: Array<{ task: SchedulerTask; frequency: SchedulerFrequency }> = [
   { task: { type: 'CHECK_COMPLIANCE_DEADLINES' }, frequency: 'daily' },
@@ -143,7 +148,11 @@ export class SchedulerService {
     this.schedulerRepo = new SchedulerRepository(prisma);
     const handlers = options.handlers ?? [
       new ExportPracticesTask(prisma, practiceService),
-      new ComplianceDeadlinesTask(options.complianceService ?? new ComplianceService(prisma)),
+      new ComplianceDeadlinesTask(
+        options.complianceService ?? new ComplianceService(prisma),
+        // Fase 2C: the deadlines that follow documents and practices are brought up to date first.
+        (tenantId, now) => reconcileLinkedDeadlines(prisma, tenantId, now),
+      ),
       new GrantExpiryTask(prisma),
       new DocumentRequestDueTask(prisma),
     ];
@@ -179,12 +188,24 @@ export class SchedulerService {
             .map((task) => ({ task, frequency: tenant.scheduler.frequency ?? 'monthly' }))
         : [];
 
+      const rome = romeClock(now);
       for (const { task, frequency } of [...configured, ...SYSTEM_TASKS]) {
         if (!featureEnabled(tenant.disabledFeatures, TASK_FEATURES[task.type])) {
           skippedCount++;
           continue;
         }
-        const executed = await this.executeTenantTask(tenant, task, frequency, now);
+        const system = SYSTEM_TASK_TYPES.has(task.type);
+        if (system && rome.hour < DAILY_CHECK_HOUR) {
+          skippedCount++;
+          continue;
+        }
+        const executed = await this.executeTenantTask(
+          tenant,
+          task,
+          frequency,
+          now,
+          system ? `${tenant.id}:${task.type}:${frequency}:${rome.day}` : undefined,
+        );
         if (executed) {
           triggeredCount++;
         } else {
@@ -201,13 +222,15 @@ export class SchedulerService {
     task: SchedulerTask,
     frequency: SchedulerFrequency,
     now: Date,
+    /** Fase 2C: the key of the period, when it is not the server's calendar (the day in Rome). */
+    periodKey?: string,
   ): Promise<boolean> {
     const handler = this.handlers.get(task.type);
     if (!handler) {
       log.warn({ task: task.type, tenantId: tenant.id }, 'Scheduler: no handler for task');
       return false;
     }
-    const idempotencyKey = computeIdempotencyKey(tenant.id, task.type, frequency, now);
+    const idempotencyKey = periodKey ?? computeIdempotencyKey(tenant.id, task.type, frequency, now);
 
     // 1. Fast check: has this already succeeded in PostgreSQL for this period?
     const alreadyCompleted = await this.schedulerRepo.hasSuccessfulRun(idempotencyKey);

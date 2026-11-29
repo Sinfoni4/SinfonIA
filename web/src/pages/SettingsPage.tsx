@@ -11,15 +11,19 @@ import {
 } from '../api/appearance';
 import { describeError, type Me } from '../api/client';
 import {
+  DEFAULT_QUIET_HOURS,
   FREQUENCY_LABELS,
+  hourLabel,
   ORGANIZATION_TYPE_LABELS,
   type Frequency,
+  type QuietHours,
   type Settings,
 } from '../api/organization';
 import { LogoCard } from '../components/LogoCard';
 import { useSession } from '../session/session';
 
 const FREQUENCIES = Object.keys(FREQUENCY_LABELS) as Frequency[];
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 /** P12: name, scheduled export and look of the Mini App of the organization; administrators only. */
 export function SettingsPage({ me }: { me: Me }) {
@@ -33,6 +37,7 @@ export function SettingsPage({ me }: { me: Me }) {
   const [vatNumber, setVatNumber] = useState('');
   const [enabled, setEnabled] = useState(false);
   const [frequency, setFrequency] = useState<Frequency>('monthly');
+  const [quiet, setQuiet] = useState<QuietHours>(DEFAULT_QUIET_HOURS);
 
   const query = useQuery({
     queryKey: ['organization', me.current.orgId],
@@ -50,6 +55,7 @@ export function SettingsPage({ me }: { me: Me }) {
     setVatNumber(query.data.vatNumber ?? '');
     setEnabled(query.data.scheduledExport.enabled);
     setFrequency(query.data.scheduledExport.frequency);
+    setQuiet(query.data.quietHours ?? DEFAULT_QUIET_HOURS);
   }, [query.data]);
 
   const save = useMutation({
@@ -63,6 +69,8 @@ export function SettingsPage({ me }: { me: Me }) {
           taxCode: taxCode.trim() || null,
           vatNumber: vatNumber.trim() || null,
           scheduledExport: { enabled, frequency },
+          // Fase 2C: only to a backend that knows them.
+          ...(query.data?.quietHours ? { quietHours: quiet } : {}),
         },
       }),
     onSuccess: async (data) => {
@@ -92,7 +100,12 @@ export function SettingsPage({ me }: { me: Me }) {
       taxCode.trim() !== (saved.taxCode ?? '') ||
       vatNumber.trim() !== (saved.vatNumber ?? '') ||
       enabled !== saved.scheduledExport.enabled ||
-      frequency !== saved.scheduledExport.frequency);
+      frequency !== saved.scheduledExport.frequency ||
+      (saved.quietHours !== undefined &&
+        (quiet.enabled !== saved.quietHours.enabled ||
+          quiet.from !== saved.quietHours.from ||
+          quiet.to !== saved.quietHours.to)));
+  const quietInvalid = quiet.enabled && quiet.from === quiet.to;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -217,10 +230,72 @@ export function SettingsPage({ me }: { me: Me }) {
 
           <p>
             <strong>Promemoria delle scadenze:</strong> sempre attivi,{' '}
-            {saved.reminderDays.join(', ')} giorni prima e il giorno stesso.
+            {saved.reminderDays.join(', ')} giorni prima e il giorno stesso, dalle 8:00.
           </p>
 
-          <button type="submit" disabled={!changed || name.trim().length < 2 || save.isPending}>
+          {saved.quietHours && (
+            <fieldset className="plain-fieldset">
+              <legend>Fascia di silenzio</legend>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={quiet.enabled}
+                  onChange={(e) => {
+                    setQuiet((q) => ({ ...q, enabled: e.target.checked }));
+                    save.reset();
+                  }}
+                />
+                Attiva
+              </label>
+              <label htmlFor="quiet-from">Dalle</label>
+              <select
+                id="quiet-from"
+                value={quiet.from}
+                disabled={!quiet.enabled}
+                onChange={(e) => {
+                  setQuiet((q) => ({ ...q, from: Number(e.target.value) }));
+                  save.reset();
+                }}
+              >
+                {HOURS.map((h) => (
+                  <option key={h} value={h}>
+                    {hourLabel(h)}
+                  </option>
+                ))}
+              </select>
+              <label htmlFor="quiet-to">Alle</label>
+              <select
+                id="quiet-to"
+                value={quiet.to}
+                disabled={!quiet.enabled}
+                onChange={(e) => {
+                  setQuiet((q) => ({ ...q, to: Number(e.target.value) }));
+                  save.reset();
+                }}
+              >
+                {HOURS.map((h) => (
+                  <option key={h} value={h}>
+                    {hourLabel(h)}
+                  </option>
+                ))}
+              </select>
+              <p className="muted">
+                Gli avvisi automatici alle persone (promemoria, cambi di stato, richieste) che
+                nascono in questa fascia, ora italiana, arrivano alla fine. Le risposte del bot e i
+                webhook partono subito.
+              </p>
+              {quietInvalid && (
+                <p className="error" role="alert">
+                  L&apos;inizio e la fine devono essere diversi.
+                </p>
+              )}
+            </fieldset>
+          )}
+
+          <button
+            type="submit"
+            disabled={!changed || quietInvalid || name.trim().length < 2 || save.isPending}
+          >
             Salva
           </button>
           {save.isError && (

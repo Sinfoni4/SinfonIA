@@ -162,6 +162,25 @@ export class OutboxRepository {
     );
   }
 
+  /**
+   * Fase 2C: puts a message back to wait until `until` (the end of the quiet hours). Not a failed
+   * attempt: the attempt counted by the claim is given back.
+   */
+  async holdUntil(claim: ClaimRef, until: Date): Promise<boolean> {
+    return this.updateClaimed(
+      claim,
+      {
+        status: 'PENDING',
+        nextAttemptAt: until,
+        attempts: { decrement: 1 },
+        lockedUntil: null,
+        claimToken: null,
+        error: null,
+      },
+      'hold',
+    );
+  }
+
   async moveToDeadLetter(claim: ClaimRef, error: string): Promise<boolean> {
     return this.updateClaimed(
       claim,

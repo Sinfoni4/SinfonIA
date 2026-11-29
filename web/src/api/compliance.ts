@@ -18,6 +18,50 @@ export type Deadline = {
   notes: string | null;
   closedAt: string | null;
   createdAt: string;
+  /** Fase 2C: what the deadline follows, if anything; missing on older APIs. */
+  source?: DeadlineSource | null;
+};
+
+export type DeadlineSource = { kind: 'document' | 'practice' | 'register'; id: string };
+
+/** Fase 2C: where the date of a linked deadline comes from, and where to see it. */
+export function sourceLink(source: DeadlineSource): { label: string; to: string | null } {
+  switch (source.kind) {
+    case 'document':
+      return { label: 'Dal documento in archivio', to: `/archivio/${source.id}` };
+    case 'practice':
+      return { label: 'Dal termine della pratica', to: `/pratiche/${source.id}` };
+    case 'register':
+      return { label: 'Da una voce di registro', to: null };
+  }
+}
+
+/** Fase 2C: one line of the send log. */
+export type SendLogEntry = {
+  id: string;
+  eventType: string;
+  notice: string;
+  channel: string;
+  outcome: SendOutcome;
+  error: string | null;
+  createdAt: string;
+  person: { id: string; label: string } | null;
+};
+
+export type SendOutcome = 'SENT' | 'RETRY' | 'FAILED' | 'DEFERRED';
+
+export const OUTCOME_LABELS: Record<SendOutcome, string> = {
+  SENT: 'Inviato',
+  RETRY: 'Da riprovare',
+  FAILED: 'Non inviato',
+  DEFERRED: 'Rimandato (fascia di silenzio)',
+};
+
+export const CHANNEL_LABELS: Record<string, string> = {
+  telegram: 'Telegram',
+  whatsapp: 'WhatsApp',
+  webhook: 'Webhook',
+  email: 'Email',
 };
 
 export const CATEGORY_LABELS: Record<DeadlineCategory, string> = {

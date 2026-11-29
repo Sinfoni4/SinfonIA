@@ -1,19 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 
 import { describeError, type Me } from '../api/client';
 import {
   CATEGORY_LABELS,
   CERTAINTY_HINTS,
   CERTAINTY_LABELS,
+  CHANNEL_LABELS,
   daysLabel,
   deadlinesQuery,
   isoToItalian,
+  OUTCOME_LABELS,
+  sourceLink,
   type Deadline,
   type DeadlineCategory,
   type DeadlineCertainty,
   type DeadlineFilters,
+  type SendLogEntry,
+  type SendOutcome,
 } from '../api/compliance';
+import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as DeadlineCategory[];
@@ -145,6 +152,7 @@ export function DeadlinesPage({ me }: { me: Me }) {
                 <td>
                   {d.title}
                   {d.notes && <div className="muted">{d.notes}</div>}
+                  {d.source && <SourceNote source={d.source} />}
                 </td>
                 <td>
                   {canManage && d.status === 'OPEN' ? (
@@ -219,7 +227,114 @@ export function DeadlinesPage({ me }: { me: Me }) {
         </p>
       )}
       {canManage && <NewDeadlineForm />}
+      {canManage && <SendLog />}
     </>
+  );
+}
+
+/** Fase 2C: the date of this deadline comes from a document or a practice. */
+function SourceNote({ source }: { source: NonNullable<Deadline['source']> }) {
+  const link = sourceLink(source);
+  return (
+    <div className="muted">{link.to ? <Link to={link.to}>{link.label}</Link> : link.label}</div>
+  );
+}
+
+const OUTCOMES = Object.keys(OUTCOME_LABELS) as SendOutcome[];
+
+const WHEN = new Intl.DateTimeFormat('it-IT', {
+  timeZone: 'Europe/Rome',
+  dateStyle: 'short',
+  timeStyle: 'short',
+});
+
+/**
+ * Fase 2C: the notices sent by the platform (promemoria, cambi di stato, richieste): when, to
+ * whom, on which channel, how it went. Never their text.
+ */
+function SendLog() {
+  const { api } = useSession();
+  const [outcome, setOutcome] = useState<SendOutcome | ''>('');
+  const [error, setError] = useState<string | null>(null);
+  const filter = outcome ? `?outcome=${outcome}` : '';
+  const log = useQuery({
+    queryKey: ['notification-log', outcome],
+    queryFn: () => api<SendLogEntry[]>(`/notifications/log${filter}`),
+    retry: false,
+  });
+  const exportCsv = async () => {
+    setError(null);
+    try {
+      const file = await api<{ title: string; csv: string }>(`/notifications/log/export${filter}`);
+      saveBlob(new Blob([file.csv], { type: 'text/csv;charset=utf-8' }), 'registro-invii.csv');
+    } catch (err: unknown) {
+      setError(describeError(err));
+    }
+  };
+  // An older backend has no send log: nothing is shown.
+  if (log.isError) return null;
+  return (
+    <section className="card" aria-labelledby="send-log">
+      <h2 id="send-log">Invii</h2>
+      <p className="muted">
+        Gli avvisi mandati dalla piattaforma: quando, a chi, su quale canale e com&apos;è andata. Il
+        testo degli avvisi non viene conservato.
+      </p>
+      <div className="filters">
+        <label>
+          Esito
+          <select value={outcome} onChange={(e) => setOutcome(e.target.value as SendOutcome | '')}>
+            <option value="">Tutti</option>
+            {OUTCOMES.map((o) => (
+              <option key={o} value={o}>
+                {OUTCOME_LABELS[o]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="secondary" onClick={() => void exportCsv()}>
+          Esporta CSV
+        </button>
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {log.isPending && <p className="muted">Caricamento…</p>}
+      {log.data && log.data.length === 0 && <p className="muted">Ancora nessun invio.</p>}
+      {log.data && log.data.length > 0 && (
+        <table className="list" aria-label="Registro degli invii">
+          <thead>
+            <tr>
+              <th scope="col">Quando</th>
+              <th scope="col">Avviso</th>
+              <th scope="col">Persona</th>
+              <th scope="col">Canale</th>
+              <th scope="col">Esito</th>
+            </tr>
+          </thead>
+          <tbody>
+            {log.data.map((e) => (
+              <tr key={e.id}>
+                <td>{WHEN.format(new Date(e.createdAt))}</td>
+                <td>{e.notice}</td>
+                <td>{e.person?.label ?? <span className="muted">—</span>}</td>
+                <td>{CHANNEL_LABELS[e.channel] ?? e.channel}</td>
+                <td>
+                  <span
+                    className={`state ${e.outcome === 'FAILED' ? 'state-failed' : e.outcome === 'SENT' ? 'state-completed' : ''}`}
+                  >
+                    {OUTCOME_LABELS[e.outcome] ?? e.outcome}
+                  </span>
+                  {e.error && <div className="muted">{e.error}</div>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }
 

@@ -6,6 +6,7 @@ import { REMINDER_THRESHOLDS } from '../compliance/compliance.dates.js';
 import { changeMark, normalizeTaxCode, normalizeVatNumber } from './company-identifiers.js';
 import { checkBackground } from './organization-appearance.js';
 
+import type { QuietHours } from '../notifications/quiet-hours.js';
 import type { SchedulerFrequency } from '../tenant/tenant.store.js';
 import type { OrganizationType, PrismaClient } from '@prisma/client';
 
@@ -14,6 +15,8 @@ import type { OrganizationType, PrismaClient } from '@prisma/client';
  * the name, the profile, the identifiers (AGX-02), the scheduled export of the organization and the
  * background of its Telegram Mini App. The type is shown but changed only by
  * the platform; deadline reminders are always on, with fixed thresholds.
+ *
+ * Fase 2C: the quiet hours, in which automatic notices to people wait (Europe/Rome).
  */
 
 export const FREQUENCIES: readonly SchedulerFrequency[] = ['daily', 'weekly', 'monthly'];
@@ -32,6 +35,8 @@ export type OrganizationSettings = {
   reminderDays: number[];
   /** The background of the Telegram Mini App (#rrggbb); null for the default dark grey. */
   miniAppBackground: string | null;
+  /** Fase 2C: hours (0-23, Europe/Rome) in which notices to people wait for `to`. */
+  quietHours: QuietHours;
 };
 
 export type OrganizationSettingsChange = {
@@ -42,6 +47,7 @@ export type OrganizationSettingsChange = {
   vatNumber?: string | null;
   scheduledExport?: { enabled: boolean; frequency?: SchedulerFrequency };
   miniAppBackground?: string | null;
+  quietHours?: QuietHours;
 };
 
 export class OrganizationSettingsError extends Error {
@@ -76,6 +82,9 @@ export async function getOrganizationSettings(
       schedulerEnabled: true,
       schedulerFrequency: true,
       miniAppBackground: true,
+      quietHoursEnabled: true,
+      quietFrom: true,
+      quietTo: true,
     },
   });
   if (!row) throw new NotFoundError('Organization not found');
@@ -93,7 +102,22 @@ export async function getOrganizationSettings(
     },
     reminderDays: REMINDER_THRESHOLDS.filter((d) => d > 0),
     miniAppBackground: row.miniAppBackground,
+    quietHours: { enabled: row.quietHoursEnabled, from: row.quietFrom, to: row.quietTo },
   };
+}
+
+function checkQuietHours(quiet: QuietHours | undefined): QuietHours | undefined {
+  if (quiet === undefined) return undefined;
+  const hour = (h: number) => Number.isInteger(h) && h >= 0 && h <= 23;
+  if (!hour(quiet.from) || !hour(quiet.to)) {
+    throw new OrganizationSettingsError('Fascia di silenzio: le ore vanno da 0 a 23');
+  }
+  if (quiet.enabled && quiet.from === quiet.to) {
+    throw new OrganizationSettingsError(
+      "Fascia di silenzio: l'inizio e la fine devono essere diversi",
+    );
+  }
+  return quiet;
 }
 
 /** Applies the changes and records what changed (values, never who receives the export). */
@@ -121,6 +145,7 @@ export async function updateOrganizationSettings(
   const vatNumber = normalizeVatNumber(change.vatNumber);
   const background =
     change.miniAppBackground === undefined ? undefined : checkBackground(change.miniAppBackground);
+  const quiet = checkQuietHours(change.quietHours);
   await withTransaction(prisma, async (tx) => {
     const current = await tx.tenant.findUnique({
       where: { id: orgId },
@@ -133,6 +158,9 @@ export async function updateOrganizationSettings(
         schedulerEnabled: true,
         schedulerFrequency: true,
         miniAppBackground: true,
+        quietHoursEnabled: true,
+        quietFrom: true,
+        quietTo: true,
       },
     });
     if (!current) throw new NotFoundError('Organization not found');
@@ -145,8 +173,11 @@ export async function updateOrganizationSettings(
       schedulerEnabled?: boolean;
       schedulerFrequency?: string;
       miniAppBackground?: string | null;
+      quietHoursEnabled?: boolean;
+      quietFrom?: number;
+      quietTo?: number;
     } = {};
-    const changed: Record<string, string | boolean | null> = {};
+    const changed: Record<string, string | number | boolean | null> = {};
     if (name !== undefined && name !== current.name) {
       data.name = name;
       changed.name = name;
@@ -171,6 +202,20 @@ export async function updateOrganizationSettings(
     if (background !== undefined && background !== current.miniAppBackground) {
       data.miniAppBackground = background;
       changed.miniAppBackground = background ?? 'default';
+    }
+    if (quiet) {
+      if (quiet.enabled !== current.quietHoursEnabled) {
+        data.quietHoursEnabled = quiet.enabled;
+        changed.quietHours = quiet.enabled;
+      }
+      if (quiet.from !== current.quietFrom) {
+        data.quietFrom = quiet.from;
+        changed.quietFrom = quiet.from;
+      }
+      if (quiet.to !== current.quietTo) {
+        data.quietTo = quiet.to;
+        changed.quietTo = quiet.to;
+      }
     }
     const exportChange = change.scheduledExport;
     if (exportChange) {

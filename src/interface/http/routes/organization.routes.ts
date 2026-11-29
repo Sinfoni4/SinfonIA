@@ -1,9 +1,18 @@
 import { z } from 'zod';
 
 import { listAuditEvents } from '../../../core/audit/audit-view.service.js';
-import { authorize, scopedUserId } from '../../../core/authz/authorization.service.js';
+import {
+  authorize,
+  PermissionDeniedError,
+  scopedUserId,
+} from '../../../core/authz/authorization.service.js';
 import { dashboardSummary } from '../../../core/dashboard/dashboard.service.js';
 import { miniAppSummary } from '../../../core/miniapp/miniapp.service.js';
+import {
+  listNotificationLog,
+  NOTICE_LABELS,
+  notificationLogCsv,
+} from '../../../core/notifications/notification-log.service.js';
 import {
   getCompanyProfile,
   listProfileVersions,
@@ -95,6 +104,25 @@ const AuditQuerySchema = z
     message: '"from" must not be after "to"',
   });
 
+// Fase 2C: the send log, newest first.
+const NotificationLogQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(200).optional(),
+    outcome: z.enum(['SENT', 'RETRY', 'FAILED', 'DEFERRED']).optional(),
+    channel: z.enum(['telegram', 'whatsapp', 'webhook', 'email']).optional(),
+    before: z.iso.datetime().optional(),
+  })
+  .strict();
+
+const NOTIFICATION_LOG_EXPORT_MAX = 5000;
+
+/** The send log is for who manages the deadlines of the whole organization. */
+function notificationLogReach(req: Parameters<typeof requirePermission>[0]) {
+  const grant = requirePermission(req, 'compliance.manage');
+  if (grant.scope !== 'tenant') throw new PermissionDeniedError('compliance.manage');
+  return grant.principal;
+}
+
 const SettingsBodySchema = z
   .object({
     name: z.string().max(200).optional(),
@@ -109,6 +137,15 @@ const SettingsBodySchema = z
       })
       .optional(),
     miniAppBackground: z.string().max(20).nullable().optional(),
+    // Fase 2C: hours (Europe/Rome) in which notices to people wait.
+    quietHours: z
+      .object({
+        enabled: z.boolean(),
+        from: z.number().int().min(0).max(23),
+        to: z.number().int().min(0).max(23),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -407,6 +444,64 @@ export const organizationRoutes: FastifyPluginCallback<OrganizationRoutesDeps> =
       try {
         const auth = requirePermission(req, 'organization.manage').principal;
         return reply.send(ok(await getModuleCatalog(deps.prisma, auth.tenantId)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // Fase 2C: the log of the notices sent (who, which channel, how it went; never the text).
+  app.get(
+    '/notifications/log',
+    { config: { permission: 'compliance.manage' } },
+    async (req, reply) => {
+      try {
+        const auth = notificationLogReach(req);
+        const query = NotificationLogQuerySchema.parse(req.query);
+        const rows = await listNotificationLog(deps.prisma, auth.tenantId, {
+          ...(query.limit ? { limit: query.limit } : {}),
+          ...(query.outcome ? { outcome: query.outcome } : {}),
+          ...(query.channel ? { channel: query.channel } : {}),
+          ...(query.before ? { before: new Date(query.before) } : {}),
+        });
+        return reply.send(
+          ok(
+            rows.map((r) => ({
+              id: r.id,
+              eventType: r.eventType,
+              notice: NOTICE_LABELS[r.eventType] ?? r.eventType,
+              channel: r.channel,
+              outcome: r.outcome,
+              error: r.error,
+              createdAt: r.createdAt.toISOString(),
+              person: r.user ? { id: r.user.id, label: r.user.email } : null,
+            })),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.get(
+    '/notifications/log/export',
+    { config: { permission: 'compliance.manage' } },
+    async (req, reply) => {
+      try {
+        const auth = notificationLogReach(req);
+        const query = NotificationLogQuerySchema.omit({ limit: true, before: true }).parse(
+          req.query,
+        );
+        const rows = await listNotificationLog(deps.prisma, auth.tenantId, {
+          limit: NOTIFICATION_LOG_EXPORT_MAX,
+          max: NOTIFICATION_LOG_EXPORT_MAX,
+          ...(query.outcome ? { outcome: query.outcome } : {}),
+          ...(query.channel ? { channel: query.channel } : {}),
+        });
+        return reply.send(
+          ok({ title: 'Registro invii', csv: notificationLogCsv(rows), count: rows.length }),
+        );
       } catch (err: unknown) {
         return sendError(reply, err);
       }

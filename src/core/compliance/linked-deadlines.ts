@@ -1,0 +1,292 @@
+import { AuditService } from '../../data/services/audit.service.js';
+import { readPracticePayload } from '../practice/practice.payload.js';
+
+import { parseIsoDate } from './compliance.dates.js';
+
+import type { PrismaLike } from '../../data/types/prisma.js';
+import type { ComplianceCategory, DeadlineCertainty, PracticeStatus } from '@prisma/client';
+
+/**
+ * Fase 2C: deadlines that follow something else, kept in step with it.
+ *
+ * - An archive document with «scade il»: to be checked while its data were only read by the
+ *   system, confirmed once a person verified the document. Archived or rejected, it closes.
+ * - The «termine di presentazione» of a practice: open while the practice is open (not a draft),
+ *   closed once it is sent, closed or cancelled.
+ *
+ * One deadline per document or practice. A new date reopens it and its reminders start again; a
+ * deadline closed by hand stays closed while the date does not change, and one made informative by
+ * hand stays informative.
+ */
+
+const MAX_TITLE = 200;
+
+/** The document categories that have a deadline category of their own. */
+const DOCUMENT_DEADLINE_CATEGORY: Record<string, ComplianceCategory> = {
+  safety: 'SICUREZZA_LAVORO',
+};
+
+/** The practice states in which its «termine di presentazione» still matters. */
+const PRACTICE_OPEN: readonly PracticeStatus[] = ['CREATED', 'VALIDATED'];
+
+type Desired = {
+  tenantId: string;
+  title: string;
+  category: ComplianceCategory;
+  dueDate: Date;
+  certainty: Exclude<DeadlineCertainty, 'INFORMATIONAL'>;
+  userId: string | null;
+  verifiedBy: string | null;
+};
+
+type Link = { companyDocumentId: string } | { practiceId: string };
+
+export type SyncOutcome = 'created' | 'updated' | 'closed' | 'unchanged';
+
+function clip(title: string): string {
+  return title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1)}…` : title;
+}
+
+async function syncLinked(
+  db: PrismaLike,
+  link: Link,
+  tenantId: string,
+  desired: Desired | null,
+  now: Date,
+  actorUserId: string | null,
+): Promise<SyncOutcome> {
+  const existing = await db.complianceDeadline.findUnique({
+    where: link as { companyDocumentId: string } & { practiceId: string },
+    select: {
+      id: true,
+      tenantId: true,
+      title: true,
+      category: true,
+      dueDate: true,
+      status: true,
+      certainty: true,
+      userId: true,
+    },
+  });
+  if (existing && existing.tenantId !== tenantId) return 'unchanged';
+  const source = 'companyDocumentId' in link ? 'document' : 'practice';
+
+  if (!desired) {
+    if (!existing || existing.status !== 'OPEN') return 'unchanged';
+    await db.complianceDeadline.update({
+      where: { id: existing.id },
+      data: { status: 'CLOSED', closedAt: now },
+    });
+    await new AuditService(db).logEvent({
+      tenantId,
+      userId: actorUserId,
+      eventType: 'COMPLIANCE_DEADLINE_CLOSED',
+      payload: { deadlineId: existing.id, source },
+    });
+    return 'closed';
+  }
+
+  if (!existing) {
+    const created = await db.complianceDeadline.create({
+      data: {
+        tenantId,
+        userId: desired.userId,
+        createdBy: actorUserId,
+        category: desired.category,
+        title: desired.title,
+        dueDate: desired.dueDate,
+        certainty: desired.certainty,
+        ...(desired.certainty === 'CONFIRMED' && desired.verifiedBy
+          ? { verifiedAt: now, verifiedBy: desired.verifiedBy }
+          : {}),
+        ...link,
+      },
+      select: { id: true },
+    });
+    await new AuditService(db).logEvent({
+      tenantId,
+      userId: actorUserId,
+      eventType: 'COMPLIANCE_DEADLINE_CREATED',
+      payload: { deadlineId: created.id, source },
+    });
+    return 'created';
+  }
+
+  const dateChanged = existing.dueDate.getTime() !== desired.dueDate.getTime();
+  const data: {
+    title?: string;
+    category?: ComplianceCategory;
+    userId?: string | null;
+    dueDate?: Date;
+    status?: 'OPEN';
+    closedAt?: null;
+    certainty?: DeadlineCertainty;
+    verifiedAt?: Date | null;
+    verifiedBy?: string | null;
+  } = {};
+  if (existing.title !== desired.title) data.title = desired.title;
+  if (existing.category !== desired.category) data.category = desired.category;
+  if (existing.userId !== desired.userId) data.userId = desired.userId;
+  if (dateChanged) {
+    data.dueDate = desired.dueDate;
+    data.status = 'OPEN';
+    data.closedAt = null;
+  }
+  // How sure: never over an «informativa» chosen by a person. A new date takes the certainty of
+  // its source; a verified document confirms a deadline that was to be checked.
+  if (existing.certainty !== 'INFORMATIONAL' && existing.certainty !== desired.certainty) {
+    if (dateChanged || desired.certainty === 'CONFIRMED') {
+      data.certainty = desired.certainty;
+      data.verifiedAt = desired.certainty === 'CONFIRMED' ? now : null;
+      data.verifiedBy = desired.certainty === 'CONFIRMED' ? desired.verifiedBy : null;
+    }
+  }
+  if (Object.keys(data).length === 0) return 'unchanged';
+  await db.complianceDeadline.update({ where: { id: existing.id }, data });
+  if (dateChanged) {
+    // The reminders start again for the new date.
+    await db.complianceReminder.deleteMany({ where: { deadlineId: existing.id } });
+  }
+  if (data.certainty) {
+    await new AuditService(db).logEvent({
+      tenantId,
+      userId: actorUserId,
+      eventType: 'COMPLIANCE_DEADLINE_CERTAINTY_CHANGED',
+      payload: { deadlineId: existing.id, from: existing.certainty, to: data.certainty, source },
+    });
+  }
+  if (dateChanged) {
+    await new AuditService(db).logEvent({
+      tenantId,
+      userId: actorUserId,
+      eventType: 'COMPLIANCE_DEADLINE_DATE_CHANGED',
+      payload: { deadlineId: existing.id, source },
+    });
+  }
+  return 'updated';
+}
+
+/** Brings the deadline of an archive document in step with it. */
+export async function syncDocumentDeadline(
+  db: PrismaLike,
+  input: { orgId: string; documentId: string; now?: Date; actorUserId?: string | null },
+): Promise<SyncOutcome> {
+  const doc = await db.companyDocument.findFirst({
+    where: { id: input.documentId, orgId: input.orgId },
+    select: {
+      title: true,
+      category: true,
+      expiresOn: true,
+      verification: true,
+      verifiedBy: true,
+      visibility: true,
+      archivedAt: true,
+    },
+  });
+  const desired: Desired | null =
+    doc && doc.expiresOn && !doc.archivedAt && doc.verification !== 'REJECTED'
+      ? {
+          tenantId: input.orgId,
+          // A document for administrators only does not tell its title to who reads deadlines.
+          title: clip(
+            doc.visibility === 'ADMINS'
+              ? 'Scadenza di un documento riservato'
+              : `Scadenza del documento: ${doc.title}`,
+          ),
+          category: DOCUMENT_DEADLINE_CATEGORY[doc.category] ?? 'ALTRO',
+          dueDate: doc.expiresOn,
+          certainty: doc.verification === 'VERIFIED' ? 'CONFIRMED' : 'TO_VERIFY',
+          userId: null,
+          verifiedBy: doc.verification === 'VERIFIED' ? doc.verifiedBy : null,
+        }
+      : null;
+  return syncLinked(
+    db,
+    { companyDocumentId: input.documentId },
+    input.orgId,
+    desired,
+    input.now ?? new Date(),
+    input.actorUserId ?? null,
+  );
+}
+
+/** The «termine di presentazione» of a practice, when it has one (an ISO date). */
+export function practiceDueDate(payload: unknown): Date | null {
+  const value = readPracticePayload(payload).fields.dueDate;
+  return typeof value === 'string' ? parseIsoDate(value) : null;
+}
+
+/** Brings the deadline of a practice's «termine di presentazione» in step with it. */
+export async function syncPracticeDeadline(
+  db: PrismaLike,
+  input: { tenantId: string; practiceId: string; now?: Date; actorUserId?: string | null },
+): Promise<SyncOutcome> {
+  const practice = await db.practice.findFirst({
+    where: { id: input.practiceId, tenantId: input.tenantId },
+    select: { status: true, payload: true, userId: true, holderUserId: true },
+  });
+  const dueDate = practice ? practiceDueDate(practice.payload) : null;
+  const desired: Desired | null =
+    practice && dueDate && PRACTICE_OPEN.includes(practice.status)
+      ? {
+          tenantId: input.tenantId,
+          title: clip(`Termine di presentazione: ${readPracticePayload(practice.payload).name}`),
+          category: 'ALTRO',
+          dueDate,
+          // A date written by a person when the practice was opened.
+          certainty: 'CONFIRMED',
+          // The person the practice is for (its holder, or who opened it) is reminded too.
+          userId: practice.holderUserId ?? practice.userId,
+          verifiedBy: null,
+        }
+      : null;
+  return syncLinked(
+    db,
+    { practiceId: input.practiceId },
+    input.tenantId,
+    desired,
+    input.now ?? new Date(),
+    input.actorUserId ?? null,
+  );
+}
+
+/**
+ * Brings every linked deadline of an organization up to date: run by the daily check, so a change
+ * missed on the way (or made before Fase 2C) is caught within a day.
+ */
+export async function reconcileLinkedDeadlines(
+  db: PrismaLike,
+  tenantId: string,
+  now = new Date(),
+): Promise<Record<SyncOutcome, number>> {
+  const counts: Record<SyncOutcome, number> = { created: 0, updated: 0, closed: 0, unchanged: 0 };
+  const linked = await db.complianceDeadline.findMany({
+    where: {
+      tenantId,
+      OR: [{ companyDocumentId: { not: null } }, { practiceId: { not: null } }],
+    },
+    select: { companyDocumentId: true, practiceId: true },
+  });
+  const docs = new Set(linked.map((l) => l.companyDocumentId).filter((x): x is string => !!x));
+  const practices = new Set(linked.map((l) => l.practiceId).filter((x): x is string => !!x));
+
+  const withExpiry = await db.companyDocument.findMany({
+    where: { orgId: tenantId, expiresOn: { not: null }, archivedAt: null },
+    select: { id: true },
+  });
+  for (const d of withExpiry) docs.add(d.id);
+  const withTerm = await db.$queryRaw<Array<{ id: string }>>`
+    SELECT "id" FROM "practice"
+    WHERE "tenant_id" = ${tenantId}::uuid
+      AND "status"::text IN ('CREATED', 'VALIDATED')
+      AND "payload"->'fields'->>'dueDate' IS NOT NULL`;
+  for (const p of withTerm) practices.add(p.id);
+
+  for (const documentId of docs) {
+    counts[await syncDocumentDeadline(db, { orgId: tenantId, documentId, now })]++;
+  }
+  for (const practiceId of practices) {
+    counts[await syncPracticeDeadline(db, { tenantId, practiceId, now })]++;
+  }
+  return counts;
+}

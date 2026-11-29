@@ -4,6 +4,7 @@ import { PracticeRepository } from '../../data/repositories/practice.repository.
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { requireDatabase } from '../../runtime/runtime.guard.js';
+import { practiceDueDate, syncPracticeDeadline } from '../compliance/linked-deadlines.js';
 import { ConcurrencyError } from '../errors/concurrency.errors.js';
 import { InvalidStateTransitionError } from '../errors/workflow.errors.js';
 import { PRACTICE_STATUS_CHANGED } from '../outbox/practice-status.handler.js';
@@ -84,6 +85,14 @@ export class PracticeWorkflow {
           tenantId: input.tenantId,
           practiceId: created.id,
           holderUserId,
+          actorUserId: input.actorUserId ?? input.userId,
+        });
+      }
+      // Fase 2C: its «termine di presentazione» goes in the deadlines (a draft once opened).
+      if (!input.draft && practiceDueDate(created.payload)) {
+        await syncPracticeDeadline(tx, {
+          tenantId: input.tenantId,
+          practiceId: created.id,
           actorUserId: input.actorUserId ?? input.userId,
         });
       }
@@ -170,6 +179,14 @@ export class PracticeWorkflow {
           payload: { practiceId: input.practiceId, userId: recipient, from, to },
         });
       }
+      // Fase 2C: opened, its term starts to count; sent or closed, its deadline closes.
+      if (practiceDueDate(practice.payload)) {
+        await syncPracticeDeadline(tx, {
+          tenantId: input.tenantId,
+          practiceId: input.practiceId,
+          actorUserId: input.userId,
+        });
+      }
 
       return updated;
     }).catch((err: unknown) => {
@@ -227,6 +244,14 @@ export class PracticeWorkflow {
           tenantId: input.tenantId,
           eventType: PRACTICE_STATUS_CHANGED,
           payload: { practiceId: input.practiceId, userId: recipient, from, to: 'CANCELLED' },
+        });
+      }
+      // Fase 2C: a cancelled practice has no term any more.
+      if (practiceDueDate(practice.payload)) {
+        await syncPracticeDeadline(tx, {
+          tenantId: input.tenantId,
+          practiceId: input.practiceId,
+          actorUserId: input.userId,
         });
       }
       return repo.getPracticeById(input.tenantId, input.practiceId);
