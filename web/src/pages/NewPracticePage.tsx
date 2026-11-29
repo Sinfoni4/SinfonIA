@@ -130,7 +130,7 @@ export function NewPracticePage({ me }: { me: Me }) {
             .
           </p>
         )}
-        <label className="inline">
+        <label className="check-row">
           <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} />{' '}
           Salva come bozza: la apri quando è pronta
         </label>

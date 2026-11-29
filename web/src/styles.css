@@ -1055,6 +1055,25 @@ section + section {
   background: var(--danger);
 }
 
+/* Fase 2B: the comment form, one field per line; a checkbox with its words beside it. */
+.comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 40rem;
+}
+
+.comment-form textarea {
+  width: 100%;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 400;
+}
+
 /* Fase 2B: a draft is still to be opened; a cancelled practice is closed. */
 .state-draft {
   border-style: dashed;

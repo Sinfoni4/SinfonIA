@@ -99,7 +99,7 @@ export function PracticeComments({
         </p>
       )}
       {canComment && (
-        <form onSubmit={submit}>
+        <form className="comment-form" onSubmit={submit}>
           <label htmlFor="comment-body">{internal ? 'Nota interna' : 'Nuovo commento'}</label>
           <textarea
             id="comment-body"
@@ -109,7 +109,7 @@ export function PracticeComments({
             onChange={(e) => setBody(e.target.value)}
           />
           {canNote && (
-            <label className="inline">
+            <label className="check-row">
               <input
                 type="checkbox"
                 checked={internal}

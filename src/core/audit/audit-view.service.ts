@@ -48,6 +48,9 @@ const SHOWN_FIELDS = [
   'ref',
   // The background of the Telegram Mini App (#rrggbb or «default»).
   'miniAppBackground',
+  // Fase 2B: a practice saved as a draft; a withdrawn comment that was an internal note.
+  'draft',
+  'internal',
 ] as const;
 
 type ShownField = (typeof SHOWN_FIELDS)[number];
