@@ -112,7 +112,12 @@ export type AuditEvent = {
       // Fase 2E-2: a quota warning.
       | 'threshold'
       | 'used'
-      | 'quota',
+      | 'quota'
+      // Fase 3A: a parcel of a plot, its area, an imported file, a change through a delegation.
+      | 'parcel'
+      | 'area'
+      | 'fileName'
+      | 'byDelegation',
       string | number | boolean
     >
   >;
@@ -180,6 +185,21 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'NETWORK_MEMBERSHIP_ENDED',
       'NETWORK_STATS_VIEWED',
       'NETWORK_INFO_COMMUNICATIONS_CHANGED',
+    ],
+  },
+  // Fase 3A: the land of the company.
+  land: {
+    label: 'Terreni',
+    types: [
+      'LAND_PARCEL_CREATED',
+      'LAND_PARCEL_UPDATED',
+      'LAND_PARCEL_ARCHIVED',
+      'LAND_PARCELS_IMPORTED',
+      'FIELD_PLOT_CREATED',
+      'FIELD_PLOT_UPDATED',
+      'FIELD_PLOT_ARCHIVED',
+      'FIELD_PLOT_LINKED',
+      'FIELD_PLOT_UNLINKED',
     ],
   },
   // Fase 2D: communications of networks to their companies.
@@ -380,6 +400,8 @@ export function describeEvent(event: AuditEvent): string {
     : 'una pratica';
   const target = who(event.target);
   const org = typeof d.organization === 'string' ? `«${d.organization}»` : "un'organizzazione";
+  // Fase 3A: a change made through a delegation.
+  const via = d.byDelegation === true ? ' (tramite delega)' : '';
   const channel =
     typeof d.channel === 'string' ? ` (${CHANNEL_LABELS[d.channel] ?? d.channel})` : '';
   const rows = typeof d.rows === 'number' ? `, ${d.rows} ${d.rows === 1 ? 'riga' : 'righe'}` : '';
@@ -458,6 +480,24 @@ export function describeEvent(event: AuditEvent): string {
       return `Risposta ricevuta da ${org}`;
     case 'COMMUNICATION_WITHDRAWN':
       return 'Comunicazione ritirata';
+    case 'LAND_PARCEL_CREATED':
+      return `Particella aggiunta: ${String(d.name ?? '')}${via}`;
+    case 'LAND_PARCEL_UPDATED':
+      return `Particella modificata: ${String(d.name ?? '')}${via}`;
+    case 'LAND_PARCEL_ARCHIVED':
+      return `Particella archiviata: ${String(d.name ?? '')}${via}`;
+    case 'LAND_PARCELS_IMPORTED':
+      return `Particelle importate da file: ${String(d.rows ?? 0)}`;
+    case 'FIELD_PLOT_CREATED':
+      return `Appezzamento aggiunto: ${String(d.name ?? '')}${via}`;
+    case 'FIELD_PLOT_UPDATED':
+      return `Appezzamento modificato: ${String(d.name ?? '')}${via}`;
+    case 'FIELD_PLOT_ARCHIVED':
+      return `Appezzamento archiviato: ${String(d.name ?? '')}${via}`;
+    case 'FIELD_PLOT_LINKED':
+      return `${String(d.parcel ?? 'Particella')} nell'appezzamento «${String(d.name ?? '')}» (${String(d.area ?? '')}) dal ${String(d.dueDate ?? '')}${via}`;
+    case 'FIELD_PLOT_UNLINKED':
+      return `${String(d.parcel ?? 'Particella')} tolta dall'appezzamento «${String(d.name ?? '')}» dal ${String(d.dueDate ?? '')}${via}`;
     case 'USAGE_QUOTAS_CHANGED':
       return 'Quote mensili dei consumi cambiate dalla piattaforma';
     case 'USAGE_QUOTA_REACHED': {

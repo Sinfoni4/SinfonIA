@@ -22,7 +22,13 @@ test.describe.configure({ mode: 'serial' });
 let page: Page;
 
 /** Pages added after the first checks: requests, usage, assistant activity. */
-const MORE_PAGES = ['richieste', 'attivita/consumi', 'attivita/assistente', 'comunicazioni'];
+const MORE_PAGES = [
+  'richieste',
+  'attivita/consumi',
+  'attivita/assistente',
+  'comunicazioni',
+  'terreni',
+];
 
 test.beforeAll(async ({ browser }, testInfo) => {
   const context = await browser.newContext(testInfo.project.use);

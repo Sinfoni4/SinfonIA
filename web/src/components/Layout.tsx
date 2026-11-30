@@ -17,6 +17,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   LogOut,
+  Map,
   Megaphone,
   Network,
   Settings,
@@ -28,7 +29,13 @@ import {
 import { useState } from 'react';
 import { Link } from 'react-router';
 
-import { dashboardSectorFeatures, describeError, ROLE_LABELS, type Me } from '../api/client';
+import {
+  dashboardSectorFeatures,
+  describeError,
+  ROLE_LABELS,
+  sectorPath,
+  type Me,
+} from '../api/client';
 import { NETWORK_TYPES } from '../api/organization';
 import { hasCompanyProfile } from '../api/profile';
 import { useSession } from '../session/session';
@@ -90,9 +97,10 @@ function sections(me: Me): NavGroup[] {
       // The functions of the sector turned on from the console.
       label: 'Settore',
       items: dashboardSectorFeatures(me).map((f) => ({
-        to: `/settore/${f.id}`,
+        // Fase 3A: «Terreni» is a page of its own, not a register.
+        to: sectorPath(f.id),
         label: f.label,
-        icon: <Layers aria-hidden />,
+        icon: f.id === 'land' ? <Map aria-hidden /> : <Layers aria-hidden />,
       })),
     },
     {

@@ -52,9 +52,14 @@ export function dashboardSectorFeatures(me: Me): SectorFeatureInfo[] {
   return (me.current.sectorFeatures ?? []).filter((f) => f.dashboard !== false);
 }
 
-/** The functions of the sector on in the Telegram Mini App. */
+/** The functions of the sector on in the Telegram Mini App (not «Terreni» yet, Fase 3A). */
 export function miniAppSectorFeatures(me: Me): SectorFeatureInfo[] {
-  return (me.current.sectorFeatures ?? []).filter((f) => f.miniApp !== false);
+  return (me.current.sectorFeatures ?? []).filter((f) => f.miniApp !== false && f.id !== 'land');
+}
+
+/** Where a function of the sector is in the dashboard: a register, or «Terreni». */
+export function sectorPath(id: string): string {
+  return id === 'land' ? '/terreni' : `/settore/${id}`;
 }
 
 /** The platform administrator in the console, with their own organizations to go back to. */

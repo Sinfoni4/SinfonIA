@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router';
 
-import { describeError, ROLE_LABELS, type Me } from '../api/client';
+import { describeError, ROLE_LABELS, sectorPath, type Me } from '../api/client';
 import { CATEGORY_LABELS, daysLabel, isoToItalian } from '../api/compliance';
 import {
   actorLabel,
@@ -501,13 +501,13 @@ function OverviewPanels({ me }: { me: Me }) {
           more={
             isAdmin && hasCompanyProfile(current)
               ? { to: '/moduli-agricoli', label: 'Moduli agricoli' }
-              : { to: `/settore/${o.modules[0].id}`, label: `Apri ${o.modules[0].label}` }
+              : { to: sectorPath(o.modules[0].id), label: `Apri ${o.modules[0].label}` }
           }
         >
           <Rows>
             {o.modules.map((m) => (
               <li key={m.id} className="py-2 text-sm">
-                <Link to={`/settore/${m.id}`}>{m.label}</Link>
+                <Link to={sectorPath(m.id)}>{m.label}</Link>
               </li>
             ))}
           </Rows>

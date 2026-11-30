@@ -70,6 +70,12 @@ const SHOWN_FIELDS = [
   'threshold',
   'used',
   'quota',
+  // Fase 3A: the parcel of a link of a plot, its area (in hectares, as text), the imported file,
+  // and a change made through a delegation.
+  'parcel',
+  'area',
+  'fileName',
+  'byDelegation',
 ] as const;
 
 type ShownField = (typeof SHOWN_FIELDS)[number];

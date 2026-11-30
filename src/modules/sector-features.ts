@@ -98,6 +98,15 @@ export const SECTOR_FEATURES = [
     records: LICENSE_RECORDS,
   },
   {
+    // Fase 3A: a page of its own (parcels and plots), not a register.
+    id: 'land',
+    label: 'Terreni',
+    description:
+      'Particelle catastali e appezzamenti dell’azienda, con lo storico dei collegamenti e i controlli.',
+    modules: ['agri'],
+    ready: true,
+  },
+  {
     id: 'grants',
     label: 'Bandi e contributi',
     description: 'Bandi segnalati alle imprese e raccolta delle adesioni.',
@@ -135,6 +144,12 @@ export function isSectorFeature(value: string): value is SectorFeature {
 
 export function sectorFeature(id: string): SectorFeatureDefinition | undefined {
   return BY_ID.get(id);
+}
+
+/** Whether a function is a register (built, with kinds of entry), not a page of its own. */
+export function hasRegister(id: string): boolean {
+  const f = BY_ID.get(id);
+  return Boolean(f?.ready && f.records?.length);
 }
 
 /** The kind of entry of a function's register, if both exist. */

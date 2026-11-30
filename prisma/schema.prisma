@@ -100,6 +100,8 @@ model Tenant {
   usageEvents            UsageEvent[]
   usageQuotas            UsageQuota[]
   usageQuotaWarnings     UsageQuotaWarning[]
+  landParcels            LandParcel[]
+  fieldPlots             FieldPlot[]
 
   @@map("tenant")
 }
@@ -1351,4 +1353,77 @@ model CommunicationReply {
 
   @@index([communicationId, createdAt])
   @@map("communication_reply")
+}
+
+/// Fase 3A (PAC-04): a cadastral parcel the company works. Never deleted, only archived; areas in
+/// square metres (whole), shown in hectares. Not the area eligible for the CAP: that needs a
+/// certified source.
+model LandParcel {
+  id               String    @id @default(uuid()) @db.Uuid
+  orgId            String    @map("org_id") @db.Uuid
+  /// The municipality as written (e.g. «Cormons»); its cadastral code when known (e.g. D014).
+  municipality     String
+  municipalityCode String?   @map("municipality_code")
+  /// Foglio, particella and subalterno as text: they may have letters or leading zeros.
+  sheet            String
+  number           String
+  sub              String?
+  /// Cadastral area in square metres.
+  cadastralArea    Int?      @map("cadastral_area")
+  notes            String?
+  createdBy        String?   @map("created_by") @db.Uuid
+  archivedAt       DateTime? @map("archived_at")
+  archivedBy       String?   @map("archived_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  org   Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  links PlotParcelLink[]
+
+  @@index([orgId, archivedAt])
+  @@index([orgId, municipality, sheet, number])
+  @@map("land_parcel")
+}
+
+/// Fase 3A (QD-01): an agronomic plot of the company, made of parts of parcels over time.
+model FieldPlot {
+  id         String    @id @default(uuid()) @db.Uuid
+  orgId      String    @map("org_id") @db.Uuid
+  name       String
+  notes      String?
+  createdBy  String?   @map("created_by") @db.Uuid
+  archivedAt DateTime? @map("archived_at")
+  archivedBy String?   @map("archived_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  org   Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  links PlotParcelLink[]
+
+  @@index([orgId, archivedAt])
+  @@map("field_plot")
+}
+
+/// Fase 3A: the part of a parcel that belongs to a plot, from a day to a day (null = still). A
+/// change closes the link and opens a new one: the history is never rewritten.
+model PlotParcelLink {
+  id        String    @id @default(uuid()) @db.Uuid
+  orgId     String    @map("org_id") @db.Uuid
+  plotId    String    @map("plot_id") @db.Uuid
+  parcelId  String    @map("parcel_id") @db.Uuid
+  /// Area of the parcel in the plot, square metres.
+  area      Int
+  validFrom DateTime  @map("valid_from") @db.Date
+  validTo   DateTime? @map("valid_to") @db.Date
+  createdBy String?   @map("created_by") @db.Uuid
+  closedBy  String?   @map("closed_by") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  plot   FieldPlot  @relation(fields: [plotId], references: [id], onDelete: Cascade)
+  parcel LandParcel @relation(fields: [parcelId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, validTo])
+  @@index([plotId])
+  @@index([parcelId])
+  @@map("plot_parcel_link")
 }

@@ -13,6 +13,7 @@ import {
   documentCategoryLabel,
   SECTOR_FEATURE_IDS,
   sectorFeature,
+  hasRegister,
   sectorFeatureApplies,
   suggestDocumentCategory,
   type DocumentCategory,
@@ -1305,7 +1306,7 @@ export class CompanyDocumentService {
     const out: Array<{ feature: string; label: string; onlyOwn: boolean }> = [];
     for (const id of SECTOR_FEATURE_IDS) {
       const definition = sectorFeature(id);
-      if (!definition?.ready || !sectorFeatureApplies(id, org.module)) continue;
+      if (!definition || !hasRegister(id) || !sectorFeatureApplies(id, org.module)) continue;
       if (!org.enabledFeatures.includes(id)) continue;
       const grant = canUse(principal, `${id}.read` as Permission);
       if (grant)

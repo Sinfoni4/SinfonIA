@@ -1,7 +1,12 @@
 import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
-import { getModule, sectorFeature, sectorFeatureApplies } from '../../modules/registry.js';
+import {
+  getModule,
+  hasRegister,
+  sectorFeature,
+  sectorFeatureApplies,
+} from '../../modules/registry.js';
 import { profileApplies } from '../organization/company-profile.service.js';
 
 import type { PrismaLike } from '../../data/types/prisma.js';
@@ -141,6 +146,14 @@ export function coversProfile(scope: unknown): boolean {
 /** Fase 2A: the archive of documents of the grantor (read, upload, update, check, export). */
 const DOCUMENTS_TYPE = 'documents';
 
+/** Fase 3A: the land of the grantor (parcels and plots: read, or read and change). */
+const LAND_TYPE = 'land';
+
+export function coversLand(scope: unknown): boolean {
+  const types = (scope as { types?: unknown } | null)?.types;
+  return Array.isArray(types) && types.includes(LAND_TYPE);
+}
+
 export function coversDocuments(scope: unknown): boolean {
   const types = (scope as { types?: unknown } | null)?.types;
   return Array.isArray(types) && types.includes(DOCUMENTS_TYPE);
@@ -175,6 +188,8 @@ export type IssuedGrant = {
   profile: boolean;
   /** Whether the archive of documents of the grantor is covered (Fase 2A). */
   documents: boolean;
+  /** Whether the land of the grantor is covered (Fase 3A). */
+  land: boolean;
   validFrom: Date;
   validUntil: Date;
   state: GrantState;
@@ -216,6 +231,7 @@ function toIssued(g: GrantRow, now: Date): IssuedGrant {
     registers: registerViews(g.scope),
     profile: coversProfile(g.scope),
     documents: coversDocuments(g.scope),
+    land: coversLand(g.scope),
     validFrom: g.validFrom,
     validUntil: g.validUntil,
     state: grantState(g, now),
@@ -258,6 +274,8 @@ export async function issueGrant(
     profile?: boolean;
     /** Whether the archive of documents of the grantor is covered too (Fase 2A). */
     documents?: boolean;
+    /** Whether the land of the grantor is covered too (Fase 3A). */
+    land?: boolean;
   },
 ): Promise<{ id: string }> {
   const operations = checkDelegation(input.operations, input.validUntil);
@@ -276,7 +294,7 @@ export async function issueGrant(
       throw new DelegationError('Il profilo aziendale non è previsto per questa organizzazione');
     }
     for (const id of registers) {
-      if (!sectorFeature(id)?.ready || !sectorFeatureApplies(id, getModule(grantor.module).id)) {
+      if (!hasRegister(id) || !sectorFeatureApplies(id, getModule(grantor.module).id)) {
         throw new DelegationError(`Registro non disponibile per la delega: ${id}`);
       }
     }
@@ -324,6 +342,7 @@ export async function issueGrant(
             ...registers.map((r) => `${REGISTER_PREFIX}${r}`),
             ...(input.profile ? [PROFILE_TYPE] : []),
             ...(input.documents ? [DOCUMENTS_TYPE] : []),
+            ...(input.land ? [LAND_TYPE] : []),
           ],
         },
         operations,
@@ -496,6 +515,8 @@ export type ReceivedGrant = {
   profile: boolean;
   /** Whether the archive of documents of the grantor is covered (Fase 2A). */
   documents: boolean;
+  /** Whether the land of the grantor is covered (Fase 3A). */
+  land: boolean;
   validUntil: Date;
   state: GrantState;
   /** Whether the person asking can use it now. */
@@ -533,6 +554,7 @@ export async function listReceivedGrants(
       registers: registerViews(g.scope),
       profile: coversProfile(g.scope),
       documents: coversDocuments(g.scope),
+      land: coversLand(g.scope),
       validUntil: g.validUntil,
       state,
       usable,
@@ -622,6 +644,8 @@ export type DelegatedAccess = {
   profile: boolean;
   /** Whether it covers the archive of documents of the grantor (Fase 2A). */
   documents: boolean;
+  /** Whether it covers the land of the grantor (Fase 3A). */
+  land: boolean;
   validUntil: Date;
 };
 
@@ -681,6 +705,7 @@ export async function resolveDelegatedAccess(
     registers: registersOf(grant.scope),
     profile: coversProfile(grant.scope),
     documents: coversDocuments(grant.scope),
+    land: coversLand(grant.scope),
     validUntil: grant.validUntil,
   };
 }
