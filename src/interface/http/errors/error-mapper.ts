@@ -38,6 +38,8 @@ import {
   DuplicateAttachmentError,
   InvalidStateTransitionError,
 } from '../../../core/index.js';
+import { AreaError } from '../../../core/land/land-units.js';
+import { LandError } from '../../../core/land/land.service.js';
 import { NetworkError } from '../../../core/network/network.service.js';
 import { CompanyIdentifiersError } from '../../../core/organization/company-identifiers.js';
 import { CompanyProfileError } from '../../../core/organization/company-profile.service.js';
@@ -101,6 +103,8 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
     err instanceof PracticeModuleError ||
     err instanceof NetworkError ||
     err instanceof CommunicationError ||
+    err instanceof LandError ||
+    err instanceof AreaError ||
     err instanceof DelegationError ||
     err instanceof SectorRecordError ||
     err instanceof CompanyProfileError ||

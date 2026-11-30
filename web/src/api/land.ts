@@ -1,0 +1,118 @@
+/** Fase 3A: parcels, plots and the links between them. Areas travel in whole square metres. */
+
+export type Parcel = {
+  id: string;
+  municipality: string;
+  municipalityCode: string | null;
+  sheet: string;
+  number: string;
+  sub: string | null;
+  label: string;
+  cadastralArea: number | null;
+  usedArea: number;
+  plots: Array<{ id: string; name: string; area: number }>;
+  notes: string | null;
+  archivedAt: string | null;
+};
+
+export type PlotLink = {
+  id: string;
+  parcelId: string;
+  parcelLabel: string;
+  area: number;
+  validFrom: string;
+  validTo: string | null;
+};
+
+export type Plot = {
+  id: string;
+  name: string;
+  notes: string | null;
+  area: number;
+  links: PlotLink[];
+  archivedAt: string | null;
+};
+
+export type LandAnomaly =
+  | { kind: 'DUPLICATE_PARCEL'; label: string; parcelIds: string[] }
+  | {
+      kind: 'PARCEL_OVERUSED';
+      label: string;
+      parcelId: string;
+      usedArea: number;
+      cadastralArea: number;
+    }
+  | { kind: 'PLOT_WITHOUT_PARCELS'; label: string; plotId: string }
+  | { kind: 'PARCEL_WITHOUT_PLOT'; label: string; parcelId: string };
+
+export type ImportPreview = {
+  rows: Array<{
+    line: number;
+    label: string | null;
+    status: 'NEW' | 'EXISTING' | 'REPEATED' | 'ERROR';
+    errors: string[];
+  }>;
+  counts: Record<'NEW' | 'EXISTING' | 'REPEATED' | 'ERROR', number>;
+};
+
+export const IMPORT_STATUS_LABELS: Record<ImportPreview['rows'][number]['status'], string> = {
+  NEW: 'nuova',
+  EXISTING: 'già presente',
+  REPEATED: 'ripetuta nel file',
+  ERROR: 'da correggere',
+};
+
+export type AreaUnit = 'ha' | 'm2';
+
+/** «1,2345 ha» from square metres. */
+export function hectares(m2: number): string {
+  return `${(m2 / 10_000).toLocaleString('it-IT', {
+    minimumFractionDigits: 4,
+    maximumFractionDigits: 4,
+  })} ha`;
+}
+
+/**
+ * Square metres from what a person wrote, or an error in Italian: one decimal separator (comma or
+ * dot), at most 4 decimals in hectares, whole in square metres.
+ */
+export function toSquareMetres(text: string, unit: AreaUnit): number | string {
+  const value = text.trim().replace(/\s/g, '');
+  if (!/^\d+([.,]\d+)?$/.test(value)) return 'Scrivi un numero, per esempio 1,2345';
+  const amount = Number(value.replace(',', '.'));
+  const m2 = unit === 'ha' ? amount * 10_000 : amount;
+  const whole = Math.round(m2);
+  if (Math.abs(m2 - whole) > 1e-6) {
+    return unit === 'ha' ? 'In ettari al massimo 4 decimali' : 'In m² un numero intero';
+  }
+  if (whole < 1) return 'La superficie deve essere maggiore di zero';
+  if (whole > 1_000_000_000) return 'La superficie va da 1 m² a 100.000 ettari';
+  return whole;
+}
+
+/** What each problem is, in Italian. */
+export function describeAnomaly(a: LandAnomaly): string {
+  switch (a.kind) {
+    case 'DUPLICATE_PARCEL':
+      return `${a.label}: inserita ${a.parcelIds.length} volte`;
+    case 'PARCEL_OVERUSED':
+      return `${a.label}: negli appezzamenti ${hectares(a.usedArea)}, più della superficie catastale (${hectares(a.cadastralArea)})`;
+    case 'PLOT_WITHOUT_PARCELS':
+      return `Appezzamento «${a.label}» senza particelle`;
+    case 'PARCEL_WITHOUT_PLOT':
+      return `${a.label}: in nessun appezzamento`;
+  }
+}
+
+/** A file read as base64, for the import. */
+export function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      resolve(result.slice(result.indexOf(',') + 1));
+    };
+    reader.onerror = () => reject(new Error('File non leggibile'));
+    reader.readAsDataURL(file);
+  });
+}

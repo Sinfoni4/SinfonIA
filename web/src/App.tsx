@@ -23,6 +23,7 @@ import {
 import { ExportPage } from './pages/ExportPage';
 import { HomePage } from './pages/HomePage';
 import { InvitationPage } from './pages/InvitationPage';
+import { DelegatedLandPage, LandPage } from './pages/LandPage';
 import { LoginPage } from './pages/LoginPage';
 import { MemberCardPage } from './pages/MemberCardPage';
 import { DelegatedModuleCatalogPage, ModuleCatalogPage } from './pages/ModuleCatalogPage';
@@ -82,6 +83,8 @@ export function App() {
         <Route path="deleghe/:grantId/profilo" element={<DelegatedProfilePage />} />
         <Route path="deleghe/:grantId/moduli" element={<DelegatedModuleCatalogPage />} />
         <Route path="deleghe/:grantId/archivio" element={<DelegatedArchivePage />} />
+        <Route path="deleghe/:grantId/terreni" element={<DelegatedLandPage />} />
+        <Route path="terreni" element={<LandPage me={me} />} />
         <Route path="deleghe/:grantId/archivio/:documentId" element={<DelegatedArchivePage />} />
         <Route
           path="deleghe/:grantId/registri/:featureId"

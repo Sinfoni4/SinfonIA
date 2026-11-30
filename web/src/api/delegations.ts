@@ -24,6 +24,8 @@ export type IssuedGrant = {
   profile?: boolean;
   /** Fase 2A: the archive of documents is covered (missing on older APIs: no). */
   documents?: boolean;
+  /** Fase 3A: the land (parcels and plots) is covered. */
+  land?: boolean;
   validFrom: string;
   validUntil: string;
   state: GrantState;
@@ -39,6 +41,7 @@ export type ReceivedGrant = {
   registers?: GrantRegister[];
   profile?: boolean;
   documents?: boolean;
+  land?: boolean;
   validUntil: string;
   state: GrantState;
   usable: boolean;

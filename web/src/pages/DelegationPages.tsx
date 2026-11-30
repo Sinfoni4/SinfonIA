@@ -145,6 +145,7 @@ function IssuedTab({ me }: { me: Me }) {
             )}
             {g.profile && <p className="muted">Comprende il profilo aziendale</p>}
             {g.documents && <p className="muted">Comprende l'archivio dei documenti</p>}
+            {g.land && <p className="muted">Comprende i terreni</p>}
             {g.granteeType === 'ORGANIZATION' && (
               <div>
                 <strong>Persone che possono usarla</strong>
@@ -236,7 +237,10 @@ function IssuedTab({ me }: { me: Me }) {
 function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
   const { api } = useSession();
   // The registers of the organization's sector functions, built and on in the dashboard.
-  const offeredRegisters = dashboardSectorFeatures(me).filter((f) => f.ready);
+  // Fase 3A: «Terreni» is offered apart, not as a register.
+  const offeredRegisters = dashboardSectorFeatures(me).filter((f) => f.ready && f.id !== 'land');
+  const offersLand = dashboardSectorFeatures(me).some((f) => f.id === 'land');
+  const [land, setLand] = useState(false);
   const [registers, setRegisters] = useState<string[]>([]);
   // Fase 1C: the company profile, for the organizations that have one.
   const offersProfile = hasCompanyProfile(
@@ -262,6 +266,7 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           ...(registers.length > 0 ? { registers } : {}),
           ...(profile ? { profile: true } : {}),
           ...(documents ? { documents: true } : {}),
+          ...(land ? { land: true } : {}),
         },
       }),
     onSuccess: async () => {
@@ -349,6 +354,12 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
         <input type="checkbox" checked={documents} onChange={() => setDocuments((d) => !d)} />
         Comprende l'archivio dei documenti (con «approvare» può anche verificarli)
       </label>
+      {offersLand && (
+        <label className="check">
+          <input type="checkbox" checked={land} onChange={() => setLand((l) => !l)} />
+          Comprende i terreni: particelle e appezzamenti (con «aggiornare» può anche modificarli)
+        </label>
+      )}
       <label htmlFor="grant-months">Durata</label>
       <select
         id="grant-months"
@@ -461,6 +472,11 @@ function ReceivedTab({ me }: { me: Me }) {
                   {g.documents && (
                     <Link to={`/deleghe/${g.id}/archivio`} className="button secondary">
                       Archivio documenti
+                    </Link>
+                  )}
+                  {g.land && (
+                    <Link to={`/deleghe/${g.id}/terreni`} className="button secondary">
+                      Terreni
                     </Link>
                   )}
                 </div>

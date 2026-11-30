@@ -1,0 +1,301 @@
+import { z } from 'zod';
+
+import { PermissionDeniedError } from '../../../core/authz/authorization.service.js';
+import {
+  auditDelegatedUse,
+  DelegationError,
+  resolveDelegatedAccess,
+} from '../../../core/delegation/delegation.service.js';
+import { commitImport, previewImport, templateCsv } from '../../../core/land/land-import.js';
+import {
+  archiveParcel,
+  archivePlot,
+  closeLink,
+  createParcel,
+  createPlot,
+  landAnomalies,
+  linkParcel,
+  listParcels,
+  listPlots,
+  requireLand,
+  updateParcel,
+  updatePlot,
+} from '../../../core/land/land.service.js';
+import { requirePermission } from '../auth/guards.js';
+import { mapErrorToHttp } from '../errors/error-mapper.js';
+import { fail, ok } from '../errors/http.errors.js';
+
+import type { GrantOperation, PrismaClient } from '@prisma/client';
+import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
+
+export type LandRoutesDeps = { prisma: PrismaClient };
+
+const IdParams = z.object({ id: z.string().uuid() });
+const GrantParams = z.object({ grantId: z.string().uuid() });
+const GrantIdParams = z.object({ grantId: z.string().uuid(), id: z.string().uuid() });
+const ListQuery = z.object({
+  archived: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+  history: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+});
+const ParcelBody = z
+  .object({
+    municipality: z.string().max(200),
+    municipalityCode: z.string().max(10).nullable().optional(),
+    sheet: z.string().max(40),
+    number: z.string().max(40),
+    sub: z.string().max(40).nullable().optional(),
+    cadastralArea: z.number().int().nullable().optional(),
+    notes: z.string().max(2000).nullable().optional(),
+  })
+  .strict();
+const PlotBody = z
+  .object({ name: z.string().max(200), notes: z.string().max(2000).nullable().optional() })
+  .strict();
+const LinkBody = z
+  .object({
+    parcelId: z.string().uuid(),
+    area: z.number().int(),
+    from: z.string().max(10).optional(),
+  })
+  .strict();
+const CloseBody = z.object({ to: z.string().max(10).optional() }).strict();
+const ImportBody = z
+  .object({
+    fileName: z.string().min(1).max(200),
+    contentBase64: z.string().max(8 * 1024 * 1024),
+    confirm: z.boolean().optional(),
+  })
+  .strict();
+/** A file of 5 MB in base64, with room for the rest of the body. */
+const IMPORT_BODY_LIMIT = 8 * 1024 * 1024;
+
+function sendError(reply: FastifyReply, err: unknown) {
+  const mapped = mapErrorToHttp(err);
+  return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+}
+
+type Context = { orgId: string; userId: string; actorOrgId?: string };
+
+/**
+ * Fase 3A: the land of a company (`/land/...`) and, through a delegation that covers it, of the
+ * company that gave it (`/grants/:grantId/land/...`). Reading needs `land.read` or a delegation
+ * with READ; changing needs `land.manage` or UPDATE. «Terreni» must be on for the company.
+ */
+export const landRoutes: FastifyPluginCallback<LandRoutesDeps> = (app, deps, done) => {
+  const own = async (req: FastifyRequest, write: boolean): Promise<Context> => {
+    const grant = requirePermission(req, write ? 'land.manage' : 'land.read');
+    // The land belongs to the whole company: changing it needs the organization-wide scope (a
+    // member's «own» scope is for the entries they write in a register, not for parcels).
+    if (write && grant.scope !== 'tenant') throw new PermissionDeniedError('land.manage');
+    await requireLand(deps.prisma, grant.principal.tenantId);
+    return { orgId: grant.principal.tenantId, userId: grant.principal.userId };
+  };
+  const delegated = async (req: FastifyRequest, write: boolean): Promise<Context> => {
+    const { grantId } = GrantParams.parse(req.params);
+    const grant = requirePermission(req, 'grant.use');
+    const operation: GrantOperation = write ? 'UPDATE' : 'READ';
+    const access = await resolveDelegatedAccess(deps.prisma, {
+      grantId,
+      userId: grant.principal.userId,
+      currentOrgId: grant.principal.tenantId,
+      operation,
+    });
+    if (!access.land) {
+      throw new DelegationError(
+        'I terreni non sono compresi nella delega',
+        403,
+        'LAND_NOT_DELEGATED',
+      );
+    }
+    await requireLand(deps.prisma, access.grantorOrgId);
+    await auditDelegatedUse(
+      deps.prisma,
+      access,
+      grant.principal.userId,
+      write ? 'land.update' : 'land',
+    );
+    return {
+      orgId: access.grantorOrgId,
+      userId: grant.principal.userId,
+      actorOrgId: grant.principal.tenantId,
+    };
+  };
+
+  const routes: Array<{
+    prefix: string;
+    config: { permission: 'land.read' | 'land.manage' | 'grant.use' };
+    configWrite: { permission: 'land.manage' | 'grant.use' };
+    ctx: (req: FastifyRequest, write: boolean) => Promise<Context>;
+    idOf: (req: FastifyRequest) => string;
+  }> = [
+    {
+      prefix: '/land',
+      config: { permission: 'land.read' },
+      configWrite: { permission: 'land.manage' },
+      ctx: own,
+      idOf: (req) => IdParams.parse(req.params).id,
+    },
+    {
+      prefix: '/grants/:grantId/land',
+      config: { permission: 'grant.use' },
+      configWrite: { permission: 'grant.use' },
+      ctx: delegated,
+      idOf: (req) => GrantIdParams.parse(req.params).id,
+    },
+  ];
+
+  for (const r of routes) {
+    app.get(`${r.prefix}/parcels`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        const q = ListQuery.parse(req.query);
+        return reply.send(ok(await listParcels(deps.prisma, c.orgId, { archived: q.archived })));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/parcels`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        const body = ParcelBody.parse(req.body);
+        return reply.status(201).send(ok(await createParcel(deps.prisma, c, body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.patch(`${r.prefix}/parcels/:id`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        const body = ParcelBody.parse(req.body);
+        return reply.send(ok(await updateParcel(deps.prisma, c, r.idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/parcels/:id/archive`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        return reply.send(ok(await archiveParcel(deps.prisma, c, r.idOf(req))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/plots`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        const q = ListQuery.parse(req.query);
+        return reply.send(
+          ok(await listPlots(deps.prisma, c.orgId, { archived: q.archived, history: q.history })),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/plots`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        const body = PlotBody.parse(req.body);
+        return reply.status(201).send(ok(await createPlot(deps.prisma, c, body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.patch(`${r.prefix}/plots/:id`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        const body = PlotBody.parse(req.body);
+        return reply.send(ok(await updatePlot(deps.prisma, c, r.idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/plots/:id/archive`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        return reply.send(ok(await archivePlot(deps.prisma, c, r.idOf(req))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/plots/:id/links`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        const body = LinkBody.parse(req.body);
+        return reply
+          .status(201)
+          .send(ok(await linkParcel(deps.prisma, c, { plotId: r.idOf(req), ...body })));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/links/:id/close`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        const body = CloseBody.parse(req.body ?? {});
+        return reply.send(ok(await closeLink(deps.prisma, c, { linkId: r.idOf(req), ...body })));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/anomalies`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        return reply.send(ok(await landAnomalies(deps.prisma, c.orgId)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(
+      `${r.prefix}/import`,
+      { config: r.configWrite, bodyLimit: IMPORT_BODY_LIMIT },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          const body = ImportBody.parse(req.body);
+          const file = {
+            fileName: body.fileName,
+            content: Buffer.from(body.contentBase64, 'base64'),
+          };
+          return reply.send(
+            ok(
+              body.confirm
+                ? await commitImport(deps.prisma, c, file)
+                : await previewImport(deps.prisma, c.orgId, file),
+            ),
+          );
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+  }
+
+  // The template of the import: the same for everyone, no data.
+  app.get('/land/template', { config: { permission: 'land.read' } }, async (req, reply) => {
+    try {
+      requirePermission(req, 'land.read');
+      return reply.send(ok({ fileName: 'modello-particelle.csv', csv: templateCsv() }));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  done();
+};

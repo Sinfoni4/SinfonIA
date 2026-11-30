@@ -601,7 +601,8 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
       expect(await records()).toEqual([5, 5]);
       await put('field_book', true);
       expect(await records()).toEqual([5, 5]);
-      const list = await get('/platform/organizations?search=fe7-farm', bearer());
+      // The name of this run: earlier runs leave organizations with the same prefix.
+      const list = await get(`/platform/organizations?search=fe7-farm-${run}`, bearer());
       expect(
         list
           .json<{ data: { items: Array<{ id: string; enabledFeatures: string[] }> } }>()

@@ -30,6 +30,9 @@ const SECTOR_FUNCTIONS = [
   'organic_certification',
   'training_safety',
   'trade_licenses',
+  // Fase 3A: «Terreni». In the catalog like the registers; the land routes also require the
+  // organization-wide scope to change it, so a member only reads (tests/land-3a.test.ts).
+  'land',
   'grants',
   'business_startup',
   'waste_records',

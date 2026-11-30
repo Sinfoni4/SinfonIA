@@ -69,6 +69,7 @@ export {
   SECTOR_FEATURE_IDS,
   SECTOR_FEATURES,
   activeSectorFeatures,
+  hasRegister,
   isSectorFeature,
   sectorFeature,
   sectorFeatureApplies,
