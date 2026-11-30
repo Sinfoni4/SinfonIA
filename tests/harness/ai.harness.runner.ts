@@ -375,6 +375,7 @@ export async function runHarness(args: {
       RATE_LIMIT_AI_PER_MINUTE: 20,
       RATE_LIMIT_TENANT_PER_MINUTE: 600,
       AI_TRACE_RETENTION_DAYS: 90,
+      NOTIFICATION_LOG_RETENTION_DAYS: 365,
       LLM_PROVIDER: 'openai',
       AZURE_OPENAI_API_VERSION: '2024-10-21',
       AUTH_EMAIL_LOGIN: false,

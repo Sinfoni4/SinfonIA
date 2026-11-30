@@ -99,7 +99,11 @@ export type AuditEvent = {
       | 'source'
       | 'quietHours'
       | 'quietFrom'
-      | 'quietTo',
+      | 'quietTo'
+      // Fase 2C-2: reminder and «sollecito» days (as text), operators reminded.
+      | 'reminderDays'
+      | 'overdueDays'
+      | 'remindOperators',
       string | number | boolean
     >
   >;
@@ -233,6 +237,7 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'ORGANIZATION_IDENTIFIERS_CHANGED',
       'ORGANIZATION_LOGO_CHANGED',
       'ORGANIZATION_LOGO_REMOVED',
+      'NOTICE_CHANNEL_CHANGED',
       'COMPANY_IDENTIFIERS_VIEWED',
       'USAGE_EVENT_REVERSED',
     ],
@@ -588,7 +593,27 @@ export function describeEvent(event: AuditEvent): string {
             .filter(Boolean)
             .join(' ')}`,
         );
+      if (typeof d.reminderDays === 'string')
+        parts.push(
+          d.reminderDays === 'nessuno'
+            ? 'promemoria solo il giorno della scadenza'
+            : `promemoria ${d.reminderDays} giorni prima`,
+        );
+      if (typeof d.overdueDays === 'string')
+        parts.push(
+          d.overdueDays === 'nessuno'
+            ? 'solleciti spenti'
+            : `solleciti ${d.overdueDays} giorni dopo la scadenza`,
+        );
+      if (typeof d.remindOperators === 'boolean')
+        parts.push(
+          d.remindOperators ? 'solleciti anche agli operatori' : 'solleciti non agli operatori',
+        );
       return `Impostazioni: ${parts.join(', ') || 'modificate'}`;
+    }
+    case 'NOTICE_CHANNEL_CHANGED': {
+      const to = typeof d.to === 'string' ? NOTICE_CHANNEL_LABELS[d.to as NoticeChannel] : null;
+      return to ? `Avvisi personali: ${to.toLowerCase()}` : 'Avvisi personali cambiati';
     }
     default:
       return event.type.toLowerCase().replace(/_/g, ' ');
@@ -697,6 +722,8 @@ export type Settings = {
   vatNumber: string | null;
   scheduledExport: { enabled: boolean; frequency: Frequency };
   reminderDays: number[];
+  /** Fase 2C-2: reminders and «solleciti» as chosen; missing on older APIs. */
+  reminders?: Reminders;
   /** The background of the Telegram Mini App (#rrggbb); null for the default dark grey. */
   miniAppBackground: string | null;
   /** Fase 2C: hours (0-23, Rome) in which notices to people wait; missing on older APIs. */
@@ -704,6 +731,26 @@ export type Settings = {
 };
 
 export type QuietHours = { enabled: boolean; from: number; to: number };
+
+/** Fase 2C-2: days before a deadline, days after it («solleciti»), operators reminded too. */
+export type Reminders = { days: number[]; overdueDays: number[]; operators: boolean };
+
+export const REMINDER_DAY_CHOICES = [60, 30, 15, 7, 3, 1] as const;
+export const OVERDUE_DAY_CHOICES = [1, 3, 7, 15, 30] as const;
+
+/** «1 giorno», «7 giorni». */
+export function daysLabel(days: number): string {
+  return days === 1 ? '1 giorno' : `${days} giorni`;
+}
+
+/** Fase 2C-2: where a person wants automatic notices when both chats are linked. */
+export type NoticeChannel = 'ALL' | 'TELEGRAM' | 'WHATSAPP';
+
+export const NOTICE_CHANNEL_LABELS: Record<NoticeChannel, string> = {
+  ALL: 'Telegram e WhatsApp',
+  TELEGRAM: 'Solo Telegram',
+  WHATSAPP: 'Solo WhatsApp',
+};
 
 export const DEFAULT_QUIET_HOURS: QuietHours = { enabled: true, from: 21, to: 8 };
 

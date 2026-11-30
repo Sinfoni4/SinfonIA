@@ -188,6 +188,8 @@ const ConfigSchema = z
     RATE_LIMIT_AUTH_PER_MINUTE: z.coerce.number().int().min(1).default(10),
     // AI traces older than this are deleted (they hold no prompt text, only metadata).
     AI_TRACE_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
+    // Fase 2C-2: lines of the send log older than this are deleted (they hold no text of notices).
+    NOTIFICATION_LOG_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(365),
   })
   .refine(
     (c) =>

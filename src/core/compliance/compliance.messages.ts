@@ -17,8 +17,12 @@ function whenText(daysLeft: number): string {
 export function formatReminderMessage(payload: ComplianceReminderPayload): string {
   const icon = payload.daysLeft <= 1 ? '⚠️' : '⏰';
   const dueDate = parseIsoDate(payload.dueDate);
+  // Fase 2C-2: a «sollecito» says that the deadline is still open after its date.
+  const overdue = payload.thresholdDays < 0;
   return [
-    `${icon} Scadenza ${COMPLIANCE_CATEGORY_LABELS[payload.category]}: ${whenText(payload.daysLeft)}`,
+    overdue
+      ? `${icon} Sollecito: scadenza ${COMPLIANCE_CATEGORY_LABELS[payload.category]} ${whenText(payload.daysLeft)} e non è ancora chiusa`
+      : `${icon} Scadenza ${COMPLIANCE_CATEGORY_LABELS[payload.category]}: ${whenText(payload.daysLeft)}`,
     `📌 ${payload.title}`,
     // Fase 1B: a deadline not yet confirmed says so, it is reminded all the same.
     ...(payload.certainty === 'TO_VERIFY'

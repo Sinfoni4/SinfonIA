@@ -13,6 +13,7 @@ import { ExecutorService } from '../src/ai/execution/executor.service.js';
 import { InterpreterService } from '../src/ai/interpreter/interpreter.service.js';
 import { NormalizerService } from '../src/ai/normalization/normalizer.service.js';
 import { loadConfig } from '../src/config/config.js';
+import { romeClock, romeTimeOn } from '../src/core/notifications/quiet-hours.js';
 import { PracticeApplicationService } from '../src/core/practice/practice.application.service.js';
 import { SchedulerService } from '../src/core/scheduler/scheduler.service.js';
 import { createPrismaClient } from '../src/data/db/prisma.js';
@@ -163,7 +164,8 @@ describe.runIf(Boolean(DATABASE_URL))('MF5 completion: roles and system identity
         },
       ],
     });
-    const result = await scheduler.tick(new Date(), empty);
+    // Noon in Rome today: the daily checks run only from 8:00 (Fase 2C-1).
+    const result = await scheduler.tick(romeTimeOn(romeClock(new Date()).day, 12), empty);
     expect(result.triggeredCount).toBe(1);
     expect(seen).toEqual([{ kind: 'system', orgId: empty, task: 'CHECK_COMPLIANCE_DEADLINES' }]);
   });
