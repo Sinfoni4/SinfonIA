@@ -86,7 +86,7 @@ export function CommunicationsInboxPage({ me }: { me: Me }) {
         </p>
       )}
       {rows.length > 0 && (
-        <table className="list" aria-label="Comunicazioni ricevute">
+        <table className="list cards" aria-label="Comunicazioni ricevute">
           <thead>
             <tr>
               <th>Data</th>
@@ -99,17 +99,17 @@ export function CommunicationsInboxPage({ me }: { me: Me }) {
           <tbody>
             {rows.map((c) => (
               <tr key={c.id}>
-                <td>{formatDateTime(c.createdAt)}</td>
-                <td>{c.network}</td>
-                <td>
+                <td data-label="Data">{formatDateTime(c.createdAt)}</td>
+                <td data-label="Da">{c.network}</td>
+                <td data-label="Titolo">
                   <Link to={`/comunicazioni/${c.id}`}>
                     {c.readAt ? c.title : <strong>{c.title}</strong>}
                   </Link>
                 </td>
-                <td>
+                <td data-label="Tipo">
                   <KindBadge kind={c.kind} confidential={c.confidential} />
                 </td>
-                <td>
+                <td data-label="Stato">
                   {c.withdrawn
                     ? 'ritirata dalla rete'
                     : c.readAt
@@ -271,7 +271,7 @@ export function SentCommunicationsPage({ me }: { me: Me }) {
       )}
       {sent.data && rows.length === 0 && <p className="muted">Ancora nessuna comunicazione.</p>}
       {rows.length > 0 && (
-        <table className="list" aria-label="Comunicazioni inviate">
+        <table className="list cards" aria-label="Comunicazioni inviate">
           <thead>
             <tr>
               <th>Data</th>
@@ -284,18 +284,18 @@ export function SentCommunicationsPage({ me }: { me: Me }) {
           <tbody>
             {rows.map((c) => (
               <tr key={c.id}>
-                <td>{formatDateTime(c.createdAt)}</td>
-                <td>
+                <td data-label="Data">{formatDateTime(c.createdAt)}</td>
+                <td data-label="Titolo">
                   <Link to={`/comunicazioni/inviate/${c.id}`}>{c.title}</Link>
                   {c.withdrawnAt && <span className="muted"> · ritirata</span>}
                 </td>
-                <td>
+                <td data-label="Tipo">
                   <KindBadge kind={c.kind} confidential={c.confidential} />
                 </td>
-                <td>
+                <td data-label="Lette">
                   {c.read} su {c.recipients}
                 </td>
-                <td>{c.replies}</td>
+                <td data-label="Risposte">{c.replies}</td>
               </tr>
             ))}
           </tbody>
@@ -605,7 +605,7 @@ export function SentCommunicationPage({ me }: { me: Me }) {
             ))}
           </ul>
           <h2>Aziende</h2>
-          <table className="list" aria-label="Lettura per azienda">
+          <table className="list cards" aria-label="Lettura per azienda">
             <thead>
               <tr>
                 <th>Azienda</th>
@@ -616,9 +616,11 @@ export function SentCommunicationPage({ me }: { me: Me }) {
             <tbody>
               {c.companies.map((r) => (
                 <tr key={r.orgId}>
-                  <td>{r.name}</td>
-                  <td>{r.municipality ?? ''}</td>
-                  <td>{r.readAt ? `letta il ${formatDateTime(r.readAt)}` : 'non ancora letta'}</td>
+                  <td data-label="Azienda">{r.name}</td>
+                  <td data-label="Comune">{r.municipality ?? ''}</td>
+                  <td data-label="Lettura">
+                    {r.readAt ? `letta il ${formatDateTime(r.readAt)}` : 'non ancora letta'}
+                  </td>
                 </tr>
               ))}
             </tbody>
