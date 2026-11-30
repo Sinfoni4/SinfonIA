@@ -164,6 +164,8 @@ export class AttachmentReadHandler implements OutboxEventHandler {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly channels: OutboxChannels,
+    /** Fase 2E: base address of the dashboard (`…/app`), for a link to the practice. */
+    private readonly dashboardUrl?: string,
   ) {}
 
   async resolveDeliveries(message: ClaimedOutboxMessage): Promise<OutboxDelivery[]> {
@@ -173,6 +175,7 @@ export class AttachmentReadHandler implements OutboxEventHandler {
       select: {
         fileName: true,
         ocrResult: true,
+        practiceId: true,
         practice: { select: { payload: true, userId: true, holderUserId: true } },
       },
     });
@@ -186,6 +189,9 @@ export class AttachmentReadHandler implements OutboxEventHandler {
           (reviewRequired ? '\n⚠️ Alcuni dati vanno verificati: se ne occuperà un operatore.' : '')
         : `⚠️ Non sono riuscito a leggere il documento «${file.fileName}» della pratica ` +
           `«${name}»: verrà controllato manualmente. Il file è salvato, non devi rimandarlo.`;
+    const withLink = this.dashboardUrl
+      ? `${text}\n${this.dashboardUrl}/pratiche/${file.practiceId}`
+      : text;
     // Only to who sent it, and only while they can still see the practice.
     const reaches =
       payload.userId === file.practice.userId ||
@@ -195,7 +201,7 @@ export class AttachmentReadHandler implements OutboxEventHandler {
       this.prisma,
       message.tenantId,
       this.channels,
-      (notifier, chatId) => notifier.sendMessage(chatId, text),
+      (notifier, chatId) => notifier.sendMessage(chatId, withLink),
       { userIds: [payload.userId] },
     );
   }

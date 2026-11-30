@@ -548,3 +548,52 @@ describe('Telegram Mini App', () => {
     expect(await screen.findByText(/scrivi \/accedi al bot/)).toBeTruthy();
   });
 });
+
+describe('communications in the Mini App (Fase 2E)', () => {
+  const ID = 'c0000000-0000-4000-8000-000000000001';
+  const ITEM = {
+    id: ID,
+    shortId: 'c0000000',
+    network: 'TerreFVG',
+    kind: 'SERVICE',
+    title: 'Riunione dei soci',
+    confidential: true,
+    createdAt: new Date().toISOString(),
+    readAt: null,
+    withdrawn: false,
+  };
+
+  it('says how many wait on «Oggi» and opens one, read without a reply for a member', async () => {
+    api({
+      'GET /communications/unread': () => ok({ count: 2 }),
+      'GET /communications': () => ok([ITEM]),
+      [`GET /communications/${ID}`]: () =>
+        ok({
+          ...ITEM,
+          body: 'Il 15 dicembre alle 18.',
+          readAt: new Date().toISOString(),
+          canReply: true,
+          answers: [],
+        }),
+    });
+    openFromTelegram();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('link', { name: /2 comunicazioni/ }));
+    const list = await screen.findByRole('region', { name: 'Comunicazioni ricevute' });
+    expect(within(list).getByText('da leggere')).toBeTruthy();
+    await user.click(within(list).getByRole('link', { name: /Riunione dei soci/ }));
+    // A confidential one is read here, with its text.
+    expect(await screen.findByText('Il 15 dicembre alle 18.')).toBeTruthy();
+    expect(screen.getByText(/riservata/)).toBeTruthy();
+    // A member reads; staff answer.
+    expect(screen.queryByRole('button', { name: 'Invia la risposta' })).toBeNull();
+  });
+
+  it('shows nothing on «Oggi» when nothing waits or the server does not know', async () => {
+    api();
+    openFromTelegram();
+    await screen.findByText('Azienda Agricola Collio');
+    await waitFor(() => expect(calls.some((c) => c.path === '/communications/unread')).toBe(true));
+    expect(screen.queryByRole('link', { name: /comunicazion/ })).toBeNull();
+  });
+});

@@ -25,6 +25,7 @@ import {
 } from '../api/practices';
 import { useSession } from '../session/session';
 
+import { useUnreadCommunications } from './CommunicationsScreen';
 import {
   ArrowIcon,
   BackIcon,
@@ -141,6 +142,8 @@ export function TodayScreen({ me, openSheet }: { me: Me; openSheet: (i: SheetInt
   const counted = (s?.deadlines ?? []).filter((d) => d.certainty !== 'INFORMATIONAL');
   const week = counted.filter((d) => d.daysLeft <= 7);
   const overdue = counted.filter((d) => d.daysLeft < 0);
+  // Fase 2E: the communications of the networks still to read.
+  const unread = useUnreadCommunications(me);
 
   const ask = (event: FormEvent) => {
     event.preventDefault();
@@ -194,6 +197,18 @@ export function TodayScreen({ me, openSheet }: { me: Me; openSheet: (i: SheetInt
           {overdue.length > 0 && ` · ${plural(overdue.length, 'scaduta', 'scadute')}`}
         </span>
       </section>
+
+      {unread > 0 && (
+        <section className="ma-feed" aria-label="Comunicazioni">
+          <Link to="/tg/comunicazioni" className="ma-feed-item">
+            <p>
+              <strong>{unread === 1 ? '1 comunicazione' : `${unread} comunicazioni`}</strong> delle
+              tue reti da leggere
+            </p>
+            <ArrowIcon size={16} />
+          </Link>
+        </section>
+      )}
 
       {s && s.feed.length > 0 && (
         <section className="ma-feed" aria-label="Novità">

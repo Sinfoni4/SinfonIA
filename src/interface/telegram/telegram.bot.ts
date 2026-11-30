@@ -84,9 +84,11 @@ export function replyMarkup(options: ReplyOptions | undefined): ReplyMarkup | un
     return { inline_keyboard: rows };
   }
   if (options?.menu) {
+    // Fase 2E: the menu of the person, or the full one.
+    const entries = Array.isArray(options.menu) ? options.menu : MENU_BUTTONS;
     return {
       // Two entries per row.
-      keyboard: MENU_BUTTONS.reduce<Array<Array<{ text: string }>>>((rows, b, i) => {
+      keyboard: entries.reduce<Array<Array<{ text: string }>>>((rows, b, i) => {
         if (i % 2 === 0) rows.push([{ text: b.label }]);
         else rows[rows.length - 1].push({ text: b.label });
         return rows;

@@ -122,10 +122,21 @@ describe('buttons in the conversation', () => {
 
   it('shows the menu on /start and «aiuto», and runs its entries as commands', async () => {
     const c = conversation();
+    // Fase 2E: the menu of the person, only with what is on (no assistance here, no network).
+    const labels = (options: unknown) =>
+      ((options as { menu?: Array<{ label: string }> } | undefined)?.menu ?? []).map(
+        (b) => b.label,
+      );
     await c.say('/start');
-    expect(c.sent.at(-1)?.options).toEqual({ menu: true });
+    expect(labels(c.sent.at(-1)?.options)).toEqual([
+      '📁 Le mie pratiche',
+      '⏰ Le mie scadenze',
+      '📎 I miei documenti',
+      '🏢 La mia azienda',
+      '❓ Aiuto',
+    ]);
     await c.say('❓ Aiuto');
-    expect(c.sent.at(-1)?.options).toEqual({ menu: true });
+    expect(labels(c.sent.at(-1)?.options)).toContain('❓ Aiuto');
     await c.say(MENU_BUTTONS[0].label);
     expect(c.executeCommand).toHaveBeenCalledWith(
       { type: 'LIST_PRACTICES', payload: {} },

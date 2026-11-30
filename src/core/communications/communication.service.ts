@@ -427,6 +427,18 @@ export async function listReceived(
   }));
 }
 
+/** Fase 2E: whether a company belongs to a network or received communications (for its menu). */
+export async function hasCommunications(prisma: PrismaClient, orgId: string): Promise<boolean> {
+  const [member, received] = await Promise.all([
+    prisma.organizationRelation.findFirst({
+      where: { childOrgId: orgId, relationType: 'MEMBER_OF', status: 'ACTIVE' },
+      select: { id: true },
+    }),
+    prisma.communicationRecipient.findFirst({ where: { orgId }, select: { id: true } }),
+  ]);
+  return member !== null || received !== null;
+}
+
 export async function countUnread(prisma: PrismaClient, orgId: string): Promise<number> {
   return prisma.communicationRecipient.count({
     where: { orgId, readAt: null, communication: { withdrawnAt: null } },

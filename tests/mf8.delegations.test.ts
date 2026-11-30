@@ -363,5 +363,7 @@ describe.runIf(Boolean(DATABASE_URL))('delegations with PostgreSQL (MF8)', () =>
     for (const d of deliveries) await d.send();
     expect(sent.map((s) => s.chatId)).toEqual([companyAdminChat]);
     expect(sent[0].text).toContain(`La delega a «Studio ${run}» scade il`);
+    // Fase 2E: never the addresses of who uses it.
+    expect(sent[0].text).not.toMatch(/@/);
   });
 });
