@@ -274,15 +274,21 @@ describe.runIf(Boolean(DATABASE_URL))('document checklist (AGX-05)', () => {
         return Promise.resolve();
       },
     };
-    for (const d of await new AttachmentRejectedHandler(prisma, { telegram }).resolveDeliveries(
-      message as unknown as ClaimedOutboxMessage,
-    )) {
+    for (const d of await new AttachmentRejectedHandler(
+      prisma,
+      { telegram },
+      'https://app.sinfonia.test/app',
+    ).resolveDeliveries(message as unknown as ClaimedOutboxMessage)) {
       await d.send();
     }
     expect(sent).toHaveLength(1);
     expect(sent[0].chatId).toBe(farmerChat);
     expect(sent[0].text).toContain(`della pratica «Domanda PAC ${run}» non è stato accettato`);
-    expect(sent[0].text).toContain('Motivo: Documento scaduto');
+    // Fase 2E: the reason is read in the practice, never in chat.
+    expect(sent[0].text).not.toContain('Documento scaduto');
+    expect(sent[0].text).toContain(
+      `Il motivo è scritto nella pratica: https://app.sinfonia.test/app/pratiche/${practiceId}`,
+    );
   });
 
   it('turns documents valid when their data are confirmed, clearing a rejection', async () => {

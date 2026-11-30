@@ -32,6 +32,13 @@ export const MenuIcon = (p: IconProps) => (
     <path d="M5 9h14M5 15h14" />
   </Svg>
 );
+/** Fase 2E: the communications of the networks. */
+export const MegaphoneIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 10v4a1 1 0 0 0 1 1h3l6 4V5L8 9H5a1 1 0 0 0-1 1z" />
+    <path d="M18 9a4 4 0 0 1 0 6" />
+  </Svg>
+);
 export const BackIcon = (p: IconProps) => (
   <Svg {...p} width={2.4}>
     <path d="M15 18l-6-6 6-6" />

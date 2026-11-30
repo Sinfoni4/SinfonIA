@@ -107,13 +107,15 @@ export class GrantExpiringHandler implements OutboxEventHandler {
     const now = new Date();
     if (grant.validUntil <= now) return [];
     const who = grant.granteeOrg?.name ?? grant.granteeUser?.email ?? 'una persona';
-    const people = grant.beneficiaries
-      .map((b) => b.user.email)
-      .filter((e) => !e.endsWith('@local.invalid'));
+    // Fase 2E: how many use it, never their addresses (read in the dashboard).
+    const people = grant.beneficiaries.length;
     const day = grant.validUntil.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' });
     const text =
       `⏳ La delega a «${who}» scade il ${day} (tra ${daysLeft(grant.validUntil, now)} giorni).` +
-      (people.length ? `\nBeneficiari: ${people.join(', ')}.` : '') +
+      (people > 0
+        ? `
+${people === 1 ? 'La usa 1 persona' : `La usano ${people} persone`}.`
+        : '') +
       '\nSe serve ancora, rinnovala; altrimenti lasciala scadere.' +
       (this.grantsUrl ? `\n${this.grantsUrl}` : '');
     return chatDeliveries(this.prisma, message.tenantId, this.channels, (notifier, chatId) =>

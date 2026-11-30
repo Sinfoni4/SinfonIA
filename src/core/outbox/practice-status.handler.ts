@@ -162,9 +162,9 @@ export class PracticeHolderSetHandler implements OutboxEventHandler {
 }
 
 /**
- * AGX-05: whoever the practice belongs to hears that a document was rejected, with the reason, so
- * they can send a new one. Nothing is sent if the file was confirmed or removed meanwhile, or the
- * practice changed hands.
+ * AGX-05: whoever the practice belongs to hears that a document was rejected, so they can send a
+ * new one. Nothing is sent if the file was confirmed or removed meanwhile, or the practice changed
+ * hands. Fase 2E: the reason (free text of an operator) is read in the practice, not in chat.
  */
 export class AttachmentRejectedHandler implements OutboxEventHandler {
   readonly eventType = ATTACHMENT_REJECTED;
@@ -172,6 +172,8 @@ export class AttachmentRejectedHandler implements OutboxEventHandler {
   constructor(
     private readonly prisma: PrismaLike,
     private readonly channels: OutboxChannels,
+    /** Base address of the dashboard (`…/app`), when known. */
+    private readonly dashboardUrl?: string,
   ) {}
 
   async resolveDeliveries(message: ClaimedOutboxMessage): Promise<OutboxDelivery[]> {
@@ -181,7 +183,7 @@ export class AttachmentRejectedHandler implements OutboxEventHandler {
       select: {
         fileName: true,
         rejectedAt: true,
-        rejectionReason: true,
+        practiceId: true,
         practice: { select: { payload: true, userId: true, holderUserId: true } },
       },
     });
@@ -189,7 +191,9 @@ export class AttachmentRejectedHandler implements OutboxEventHandler {
     const name = readPracticePayload(file.practice.payload).name ?? 'senza nome';
     const text =
       `❌ Il documento «${file.fileName}» della pratica «${name}» non è stato accettato.\n` +
-      (file.rejectionReason ? `Motivo: ${file.rejectionReason}\n` : '') +
+      (this.dashboardUrl
+        ? `Il motivo è scritto nella pratica: ${this.dashboardUrl}/pratiche/${file.practiceId}\n`
+        : 'Il motivo è scritto nella pratica.\n') +
       'Mandane uno nuovo qui in chat: ti chiederò a quale pratica allegarlo.';
     return chatDeliveriesTo(
       this.prisma,

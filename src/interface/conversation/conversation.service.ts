@@ -174,6 +174,8 @@ export type ConversationDeps = {
     topic: AssistanceTopicChoice;
     channel: 'TELEGRAM' | 'WHATSAPP';
   }) => Promise<{ created: boolean; createdAt: Date }>;
+  /** Fase 2E: whether the organization belongs to a network or received communications. */
+  hasCommunications?: (tenantId: string) => Promise<boolean>;
   /** Fase 2D: «comunicazioni» and «letto <codice>» for what the networks sent. */
   communications?: (
     command: CommunicationsCommand,
@@ -234,8 +236,11 @@ export type ReplyButton = { label: string; answer: string };
 export type ReplyOptions = {
   /** Buttons under the message (Telegram); other channels show the text only. */
   buttons?: ReplyButton[];
-  /** Shows the main menu at the bottom of the chat. */
-  menu?: boolean;
+  /**
+   * Shows the main menu at the bottom of the chat: the entries of the person (Fase 2E), or the
+   * full menu with `true`.
+   */
+  menu?: boolean | ReplyButton[];
   /** A button that opens the Telegram Mini App (https only); other channels show the text. */
   webApp?: { label: string; url: string };
 };
@@ -251,6 +256,47 @@ export const MENU_BUTTONS: ReplyButton[] = [
   { label: '🙋 Operatore', answer: 'operatore' },
   { label: '❓ Aiuto', answer: 'aiuto' },
 ];
+
+/** Fase 2E: entries shown only to some people. */
+const COMMUNICATIONS_BUTTON: ReplyButton = { label: '📣 Comunicazioni', answer: 'comunicazioni' };
+const SWITCH_ORG_BUTTON: ReplyButton = { label: '🔁 Cambia azienda', answer: 'azienda' };
+
+/** Every entry a menu may have, to recognise a pressed one (also from an older menu). */
+const ALL_MENU_BUTTONS: ReplyButton[] = [...MENU_BUTTONS, COMMUNICATIONS_BUTTON, SWITCH_ORG_BUTTON];
+
+/** What a person can do in chat, for the menu and the help (Fase 2E). */
+export type ChatOffer = {
+  deadlines: boolean;
+  documents: boolean;
+  assistance: boolean;
+  /** The organization belongs to a network or received communications. */
+  communications: boolean;
+  /** The person works for more than one organization. */
+  severalOrganizations: boolean;
+};
+
+const FULL_OFFER: ChatOffer = {
+  deadlines: true,
+  documents: true,
+  assistance: true,
+  communications: false,
+  severalOrganizations: false,
+};
+
+/** Fase 2E: the menu of a person, only with what is on for the organization. */
+export function personalMenu(offer: ChatOffer): ReplyButton[] {
+  const by = (answer: string) => MENU_BUTTONS.find((b) => b.answer === answer)!;
+  return [
+    by('lista pratiche'),
+    ...(offer.deadlines ? [by('scadenze')] : []),
+    ...(offer.documents ? [by('documenti')] : []),
+    ...(offer.communications ? [COMMUNICATIONS_BUTTON] : []),
+    by('la mia azienda'),
+    ...(offer.severalOrganizations ? [SWITCH_ORG_BUTTON] : []),
+    ...(offer.assistance ? [by('operatore')] : []),
+    by('aiuto'),
+  ];
+}
 
 export type AssistanceTopicChoice = 'PRACTICE' | 'DOCUMENT' | 'DEADLINE' | 'OTHER';
 
@@ -404,40 +450,57 @@ export function onboardingMessage(
   who: UserRole | { role: UserRole; customPermissions: CustomPermissions | null },
   /** The organization the person works for, named in the greeting. */
   orgName?: string,
+  /** Fase 2E: only what is on for the organization; everything but communications by default. */
+  offer: ChatOffer = FULL_OFFER,
 ): string {
   const person = typeof who === 'string' ? { role: who, customPermissions: null } : who;
   const of = orgName ? ` di ${orgName}` : '';
+  const line = (on: boolean, text: string) => (on ? [`• ${text}`] : []);
+  const common = [
+    ...line(offer.assistance, 'parlare con un operatore (scrivi "operatore")'),
+    ...line(offer.documents, 'vedere i documenti delle pratiche (scrivi "documenti")'),
+    '• vedere i dati della tua azienda (scrivi "la mia azienda")',
+    ...line(
+      offer.communications,
+      'leggere le comunicazioni delle tue reti (scrivi "comunicazioni")',
+    ),
+    ...line(offer.severalOrganizations, 'cambiare l\'azienda per cui lavori (scrivi "azienda")'),
+  ];
   if (permits(person, 'practice.transition')) {
-    return `👋 Ciao! Ti aiuto a gestire le pratiche${of}.
-
-Puoi:
-• validarle
-• completarle
-• controllarne lo stato
-• gestire le scadenze (DURC, sicurezza, bio, visite mediche, patentini)
-• chiedere aiuto a un operatore (scrivi "operatore")
-• vedere i documenti delle pratiche (scrivi "documenti")
-• vedere i dati della tua azienda (scrivi "la mia azienda")
-• leggere le comunicazioni delle tue reti (scrivi "comunicazioni")
-
-Prova a scrivere:
-"valida la pratica di Mario Rossi"
-"scadenze" oppure "nuova scadenza durc 31/12/2026 DURC annuale"`;
+    return [
+      `👋 Ciao! Ti aiuto a gestire le pratiche${of}.`,
+      '',
+      'Puoi:',
+      '• validarle',
+      '• completarle',
+      '• controllarne lo stato',
+      ...line(
+        offer.deadlines,
+        'gestire le scadenze (DURC, sicurezza, bio, visite mediche, patentini)',
+      ),
+      ...common,
+      '',
+      'Prova a scrivere:',
+      '"valida la pratica di Mario Rossi"',
+      ...(offer.deadlines
+        ? ['"scadenze" oppure "nuova scadenza durc 31/12/2026 DURC annuale"']
+        : []),
+    ].join('\n');
   }
 
-  return `👋 Ciao! Ti aiuto a gestire le tue pratiche${of}.
-
-Puoi:
-• creare una pratica
-• controllare lo stato
-• chiedere aggiornamenti
-• vedere le tue scadenze (scrivi "scadenze")
-• parlare con un operatore (scrivi "operatore")
-• vedere i documenti delle pratiche (scrivi "documenti")
-• vedere i dati della tua azienda (scrivi "la mia azienda")
-
-Prova a scrivere:
-"crea pratica per Mario Rossi"`;
+  return [
+    `👋 Ciao! Ti aiuto a gestire le tue pratiche${of}.`,
+    '',
+    'Puoi:',
+    '• creare una pratica',
+    '• controllare lo stato',
+    '• chiedere aggiornamenti',
+    ...line(offer.deadlines, 'vedere le tue scadenze (scrivi "scadenze")'),
+    ...common,
+    '',
+    'Prova a scrivere:',
+    '"crea pratica per Mario Rossi"',
+  ].join('\n');
 }
 
 export class ConversationService {
@@ -627,7 +690,7 @@ export class ConversationService {
 
   private async process(message: InboundMessage, reply: Reply, requestId: string): Promise<void> {
     const { deps } = this;
-    const menuEntry = MENU_BUTTONS.find((b) => b.label === message.text.trim());
+    const menuEntry = ALL_MENU_BUTTONS.find((b) => b.label === message.text.trim());
     const text = menuEntry ? menuEntry.answer : message.text;
     const trimmed = text.trim();
     const lower = trimmed.toLowerCase();
@@ -641,6 +704,8 @@ export class ConversationService {
 
     const orgCommand = ORG_COMMAND.exec(trimmed);
     let identity: Awaited<ReturnType<ChannelIdentityProvider['resolve']>>;
+    // Fase 2E: who works for several organizations gets «Cambia azienda» in the menu.
+    let severalOrganizations = false;
     try {
       identity = await this.channel.identity.resolve(message.senderId);
       // AGX-12a: with the card available, «azienda» shows it (below, once the actor is known).
@@ -657,6 +722,7 @@ export class ConversationService {
       const chosen = await this.chooseOrganization(err, orgCommand, reply);
       if (!chosen) return;
       identity = chosen;
+      severalOrganizations = err.options.length > 1;
     }
 
     const tenant = identity.tenant;
@@ -676,6 +742,23 @@ export class ConversationService {
     };
     const featureOn = (feature: Feature) => featureEnabled(tenant.disabledFeatures, feature);
     const FEATURE_OFF = 'ℹ️ Questa funzione non è attiva per la tua organizzazione.';
+    // Fase 2E: what this person can do in chat, for the menu and the help (asked only then).
+    const offer = async (): Promise<ChatOffer> => ({
+      deadlines:
+        Boolean(deps.complianceService) &&
+        featureOn('deadlines') &&
+        permits(dbUser, 'compliance.read'),
+      documents: featureOn('documents') && permits(dbUser, 'attachment.read'),
+      assistance:
+        Boolean(deps.requestAssistance) &&
+        featureOn('assistance') &&
+        permits(dbUser, 'assistance.request'),
+      communications:
+        Boolean(deps.communications && deps.hasCommunications) &&
+        permits(dbUser, 'communications.read') &&
+        (await deps.hasCommunications!(tenant.id)),
+      severalOrganizations,
+    });
 
     // AGX-12a: the card of the company, read only and without the AI.
     if ((orgCommand || CARD_COMMAND.test(trimmed)) && deps.companyCard) {
@@ -1279,7 +1362,8 @@ export class ConversationService {
 
     // «Aiuto» (also from the menu) always explains what the bot does.
     if (/^(aiuto|\/help)$/i.test(trimmed)) {
-      await reply(onboardingMessage(dbUser, tenant.name), { menu: true });
+      const can = await offer();
+      await reply(onboardingMessage(dbUser, tenant.name, can), { menu: personalMenu(can) });
       return;
     }
 
@@ -1297,13 +1381,12 @@ export class ConversationService {
 
     if (lower.startsWith('/start') || isGreeting(text)) {
       const firstTime = await this.memory.markOnboarded(tenant.id, dbUser.id);
+      const can = await offer();
       await reply(
         firstTime
-          ? onboardingMessage(dbUser, tenant.name)
+          ? onboardingMessage(dbUser, tenant.name, can)
           : `👋 Bentornato! Lavori per ${tenant.name}. Come posso aiutarti?`,
-        {
-          menu: true,
-        },
+        { menu: personalMenu(can) },
       );
       // The Mini App, when available, right after the greeting of /start.
       if (this.channel.miniAppUrl && lower.startsWith('/start')) {
@@ -1316,15 +1399,16 @@ export class ConversationService {
 
     // Defensive layer: never let a slash command reach the AI pipeline.
     if (trimmed.startsWith('/')) {
-      await reply(onboardingMessage(dbUser, tenant.name));
+      await reply(onboardingMessage(dbUser, tenant.name, await offer()));
       return;
     }
 
     // A03: with the AI off, free text gets the list of commands instead of an interpretation.
     if (!featureOn('ai_chat')) {
+      const can = await offer();
       await reply(
-        `ℹ️ L'assistente IA non è attivo per la tua organizzazione: usa i comandi.\n\n${onboardingMessage(dbUser, tenant.name)}`,
-        { menu: true },
+        `ℹ️ L'assistente IA non è attivo per la tua organizzazione: usa i comandi.\n\n${onboardingMessage(dbUser, tenant.name, can)}`,
+        { menu: personalMenu(can) },
       );
       return;
     }

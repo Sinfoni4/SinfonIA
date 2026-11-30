@@ -8,6 +8,7 @@ import { CATEGORY_LABELS, type DeadlineCategory } from '../api/compliance';
 import { useSession, type SessionState } from '../session/session';
 
 import { AssistantScreen } from './AssistantScreen';
+import { CommunicationScreen, CommunicationsScreen } from './CommunicationsScreen';
 import {
   CalendarIcon,
   CameraIcon,
@@ -212,6 +213,8 @@ function MiniAppHome({ me }: { me: Me }) {
         <Route path="tg/pratiche" element={<PracticesScreen me={me} />} />
         <Route path="tg/pratiche/:id" element={<PracticeScreen me={me} openSheet={setSheet} />} />
         <Route path="tg/settore/:featureId" element={<SectorScreen me={me} />} />
+        <Route path="tg/comunicazioni" element={<CommunicationsScreen me={me} />} />
+        <Route path="tg/comunicazioni/:id" element={<CommunicationScreen me={me} />} />
         <Route path="*" element={<Navigate to="/tg" replace />} />
       </Routes>
       {sheet && <Sheet me={me} intent={sheet} onIntent={setSheet} onClose={() => setSheet(null)} />}

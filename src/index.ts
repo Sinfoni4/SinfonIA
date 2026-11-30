@@ -23,6 +23,7 @@ import {
   createPrismaPrincipalResolver,
   type Principal,
 } from './core/authz/authorization.service.js';
+import { hasCommunications } from './core/communications/communication.service.js';
 import { ComplianceService } from './core/compliance/compliance.service.js';
 import { GrantExpiringHandler } from './core/delegation/grant-reminders.js';
 import { expireDemoAccounts, startDemo } from './core/demo/demo-access.js';
@@ -313,6 +314,8 @@ async function main() {
       : {}),
     scheduledExport: (orgId: string, userId: string, enabled: boolean) =>
       setScheduledExport(prisma, orgId, userId, enabled, { userId }),
+    // Fase 2E: «📣 Comunicazioni» in the menu of who belongs to a network or received some.
+    hasCommunications: (tenantId: string) => hasCommunications(prisma, tenantId),
     // Fase 2D: «comunicazioni» and «letto <codice>».
     communications: (
       command: CommunicationsCommand,
@@ -506,9 +509,17 @@ async function main() {
         outboxChannels,
         config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,
       ),
-      new AttachmentRejectedHandler(prisma, outboxChannels),
+      new AttachmentRejectedHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,
+      ),
       // AGX-08: once a document is read again (by the OCR dispatcher), the sender is told.
-      new AttachmentReadHandler(prisma, outboxChannels),
+      new AttachmentReadHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,
+      ),
       new DocumentRequestedHandler(prisma, outboxChannels),
       new DocumentRequestDueHandler(prisma, outboxChannels),
       new DocumentRequestFulfilledHandler(
