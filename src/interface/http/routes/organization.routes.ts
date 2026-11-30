@@ -4,9 +4,11 @@ import { listAuditEvents } from '../../../core/audit/audit-view.service.js';
 import {
   authorize,
   PermissionDeniedError,
+  permits,
   scopedUserId,
 } from '../../../core/authz/authorization.service.js';
 import { dashboardSummary } from '../../../core/dashboard/dashboard.service.js';
+import { companyOverview } from '../../../core/dashboard/overview.service.js';
 import { miniAppSummary } from '../../../core/miniapp/miniapp.service.js';
 import {
   listNotificationLog,
@@ -29,6 +31,7 @@ import {
   getOrganizationSettings,
   updateOrganizationSettings,
 } from '../../../core/organization/organization-settings.service.js';
+import { quotaStatus, storageOf } from '../../../core/usage/usage-quotas.js';
 import { organizationUsage, usageExport } from '../../../core/usage/usage.service.js';
 import { TABLE_FILE_MAX_CSV, tableFile } from '../../../shared/table-file.js';
 import { requirePermission, requirePrincipal } from '../auth/guards.js';
@@ -189,6 +192,36 @@ export const organizationRoutes: FastifyPluginCallback<OrganizationRoutesDeps> =
     }
   });
 
+  // Fase 2E-2: archive, communications and functions of the sector on the home, within the
+  // caller's own grants.
+  app.get(
+    '/dashboard/overview',
+    { config: { permission: 'practice.read' } },
+    async (req, reply) => {
+      try {
+        const principal = requirePermission(req, 'practice.read').principal;
+        let archiveUserId: string | null | undefined = null;
+        try {
+          archiveUserId = scopedUserId(authorize(principal, 'document.read'));
+        } catch {
+          // Not allowed, or the archive is off for the organization: no archive box.
+        }
+        return reply.send(
+          ok(
+            await companyOverview(deps.prisma, {
+              tenantId: principal.tenantId,
+              archiveUserId,
+              confidential: permits(principal, 'document.confidential'),
+              communications: permits(principal, 'communications.read'),
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
   // The exports of the dashboard as Excel or PDF: the CSV the person already has, converted.
   app.post(
     '/exports/file',
@@ -313,15 +346,17 @@ export const organizationRoutes: FastifyPluginCallback<OrganizationRoutesDeps> =
     try {
       const auth = requirePermission(req, 'audit.read').principal;
       const query = StatsQuerySchema.parse(req.query);
-      return reply.send(
-        ok(
-          await organizationUsage(deps.prisma, {
-            tenantId: auth.tenantId,
-            kind: query.period,
-            previous: query.previous,
-          }),
-        ),
-      );
+      const [usage, storage, quotas] = await Promise.all([
+        organizationUsage(deps.prisma, {
+          tenantId: auth.tenantId,
+          kind: query.period,
+          previous: query.previous,
+        }),
+        // Fase 2E-2: the space taken now and the quotas of this month.
+        storageOf(deps.prisma, auth.tenantId),
+        quotaStatus(deps.prisma, auth.tenantId),
+      ]);
+      return reply.send(ok({ ...usage, storage, quotas }));
     } catch (err: unknown) {
       return sendError(reply, err);
     }

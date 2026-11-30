@@ -64,8 +64,9 @@ describe('Phase 2 Gate: Verification and Resilience', () => {
         const fixedNow = new Date('2026-10-26T12:00:00Z');
 
         const initialTick = await schedulerA.tick(fixedNow, tenant.id);
-        // The export plus the daily checks every tenant gets (deadlines, delegations, requested documents).
-        expect(initialTick.triggeredCount).toBe(4);
+        // The export plus the daily checks every tenant gets (deadlines, delegations, requested
+        // documents, usage quotas).
+        expect(initialTick.triggeredCount).toBe(5);
 
         // 2. Simulate complete service shutdown / reboot
         serviceA = null;
@@ -87,10 +88,10 @@ describe('Phase 2 Gate: Verification and Resilience', () => {
         // Verify ZERO burst on boot (durable scheduler skips because run is already persisted)
         const rebootTick = await schedulerB.tick(fixedNow, tenant.id);
         expect(rebootTick.triggeredCount).toBe(0);
-        expect(rebootTick.skippedCount).toBe(4);
+        expect(rebootTick.skippedCount).toBe(5);
 
         const runs = await prisma.schedulerRun.findMany({ where: { tenantId: tenant.id } });
-        expect(runs).toHaveLength(4);
+        expect(runs).toHaveLength(5);
         expect(runs.every((r) => r.status === 'COMPLETED')).toBe(true);
       } finally {
         await prisma.$disconnect();
@@ -151,8 +152,9 @@ describe('Phase 2 Gate: Verification and Resilience', () => {
         ]);
 
         const totalTriggered = res1.triggeredCount + res2.triggeredCount;
-        // Exactly one worker runs each task (export; deadline, delegation and requested document checks).
-        expect(totalTriggered).toBe(4);
+        // Exactly one worker runs each task (export; deadline, delegation, requested document and
+        // usage quota checks).
+        expect(totalTriggered).toBe(5);
         expect(totalExportCalls).toBe(1); // Zero duplicate exports
 
         // Verify outbox contains exactly 1 message

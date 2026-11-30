@@ -8,6 +8,7 @@ import { featureEnabled, type Feature } from '../features/features.js';
 import { DAILY_CHECK_HOUR, romeClock } from '../notifications/quiet-hours.js';
 import { DocumentRequestDueTask } from '../practice/request-reminders.js';
 import { defaultSchedulerTasks, getAllTenants } from '../tenant/tenant.store.js';
+import { UsageQuotasTask } from '../usage/usage-quota.task.js';
 
 import { ComplianceDeadlinesTask, ExportPracticesTask } from './scheduler.tasks.js';
 
@@ -121,15 +122,19 @@ const SYSTEM_TASKS: Array<{ task: SchedulerTask; frequency: SchedulerFrequency }
   { task: { type: 'CHECK_GRANT_EXPIRY' }, frequency: 'daily' },
   // Reminders of the documents asked for with a date (two days before, and on the day).
   { task: { type: 'CHECK_DOCUMENT_REQUESTS_DUE' }, frequency: 'daily' },
+  // Fase 2E-2: the administrators hear when a monthly quota is at 80% or 100%.
+  { task: { type: 'CHECK_USAGE_QUOTAS' }, frequency: 'daily' },
 ];
 const SYSTEM_TASK_TYPES = new Set<SchedulerTaskType>(SYSTEM_TASKS.map((s) => s.task.type));
 
 /** A03: the function each task belongs to; a task of a function turned off does not run. */
-const TASK_FEATURES: Record<SchedulerTaskType, Feature> = {
+const TASK_FEATURES: Record<SchedulerTaskType, Feature | null> = {
   EXPORT_PRACTICES: 'exports',
   CHECK_COMPLIANCE_DEADLINES: 'deadlines',
   CHECK_GRANT_EXPIRY: 'delegations',
   CHECK_DOCUMENT_REQUESTS_DUE: 'documents',
+  // Not a function the platform turns off.
+  CHECK_USAGE_QUOTAS: null,
 };
 
 export class SchedulerService {
@@ -155,6 +160,7 @@ export class SchedulerService {
       ),
       new GrantExpiryTask(prisma),
       new DocumentRequestDueTask(prisma),
+      new UsageQuotasTask(prisma),
     ];
     this.handlers = new Map(handlers.map((h) => [h.type, h]));
   }
@@ -190,7 +196,8 @@ export class SchedulerService {
 
       const rome = romeClock(now);
       for (const { task, frequency } of [...configured, ...SYSTEM_TASKS]) {
-        if (!featureEnabled(tenant.disabledFeatures, TASK_FEATURES[task.type])) {
+        const feature = TASK_FEATURES[task.type];
+        if (feature && !featureEnabled(tenant.disabledFeatures, feature)) {
           skippedCount++;
           continue;
         }

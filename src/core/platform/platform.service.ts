@@ -28,6 +28,7 @@ import {
   type ModuleSuggestionSummary,
 } from '../organization/module-catalog.service.js';
 import { replaceOrganizationLogo } from '../organization/organization-logo.js';
+import { recordUsage } from '../usage/usage.service.js';
 
 import type { StorageService } from '../../data/storage/storage.service.js';
 import type { LoginService } from '../identity/login.service.js';
@@ -517,9 +518,39 @@ export async function setOrganizationModules(
         payload: { module: input.module, disabledFeatures, enabledFeatures, miniAppFeatures },
       });
       await logInOrganization(tx, orgId, 'ORGANIZATION_MODULES_CHANGED');
+      // Fase 2E-2: a new module and each function of a sector turned on count as activations.
+      await recordActivations(tx, orgId, [
+        ...(org.module !== input.module ? [`module:${input.module}`] : []),
+        ...enabledFeatures
+          .filter((f) => !org.enabledFeatures.includes(f))
+          .map((f) => `feature:${f}`),
+        ...miniAppFeatures
+          .filter((f) => !org.miniAppFeatures.includes(f))
+          .map((f) => `feature:${f}:miniapp`),
+      ]);
     }
     return { module: input.module, disabledFeatures, enabledFeatures, miniAppFeatures };
   });
+}
+
+/**
+ * Fase 2E-2: one usage event per module or function turned on. The key holds the moment, so
+ * turning the same function on again after turning it off counts again.
+ */
+async function recordActivations(
+  tx: Parameters<typeof recordUsage>[0],
+  orgId: string,
+  what: string[],
+): Promise<void> {
+  const at = Date.now();
+  await recordUsage(
+    tx,
+    what.map((w) => ({
+      key: `activation:${orgId}:${w}:${at}`,
+      tenantId: orgId,
+      kind: 'MODULE_ACTIVATED' as const,
+    })),
+  );
 }
 
 function labelOf(feature: string): string {
@@ -598,6 +629,12 @@ export async function setOrganizationFeature(
         },
       });
       await logInOrganization(tx, orgId, 'ORGANIZATION_FEATURE_CHANGED');
+      // Fase 2E-2: turning a function on counts as an activation (turning it off does not).
+      if (enabled) {
+        await recordActivations(tx, orgId, [
+          `feature:${feature}${!isFeature(feature) && channel === 'miniapp' ? ':miniapp' : ''}`,
+        ]);
+      }
     }
     return { disabledFeatures, enabledFeatures, miniAppFeatures };
   });

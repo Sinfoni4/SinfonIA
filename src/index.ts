@@ -66,6 +66,7 @@ import {
   PracticeHolderSetHandler,
   PracticeStatusHandler,
 } from './core/outbox/practice-status.handler.js';
+import { UsageQuotaHandler } from './core/outbox/usage-quota.handler.js';
 import { NightlyBackup, registerNightlyBackup } from './core/platform/nightly-backup.js';
 import { ATTACHMENT_OCR } from './core/practice/attachment-ocr.js';
 import { confirmReadDocument } from './core/practice/attachment-validation.js';
@@ -531,6 +532,12 @@ async function main() {
         prisma,
         outboxChannels,
         config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,
+      ),
+      // Fase 2E-2: a monthly quota at 80% or 100%.
+      new UsageQuotaHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app/attivita/consumi` : undefined,
       ),
       // Fase 2D: communications of networks to their companies, and the answers.
       new CommunicationSentHandler(

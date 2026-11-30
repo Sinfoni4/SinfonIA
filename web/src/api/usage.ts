@@ -10,7 +10,11 @@ export type UsageKind =
   | 'PRACTICE_OPENED'
   | 'PRACTICE_COMPLETED'
   | 'DOCUMENT_REQUESTED'
-  | 'ASSISTANCE_CLOSED';
+  | 'ASSISTANCE_CLOSED'
+  // Fase 2E-2.
+  | 'NOTIFICATION_SENT'
+  | 'COMMUNICATION_SENT'
+  | 'MODULE_ACTIVATED';
 
 export const USAGE_LABELS: Record<UsageKind, string> = {
   DOCUMENT_RECEIVED: 'Documenti ricevuti',
@@ -21,7 +25,29 @@ export const USAGE_LABELS: Record<UsageKind, string> = {
   PRACTICE_COMPLETED: 'Pratiche completate',
   DOCUMENT_REQUESTED: 'Documenti richiesti',
   ASSISTANCE_CLOSED: 'Richieste di assistenza chiuse',
+  NOTIFICATION_SENT: 'Avvisi inviati',
+  COMMUNICATION_SENT: 'Comunicazioni inviate (aziende raggiunte)',
+  MODULE_ACTIVATED: 'Moduli e funzioni attivati',
 };
+
+/** Fase 2E-2: the space taken by the files, in bytes. */
+export type StorageUsage = { practices: number; archive: number; registers: number; total: number };
+
+/** Fase 2E-2: a monthly quota and what was used this month. */
+export type QuotaStatus = { kind: UsageKind; monthlyLimit: number; used: number; percent: number };
+
+/** «1,2 MB», «850 kB», «0 B». */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1000) return `${bytes} B`;
+  const units = ['kB', 'MB', 'GB', 'TB'];
+  let value = bytes / 1000;
+  let unit = 0;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
+    unit++;
+  }
+  return `${value.toLocaleString('it-IT', { maximumFractionDigits: value < 10 ? 1 : 0 })} ${units[unit]}`;
+}
 
 /** The usage events of a period as a CSV file (one row each). */
 export type UsageExport = {
@@ -37,6 +63,9 @@ export type UsagePeriod = { kind: StatsPeriodKind; previous: boolean; from: stri
 export type OrganizationUsage = {
   period: UsagePeriod;
   totals: Array<{ kind: UsageKind; unit: string; quantity: number }>;
+  /** Fase 2E-2: missing on older APIs. */
+  storage?: StorageUsage;
+  quotas?: QuotaStatus[];
   byOthers: Array<{
     orgId: string;
     orgName: string;

@@ -21,12 +21,14 @@ import {
   setOrganizationModules,
   setOrganizationSuspended,
 } from '../../../core/platform/platform.service.js';
+import { platformStorage, quotaStatus, setQuotas } from '../../../core/usage/usage-quotas.js';
 import {
   platformUsage,
   reverseUsageEvent,
   usageExport,
   type UsageRates,
 } from '../../../core/usage/usage.service.js';
+import { USAGE_KINDS } from '../../../core/usage/usage.service.js';
 import { AuditService } from '../../../data/services/audit.service.js';
 import { SECTOR_CHANNELS, SECTOR_FEATURE_IDS, SECTOR_FEATURES } from '../../../modules/registry.js';
 import { requirePlatform } from '../auth/guards.js';
@@ -110,6 +112,21 @@ const CreateBodySchema = z
   .strict();
 
 const IdParamsSchema = z.object({ id: z.string().uuid() });
+// Fase 2E-2: the monthly quotas of an organization; null removes one.
+const QuotasBodySchema = z
+  .object({
+    quotas: z
+      .array(
+        z
+          .object({
+            kind: z.enum(USAGE_KINDS as [string, ...string[]]),
+            monthlyLimit: z.number().int().nullable(),
+          })
+          .strict(),
+      )
+      .max(USAGE_KINDS.length),
+  })
+  .strict();
 
 const ReverseBodySchema = z.object({ reason: z.string().trim().min(3).max(500) }).strict();
 
@@ -439,6 +456,46 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
             kind: query.period,
             previous: query.previous,
             rates: deps.usageRates ?? {},
+          }),
+        ),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // Fase 2E-2: the space taken by the files of every organization.
+  app.get('/platform/storage', { config }, async (req, reply) => {
+    try {
+      requirePlatform(req);
+      return reply.send(ok(await platformStorage(deps.prisma)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // Fase 2E-2: the monthly quotas of an organization, with what it used this month.
+  app.get('/platform/organizations/:id/quotas', { config }, async (req, reply) => {
+    try {
+      requirePlatform(req);
+      const { id } = IdParamsSchema.parse(req.params);
+      return reply.send(ok(await quotaStatus(deps.prisma, id)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.put('/platform/organizations/:id/quotas', { config }, async (req, reply) => {
+    try {
+      const { userId } = requirePlatform(req);
+      const { id } = IdParamsSchema.parse(req.params);
+      const body = QuotasBodySchema.parse(req.body);
+      return reply.send(
+        ok(
+          await setQuotas(deps.prisma, {
+            orgId: id,
+            quotas: body.quotas as Parameters<typeof setQuotas>[1]['quotas'],
+            actorUserId: userId,
           }),
         ),
       );

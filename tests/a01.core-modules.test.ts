@@ -322,6 +322,8 @@ describe.runIf(Boolean(DATABASE_URL))('A03 with PostgreSQL', () => {
     );
     const result = await scheduler.tick(new Date('2031-01-15T10:00:00Z'), id);
     expect(ran).toEqual(['CHECK_COMPLIANCE_DEADLINES']);
-    expect(result).toEqual({ triggeredCount: 1, skippedCount: 3 });
+    // Skipped: the export, the delegations and the documents turned off, and the usage quotas
+    // (Fase 2E-2), which have no handler here.
+    expect(result).toEqual({ triggeredCount: 1, skippedCount: 4 });
   });
 });

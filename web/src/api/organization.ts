@@ -13,6 +13,7 @@ import {
   type PracticePriority,
   type PracticeState,
 } from './practices';
+import { USAGE_LABELS, type UsageKind } from './usage';
 
 export type Summary = {
   practices: { total: number; byStatus: Record<PracticeState, number> };
@@ -107,7 +108,11 @@ export type AuditEvent = {
       // Fase 2D: kind of a communication, confidential, informative ones received.
       | 'kind'
       | 'confidential'
-      | 'enabled',
+      | 'enabled'
+      // Fase 2E-2: a quota warning.
+      | 'threshold'
+      | 'used'
+      | 'quota',
       string | number | boolean
     >
   >;
@@ -257,6 +262,8 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'NOTICE_CHANNEL_CHANGED',
       'COMPANY_IDENTIFIERS_VIEWED',
       'USAGE_EVENT_REVERSED',
+      'USAGE_QUOTAS_CHANGED',
+      'USAGE_QUOTA_REACHED',
     ],
   },
 };
@@ -451,6 +458,18 @@ export function describeEvent(event: AuditEvent): string {
       return `Risposta ricevuta da ${org}`;
     case 'COMMUNICATION_WITHDRAWN':
       return 'Comunicazione ritirata';
+    case 'USAGE_QUOTAS_CHANGED':
+      return 'Quote mensili dei consumi cambiate dalla piattaforma';
+    case 'USAGE_QUOTA_REACHED': {
+      const kind =
+        typeof d.kind === 'string' && d.kind in USAGE_LABELS
+          ? USAGE_LABELS[d.kind as UsageKind].toLowerCase()
+          : 'consumi';
+      const n = `${String(d.used ?? '?')} su ${String(d.quota ?? '?')}`;
+      return d.threshold === 100
+        ? `Quota del mese raggiunta: ${kind} (${n})`
+        : `Quota del mese all'${String(d.threshold)}%: ${kind} (${n})`;
+    }
     case 'GRANT_ISSUED':
       return `Delega concessa a ${org}${d.dueDate ? ` fino al ${String(d.dueDate)}` : ''}`;
     case 'GRANT_RECEIVED':

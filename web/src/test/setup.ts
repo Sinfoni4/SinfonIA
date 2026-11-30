@@ -10,8 +10,9 @@ if (!('ResizeObserver' in globalThis)) {
   };
 }
 
-// The dashboard with its sidebar takes longer to appear on a busy PC than the default 1 s.
-configure({ asyncUtilTimeout: 3000 });
+// The dashboard with its sidebar takes longer to appear on a busy PC than the default 1 s; with
+// the whole suite in parallel 3 s was sometimes not enough (archive, deadlines).
+configure({ asyncUtilTimeout: 5000 });
 
 afterEach(() => {
   cleanup();

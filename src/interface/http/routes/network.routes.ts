@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { networkOverview } from '../../../core/dashboard/overview.service.js';
 import { networkStats } from '../../../core/network/network-stats.service.js';
 import {
   changeMembership,
@@ -80,6 +81,16 @@ export const networkRoutes: FastifyPluginCallback<NetworkRoutesDeps> = (app, dep
       }
     },
   );
+
+  // Fase 2E-2: the box of the network on the home, with data the network already owns.
+  app.get('/network/dashboard', { config: { permission: 'network.stats' } }, async (req, reply) => {
+    try {
+      const grant = requirePermission(req, 'network.stats');
+      return reply.send(ok(await networkOverview(deps.prisma, grant.principal.tenantId)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
 
   app.get('/network/stats', { config: { permission: 'network.stats' } }, async (req, reply) => {
     try {
