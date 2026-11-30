@@ -397,6 +397,18 @@ export function MembershipsPage({ me }: { me: Me }) {
     queryFn: () => api<MyNetwork[]>('/memberships'),
     enabled: allowed,
   });
+  const info = useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      api(`/memberships/${id}/communications`, { method: 'PATCH', body: { enabled } }),
+    onSuccess: async (_d, { enabled }) => {
+      setNotice(
+        enabled
+          ? 'Riceverai anche le comunicazioni informative della rete.'
+          : 'Non riceverai più le comunicazioni informative della rete; quelle di servizio arrivano sempre.',
+      );
+      await queryClient.invalidateQueries({ queryKey: ['memberships'] });
+    },
+  });
   const act = useMutation({
     mutationFn: ({ id, action }: { id: string; action: 'confirm' | 'refuse' | 'leave' }) =>
       api(`/memberships/${id}/${action}`, { method: 'POST', body: {} }),
@@ -460,6 +472,11 @@ export function MembershipsPage({ me }: { me: Me }) {
           {describeError(act.error)}
         </p>
       )}
+      {info.isError && (
+        <p className="error" role="alert">
+          {describeError(info.error)}
+        </p>
+      )}
       {query.isError && (
         <p className="error" role="alert">
           {describeError(query.error)}
@@ -514,6 +531,17 @@ export function MembershipsPage({ me }: { me: Me }) {
                     {r.startedAt ? ` · dal ${formatDate(r.startedAt)}` : ''}
                   </span>
                 </p>
+                {r.infoCommunications !== undefined && (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={r.infoCommunications}
+                      disabled={info.isPending}
+                      onChange={(e) => info.mutate({ id: r.relationId, enabled: e.target.checked })}
+                    />
+                    Ricevi le comunicazioni informative
+                  </label>
+                )}
                 <div className="actions">
                   {leaving === r.relationId ? (
                     <>

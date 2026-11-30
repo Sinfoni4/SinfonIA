@@ -23,6 +23,7 @@ import {
   formatAttachmentResult,
 } from '../telegram/attachment.formatter.js';
 import { handleDevState } from '../telegram/commands/devstate.command.js';
+import { parseCommunicationsCommand } from '../telegram/communications.command.js';
 import { executeComplianceCommand } from '../telegram/compliance.command.js';
 import { formatPracticeCommandResult } from '../telegram/practice.command.formatter.js';
 import {
@@ -54,6 +55,7 @@ import type { CompanyCard } from '../../core/organization/company-card.service.j
 import type { PracticeApplicationService } from '../../core/practice/practice.application.service.js';
 import type { Tenant } from '../../core/tenant/tenant.store.js';
 import type { PracticeState } from '../../core/types/workflow.types.js';
+import type { CommunicationsCommand } from '../telegram/communications.command.js';
 import type { UserRole } from '@prisma/client';
 
 /**
@@ -172,6 +174,16 @@ export type ConversationDeps = {
     topic: AssistanceTopicChoice;
     channel: 'TELEGRAM' | 'WHATSAPP';
   }) => Promise<{ created: boolean; createdAt: Date }>;
+  /** Fase 2D: «comunicazioni» and «letto <codice>» for what the networks sent. */
+  communications?: (
+    command: CommunicationsCommand,
+    ctx: {
+      tenantId: string;
+      userId: string;
+      role: UserRole;
+      customPermissions: CustomPermissions | null;
+    },
+  ) => Promise<string>;
   /** Turns the scheduled export in chat on or off for the person (D5b); returns whether it changed. */
   scheduledExport?: (orgId: string, userId: string, enabled: boolean) => Promise<boolean>;
   /** AGX-12a: the card of the company («🏢 La mia azienda»), within the person's grants. */
@@ -406,6 +418,7 @@ Puoi:
 • chiedere aiuto a un operatore (scrivi "operatore")
 • vedere i documenti delle pratiche (scrivi "documenti")
 • vedere i dati della tua azienda (scrivi "la mia azienda")
+• leggere le comunicazioni delle tue reti (scrivi "comunicazioni")
 
 Prova a scrivere:
 "valida la pratica di Mario Rossi"
@@ -457,6 +470,7 @@ export class ConversationService {
     return (
       (Boolean(this.deps.scheduledExport) && SCHEDULED_EXPORT_COMMAND.test(text)) ||
       (Boolean(this.deps.complianceService) && parseComplianceCommand(text) !== null) ||
+      (Boolean(this.deps.communications) && parseCommunicationsCommand(text) !== null) ||
       parsePracticeCommand(text) !== null
     );
   }
@@ -1152,6 +1166,19 @@ export class ConversationService {
         `❓ Intendevi «${suggestion.corrected}»? Rispondi «sì» per eseguirlo, ` +
           'oppure scrivi di nuovo la richiesta.',
         { buttons: YES_NO },
+      );
+      return;
+    }
+
+    const communicationsCommand = deps.communications ? parseCommunicationsCommand(trimmed) : null;
+    if (communicationsCommand && deps.communications) {
+      await reply(
+        await deps.communications(communicationsCommand, {
+          tenantId: tenant.id,
+          userId: dbUser.id,
+          role: dbUser.role,
+          customPermissions: dbUser.customPermissions,
+        }),
       );
       return;
     }

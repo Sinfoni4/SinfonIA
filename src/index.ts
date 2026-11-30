@@ -49,6 +49,10 @@ import {
   AttachmentOcrHandler,
   AttachmentReadHandler,
 } from './core/outbox/attachment-ocr.handler.js';
+import {
+  CommunicationRepliedHandler,
+  CommunicationSentHandler,
+} from './core/outbox/communication.handler.js';
 import { ComplianceReminderHandler } from './core/outbox/compliance-reminder.handler.js';
 import { DocumentOcrHandler } from './core/outbox/document-ocr.handler.js';
 import { OutboxDispatcher } from './core/outbox/outbox.dispatcher.js';
@@ -78,6 +82,10 @@ import { createStorageService } from './data/storage/storage.factory.js';
 import { createAppChat } from './interface/conversation/app-chat.js';
 import { PrismaConversationMemory } from './interface/conversation/conversation.memory.js';
 import { buildServer } from './interface/http/server.js';
+import {
+  executeCommunicationsCommand,
+  type CommunicationsCommand,
+} from './interface/telegram/communications.command.js';
 import { TelegramAdapter } from './interface/telegram/telegram.adapter.js';
 import { TelegramBotService } from './interface/telegram/telegram.bot.js';
 import { TelegramClient } from './interface/telegram/telegram.client.js';
@@ -305,6 +313,11 @@ async function main() {
       : {}),
     scheduledExport: (orgId: string, userId: string, enabled: boolean) =>
       setScheduledExport(prisma, orgId, userId, enabled, { userId }),
+    // Fase 2D: «comunicazioni» and «letto <codice>».
+    communications: (
+      command: CommunicationsCommand,
+      ctx: Parameters<typeof executeCommunicationsCommand>[2],
+    ) => executeCommunicationsCommand(prisma, command, ctx),
     // A1: «conferma» in chat confirms the data of one's own document as read.
     confirmDocument: (input: {
       tenantId: string;
@@ -504,6 +517,17 @@ async function main() {
         config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,
       ),
       new PracticeHolderSetHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,
+      ),
+      // Fase 2D: communications of networks to their companies, and the answers.
+      new CommunicationSentHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,
+      ),
+      new CommunicationRepliedHandler(
         prisma,
         outboxChannels,
         config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,

@@ -26,6 +26,8 @@ export type MyNetwork = {
   status: MembershipStatus;
   invitedAt: string;
   startedAt: string | null;
+  /** Fase 2D: the company receives this network's informative communications; missing on older APIs. */
+  infoCommunications?: boolean;
 };
 
 /** A protected value: a number, «meno di 3» (`lt3`), or not available (`null`). */

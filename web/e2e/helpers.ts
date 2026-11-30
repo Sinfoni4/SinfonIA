@@ -3,6 +3,7 @@ import { expect, type Page } from '@playwright/test';
 export const ADMIN = 'e2e.admin@sinfonia.test';
 export const CONSULTANT = 'e2e.consulente@sinfonia.test';
 export const PLATFORM_ADMIN = 'e2e.piattaforma@sinfonia.test';
+export const NETWORK_ADMIN = 'e2e.rete@sinfonia.test';
 
 /** Logs in with the development code shown on screen (the e2e server never sends emails). */
 export async function login(page: Page, email = ADMIN): Promise<void> {

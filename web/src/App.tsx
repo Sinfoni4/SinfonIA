@@ -7,6 +7,12 @@ import { ArchivePage, DelegatedArchivePage } from './pages/ArchivePage';
 import { AssistancePage } from './pages/AssistancePage';
 import { BoardPage } from './pages/BoardPage';
 import { ChooseOrganizationPage } from './pages/ChooseOrganizationPage';
+import {
+  CommunicationsInboxPage,
+  ReceivedCommunicationPage,
+  SentCommunicationPage,
+  SentCommunicationsPage,
+} from './pages/CommunicationsPages';
 import { CompanyProfilePage, DelegatedProfilePage } from './pages/CompanyProfilePage';
 import { DeadlinesPage } from './pages/DeadlinesPage';
 import {
@@ -67,6 +73,10 @@ export function App() {
         <Route path="rete" element={<NetworkMembersPage me={me} />} />
         <Route path="rete/statistiche" element={<NetworkStatsPage me={me} />} />
         <Route path="adesioni" element={<MembershipsPage me={me} />} />
+        <Route path="comunicazioni" element={<CommunicationsInboxPage me={me} />} />
+        <Route path="comunicazioni/inviate" element={<SentCommunicationsPage me={me} />} />
+        <Route path="comunicazioni/inviate/:id" element={<SentCommunicationPage me={me} />} />
+        <Route path="comunicazioni/:id" element={<ReceivedCommunicationPage me={me} />} />
         <Route path="deleghe" element={<DelegationsPage me={me} />} />
         <Route path="deleghe/:grantId" element={<DelegatedPracticesPage />} />
         <Route path="deleghe/:grantId/profilo" element={<DelegatedProfilePage />} />

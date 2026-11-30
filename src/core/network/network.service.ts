@@ -51,9 +51,11 @@ export type MyNetwork = {
   status: RelationStatus;
   invitedAt: Date;
   startedAt: Date | null;
+  /** Fase 2D: the company receives the informative communications of this network. */
+  infoCommunications: boolean;
 };
 
-async function requireNetwork(db: PrismaTx | PrismaClient, networkId: string) {
+export async function requireNetwork(db: PrismaTx | PrismaClient, networkId: string) {
   const org = await db.tenant.findUnique({
     where: { id: networkId },
     select: { id: true, name: true, type: true },
@@ -204,6 +206,7 @@ export async function listMyNetworks(prisma: PrismaClient, orgId: string): Promi
       status: true,
       createdAt: true,
       startedAt: true,
+      infoCommunications: true,
       parent: { select: { id: true, name: true, type: true } },
     },
   });
@@ -215,6 +218,7 @@ export async function listMyNetworks(prisma: PrismaClient, orgId: string): Promi
     status: r.status,
     invitedAt: r.createdAt,
     startedAt: r.startedAt,
+    infoCommunications: r.infoCommunications,
   }));
 }
 

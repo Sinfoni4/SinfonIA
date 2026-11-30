@@ -10,6 +10,7 @@ import {
   accessibilityProblems,
   CONSULTANT,
   focusPageStart,
+  NETWORK_ADMIN,
   keyboardFocusProblems,
   login,
   openSection,
@@ -21,7 +22,7 @@ test.describe.configure({ mode: 'serial' });
 let page: Page;
 
 /** Pages added after the first checks: requests, usage, assistant activity. */
-const MORE_PAGES = ['richieste', 'attivita/consumi', 'attivita/assistente'];
+const MORE_PAGES = ['richieste', 'attivita/consumi', 'attivita/assistente', 'comunicazioni'];
 
 test.beforeAll(async ({ browser }, testInfo) => {
   const context = await browser.newContext(testInfo.project.use);
@@ -249,4 +250,25 @@ test('the consultant opens the practices of the company through a new delegation
   await expect(
     page.getByRole('heading', { level: 1, name: 'Pratiche di Azienda E2E' }),
   ).toBeVisible();
+});
+
+test('a network writes to the company, which reads and answers', async () => {
+  const title = unique('Riunione dei soci');
+  await page.context().clearCookies();
+  await login(page, NETWORK_ADMIN);
+  await page.goto('./comunicazioni/inviate');
+  await page.getByLabel('Titolo', { exact: true }).fill(title);
+  await page.getByLabel('Testo', { exact: true }).fill('Vi aspettiamo il 15 dicembre alle 18.');
+  await page.getByRole('button', { name: 'Invia', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Comunicazione inviata a');
+
+  await page.context().clearCookies();
+  await login(page);
+  await openSection(page, 'Comunicazioni');
+  await page.getByRole('link', { name: title }).click();
+  await expect(page.getByText('Vi aspettiamo il 15 dicembre alle 18.')).toBeVisible();
+  await page.getByLabel('Rispondi', { exact: true }).fill('Ci saremo.');
+  await page.getByRole('button', { name: 'Invia la risposta' }).click();
+  await expect(page.getByRole('status')).toHaveText('Risposta inviata.');
+  await expect(page.getByText('Ci saremo.')).toBeVisible();
 });

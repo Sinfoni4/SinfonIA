@@ -22,6 +22,7 @@ export const E2E_ADMIN = 'e2e.admin@sinfonia.test';
 export const E2E_CONSULTANT = 'e2e.consulente@sinfonia.test';
 const E2E_OPERATOR = 'e2e.operatore@sinfonia.test';
 const E2E_PLATFORM = 'e2e.piattaforma@sinfonia.test';
+export const E2E_NETWORK = 'e2e.rete@sinfonia.test';
 const STORAGE = path.resolve('.runtime/storage-e2e');
 
 function databaseUrl(): string {
@@ -46,7 +47,9 @@ async function seed(url: string): Promise<void> {
     // Login codes are limited to 5 per email per hour (a security rule, kept as it is): a new
     // run starts without the codes of the previous runs, for the test accounts only.
     await prisma.authChallenge.deleteMany({
-      where: { email: { in: [E2E_ADMIN, E2E_CONSULTANT, E2E_OPERATOR, E2E_PLATFORM] } },
+      where: {
+        email: { in: [E2E_ADMIN, E2E_CONSULTANT, E2E_OPERATOR, E2E_PLATFORM, E2E_NETWORK] },
+      },
     });
     const tenants = new TenantRepository(prisma);
     const users = new UserRepository(prisma);
@@ -93,6 +96,25 @@ async function seed(url: string): Promise<void> {
         data: { platformRole: 'PLATFORM_ADMIN' },
       });
       console.log('Amministratore della console dei test end-to-end creato.');
+    }
+    // Fase 2D: a network of which the company is an active member, to write to it; added also to
+    // the databases seeded before it existed.
+    if (
+      membership &&
+      !(await prisma.user.findFirst({ where: { email: E2E_NETWORK }, select: { id: true } }))
+    ) {
+      const network = await tenants.createTenant({ name: 'Rete E2E' });
+      await prisma.tenant.update({ where: { id: network.id }, data: { type: 'NETWORK' } });
+      await users.createUser(network.id, { email: E2E_NETWORK, role: 'ADMIN' });
+      await prisma.organizationRelation.create({
+        data: {
+          parentOrgId: network.id,
+          childOrgId: membership.orgId,
+          status: 'ACTIVE',
+          startedAt: new Date(),
+        },
+      });
+      console.log('Rete dei test end-to-end creata (Rete E2E).');
     }
   } finally {
     await prisma.$disconnect();
