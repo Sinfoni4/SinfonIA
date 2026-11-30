@@ -2,6 +2,7 @@ import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { requireNetwork } from '../network/network.service.js';
+import { recordUsage } from '../usage/usage.service.js';
 
 import type { CommunicationKind, PrismaClient } from '@prisma/client';
 
@@ -179,6 +180,16 @@ export async function sendCommunication(
         payload: { communicationId: communication.id, orgId: m.childOrgId },
       })),
     });
+    // Fase 2E-2: counted to the network that writes, one per company reached.
+    await recordUsage(tx, [
+      {
+        key: `communication:${communication.id}`,
+        tenantId: input.networkId,
+        userId: input.actorUserId,
+        kind: 'COMMUNICATION_SENT',
+        quantity: reached.length,
+      },
+    ]);
     const audit = new AuditService(tx);
     await audit.logEvent({
       tenantId: input.networkId,

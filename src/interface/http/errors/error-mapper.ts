@@ -53,6 +53,7 @@ import { PracticeCommentError } from '../../../core/practice/practice-comment.se
 import { HolderError } from '../../../core/practice/practice-holder.js';
 import { PracticeModuleError } from '../../../core/practice/practice-module.js';
 import { SectorRecordError } from '../../../core/sector/sector-records.service.js';
+import { UsageQuotaError } from '../../../core/usage/usage-quotas.js';
 import { UsageReversalError } from '../../../core/usage/usage.service.js';
 import { NotFoundError, UnauthorizedTenantAccessError } from '../../../data/errors/errors.js';
 import { AuthError } from '../auth/auth.errors.js';
@@ -96,6 +97,7 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
     err instanceof DocumentRequestError ||
     err instanceof PracticeCommentError ||
     err instanceof UsageReversalError ||
+    err instanceof UsageQuotaError ||
     err instanceof PracticeModuleError ||
     err instanceof NetworkError ||
     err instanceof CommunicationError ||

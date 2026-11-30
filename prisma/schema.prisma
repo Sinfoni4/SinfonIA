@@ -98,6 +98,8 @@ model Tenant {
   assistanceRequests     AssistanceRequest[]
   documentRequests       DocumentRequest[]
   usageEvents            UsageEvent[]
+  usageQuotas            UsageQuota[]
+  usageQuotaWarnings     UsageQuotaWarning[]
 
   @@map("tenant")
 }
@@ -929,6 +931,11 @@ enum UsageKind {
   PRACTICE_COMPLETED
   DOCUMENT_REQUESTED
   ASSISTANCE_CLOSED
+  /// Fase 2E-2: a notice delivered (chat or webhook), a communication reaching a company, a
+  /// module or function turned on by the platform.
+  NOTIFICATION_SENT
+  COMMUNICATION_SENT
+  MODULE_ACTIVATED
 }
 
 /// AGX-07: one unit of work done for an organization. Append-only (a database trigger refuses
@@ -960,6 +967,42 @@ model UsageEvent {
   @@index([actorOrgId, occurredAt])
   @@index([occurredAt])
   @@map("usage_event")
+}
+
+/// Fase 2E-2: a monthly quota of one kind of usage for an organization, set by the platform. Only a
+/// warning to the administrators at 80% and 100%: nothing is ever blocked (shadow billing).
+model UsageQuota {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  kind         UsageKind
+  monthlyLimit Int       @map("monthly_limit")
+  updatedBy    String?   @map("updated_by") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, kind])
+  @@map("usage_quota")
+}
+
+/// Fase 2E-2: a quota warning already sent, one per organization, kind, month and threshold.
+model UsageQuotaWarning {
+  id        String    @id @default(uuid()) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  kind      UsageKind
+  /// The month in Rome, YYYY-MM.
+  period    String
+  /// 80 or 100.
+  threshold Int       @db.SmallInt
+  used      Int
+  quota     Int
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, kind, period, threshold])
+  @@map("usage_quota_warning")
 }
 
 /// One entry of the register of a function of a sector (src/modules/sector-records.ts).

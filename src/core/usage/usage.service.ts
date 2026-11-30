@@ -32,6 +32,10 @@ export const USAGE_KINDS: readonly UsageKind[] = [
   'PRACTICE_COMPLETED',
   'DOCUMENT_REQUESTED',
   'ASSISTANCE_CLOSED',
+  // Fase 2E-2.
+  'NOTIFICATION_SENT',
+  'COMMUNICATION_SENT',
+  'MODULE_ACTIVATED',
 ];
 
 export const USAGE_UNITS: Record<UsageKind, string> = {
@@ -43,6 +47,9 @@ export const USAGE_UNITS: Record<UsageKind, string> = {
   PRACTICE_COMPLETED: 'practice',
   DOCUMENT_REQUESTED: 'request',
   ASSISTANCE_CLOSED: 'request',
+  NOTIFICATION_SENT: 'notice',
+  COMMUNICATION_SENT: 'company',
+  MODULE_ACTIVATED: 'activation',
 };
 
 export type UsageInput = {
@@ -336,6 +343,9 @@ export const USAGE_LABELS: Record<UsageKind, string> = {
   PRACTICE_COMPLETED: 'Pratiche completate',
   DOCUMENT_REQUESTED: 'Documenti richiesti',
   ASSISTANCE_CLOSED: 'Richieste di assistenza chiuse',
+  NOTIFICATION_SENT: 'Avvisi inviati',
+  COMMUNICATION_SENT: 'Comunicazioni inviate (aziende raggiunte)',
+  MODULE_ACTIVATED: 'Moduli e funzioni attivati',
 };
 
 /** At most this many events in one file: a longer period is exported in parts. */

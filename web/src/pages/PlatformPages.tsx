@@ -48,6 +48,7 @@ import { formatDate } from '../api/practices';
 import { AppFrame } from '../components/AppFrame';
 import { DataTable, TablePagination, type DataColumn } from '../components/DataTable';
 import { LogoCard } from '../components/LogoCard';
+import { QuotasCard } from '../components/QuotasCard';
 import { useSession } from '../session/session';
 
 import { PlatformFeaturesPage } from './PlatformFeaturesPage';
@@ -643,6 +644,8 @@ function OrganizationPage() {
             ].join(':')}
             org={org}
           />
+
+          <QuotasCard orgId={org.id} />
 
           <LogoCard
             path={`/platform/organizations/${org.id}/logo`}

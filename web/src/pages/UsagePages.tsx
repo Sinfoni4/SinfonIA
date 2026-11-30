@@ -7,6 +7,7 @@ import { PERIODS, showProtected, type NetworkStats, type StatsPeriodKind } from 
 import { formatDateTime } from '../api/organization';
 import { formatDate } from '../api/practices';
 import {
+  formatBytes,
   formatCost,
   formatQuantity,
   usageLabel,
@@ -150,6 +151,54 @@ export function OrganizationUsagePage({ me }: { me: Me }) {
               </dl>
             )}
           </section>
+          {u.quotas && u.quotas.length > 0 && (
+            <section className="card" aria-labelledby="quotas-title">
+              <h2 id="quotas-title">Quote del mese</h2>
+              <p className="muted">
+                Fissate dalla piattaforma. Sono solo indicative: all&apos;80% e al 100% gli
+                amministratori ricevono un avviso, il servizio non si ferma mai.
+              </p>
+              <dl className="facts">
+                {u.quotas.map((q) => (
+                  <div key={q.kind} className="fact">
+                    <dt>{usageLabel(q.kind)}</dt>
+                    <dd>
+                      <meter
+                        min={0}
+                        max={q.monthlyLimit}
+                        value={Math.min(q.used, q.monthlyLimit)}
+                        aria-label={`${usageLabel(q.kind)}: ${q.used} su ${q.monthlyLimit}`}
+                      />{' '}
+                      {formatQuantity(q.used)} su {formatQuantity(q.monthlyLimit)} ({q.percent}%)
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+          {u.storage && (
+            <section className="card" aria-labelledby="storage-title">
+              <h2 id="storage-title">Spazio occupato oggi</h2>
+              <dl className="facts">
+                <div className="fact">
+                  <dt>In tutto</dt>
+                  <dd>{formatBytes(u.storage.total)}</dd>
+                </div>
+                <div className="fact">
+                  <dt>Allegati delle pratiche</dt>
+                  <dd>{formatBytes(u.storage.practices)}</dd>
+                </div>
+                <div className="fact">
+                  <dt>Archivio (tutte le versioni)</dt>
+                  <dd>{formatBytes(u.storage.archive)}</dd>
+                </div>
+                <div className="fact">
+                  <dt>Allegati dei registri</dt>
+                  <dd>{formatBytes(u.storage.registers)}</dd>
+                </div>
+              </dl>
+            </section>
+          )}
           {u.byOthers.map((o) => (
             <section key={o.orgId} className="card">
               <h2>Svolti da {o.orgName} con una delega</h2>
@@ -234,10 +283,34 @@ export function PlatformUsagePage() {
   });
   const u = query.data;
   const used = u?.totals.filter((t) => t.quantity !== 0) ?? [];
+  // Fase 2E-2: the space taken by each organization, today.
+  const storage = useQuery({
+    queryKey: ['platform', 'storage'],
+    queryFn: () =>
+      api<Array<{ orgId: string; orgName: string; bytes: number }>>('/platform/storage'),
+    retry: false,
+  });
 
   return (
     <>
       <h1>Consumi</h1>
+      {storage.data && storage.data.length > 0 && (
+        <section className="card" aria-labelledby="platform-storage-title">
+          <h2 id="platform-storage-title">Spazio occupato oggi</h2>
+          <dl className="facts">
+            <div className="fact">
+              <dt>In tutto</dt>
+              <dd>{formatBytes(storage.data.reduce((n, o) => n + o.bytes, 0))}</dd>
+            </div>
+            {storage.data.slice(0, 10).map((o) => (
+              <div key={o.orgId} className="fact">
+                <dt>{o.orgName}</dt>
+                <dd>{formatBytes(o.bytes)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
       <PeriodSelect id="platform-usage-period" value={periodIndex} onChange={setPeriodIndex} />
       {query.isError && (
         <p className="error" role="alert">

@@ -66,6 +66,10 @@ const SHOWN_FIELDS = [
   'kind',
   'confidential',
   'enabled',
+  // Fase 2E-2: a quota warning (threshold in percent, used, quota).
+  'threshold',
+  'used',
+  'quota',
 ] as const;
 
 type ShownField = (typeof SHOWN_FIELDS)[number];

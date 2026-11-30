@@ -21,7 +21,11 @@ import {
   type AuditPage,
   type Summary,
 } from '../api/organization';
+import { NETWORK_TYPES } from '../api/organization';
+import { readShare, type CompanyOverview, type NetworkOverview } from '../api/overview';
 import { formatDate, STATE_LABELS } from '../api/practices';
+import { hasCompanyProfile } from '../api/profile';
+import { USAGE_LABELS, type OrganizationUsage } from '../api/usage';
 import { ActivityChart } from '../components/ActivityChart';
 import { useSession } from '../session/session';
 
@@ -212,6 +216,8 @@ export function HomePage({ me }: { me: Me }) {
               )}
             </Panel>
 
+            <OverviewPanels me={me} />
+
             {isAdmin && (
               <Panel
                 id="home-activity"
@@ -372,4 +378,150 @@ function Rows({ children }: { children: React.ReactNode }) {
 
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="m-0 text-sm text-muted-foreground">{children}</p>;
+}
+
+/** The kinds of usage shown on the home: the ones a company feels in a month. */
+const HOME_USAGE = ['DOCUMENT_RECEIVED', 'OCR_PAGES', 'AI_CALL', 'NOTIFICATION_SENT'] as const;
+
+/**
+ * Fase 2E-2: archive, communications, usage of the month (administrators) and the functions of
+ * the sector; for a network, its own box. Each box appears only when it has something to say.
+ */
+function OverviewPanels({ me }: { me: Me }) {
+  const { api } = useSession();
+  const current = me.organizations.find((o) => o.orgId === me.current.orgId);
+  const isAdmin = me.current.role === 'ADMIN';
+  const isNetwork = current?.type !== undefined && NETWORK_TYPES.includes(current.type);
+  const overview = useQuery({
+    queryKey: ['overview', me.current.orgId],
+    queryFn: () => api<CompanyOverview>('/dashboard/overview'),
+    retry: false,
+  });
+  const usage = useQuery({
+    queryKey: ['usage', me.current.orgId, 'month', false],
+    queryFn: () => api<OrganizationUsage>('/usage?period=month'),
+    enabled: isAdmin,
+    retry: false,
+  });
+  const network = useQuery({
+    queryKey: ['network-overview', me.current.orgId],
+    queryFn: () => api<NetworkOverview>('/network/dashboard'),
+    enabled: isNetwork && me.current.role !== 'MEMBER',
+    retry: false,
+  });
+  const o = overview.data;
+  const u = usage.data;
+  const n = network.data;
+  const quotaOf = (kind: string) => u?.quotas?.find((q) => q.kind === kind);
+
+  return (
+    <>
+      {n && (
+        <Panel id="home-network" title="La rete" more={{ to: '/rete', label: 'Aziende aderenti' }}>
+          <Rows>
+            <Line
+              label="Aziende aderenti"
+              value={`${n.members.active}${n.members.pending ? ` · ${n.members.pending} inviti in attesa` : ''}`}
+            />
+            <Line
+              label="Richieste tramite delega"
+              value={`${n.requests.open} aperte · ${n.requests.overdue} scadute · ${n.requests.fulfilled30} evase in 30 giorni`}
+            />
+            <Line
+              label="Deleghe ricevute"
+              value={`${n.grants.active} attive · ${n.grants.expiring} in scadenza`}
+            />
+            <Line
+              label="Comunicazioni in 30 giorni"
+              value={`${n.communications.sent} inviate · lette ${readShare(n.communications)}`}
+            />
+            {n.workload.length > 0 && (
+              <Line
+                label="Richieste aperte per persona"
+                value={n.workload.map((w) => `${w.email}: ${w.open}`).join(' · ')}
+              />
+            )}
+          </Rows>
+        </Panel>
+      )}
+      {o?.archive && (
+        <Panel
+          id="home-archive"
+          title="Archivio"
+          more={{ to: '/archivio', label: 'Apri l’archivio' }}
+        >
+          <Rows>
+            <Line label="Documenti da verificare" value={String(o.archive.toVerify)} />
+            <Line label="In scadenza nei prossimi 30 giorni" value={String(o.archive.expiring)} />
+          </Rows>
+        </Panel>
+      )}
+      {o && o.communicationsUnread !== null && (
+        <Panel
+          id="home-communications"
+          title="Comunicazioni"
+          more={{ to: '/comunicazioni', label: 'Tutte le comunicazioni' }}
+        >
+          {o.communicationsUnread === 0 ? (
+            <Empty>Nessuna comunicazione da leggere.</Empty>
+          ) : (
+            <Rows>
+              <Line label="Da leggere" value={String(o.communicationsUnread)} />
+            </Rows>
+          )}
+        </Panel>
+      )}
+      {u && (
+        <Panel
+          id="home-usage"
+          title="Consumi del mese"
+          more={{ to: '/attivita/consumi', label: 'Tutti i consumi' }}
+        >
+          <Rows>
+            {HOME_USAGE.map((kind) => {
+              const used = u.totals.find((t) => t.kind === kind)?.quantity ?? 0;
+              const quota = quotaOf(kind);
+              return (
+                <Line
+                  key={kind}
+                  label={USAGE_LABELS[kind]}
+                  value={
+                    quota ? `${used} su ${quota.monthlyLimit} (${quota.percent}%)` : String(used)
+                  }
+                />
+              );
+            })}
+          </Rows>
+        </Panel>
+      )}
+      {o && o.modules.length > 0 && (
+        <Panel
+          id="home-modules"
+          title="Funzioni attive"
+          more={
+            isAdmin && hasCompanyProfile(current)
+              ? { to: '/moduli-agricoli', label: 'Moduli agricoli' }
+              : { to: `/settore/${o.modules[0].id}`, label: `Apri ${o.modules[0].label}` }
+          }
+        >
+          <Rows>
+            {o.modules.map((m) => (
+              <li key={m.id} className="py-2 text-sm">
+                <Link to={`/settore/${m.id}`}>{m.label}</Link>
+              </li>
+            ))}
+          </Rows>
+        </Panel>
+      )}
+    </>
+  );
+}
+
+function Line({ label, value }: { label: string; value: string }) {
+  return (
+    <li className="flex flex-col gap-0.5 py-2">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className="font-medium">{value}</span>
+    </li>
+  );
 }

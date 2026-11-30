@@ -1,3 +1,5 @@
+import { recordUsage } from '../usage/usage.service.js';
+
 import type { PrismaLike } from '../../data/types/prisma.js';
 import type { ChannelType } from '@prisma/client';
 
@@ -79,6 +81,18 @@ export class NotificationLogService implements SendLogWriter {
         };
       }),
     });
+    // Fase 2E-2: each notice delivered counts once (the key holds the target: a retry of the same
+    // message to the same person is not counted again).
+    await recordUsage(
+      this.prisma,
+      entries
+        .filter((e) => e.outcome === 'SENT')
+        .map((e) => ({
+          key: `notice:${e.outboxMessageId}:${e.target}`,
+          tenantId: e.tenantId,
+          kind: 'NOTIFICATION_SENT' as const,
+        })),
+    );
   }
 }
 
@@ -173,6 +187,7 @@ export const NOTICE_LABELS: Record<string, string> = {
   GRANT_EXPIRING: 'Delega in scadenza',
   COMMUNICATION_SENT: 'Comunicazione di una rete',
   COMMUNICATION_REPLIED: 'Risposta a una comunicazione',
+  USAGE_QUOTA_REACHED: 'Quota dei consumi',
 };
 
 export const OUTCOME_LABELS: Record<SendOutcome, string> = {

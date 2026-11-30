@@ -16,6 +16,8 @@ export const SCHEDULER_TASK_TYPES = [
   'CHECK_COMPLIANCE_DEADLINES',
   'CHECK_GRANT_EXPIRY',
   'CHECK_DOCUMENT_REQUESTS_DUE',
+  // Fase 2E-2: the monthly quotas of usage (80% and 100%).
+  'CHECK_USAGE_QUOTAS',
 ] as const;
 export type SchedulerTaskType = (typeof SCHEDULER_TASK_TYPES)[number];
 
