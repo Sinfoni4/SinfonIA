@@ -897,6 +897,8 @@ function CropPlanSection({
     onSuccess: async () => {
       setForm(EMPTY_CROP);
       setEditing(null);
+      // A changed draft is no longer the version just approved.
+      approve.reset();
       await refresh();
     },
   });
@@ -905,6 +907,7 @@ function CropPlanSection({
       api(`${apiBase}/crop-plan-lines/${id}/remove`, { method: 'POST', body: {} }),
     onSuccess: async () => {
       setRemoving(null);
+      approve.reset();
       await refresh();
     },
   });
