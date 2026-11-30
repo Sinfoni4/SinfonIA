@@ -1,7 +1,12 @@
 import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
-import { REMINDER_THRESHOLDS } from '../compliance/compliance.dates.js';
+import {
+  cleanDays,
+  OVERDUE_DAY_CHOICES,
+  REMINDER_DAY_CHOICES,
+} from '../compliance/compliance.dates.js';
+import { REMINDER_SETTINGS_SELECT, reminderSettingsFrom } from '../compliance/reminder-settings.js';
 
 import { changeMark, normalizeTaxCode, normalizeVatNumber } from './company-identifiers.js';
 import { checkBackground } from './organization-appearance.js';
@@ -14,9 +19,10 @@ import type { OrganizationType, PrismaClient } from '@prisma/client';
  * Settings an administrator manages from the dashboard (P12, docs/PROGETTO_FRONTEND_V2.md §3):
  * the name, the profile, the identifiers (AGX-02), the scheduled export of the organization and the
  * background of its Telegram Mini App. The type is shown but changed only by
- * the platform; deadline reminders are always on, with fixed thresholds.
+ * the platform; deadline reminders are always on.
  *
  * Fase 2C: the quiet hours, in which automatic notices to people wait (Europe/Rome).
+ * Fase 2C-2: the days of the reminders and of the «solleciti», and whether operators get these.
  */
 
 export const FREQUENCIES: readonly SchedulerFrequency[] = ['daily', 'weekly', 'monthly'];
@@ -32,7 +38,10 @@ export type OrganizationSettings = {
   taxCode: string | null;
   vatNumber: string | null;
   scheduledExport: { enabled: boolean; frequency: SchedulerFrequency };
+  /** The days before a deadline on which it is reminded (the day itself always is). */
   reminderDays: number[];
+  /** Fase 2C-2: reminders and «solleciti» as the organization chose them. */
+  reminders: Reminders;
   /** The background of the Telegram Mini App (#rrggbb); null for the default dark grey. */
   miniAppBackground: string | null;
   /** Fase 2C: hours (0-23, Europe/Rome) in which notices to people wait for `to`. */
@@ -48,6 +57,16 @@ export type OrganizationSettingsChange = {
   scheduledExport?: { enabled: boolean; frequency?: SchedulerFrequency };
   miniAppBackground?: string | null;
   quietHours?: QuietHours;
+  reminders?: Reminders;
+};
+
+export type Reminders = {
+  /** Days before the deadline, among 60, 30, 15, 7, 3, 1. */
+  days: number[];
+  /** Days after it, among 1, 3, 7, 15, 30, on which a «sollecito» goes out while still open. */
+  overdueDays: number[];
+  /** The operators get the «solleciti» too. */
+  operators: boolean;
 };
 
 export class OrganizationSettingsError extends Error {
@@ -85,9 +104,11 @@ export async function getOrganizationSettings(
       quietHoursEnabled: true,
       quietFrom: true,
       quietTo: true,
+      ...REMINDER_SETTINGS_SELECT,
     },
   });
   if (!row) throw new NotFoundError('Organization not found');
+  const reminders = reminderSettingsFrom(row);
   return {
     id: row.id,
     name: row.name,
@@ -100,7 +121,12 @@ export async function getOrganizationSettings(
       enabled: row.schedulerEnabled,
       frequency: frequencyOf(row.schedulerFrequency),
     },
-    reminderDays: REMINDER_THRESHOLDS.filter((d) => d > 0),
+    reminderDays: reminders.reminderDays,
+    reminders: {
+      days: reminders.reminderDays,
+      overdueDays: reminders.overdueDays,
+      operators: reminders.remindOperators,
+    },
     miniAppBackground: row.miniAppBackground,
     quietHours: { enabled: row.quietHoursEnabled, from: row.quietFrom, to: row.quietTo },
   };
@@ -119,6 +145,26 @@ function checkQuietHours(quiet: QuietHours | undefined): QuietHours | undefined 
   }
   return quiet;
 }
+
+function checkReminders(reminders: Reminders | undefined): Reminders | undefined {
+  if (reminders === undefined) return undefined;
+  const days = cleanDays(reminders.days, REMINDER_DAY_CHOICES);
+  const overdueDays = cleanDays(reminders.overdueDays, OVERDUE_DAY_CHOICES);
+  if (days.length !== new Set(reminders.days).size) {
+    throw new OrganizationSettingsError(
+      `Promemoria: i giorni possibili sono ${REMINDER_DAY_CHOICES.join(', ')}`,
+    );
+  }
+  if (overdueDays.length !== new Set(reminders.overdueDays).size) {
+    throw new OrganizationSettingsError(
+      `Solleciti: i giorni possibili sono ${OVERDUE_DAY_CHOICES.join(', ')}`,
+    );
+  }
+  return { days, overdueDays, operators: reminders.operators };
+}
+
+const sameDays = (a: readonly number[], b: readonly number[]) =>
+  a.length === b.length && a.every((d, i) => d === b[i]);
 
 /** Applies the changes and records what changed (values, never who receives the export). */
 export async function updateOrganizationSettings(
@@ -146,6 +192,7 @@ export async function updateOrganizationSettings(
   const background =
     change.miniAppBackground === undefined ? undefined : checkBackground(change.miniAppBackground);
   const quiet = checkQuietHours(change.quietHours);
+  const reminders = checkReminders(change.reminders);
   await withTransaction(prisma, async (tx) => {
     const current = await tx.tenant.findUnique({
       where: { id: orgId },
@@ -161,6 +208,7 @@ export async function updateOrganizationSettings(
         quietHoursEnabled: true,
         quietFrom: true,
         quietTo: true,
+        ...REMINDER_SETTINGS_SELECT,
       },
     });
     if (!current) throw new NotFoundError('Organization not found');
@@ -176,6 +224,9 @@ export async function updateOrganizationSettings(
       quietHoursEnabled?: boolean;
       quietFrom?: number;
       quietTo?: number;
+      reminderDays?: number[];
+      overdueReminderDays?: number[];
+      remindOperators?: boolean;
     } = {};
     const changed: Record<string, string | number | boolean | null> = {};
     if (name !== undefined && name !== current.name) {
@@ -215,6 +266,23 @@ export async function updateOrganizationSettings(
       if (quiet.to !== current.quietTo) {
         data.quietTo = quiet.to;
         changed.quietTo = quiet.to;
+      }
+    }
+    if (reminders) {
+      const now = reminderSettingsFrom(current);
+      // The audit keeps the days as text («30, 15, 7, 1»; «nessuno» when none).
+      const text = (days: number[]) => (days.length ? days.join(', ') : 'nessuno');
+      if (!sameDays(reminders.days, now.reminderDays)) {
+        data.reminderDays = reminders.days;
+        changed.reminderDays = text(reminders.days);
+      }
+      if (!sameDays(reminders.overdueDays, now.overdueDays)) {
+        data.overdueReminderDays = reminders.overdueDays;
+        changed.overdueDays = text(reminders.overdueDays);
+      }
+      if (reminders.operators !== now.remindOperators) {
+        data.remindOperators = reminders.operators;
+        changed.remindOperators = reminders.operators;
       }
     }
     const exportChange = change.scheduledExport;

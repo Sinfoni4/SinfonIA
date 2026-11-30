@@ -82,6 +82,17 @@ export class NotificationLogService implements SendLogWriter {
   }
 }
 
+/** Fase 2C-2: deletes the lines older than `before`; returns how many. */
+export async function deleteNotificationLogBefore(
+  prisma: PrismaLike,
+  before: Date,
+): Promise<number> {
+  const { count } = await prisma.notificationLog.deleteMany({
+    where: { createdAt: { lt: before } },
+  });
+  return count;
+}
+
 export type NotificationLogRow = {
   id: string;
   eventType: string;
@@ -146,6 +157,8 @@ export async function listNotificationLog(
 /** What each notice is, in Italian (for the dashboard and the CSV). */
 export const NOTICE_LABELS: Record<string, string> = {
   COMPLIANCE_DEADLINE_REMINDER: 'Promemoria di una scadenza',
+  // Fase 2C-2: a «sollecito» is a reminder of a deadline still open after its date; the log keeps
+  // the kind of event, so both read «Promemoria di una scadenza».
   PRACTICE_STATUS_CHANGED: 'Cambio di stato di una pratica',
   PRACTICE_ASSIGNED: 'Pratica assegnata',
   PRACTICE_HOLDER_SET: 'Pratica aperta per una persona',

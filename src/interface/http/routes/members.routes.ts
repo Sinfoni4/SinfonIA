@@ -23,6 +23,11 @@ import {
   reactivateMembership,
   revokeMembership,
 } from '../../../core/identity/revocation.service.js';
+import {
+  getNoticeChannel,
+  NOTICE_CHANNELS,
+  setNoticeChannel,
+} from '../../../core/notifications/notice-channel.js';
 import { NotFoundError } from '../../../data/errors/errors.js';
 import { sectorFeature, sectorFeatureApplies } from '../../../modules/registry.js';
 import { requirePermission, requirePrincipal } from '../auth/guards.js';
@@ -48,6 +53,7 @@ const ChatInviteBodySchema = z.object({ role: z.enum(['ADMIN', 'OPERATOR', 'MEMB
 const ChatInviteParamsSchema = z.object({ id: z.string().uuid() });
 
 const ChannelParamsSchema = z.object({ id: z.string().uuid() });
+const NoticeChannelBodySchema = z.object({ channel: z.enum(NOTICE_CHANNELS) }).strict();
 const MemberChannelParamsSchema = z.object({
   userId: z.string().uuid(),
   linkId: z.string().uuid(),
@@ -322,6 +328,36 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
       const auth = requirePrincipal(req);
       if (!deps.chatInvites) throw new NotFoundError('Not available');
       return reply.status(201).send(ok(await deps.chatInvites.createOwnLink(auth.userId)));
+    } catch (err: unknown) {
+      const mapped = mapErrorToHttp(err);
+      return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+    }
+  });
+
+  // Fase 2C-2: where one's automatic notices go when both chats are linked.
+  app.get('/me/notice-channel', { config: { permission: 'authenticated' } }, async (req, reply) => {
+    try {
+      const auth = requirePrincipal(req);
+      return reply.send(ok({ channel: await getNoticeChannel(deps.prisma, auth.userId) }));
+    } catch (err: unknown) {
+      const mapped = mapErrorToHttp(err);
+      return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+    }
+  });
+
+  app.put('/me/notice-channel', { config: { permission: 'authenticated' } }, async (req, reply) => {
+    try {
+      const auth = requirePrincipal(req);
+      const { channel } = NoticeChannelBodySchema.parse(req.body);
+      return reply.send(
+        ok({
+          channel: await setNoticeChannel(deps.prisma, {
+            userId: auth.userId,
+            tenantId: auth.tenantId,
+            channel,
+          }),
+        }),
+      );
     } catch (err: unknown) {
       const mapped = mapErrorToHttp(err);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));

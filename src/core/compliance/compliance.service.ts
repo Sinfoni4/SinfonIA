@@ -10,13 +10,16 @@ import { moduleOfTenant } from '../practice/practice-module.js';
 import {
   addDays,
   daysUntil,
+  overdueThresholdFor,
   parseIsoDate,
+  REMINDER_DAY_CHOICES,
   reminderThresholdFor,
-  REMINDER_THRESHOLDS,
   todayInRome,
   toIsoDate,
 } from './compliance.dates.js';
+import { DEFAULT_REMINDER_SETTINGS, reminderSettingsOf } from './reminder-settings.js';
 
+import type { ReminderSettings } from './reminder-settings.js';
 import type { ComplianceDeadlineDTO } from '../../data/repositories/compliance.repository.js';
 import type {
   ComplianceCategory,
@@ -65,6 +68,7 @@ export type ComplianceReminderPayload = {
   title: string;
   dueDate: string;
   daysLeft: number;
+  /** Days before the due date; 0 = the day itself (or late); negative = a «sollecito» (Fase 2C-2). */
   thresholdDays: number;
   userId: string | null;
   /** Missing in reminders enqueued before Fase 1B: confirmed. */
@@ -127,7 +131,8 @@ export function toDeadlineView(row: ComplianceDeadlineDTO, today: string): Compl
 
 /**
  * Compliance deadlines of a cooperative (DURC, safety training, organic certification, medical
- * checks, licences) and their reminders at 30/15/7/1 days and on the due date.
+ * checks, licences) and their reminders on the days the organization chose (30/15/7/1 unless it
+ * changed them) and on the due date; Fase 2C-2: «solleciti» while a deadline stays open after it.
  *
  * Fase 1B: a deadline is confirmed (default), to be checked (reminded saying so, until someone
  * confirms it) or for information only (shown, never reminded).
@@ -314,23 +319,36 @@ export class ComplianceService {
   }
 
   /**
-   * Enqueues the reminders due today: for every open deadline within 30 days, the tightest
-   * threshold reached (30, 15, 7, 1, or 0 on/after the due date). Safe to run any number of times
-   * and from several workers: each (deadline, threshold) reminder is created once.
+   * Enqueues the reminders due today: for every open deadline, the tightest of the days its
+   * organization chose that was reached (or 0 on/after the due date), and once it is late a
+   * «sollecito» on the chosen days after it. Safe to run any number of times and from several
+   * workers: each (deadline, threshold) reminder is created once.
    */
   async sendDueReminders(
     options: { tenantId?: string; deadlineId?: string; now?: Date } = {},
   ): Promise<{ checked: number; enqueued: number; alreadySent: number }> {
     const { now, ...filter } = options;
     const today = todayInRome(now ?? this.clock());
-    const horizon = addDays(parseIsoDate(today)!, REMINDER_THRESHOLDS[0]);
+    // The farthest day any organization may choose.
+    const horizon = addDays(parseIsoDate(today)!, REMINDER_DAY_CHOICES[0]);
     const due = await this.repository.findDueOpen({ dueBefore: horizon, ...filter });
+    const settings = await reminderSettingsOf(
+      this.prisma,
+      due.map((d) => d.tenantId),
+    );
 
     let enqueued = 0;
     let alreadySent = 0;
     for (const deadline of due) {
+      const chosen = settings.get(deadline.tenantId) ?? DEFAULT_REMINDER_SETTINGS;
       const daysLeft = daysUntil(deadline.dueDate, today);
-      const thresholdDays = reminderThresholdFor(daysLeft);
+      // A deadline found late sends its latest «sollecito» only, never the earlier ones as a burst;
+      // deadlines due before the «solleciti» were introduced get none.
+      const late =
+        daysLeft < 0 && toIsoDate(deadline.dueDate) >= chosen.overdueFrom
+          ? overdueThresholdFor(-daysLeft, chosen.overdueDays)
+          : null;
+      const thresholdDays = late ?? reminderThresholdFor(daysLeft, chosen.reminderDays);
       if (thresholdDays === null) continue;
 
       const payload: ComplianceReminderPayload = {
@@ -354,6 +372,13 @@ export class ComplianceService {
       else alreadySent++;
     }
     return { checked: due.length, enqueued, alreadySent };
+  }
+
+  /** Fase 2C-2: how the organization wants its deadlines reminded. */
+  async reminderSettings(tenantId: string): Promise<ReminderSettings> {
+    return (
+      (await reminderSettingsOf(this.prisma, [tenantId])).get(tenantId) ?? DEFAULT_REMINDER_SETTINGS
+    );
   }
 
   private async resolveId(tenantId: string, idOrPrefix: string): Promise<string> {

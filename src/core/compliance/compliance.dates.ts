@@ -8,6 +8,19 @@ export const COMPLIANCE_TIME_ZONE = 'Europe/Rome';
 /** Reminder thresholds in days before the due date; 0 = due today or already overdue. */
 export const REMINDER_THRESHOLDS = [30, 15, 7, 1, 0] as const;
 
+/** Fase 2C-2: the days before a deadline an organization may choose (the day itself always). */
+export const REMINDER_DAY_CHOICES = [60, 30, 15, 7, 3, 1] as const;
+/** Fase 2C-2: the days after a deadline still open on which a «sollecito» may go out. */
+export const OVERDUE_DAY_CHOICES = [1, 3, 7, 15, 30] as const;
+/** What an organization gets until it chooses: today's reminders, one «sollecito» after a week. */
+export const DEFAULT_REMINDER_DAYS: readonly number[] = [30, 15, 7, 1];
+export const DEFAULT_OVERDUE_DAYS: readonly number[] = [7];
+
+/** The chosen days, in the allowed set, each once, from the farthest; unknown values dropped. */
+export function cleanDays(days: readonly number[], allowed: readonly number[]): number[] {
+  return [...new Set(days)].filter((d) => allowed.includes(d)).sort((a, b) => b - a);
+}
+
 const DAY_MS = 86_400_000;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ITALIAN_DATE = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/;
@@ -64,12 +77,25 @@ export function daysUntil(dueDate: Date, today: string): number {
 /**
  * The reminder due for a deadline `daysLeft` away: the tightest threshold not yet passed.
  * A deadline created 5 days before its due date gets only the 7-day reminder, not the 30 and
- * 15 ones as a burst. Returns null when the deadline is still more than 30 days away.
+ * 15 ones as a burst. Returns null when the deadline is still farther than the first chosen day.
  */
-export function reminderThresholdFor(daysLeft: number): number | null {
+export function reminderThresholdFor(
+  daysLeft: number,
+  days: readonly number[] = DEFAULT_REMINDER_DAYS,
+): number | null {
   if (daysLeft <= 0) return 0;
-  const candidates = REMINDER_THRESHOLDS.filter((t) => t > 0 && daysLeft <= t);
+  const candidates = days.filter((t) => t > 0 && daysLeft <= t);
   return candidates.length > 0 ? Math.min(...candidates) : null;
+}
+
+/**
+ * Fase 2C-2: the «sollecito» due for a deadline `daysLate` days past its date (a negative
+ * threshold, -7 = a week late): the latest chosen day reached, so a deadline found late sends one
+ * «sollecito», not all the earlier ones. Null before the first chosen day.
+ */
+export function overdueThresholdFor(daysLate: number, days: readonly number[]): number | null {
+  const reached = days.filter((d) => d > 0 && daysLate >= d);
+  return reached.length > 0 ? -Math.max(...reached) : null;
 }
 
 export function addDays(date: Date, days: number): Date {

@@ -13,47 +13,55 @@ datasource db {
 // This schema is designed to avoid destructive refactors later.
 
 model Tenant {
-  id                  String             @id @default(uuid()) @db.Uuid
-  name                String
-  module              String             @default("generic")
+  id                   String             @id @default(uuid()) @db.Uuid
+  name                 String
+  module               String             @default("generic")
   /// A03: functions the platform turned off for this organization (src/core/features).
-  disabledFeatures    String[]           @default([]) @map("disabled_features")
+  disabledFeatures     String[]           @default([]) @map("disabled_features")
   /// Functions of a sector turned on in the dashboard (src/modules/sector-features.ts).
-  enabledFeatures     String[]           @default([]) @map("enabled_features")
+  enabledFeatures      String[]           @default([]) @map("enabled_features")
   /// Functions of a sector turned on in the Telegram Mini App, chosen apart from the dashboard.
-  miniAppFeatures     String[]           @default([]) @map("miniapp_features")
-  integrationType     String             @default("none") @map("integration_type")
-  schedulerEnabled    Boolean            @default(false) @map("scheduler_enabled")
-  schedulerFrequency  String?            @map("scheduler_frequency")
-  schedulerTasks      Json?              @map("scheduler_tasks")
+  miniAppFeatures      String[]           @default([]) @map("miniapp_features")
+  integrationType      String             @default("none") @map("integration_type")
+  schedulerEnabled     Boolean            @default(false) @map("scheduler_enabled")
+  schedulerFrequency   String?            @map("scheduler_frequency")
+  schedulerTasks       Json?              @map("scheduler_tasks")
   // HTTPS endpoint that receives signed outbox events (integration_type = external).
-  webhookUrl          String?            @map("webhook_url")
+  webhookUrl           String?            @map("webhook_url")
   // Phase 1 (MF3): every tenant is an organization of a type (company, network, ...).
-  type                OrganizationType   @default(COMPANY)
-  status              OrganizationStatus @default(ACTIVE)
+  type                 OrganizationType   @default(COMPANY)
+  status               OrganizationStatus @default(ACTIVE)
   /// MF9: minimal profile a network sees of its member companies (D4, I1).
-  municipality        String?
-  sector              String?
+  municipality         String?
+  sector               String?
   /// AGX-02: codice fiscale (also the CUAA of a farm), partita IVA and codes in other systems.
-  taxCode             String?            @map("tax_code")
-  vatNumber           String?            @map("vat_number")
-  externalRefs        Json?              @map("external_refs")
+  taxCode              String?            @map("tax_code")
+  vatNumber            String?            @map("vat_number")
+  externalRefs         Json?              @map("external_refs")
   /// The logo shown in the Telegram Mini App: a file of the attachment storage, set from the console
   /// or by an administrator of the organization.
-  logoPath            String?            @map("logo_path")
-  logoType            String?            @map("logo_type")
-  logoUpdatedAt       DateTime?          @map("logo_updated_at") @db.Timestamptz
+  logoPath             String?            @map("logo_path")
+  logoType             String?            @map("logo_type")
+  logoUpdatedAt        DateTime?          @map("logo_updated_at") @db.Timestamptz
   /// The background of the Telegram Mini App (#rrggbb, dark enough for white text); null = default.
-  miniAppBackground   String?            @map("miniapp_background")
+  miniAppBackground    String?            @map("miniapp_background")
   /// Fase 2C: automatic notices to people born between quietFrom and quietTo (hours, Europe/Rome)
   /// wait until quietTo; webhooks are not held.
-  quietHoursEnabled   Boolean            @default(true) @map("quiet_hours_enabled")
-  quietFrom           Int                @default(21) @map("quiet_from") @db.SmallInt
-  quietTo             Int                @default(8) @map("quiet_to") @db.SmallInt
-  deactivatedAt       DateTime?          @map("deactivated_at")
-  deletionScheduledAt DateTime?          @map("deletion_scheduled_at")
-  createdAt           DateTime           @default(now()) @map("created_at")
-  updatedAt           DateTime           @default(now()) @map("updated_at")
+  quietHoursEnabled    Boolean            @default(true) @map("quiet_hours_enabled")
+  quietFrom            Int                @default(21) @map("quiet_from") @db.SmallInt
+  quietTo              Int                @default(8) @map("quiet_to") @db.SmallInt
+  /// Fase 2C-2: days before a deadline on which it is reminded (the day itself always is).
+  reminderDays         Int[]              @default([30, 15, 7, 1]) @map("reminder_days")
+  /// Fase 2C-2: days after a deadline still open on which a «sollecito» goes out.
+  overdueReminderDays  Int[]              @default([7]) @map("overdue_reminder_days")
+  /// Fase 2C-2: the operators are reminded too (the person and the administrators always are).
+  remindOperators      Boolean            @default(false) @map("remind_operators")
+  /// Fase 2C-2: only deadlines due on or after this day get a «sollecito» (none for old ones).
+  overdueRemindersFrom DateTime           @default(now()) @map("overdue_reminders_from") @db.Date
+  deactivatedAt        DateTime?          @map("deactivated_at")
+  deletionScheduledAt  DateTime?          @map("deletion_scheduled_at")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @default(now()) @map("updated_at")
 
   practices           Practice[]
   auditLogs           AuditLog[]
@@ -123,17 +131,19 @@ enum UserRole {
 }
 
 model User {
-  id              String       @id @default(uuid()) @db.Uuid
+  id              String        @id @default(uuid()) @db.Uuid
   email           String
   // MF12: the organizations and roles of a person are in `membership`, chat links in
   // `channel_identity`; the old tenant_id, role and telegram_id columns are gone.
-  status          UserStatus   @default(ACTIVE)
-  emailVerifiedAt DateTime?    @map("email_verified_at")
+  status          UserStatus    @default(ACTIVE)
+  emailVerifiedAt DateTime?     @map("email_verified_at")
   // Incremented at every global revocation: sessions of an older version are refused.
-  authVersion     Int          @default(0) @map("auth_version")
-  platformRole    PlatformRole @default(NONE) @map("platform_role")
-  createdAt       DateTime     @default(now()) @map("created_at")
-  updatedAt       DateTime     @updatedAt @map("updated_at")
+  authVersion     Int           @default(0) @map("auth_version")
+  platformRole    PlatformRole  @default(NONE) @map("platform_role")
+  /// Fase 2C-2: where automatic notices reach this person when both chats are linked.
+  noticeChannel   NoticeChannel @default(ALL) @map("notice_channel")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
 
   practices           Practice[]
   auditLogs           AuditLog[]
@@ -594,6 +604,13 @@ model OrgRole {
 }
 
 enum ChannelType {
+  TELEGRAM
+  WHATSAPP
+}
+
+/// Fase 2C-2: the chat a person prefers for automatic notices; the other is used when it is missing.
+enum NoticeChannel {
+  ALL
   TELEGRAM
   WHATSAPP
 }

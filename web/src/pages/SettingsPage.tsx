@@ -11,12 +11,16 @@ import {
 } from '../api/appearance';
 import { describeError, type Me } from '../api/client';
 import {
+  daysLabel,
   DEFAULT_QUIET_HOURS,
   FREQUENCY_LABELS,
   hourLabel,
   ORGANIZATION_TYPE_LABELS,
+  OVERDUE_DAY_CHOICES,
+  REMINDER_DAY_CHOICES,
   type Frequency,
   type QuietHours,
+  type Reminders,
   type Settings,
 } from '../api/organization';
 import { LogoCard } from '../components/LogoCard';
@@ -24,6 +28,16 @@ import { useSession } from '../session/session';
 
 const FREQUENCIES = Object.keys(FREQUENCY_LABELS) as Frequency[];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
+const DEFAULT_REMINDERS: Reminders = { days: [30, 15, 7, 1], overdueDays: [7], operators: false };
+
+/** Adds or removes a day, keeping the farthest first. */
+function toggleDay(days: number[], day: number, on: boolean): number[] {
+  const next = on ? [...days.filter((d) => d !== day), day] : days.filter((d) => d !== day);
+  return next.sort((a, b) => b - a);
+}
+
+const sameDays = (a: number[], b: number[]) =>
+  a.length === b.length && a.every((d, i) => d === b[i]);
 
 /** P12: name, scheduled export and look of the Mini App of the organization; administrators only. */
 export function SettingsPage({ me }: { me: Me }) {
@@ -38,6 +52,7 @@ export function SettingsPage({ me }: { me: Me }) {
   const [enabled, setEnabled] = useState(false);
   const [frequency, setFrequency] = useState<Frequency>('monthly');
   const [quiet, setQuiet] = useState<QuietHours>(DEFAULT_QUIET_HOURS);
+  const [reminders, setReminders] = useState<Reminders>(DEFAULT_REMINDERS);
 
   const query = useQuery({
     queryKey: ['organization', me.current.orgId],
@@ -56,6 +71,7 @@ export function SettingsPage({ me }: { me: Me }) {
     setEnabled(query.data.scheduledExport.enabled);
     setFrequency(query.data.scheduledExport.frequency);
     setQuiet(query.data.quietHours ?? DEFAULT_QUIET_HOURS);
+    setReminders(query.data.reminders ?? DEFAULT_REMINDERS);
   }, [query.data]);
 
   const save = useMutation({
@@ -71,6 +87,8 @@ export function SettingsPage({ me }: { me: Me }) {
           scheduledExport: { enabled, frequency },
           // Fase 2C: only to a backend that knows them.
           ...(query.data?.quietHours ? { quietHours: quiet } : {}),
+          // Fase 2C-2: likewise.
+          ...(query.data?.reminders ? { reminders } : {}),
         },
       }),
     onSuccess: async (data) => {
@@ -104,7 +122,11 @@ export function SettingsPage({ me }: { me: Me }) {
       (saved.quietHours !== undefined &&
         (quiet.enabled !== saved.quietHours.enabled ||
           quiet.from !== saved.quietHours.from ||
-          quiet.to !== saved.quietHours.to)));
+          quiet.to !== saved.quietHours.to)) ||
+      (saved.reminders !== undefined &&
+        (!sameDays(reminders.days, saved.reminders.days) ||
+          !sameDays(reminders.overdueDays, saved.reminders.overdueDays) ||
+          reminders.operators !== saved.reminders.operators)));
   const quietInvalid = quiet.enabled && quiet.from === quiet.to;
 
   const submit = (event: FormEvent) => {
@@ -228,10 +250,73 @@ export function SettingsPage({ me }: { me: Me }) {
             </p>
           </fieldset>
 
-          <p>
-            <strong>Promemoria delle scadenze:</strong> sempre attivi,{' '}
-            {saved.reminderDays.join(', ')} giorni prima e il giorno stesso, dalle 8:00.
-          </p>
+          {saved.reminders ? (
+            <fieldset className="plain-fieldset">
+              <legend>Promemoria delle scadenze</legend>
+              <p className="muted">
+                Arrivano dalle 8:00 alla persona della scadenza e agli amministratori. Il giorno
+                della scadenza c&apos;è sempre; le scadenze informative non ne ricevono.
+              </p>
+              <fieldset className="plain-fieldset" aria-label="Giorni prima della scadenza">
+                <legend>Prima della scadenza</legend>
+                {REMINDER_DAY_CHOICES.map((day) => (
+                  <label key={day} className="check">
+                    <input
+                      type="checkbox"
+                      checked={reminders.days.includes(day)}
+                      onChange={(e) => {
+                        setReminders((r) => ({
+                          ...r,
+                          days: toggleDay(r.days, day, e.target.checked),
+                        }));
+                        save.reset();
+                      }}
+                    />
+                    {daysLabel(day)} prima
+                  </label>
+                ))}
+              </fieldset>
+              <fieldset className="plain-fieldset" aria-label="Solleciti dopo la scadenza">
+                <legend>Solleciti, se la scadenza resta aperta</legend>
+                {OVERDUE_DAY_CHOICES.map((day) => (
+                  <label key={day} className="check">
+                    <input
+                      type="checkbox"
+                      checked={reminders.overdueDays.includes(day)}
+                      onChange={(e) => {
+                        setReminders((r) => ({
+                          ...r,
+                          overdueDays: toggleDay(r.overdueDays, day, e.target.checked),
+                        }));
+                        save.reset();
+                      }}
+                    />
+                    {daysLabel(day)} dopo
+                  </label>
+                ))}
+              </fieldset>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={reminders.operators}
+                  onChange={(e) => {
+                    setReminders((r) => ({ ...r, operators: e.target.checked }));
+                    save.reset();
+                  }}
+                />
+                Manda i solleciti anche agli operatori
+              </label>
+              <p className="muted">
+                Un sollecito parte una volta sola per ogni giorno scelto, finché qualcuno chiude la
+                scadenza.
+              </p>
+            </fieldset>
+          ) : (
+            <p>
+              <strong>Promemoria delle scadenze:</strong> sempre attivi,{' '}
+              {saved.reminderDays.join(', ')} giorni prima e il giorno stesso, dalle 8:00.
+            </p>
+          )}
 
           {saved.quietHours && (
             <fieldset className="plain-fieldset">

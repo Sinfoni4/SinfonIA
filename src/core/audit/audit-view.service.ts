@@ -57,6 +57,11 @@ const SHOWN_FIELDS = [
   'quietHours',
   'quietFrom',
   'quietTo',
+  // Fase 2C-2: the reminder and «sollecito» days (as text), operators reminded (the chat preferred
+  // for notices uses «from» and «to», listed above).
+  'reminderDays',
+  'overdueDays',
+  'remindOperators',
 ] as const;
 
 type ShownField = (typeof SHOWN_FIELDS)[number];

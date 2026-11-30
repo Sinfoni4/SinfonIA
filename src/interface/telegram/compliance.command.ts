@@ -1,8 +1,8 @@
 import { authorize, permits, scopedUserId } from '../../core/authz/authorization.service.js';
 import {
+  DEFAULT_REMINDER_DAYS,
   formatItalianDate,
   parseIsoDate,
-  REMINDER_THRESHOLDS,
 } from '../../core/compliance/compliance.dates.js';
 import {
   COMPLIANCE_CATEGORY_LABELS,
@@ -32,15 +32,20 @@ function dueText(deadline: ComplianceDeadlineView): string {
 
 /**
  * The reminders still to come for a deadline `daysLeft` away (the one due now, if any, is sent
- * right after registration), e.g. "a 1 giorno e il giorno della scadenza".
+ * right after registration), e.g. "a 1 giorno e il giorno della scadenza". Fase 2C-2: on the days
+ * the organization chose.
  */
-export function upcomingRemindersText(daysLeft: number): string {
+export function upcomingRemindersText(
+  daysLeft: number,
+  reminderDays: readonly number[] = DEFAULT_REMINDER_DAYS,
+): string {
   if (daysLeft <= 0) {
     return 'La scadenza è già oggi o passata: ricevi subito un avviso.';
   }
-  const days = REMINDER_THRESHOLDS.filter((t) => t > 0 && t < daysLeft).map((t) =>
-    t === 1 ? '1 giorno' : `${t} giorni`,
-  );
+  const days = [...reminderDays]
+    .sort((a, b) => b - a)
+    .filter((t) => t > 0 && t < daysLeft)
+    .map((t) => (t === 1 ? '1 giorno' : `${t} giorni`));
   return `Promemoria: ${[...days, 'il giorno della scadenza'].join(', ').replace(/, ([^,]*)$/, ' e $1')}.`;
 }
 
@@ -67,7 +72,8 @@ export async function executeComplianceCommand(
     complianceService: Pick<
       ComplianceService,
       'listDeadlines' | 'createDeadline' | 'closeDeadline'
-    >;
+    > &
+      Partial<Pick<ComplianceService, 'reminderSettings'>>;
     tenantId: string;
     userId: string;
     role: UserRole;
@@ -108,11 +114,12 @@ export async function executeComplianceCommand(
         title: command.payload.title,
         dueDate: command.payload.dueDate,
       });
+      const settings = await ctx.complianceService.reminderSettings?.(ctx.tenantId);
       return [
         '✅ Scadenza registrata',
         `📌 ${created.title}`,
         `${COMPLIANCE_CATEGORY_LABELS[created.category]} · ${dueText(created)}`,
-        `${upcomingRemindersText(created.daysLeft)} Codice: ${created.shortId}`,
+        `${upcomingRemindersText(created.daysLeft, settings?.reminderDays)} Codice: ${created.shortId}`,
       ].join('\n');
     }
 

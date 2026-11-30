@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { romeClock, romeTimeOn } from '../src/core/notifications/quiet-hours.js';
 import { PracticeApplicationService } from '../src/core/practice/practice.application.service.js';
 import {
   computeIdempotencyKey,
@@ -180,7 +181,9 @@ describe('durable scheduler with PostgreSQL (Phase 2C)', () => {
       });
 
       const schedulerService = new SchedulerService(prisma, practiceService);
-      const tick = await schedulerService.tick(new Date(), tenant.id);
+      // Noon in Rome today: the daily checks run only from 8:00 (Fase 2C-1).
+      const noon = romeTimeOn(romeClock(new Date()).day, 12);
+      const tick = await schedulerService.tick(noon, tenant.id);
       // The export plus the daily checks every tenant gets (deadlines, delegations, requested documents).
       expect(tick.triggeredCount).toBe(4);
 

@@ -146,6 +146,15 @@ const SettingsBodySchema = z
       })
       .strict()
       .optional(),
+    // Fase 2C-2: the days of the reminders and of the «solleciti», checked by the service.
+    reminders: z
+      .object({
+        days: z.array(z.number().int()).max(10),
+        overdueDays: z.array(z.number().int()).max(10),
+        operators: z.boolean(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 

@@ -32,7 +32,10 @@ import { ChannelLinkService } from './core/identity/channel-link.service.js';
 import { ChatInviteService } from './core/identity/chat-invite.service.js';
 import { LoginService } from './core/identity/login.service.js';
 import { setScheduledExport } from './core/identity/member-access.service.js';
-import { NotificationLogService } from './core/notifications/notification-log.service.js';
+import {
+  deleteNotificationLogBefore,
+  NotificationLogService,
+} from './core/notifications/notification-log.service.js';
 import { quietHoursResolver } from './core/notifications/quiet-hours.js';
 import {
   getCompanyCard,
@@ -529,6 +532,16 @@ async function main() {
         run: async () => ({
           deleted: await aiTraceRepository.deleteOlderThan(
             new Date(Date.now() - config.AI_TRACE_RETENTION_DAYS * 86_400_000),
+          ),
+        }),
+      },
+      {
+        name: 'notification-log-retention',
+        intervalMs: 60 * 60_000,
+        run: async () => ({
+          deleted: await deleteNotificationLogBefore(
+            prisma,
+            new Date(Date.now() - config.NOTIFICATION_LOG_RETENTION_DAYS * 86_400_000),
           ),
         }),
       },

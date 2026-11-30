@@ -108,6 +108,25 @@ export async function chatRecipients(
 /** Who receives a chat message: active members with one of `roles`, and/or the given people. */
 export type ChatAudience = { roles?: UserRole[]; userIds?: string[] };
 
+const OTHER_CHANNEL: Record<ChannelType, ChannelType> = {
+  TELEGRAM: 'WHATSAPP',
+  WHATSAPP: 'TELEGRAM',
+};
+
+/**
+ * Fase 2C-2: leaves out the people who prefer the other chat and have it linked. Who prefers a
+ * chat they have not linked still gets the notice on the one they have: a notice is never lost.
+ */
+export function prefersChannel(channel: ChannelType) {
+  const other = OTHER_CHANNEL[channel];
+  return {
+    NOT: {
+      noticeChannel: other,
+      channelIdentities: { some: { channel: other, revokedAt: null } },
+    },
+  };
+}
+
 /**
  * External ids of the chosen active members of an organization, through their active links, each
  * once. Checked at delivery time: a lost role, membership or link stops the message.
@@ -130,6 +149,7 @@ export async function chatRecipientsOf(
       user: {
         status: 'ACTIVE',
         memberships: { some: { ...activeMembership(tenantId), OR: who } },
+        ...prefersChannel(channel),
       },
     },
     orderBy: { createdAt: 'asc' },
@@ -161,6 +181,7 @@ export async function scheduledExportRecipients(
             scheduledExportSince: { not: null },
           },
         },
+        ...prefersChannel(channel),
       },
     },
     orderBy: { createdAt: 'asc' },
