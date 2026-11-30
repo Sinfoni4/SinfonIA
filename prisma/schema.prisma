@@ -102,6 +102,7 @@ model Tenant {
   usageQuotaWarnings     UsageQuotaWarning[]
   landParcels            LandParcel[]
   fieldPlots             FieldPlot[]
+  landTenures            LandTenure[]
 
   @@map("tenant")
 }
@@ -430,8 +431,11 @@ model ComplianceDeadline {
   companyDocumentId String? @unique @map("company_document_id") @db.Uuid
   /// Fase 2C: the practice whose «termine di presentazione» it follows, if any.
   practiceId        String? @unique @map("practice_id") @db.Uuid
+  /// Fase 3B: the conduct title (lease, loan for use…) whose end it follows, if any.
+  landTenureId      String? @unique @map("land_tenure_id") @db.Uuid
 
   tenant          Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  landTenure      LandTenure?          @relation(fields: [landTenureId], references: [id], onDelete: Cascade)
   user            User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   sectorRecord    SectorRecord?        @relation(fields: [sectorRecordId], references: [id], onDelete: Cascade)
   companyDocument CompanyDocument?     @relation(fields: [companyDocumentId], references: [id], onDelete: Cascade)
@@ -1199,12 +1203,14 @@ model CompanyDocument {
   createdAt       DateTime             @default(now()) @map("created_at")
   updatedAt       DateTime             @updatedAt @map("updated_at")
 
-  org      Tenant                   @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  uploader User?                    @relation("DocumentUploader", fields: [uploadedBy], references: [id], onDelete: SetNull)
-  practice Practice?                @relation(fields: [practiceId], references: [id], onDelete: SetNull)
-  versions CompanyDocumentVersion[]
+  org         Tenant                   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  uploader    User?                    @relation("DocumentUploader", fields: [uploadedBy], references: [id], onDelete: SetNull)
+  practice    Practice?                @relation(fields: [practiceId], references: [id], onDelete: SetNull)
+  versions    CompanyDocumentVersion[]
   /// Fase 2C: the deadline that follows its expiry, if any.
-  deadline ComplianceDeadline?
+  deadline    ComplianceDeadline?
+  /// Fase 3B: the conduct titles this document proves (a lease, a deed…).
+  landTenures LandTenure[]
 
   @@index([orgId, archivedAt, createdAt])
   @@index([orgId, category])
@@ -1377,8 +1383,9 @@ model LandParcel {
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
 
-  org   Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  links PlotParcelLink[]
+  org     Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  links   PlotParcelLink[]
+  tenures LandTenure[]
 
   @@index([orgId, archivedAt])
   @@index([orgId, municipality, sheet, number])
@@ -1426,4 +1433,50 @@ model PlotParcelLink {
   @@index([plotId])
   @@index([parcelId])
   @@map("plot_parcel_link")
+}
+
+/// Fase 3B: how the company holds a parcel.
+enum TenureKind {
+  PROPRIETA
+  AFFITTO
+  COMODATO
+  USUFRUTTO
+  ENFITEUSI
+  ALTRO
+}
+
+/// Fase 3B (PAC-04): a conduct title of a parcel, from a day to a day (null = no end written).
+/// Corrected while in use; withdrawn (archived), never deleted. Its end, when it is not ownership,
+/// is a deadline linked to it.
+model LandTenure {
+  id                String     @id @default(uuid()) @db.Uuid
+  orgId             String     @map("org_id") @db.Uuid
+  parcelId          String     @map("parcel_id") @db.Uuid
+  kind              TenureKind
+  validFrom         DateTime   @map("valid_from") @db.Date
+  validTo           DateTime?  @map("valid_to") @db.Date
+  /// Share of co-ownership in hundredths of a percent (5000 = 50%); null = the whole.
+  share             Int?
+  /// Area held, square metres; null = the whole parcel.
+  area              Int?
+  /// Who grants the parcel (for a lease or a loan for use), as written.
+  grantor           String?
+  /// The archive document that proves the title (the contract), if any.
+  companyDocumentId String?    @map("company_document_id") @db.Uuid
+  notes             String?
+  createdBy         String?    @map("created_by") @db.Uuid
+  archivedAt        DateTime?  @map("archived_at")
+  archivedBy        String?    @map("archived_by") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @default(now()) @updatedAt @map("updated_at")
+
+  org             Tenant              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  parcel          LandParcel          @relation(fields: [parcelId], references: [id], onDelete: Cascade)
+  companyDocument CompanyDocument?    @relation(fields: [companyDocumentId], references: [id], onDelete: SetNull)
+  deadline        ComplianceDeadline?
+
+  @@index([orgId, archivedAt])
+  @@index([parcelId])
+  @@index([companyDocumentId])
+  @@map("land_tenure")
 }

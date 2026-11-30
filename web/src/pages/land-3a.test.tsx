@@ -31,6 +31,7 @@ const PARCELS = [
     cadastralArea: 12_345,
     usedArea: 6_000,
     plots: [{ id: 'v1', name: 'Vigna alta', area: 6_000 }],
+    tenures: [],
     notes: null,
     archivedAt: null,
   },

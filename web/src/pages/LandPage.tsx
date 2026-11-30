@@ -8,17 +8,26 @@ import {
   fileToBase64,
   hectares,
   IMPORT_STATUS_LABELS,
+  italianDate,
+  percent,
+  TENURE_KIND_LABELS,
+  TENURE_STATE_LABELS,
+  tenureSummary,
+  toShare,
   toSquareMetres,
   type AreaUnit,
   type ImportPreview,
   type LandAnomaly,
   type Parcel,
   type Plot,
+  type Tenure,
+  type TenureKind,
 } from '../api/land';
 import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
 
 import type { ReceivedGrant } from '../api/delegations';
+import type { ArchiveDocument } from '../api/documents';
 
 type Tab = 'parcels' | 'plots' | 'anomalies';
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -33,7 +42,7 @@ export function LandPage({ me }: { me: Me }) {
   return (
     <>
       <h1>Terreni</h1>
-      <Land apiBase="/land" canManage={staff} owner={null} />
+      <Land apiBase="/land" documentsPath="/documents" canManage={staff} owner={null} />
     </>
   );
 }
@@ -61,6 +70,7 @@ export function DelegatedLandPage() {
       {grant && (
         <Land
           apiBase={`/grants/${grantId}/land`}
+          documentsPath={`/grants/${grantId}/documents`}
           canManage={grant.operations.includes('UPDATE')}
           owner={grant.grantor.name}
         />
@@ -71,10 +81,13 @@ export function DelegatedLandPage() {
 
 function Land({
   apiBase,
+  documentsPath,
   canManage,
   owner,
 }: {
   apiBase: string;
+  /** Fase 3B: where to choose the contract of a title from. */
+  documentsPath: string;
   canManage: boolean;
   owner: string | null;
 }) {
@@ -99,7 +112,9 @@ function Land({
           </button>
         ))}
       </div>
-      {tab === 'parcels' && <Parcels apiBase={apiBase} canManage={canManage} />}
+      {tab === 'parcels' && (
+        <Parcels apiBase={apiBase} documentsPath={documentsPath} canManage={canManage} />
+      )}
       {tab === 'plots' && <Plots apiBase={apiBase} canManage={canManage} />}
       {tab === 'anomalies' && <Anomalies apiBase={apiBase} />}
     </>
@@ -135,13 +150,22 @@ const EMPTY_PARCEL = {
   notes: '',
 };
 
-function Parcels({ apiBase, canManage }: { apiBase: string; canManage: boolean }) {
+function Parcels({
+  apiBase,
+  documentsPath,
+  canManage,
+}: {
+  apiBase: string;
+  documentsPath: string;
+  canManage: boolean;
+}) {
   const { api } = useSession();
   const queryClient = useQueryClient();
   const list = useLand<Parcel[]>(apiBase, '/parcels');
   const [form, setForm] = useState(EMPTY_PARCEL);
   const [editing, setEditing] = useState<string | null>(null);
   const [archiving, setArchiving] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const area = form.area.trim() ? toSquareMetres(form.area, form.unit) : null;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['land', apiBase] });
   const save = useMutation({
@@ -196,7 +220,8 @@ function Parcels({ apiBase, canManage }: { apiBase: string; canManage: boolean }
               <th>Particella</th>
               <th>Superficie catastale</th>
               <th>Negli appezzamenti</th>
-              {canManage && <th>Azioni</th>}
+              <th>Titolo</th>
+              <th>Azioni</th>
             </tr>
           </thead>
           <tbody>
@@ -214,56 +239,82 @@ function Parcels({ apiBase, canManage }: { apiBase: string; canManage: boolean }
                     ? 'nessuno'
                     : p.plots.map((x) => `${x.name} (${hectares(x.area)})`).join(', ')}
                 </td>
-                {canManage && (
-                  <td data-label="Azioni">
-                    <div className="actions">
-                      <button
-                        type="button"
-                        className="link"
-                        onClick={() => {
-                          setEditing(p.id);
-                          setForm({
-                            municipality: p.municipality,
-                            municipalityCode: p.municipalityCode ?? '',
-                            sheet: p.sheet,
-                            number: p.number,
-                            sub: p.sub ?? '',
-                            area: p.cadastralArea === null ? '' : String(p.cadastralArea),
-                            unit: 'm2',
-                            notes: p.notes ?? '',
-                          });
-                        }}
-                      >
-                        Modifica
-                      </button>
-                      {archiving === p.id ? (
-                        <>
-                          <button
-                            type="button"
-                            className="danger"
-                            disabled={archive.isPending}
-                            onClick={() => archive.mutate(p.id)}
-                          >
-                            Sì, archivia
-                          </button>
-                          <button type="button" className="link" onClick={() => setArchiving(null)}>
-                            Annulla
-                          </button>
-                        </>
-                      ) : (
-                        <button type="button" className="link" onClick={() => setArchiving(p.id)}>
-                          Archivia
+                <td data-label="Titolo">{tenureSummary(p.tenures)}</td>
+                <td data-label="Azioni">
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="link"
+                      aria-expanded={open === p.id}
+                      aria-label={`Titoli di ${p.label}`}
+                      onClick={() => setOpen(open === p.id ? null : p.id)}
+                    >
+                      Titoli
+                    </button>
+                    {canManage && (
+                      <>
+                        <button
+                          type="button"
+                          className="link"
+                          onClick={() => {
+                            setEditing(p.id);
+                            setForm({
+                              municipality: p.municipality,
+                              municipalityCode: p.municipalityCode ?? '',
+                              sheet: p.sheet,
+                              number: p.number,
+                              sub: p.sub ?? '',
+                              area: p.cadastralArea === null ? '' : String(p.cadastralArea),
+                              unit: 'm2',
+                              notes: p.notes ?? '',
+                            });
+                          }}
+                        >
+                          Modifica
                         </button>
-                      )}
-                    </div>
-                  </td>
-                )}
+                        {archiving === p.id ? (
+                          <>
+                            <button
+                              type="button"
+                              className="danger"
+                              disabled={archive.isPending}
+                              onClick={() => archive.mutate(p.id)}
+                            >
+                              Sì, archivia
+                            </button>
+                            <button
+                              type="button"
+                              className="link"
+                              onClick={() => setArchiving(null)}
+                            >
+                              Annulla
+                            </button>
+                          </>
+                        ) : (
+                          <button type="button" className="link" onClick={() => setArchiving(p.id)}>
+                            Archivia
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
       {archive.isError && <Problem error={archive.error} />}
+      {open && rows.some((p) => p.id === open) && (
+        <Tenures
+          key={open}
+          apiBase={apiBase}
+          documentsPath={documentsPath}
+          parcel={rows.find((p) => p.id === open)!}
+          canManage={canManage}
+          onClose={() => setOpen(null)}
+        />
+      )}
       {canManage && (
         <form className="card form" onSubmit={submit} aria-labelledby="parcel-form-title">
           <h2 id="parcel-form-title">{editing ? 'Modifica la particella' : 'Nuova particella'}</h2>
@@ -356,6 +407,353 @@ function Parcels({ apiBase, canManage }: { apiBase: string; canManage: boolean }
       )}
       {canManage && <Import apiBase={apiBase} />}
     </>
+  );
+}
+
+// --- conduct titles (Fase 3B) --------------------------------------------------------------------
+
+const TENURE_KINDS = Object.keys(TENURE_KIND_LABELS) as TenureKind[];
+
+const EMPTY_TENURE = {
+  kind: 'AFFITTO' as TenureKind,
+  from: '',
+  to: '',
+  share: '',
+  area: '',
+  unit: 'ha' as AreaUnit,
+  grantor: '',
+  documentId: '',
+  notes: '',
+};
+
+function tenureForm(t: Tenure): typeof EMPTY_TENURE {
+  return {
+    kind: t.kind,
+    from: t.validFrom,
+    to: t.validTo ?? '',
+    share: t.share === null ? '' : String(t.share / 100).replace('.', ','),
+    area: t.area === null ? '' : String(t.area),
+    unit: 'm2',
+    grantor: t.grantor ?? '',
+    // A document the person cannot see stays as it is: it is not sent back.
+    documentId: t.document && 'id' in t.document ? t.document.id : '',
+    notes: t.notes ?? '',
+  };
+}
+
+function TenureLine({ t }: { t: Tenure }) {
+  return (
+    <>
+      <strong>{TENURE_KIND_LABELS[t.kind]}</strong>
+      {` · dal ${italianDate(t.validFrom)}`}
+      {t.validTo ? ` al ${italianDate(t.validTo)}` : ''}
+      {t.share !== null ? ` · quota ${percent(t.share)}` : ''}
+      {t.area !== null ? ` · ${hectares(t.area)}` : ''}
+      {t.grantor ? ` · concedente ${t.grantor}` : ''}
+      {' · '}
+      <span className="muted">{t.archivedAt ? 'ritirato' : TENURE_STATE_LABELS[t.state]}</span>
+      {t.document && (
+        <>
+          {' · '}
+          {'id' in t.document ? (
+            <Link to={`/archivio/${t.document.id}`}>{t.document.title}</Link>
+          ) : (
+            <span className="muted">documento riservato</span>
+          )}
+        </>
+      )}
+      {t.notes && <span className="muted"> · {t.notes}</span>}
+    </>
+  );
+}
+
+function Tenures({
+  apiBase,
+  documentsPath,
+  parcel,
+  canManage,
+  onClose,
+}: {
+  apiBase: string;
+  documentsPath: string;
+  parcel: Parcel;
+  canManage: boolean;
+  onClose: () => void;
+}) {
+  const { api } = useSession();
+  const queryClient = useQueryClient();
+  const list = useLand<Tenure[]>(apiBase, `/parcels/${parcel.id}/tenures`);
+  const [form, setForm] = useState(EMPTY_TENURE);
+  const [editing, setEditing] = useState<Tenure | null>(null);
+  const [withdrawing, setWithdrawing] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const documents = useQuery({
+    queryKey: ['land-documents', documentsPath, search],
+    queryFn: () =>
+      api<{ items: ArchiveDocument[] }>(
+        `${documentsPath}?state=active&limit=100${search.trim() ? `&search=${encodeURIComponent(search.trim())}` : ''}`,
+      ),
+    enabled: canManage,
+    retry: false,
+  });
+  const area = form.area.trim() ? toSquareMetres(form.area, form.unit) : null;
+  const share = form.share.trim() ? toShare(form.share) : null;
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['land', apiBase] });
+    await queryClient.invalidateQueries({ queryKey: ['deadlines'] });
+  };
+  const hiddenDocument =
+    editing?.document !== null && editing?.document !== undefined
+      ? !('id' in editing.document)
+      : false;
+  const save = useMutation({
+    mutationFn: () =>
+      api(
+        editing ? `${apiBase}/tenures/${editing.id}` : `${apiBase}/parcels/${parcel.id}/tenures`,
+        {
+          method: editing ? 'PATCH' : 'POST',
+          body: {
+            kind: form.kind,
+            from: form.from,
+            to: form.to || null,
+            share: typeof share === 'number' ? share : null,
+            area: typeof area === 'number' ? area : null,
+            grantor: form.kind === 'PROPRIETA' ? null : form.grantor.trim() || null,
+            // A document hidden to this person is left as it is.
+            ...(hiddenDocument ? {} : { documentId: form.documentId || null }),
+            notes: form.notes.trim() || null,
+          },
+        },
+      ),
+    onSuccess: async () => {
+      setForm(EMPTY_TENURE);
+      setEditing(null);
+      await refresh();
+    },
+  });
+  const withdraw = useMutation({
+    mutationFn: (id: string) =>
+      api(`${apiBase}/tenures/${id}/archive`, { method: 'POST', body: {} }),
+    onSuccess: async () => {
+      setWithdrawing(null);
+      await refresh();
+    },
+  });
+  const set = (key: keyof typeof EMPTY_TENURE, value: string) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    save.reset();
+  };
+  const ready =
+    form.from !== '' &&
+    (form.to === '' || form.to >= form.from) &&
+    typeof area !== 'string' &&
+    typeof share !== 'string';
+  const rows = list.data ?? [];
+  const choices = documents.data?.items ?? [];
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    save.mutate();
+  };
+
+  return (
+    <section className="card" aria-labelledby="tenures-title">
+      <h2 id="tenures-title">Titoli di conduzione · {parcel.label}</h2>
+      <p className="muted">
+        La fine di un titolo che non è di proprietà diventa una scadenza, con i promemoria
+        dell&apos;azienda.
+      </p>
+      {list.isError && <Problem error={list.error} />}
+      {list.data && rows.length === 0 && <p className="muted">Nessun titolo.</p>}
+      {rows.length > 0 && (
+        <ul className="plain" aria-label={`Titoli di conduzione di ${parcel.label}`}>
+          {rows.map((t) => (
+            <li key={t.id}>
+              <TenureLine t={t} />
+              {canManage && !t.archivedAt && (
+                <span className="actions">
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      setEditing(t);
+                      setForm(tenureForm(t));
+                      save.reset();
+                    }}
+                  >
+                    Modifica
+                  </button>
+                  {withdrawing === t.id ? (
+                    <>
+                      <button
+                        type="button"
+                        className="danger"
+                        disabled={withdraw.isPending}
+                        onClick={() => withdraw.mutate(t.id)}
+                      >
+                        Sì, ritira
+                      </button>
+                      <button type="button" className="link" onClick={() => setWithdrawing(null)}>
+                        Annulla
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" className="link" onClick={() => setWithdrawing(t.id)}>
+                      Ritira
+                    </button>
+                  )}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {withdraw.isError && <Problem error={withdraw.error} />}
+      {canManage && (
+        <form className="form" onSubmit={submit} aria-labelledby="tenure-form-title">
+          <h3 id="tenure-form-title">{editing ? 'Modifica il titolo' : 'Nuovo titolo'}</h3>
+          <label htmlFor="tenure-kind">Tipo</label>
+          <select id="tenure-kind" value={form.kind} onChange={(e) => set('kind', e.target.value)}>
+            {TENURE_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {TENURE_KIND_LABELS[k]}
+              </option>
+            ))}
+          </select>
+          <label htmlFor="tenure-from">Dal</label>
+          <input
+            id="tenure-from"
+            type="date"
+            value={form.from}
+            onChange={(e) => set('from', e.target.value)}
+          />
+          <label htmlFor="tenure-to">Al (facoltativo)</label>
+          <input
+            id="tenure-to"
+            type="date"
+            value={form.to}
+            onChange={(e) => set('to', e.target.value)}
+          />
+          {form.to !== '' && form.from !== '' && form.to < form.from && (
+            <p className="error" role="alert">
+              La data di fine non può essere prima dell&apos;inizio
+            </p>
+          )}
+          <label htmlFor="tenure-share">Quota di comproprietà in % (facoltativa)</label>
+          <input
+            id="tenure-share"
+            inputMode="decimal"
+            placeholder="vuota = 100%"
+            value={form.share}
+            onChange={(e) => set('share', e.target.value)}
+          />
+          {typeof share === 'string' && (
+            <p className="error" role="alert">
+              {share}
+            </p>
+          )}
+          <label htmlFor="tenure-area">Superficie condotta (facoltativa)</label>
+          <span className="actions">
+            <input
+              id="tenure-area"
+              inputMode="decimal"
+              placeholder="vuota = tutta la particella"
+              value={form.area}
+              onChange={(e) => set('area', e.target.value)}
+            />
+            <select
+              aria-label="Unità della superficie condotta"
+              value={form.unit}
+              onChange={(e) => set('unit', e.target.value)}
+            >
+              <option value="ha">ettari</option>
+              <option value="m2">m²</option>
+            </select>
+          </span>
+          {typeof area === 'string' && (
+            <p className="error" role="alert">
+              {area}
+            </p>
+          )}
+          {typeof area === 'number' && <p className="muted">= {hectares(area)}</p>}
+          {form.kind !== 'PROPRIETA' && (
+            <>
+              <label htmlFor="tenure-grantor">Concedente (facoltativo)</label>
+              <input
+                id="tenure-grantor"
+                maxLength={120}
+                value={form.grantor}
+                onChange={(e) => set('grantor', e.target.value)}
+              />
+            </>
+          )}
+          {hiddenDocument ? (
+            <p className="muted">Il documento collegato è riservato: resta collegato com&apos;è.</p>
+          ) : documents.isError ? (
+            <p className="muted">L&apos;archivio dei documenti non è disponibile.</p>
+          ) : (
+            <>
+              <label htmlFor="tenure-document-search">Cerca il documento nell&apos;archivio</label>
+              <input
+                id="tenure-document-search"
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <label htmlFor="tenure-document">Documento (facoltativo)</label>
+              <select
+                id="tenure-document"
+                value={form.documentId}
+                onChange={(e) => set('documentId', e.target.value)}
+              >
+                <option value="">nessuno</option>
+                {editing?.document &&
+                  'id' in editing.document &&
+                  !choices.some((d) => d.id === form.documentId) &&
+                  form.documentId === editing.document.id && (
+                    <option value={editing.document.id}>{editing.document.title}</option>
+                  )}
+                {choices.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.title}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+          <label htmlFor="tenure-notes">Note</label>
+          <textarea
+            id="tenure-notes"
+            rows={2}
+            maxLength={1000}
+            value={form.notes}
+            onChange={(e) => set('notes', e.target.value)}
+          />
+          <span className="actions">
+            <button type="submit" disabled={!ready || save.isPending}>
+              {editing ? 'Salva il titolo' : 'Aggiungi il titolo'}
+            </button>
+            {editing && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  setEditing(null);
+                  setForm(EMPTY_TENURE);
+                }}
+              >
+                Annulla
+              </button>
+            )}
+          </span>
+          {save.isError && <Problem error={save.error} />}
+        </form>
+      )}
+      <p>
+        <button type="button" className="link" onClick={onClose}>
+          Chiudi i titoli
+        </button>
+      </p>
+    </section>
   );
 }
 

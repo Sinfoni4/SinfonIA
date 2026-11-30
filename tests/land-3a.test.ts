@@ -235,8 +235,15 @@ describe.runIf(Boolean(DATABASE_URL))('land of Fase 3A with PostgreSQL', () => {
     await call('POST', '/land/plots', as('admin'), { name: 'Prato vuoto' });
     const problems = (await call('GET', '/land/anomalies', as('member'))).body.data;
     const kinds = problems.map((p) => p.kind).sort();
+    // Fase 3B: the parcel in use has no conduct title either.
     expect(kinds).toEqual(
-      ['DUPLICATE_PARCEL', 'PARCEL_OVERUSED', 'PARCEL_WITHOUT_PLOT', 'PLOT_WITHOUT_PARCELS'].sort(),
+      [
+        'DUPLICATE_PARCEL',
+        'PARCEL_OVERUSED',
+        'PARCEL_WITHOUT_PLOT',
+        'PARCEL_WITHOUT_TENURE',
+        'PLOT_WITHOUT_PARCELS',
+      ].sort(),
     );
     expect(problems.find((p) => p.kind === 'PARCEL_OVERUSED')).toMatchObject({
       usedArea: 11_000,

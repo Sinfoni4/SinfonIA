@@ -92,17 +92,22 @@ export type ComplianceDeadlineView = {
   createdAt: string;
   /**
    * Fase 2C: what the deadline follows, if anything: an archive document, a practice («termine di
-   * presentazione») or an entry of a sector register. Its date comes from there.
+   * presentazione»), an entry of a sector register or (Fase 3B) a conduct title of a parcel. Its
+   * date comes from there.
    */
   source: DeadlineSource | null;
 };
 
-export type DeadlineSource = { kind: 'document' | 'practice' | 'register'; id: string };
+export type DeadlineSource = {
+  kind: 'document' | 'practice' | 'register' | 'tenure';
+  id: string;
+};
 
 function sourceOf(row: ComplianceDeadlineDTO): DeadlineSource | null {
   if (row.companyDocumentId) return { kind: 'document', id: row.companyDocumentId };
   if (row.practiceId) return { kind: 'practice', id: row.practiceId };
   if (row.sectorRecordId) return { kind: 'register', id: row.sectorRecordId };
+  if (row.landTenureId) return { kind: 'tenure', id: row.landTenureId };
   return null;
 }
 

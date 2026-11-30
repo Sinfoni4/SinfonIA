@@ -11,6 +11,8 @@ export type Parcel = {
   cadastralArea: number | null;
   usedArea: number;
   plots: Array<{ id: string; name: string; area: number }>;
+  /** Fase 3B: the conduct titles in force today. */
+  tenures: Array<{ id: string; kind: TenureKind; validTo: string | null; share: number | null }>;
   notes: string | null;
   archivedAt: string | null;
 };
@@ -43,7 +45,80 @@ export type LandAnomaly =
       cadastralArea: number;
     }
   | { kind: 'PLOT_WITHOUT_PARCELS'; label: string; plotId: string }
-  | { kind: 'PARCEL_WITHOUT_PLOT'; label: string; parcelId: string };
+  | { kind: 'PARCEL_WITHOUT_PLOT'; label: string; parcelId: string }
+  | { kind: 'PARCEL_WITHOUT_TENURE'; label: string; parcelId: string }
+  | { kind: 'TENURE_EXPIRED'; label: string; parcelId: string; validTo: string }
+  | { kind: 'TENURE_OVER_SHARE'; label: string; parcelId: string; day: string; share: number };
+
+/** Fase 3B: how the company holds a parcel. */
+export type TenureKind = 'PROPRIETA' | 'AFFITTO' | 'COMODATO' | 'USUFRUTTO' | 'ENFITEUSI' | 'ALTRO';
+
+export const TENURE_KIND_LABELS: Record<TenureKind, string> = {
+  PROPRIETA: 'Proprietà',
+  AFFITTO: 'Affitto',
+  COMODATO: 'Comodato',
+  USUFRUTTO: 'Usufrutto',
+  ENFITEUSI: 'Enfiteusi',
+  ALTRO: 'Altro titolo',
+};
+
+export const TENURE_STATE_LABELS: Record<Tenure['state'], string> = {
+  CURRENT: 'in corso',
+  ENDED: 'finito',
+  FUTURE: 'da iniziare',
+};
+
+export type Tenure = {
+  id: string;
+  parcelId: string;
+  kind: TenureKind;
+  validFrom: string;
+  validTo: string | null;
+  /** Hundredths of a percent; null = the whole. */
+  share: number | null;
+  /** Square metres; null = the whole parcel. */
+  area: number | null;
+  grantor: string | null;
+  document: { id: string; title: string } | { hidden: true } | null;
+  notes: string | null;
+  state: 'CURRENT' | 'ENDED' | 'FUTURE';
+  archivedAt: string | null;
+};
+
+/** «2030-11-10» → «10/11/2030». */
+export function italianDate(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+/** «50%», «33,33%» from hundredths of a percent. */
+export function percent(share: number): string {
+  return `${(share / 100).toLocaleString('it-IT', { maximumFractionDigits: 2 })}%`;
+}
+
+/** Hundredths of a percent from what a person wrote («50», «33,33»), or an error in Italian. */
+export function toShare(text: string): number | string {
+  const value = text.trim().replace(/\s/g, '').replace(/%$/, '');
+  if (!/^\d+([.,]\d+)?$/.test(value)) return 'Scrivi una percentuale, per esempio 50';
+  const hundredths = Number(value.replace(',', '.')) * 100;
+  const whole = Math.round(hundredths);
+  if (Math.abs(hundredths - whole) > 1e-6) return 'Quota: al massimo 2 decimali';
+  if (whole < 1 || whole > 10_000) return 'Quota: da 0,01% a 100%';
+  return whole;
+}
+
+/** The titles in force today in a few words: «Affitto fino al 10/11/2030», «Proprietà 50%». */
+export function tenureSummary(tenures: Parcel['tenures']): string {
+  if (tenures.length === 0) return 'nessun titolo';
+  return tenures
+    .map(
+      (t) =>
+        `${TENURE_KIND_LABELS[t.kind]}${t.share !== null ? ` ${percent(t.share)}` : ''}${
+          t.validTo ? ` fino al ${italianDate(t.validTo)}` : ''
+        }`,
+    )
+    .join(', ');
+}
 
 export type ImportPreview = {
   rows: Array<{
@@ -101,6 +176,12 @@ export function describeAnomaly(a: LandAnomaly): string {
       return `Appezzamento «${a.label}» senza particelle`;
     case 'PARCEL_WITHOUT_PLOT':
       return `${a.label}: in nessun appezzamento`;
+    case 'PARCEL_WITHOUT_TENURE':
+      return `${a.label}: in un appezzamento, ma senza titolo di conduzione`;
+    case 'TENURE_EXPIRED':
+      return `${a.label}: titolo di conduzione finito il ${italianDate(a.validTo)}, ma la particella è ancora in un appezzamento`;
+    case 'TENURE_OVER_SHARE':
+      return `${a.label}: dal ${italianDate(a.day)} titoli insieme per il ${percent(a.share)}, più del totale`;
   }
 }
 
