@@ -197,3 +197,77 @@ export function fileToBase64(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
+
+// --- Fase 3C: crop plan -------------------------------------------------------------------------
+
+export type CropStart = 'SEMINA' | 'TRAPIANTO';
+
+export const CROP_START_LABELS: Record<CropStart, string> = {
+  SEMINA: 'Semina',
+  TRAPIANTO: 'Trapianto',
+};
+
+export type CropLine = {
+  id: string;
+  plotId: string;
+  plotName: string;
+  crop: string;
+  variety: string | null;
+  /** Square metres. */
+  area: number;
+  start: CropStart | null;
+  startDate: string | null;
+  harvestDate: string | null;
+  notes: string | null;
+};
+
+export type CropCheck =
+  | { kind: 'AREA_OVER_PLOT'; label: string; plotId: string; area: number; plotArea: number }
+  | { kind: 'PLOT_WITHOUT_PARCELS'; label: string; plotId: string }
+  | { kind: 'HARVEST_OUTSIDE_CAMPAIGN'; label: string; lineId: string; harvestDate: string };
+
+export type CropPlanVersionSummary = {
+  id: string;
+  version: number;
+  approvedAt: string;
+  approvedBy: string | null;
+  lines: number;
+};
+
+export type CropPlan = {
+  campaign: number;
+  draft: CropLine[];
+  versions: CropPlanVersionSummary[];
+  changed: boolean;
+  previous: Record<string, string[]>;
+  checks: CropCheck[];
+  cropNames: string[];
+};
+
+export type CropPlanVersion = {
+  id: string;
+  campaign: number;
+  version: number;
+  approvedAt: string;
+  approvedBy: string | null;
+  lines: CropLine[];
+};
+
+/** What to check in a crop plan, in Italian. */
+export function describeCropCheck(c: CropCheck): string {
+  switch (c.kind) {
+    case 'AREA_OVER_PLOT':
+      return `${c.label}: colture nello stesso periodo per ${hectares(c.area)}, più dell'appezzamento (${hectares(c.plotArea)})`;
+    case 'PLOT_WITHOUT_PARCELS':
+      return `${c.label}: nessuna particella collegata oggi, la superficie non si può controllare`;
+    case 'HARVEST_OUTSIDE_CAMPAIGN':
+      return `${c.label}: raccolta il ${italianDate(c.harvestDate)}, fuori dall'anno della campagna`;
+  }
+}
+
+/** «Semina 15/03/2027», «Trapianto», «15/03/2027» or «—». */
+export function cropStartText(l: Pick<CropLine, 'start' | 'startDate'>): string {
+  const kind = l.start ? CROP_START_LABELS[l.start] : '';
+  const day = l.startDate ? italianDate(l.startDate) : '';
+  return [kind, day].filter(Boolean).join(' ') || '—';
+}

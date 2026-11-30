@@ -117,7 +117,10 @@ export type AuditEvent = {
       | 'parcel'
       | 'area'
       | 'fileName'
-      | 'byDelegation',
+      | 'byDelegation'
+      // Fase 3C: the campaign of a crop plan, an approved version.
+      | 'campaign'
+      | 'version',
       string | number | boolean
     >
   >;
@@ -203,6 +206,10 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'LAND_TENURE_CREATED',
       'LAND_TENURE_UPDATED',
       'LAND_TENURE_ARCHIVED',
+      'CROP_PLAN_LINE_ADDED',
+      'CROP_PLAN_LINE_UPDATED',
+      'CROP_PLAN_LINE_REMOVED',
+      'CROP_PLAN_APPROVED',
     ],
   },
   // Fase 2D: communications of networks to their companies.
@@ -499,6 +506,14 @@ export function describeEvent(event: AuditEvent): string {
       return `Appezzamento archiviato: ${String(d.name ?? '')}${via}`;
     case 'FIELD_PLOT_LINKED':
       return `${String(d.parcel ?? 'Particella')} nell'appezzamento «${String(d.name ?? '')}» (${String(d.area ?? '')}) dal ${String(d.dueDate ?? '')}${via}`;
+    case 'CROP_PLAN_LINE_ADDED':
+      return `Piano colturale ${String(d.campaign ?? '')}: aggiunta ${String(d.name ?? '')}${via}`;
+    case 'CROP_PLAN_LINE_UPDATED':
+      return `Piano colturale ${String(d.campaign ?? '')}: modificata ${String(d.name ?? '')}${via}`;
+    case 'CROP_PLAN_LINE_REMOVED':
+      return `Piano colturale ${String(d.campaign ?? '')}: tolta ${String(d.name ?? '')}${via}`;
+    case 'CROP_PLAN_APPROVED':
+      return `Piano colturale ${String(d.campaign ?? '')}: approvata la versione ${String(d.version ?? '')}`;
     case 'LAND_TENURE_CREATED':
       return `Titolo di conduzione aggiunto: ${String(d.name ?? '')}${via}`;
     case 'LAND_TENURE_UPDATED':

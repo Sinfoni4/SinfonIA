@@ -103,6 +103,7 @@ model Tenant {
   landParcels            LandParcel[]
   fieldPlots             FieldPlot[]
   landTenures            LandTenure[]
+  cropPlans              CropPlan[]
 
   @@map("tenant")
 }
@@ -1404,8 +1405,9 @@ model FieldPlot {
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at")
 
-  org   Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  links PlotParcelLink[]
+  org       Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  links     PlotParcelLink[]
+  cropLines CropPlanLine[]
 
   @@index([orgId, archivedAt])
   @@map("field_plot")
@@ -1479,4 +1481,71 @@ model LandTenure {
   @@index([parcelId])
   @@index([companyDocumentId])
   @@map("land_tenure")
+}
+
+/// Fase 3C: how a crop starts.
+enum CropStart {
+  SEMINA
+  TRAPIANTO
+}
+
+/// Fase 3C (QD-01): the crop plan of a company for a campaign (a calendar year). Its draft lines
+/// change freely; each approval copies them into a version that is never changed again.
+model CropPlan {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  campaign  Int
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  org      Tenant            @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  lines    CropPlanLine[]
+  versions CropPlanVersion[]
+
+  @@unique([orgId, campaign])
+  @@map("crop_plan")
+}
+
+/// Fase 3C: a line of the draft: a crop on a plot, with its area and dates.
+model CropPlanLine {
+  id          String     @id @default(uuid()) @db.Uuid
+  orgId       String     @map("org_id") @db.Uuid
+  planId      String     @map("plan_id") @db.Uuid
+  plotId      String     @map("plot_id") @db.Uuid
+  crop        String
+  variety     String?
+  /// Square metres.
+  area        Int
+  start       CropStart?
+  startDate   DateTime?  @map("start_date") @db.Date
+  harvestDate DateTime?  @map("harvest_date") @db.Date
+  notes       String?
+  createdBy   String?    @map("created_by") @db.Uuid
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @default(now()) @updatedAt @map("updated_at")
+
+  plan CropPlan  @relation(fields: [planId], references: [id], onDelete: Cascade)
+  plot FieldPlot @relation(fields: [plotId], references: [id], onDelete: Cascade)
+
+  @@index([planId])
+  @@index([plotId])
+  @@map("crop_plan_line")
+}
+
+/// Fase 3C: an approved version of a crop plan: its lines as they were (with the plot names),
+/// who approved it and when. Never changed nor deleted (trigger and privileges).
+model CropPlanVersion {
+  id         String   @id @default(uuid()) @db.Uuid
+  orgId      String   @map("org_id") @db.Uuid
+  planId     String   @map("plan_id") @db.Uuid
+  version    Int
+  lines      Json
+  approvedBy String?  @map("approved_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  plan CropPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, version])
+  @@index([orgId])
+  @@map("crop_plan_version")
 }

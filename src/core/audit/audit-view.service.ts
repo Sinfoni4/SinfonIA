@@ -76,6 +76,9 @@ const SHOWN_FIELDS = [
   'area',
   'fileName',
   'byDelegation',
+  // Fase 3C: the campaign of a crop plan and the number of an approved version.
+  'campaign',
+  'version',
 ] as const;
 
 type ShownField = (typeof SHOWN_FIELDS)[number];

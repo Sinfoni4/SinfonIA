@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 
 import { describeError, type Me } from '../api/client';
 import {
+  cropStartText,
   describeAnomaly,
+  describeCropCheck,
   fileToBase64,
   hectares,
   IMPORT_STATUS_LABELS,
@@ -16,6 +18,10 @@ import {
   toShare,
   toSquareMetres,
   type AreaUnit,
+  type CropLine,
+  type CropPlan,
+  type CropPlanVersion,
+  type CropStart,
   type ImportPreview,
   type LandAnomaly,
   type Parcel,
@@ -29,10 +35,11 @@ import { useSession } from '../session/session';
 import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
 
-type Tab = 'parcels' | 'plots' | 'anomalies';
+type Tab = 'parcels' | 'plots' | 'crops' | 'anomalies';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'parcels', label: 'Particelle' },
   { id: 'plots', label: 'Appezzamenti' },
+  { id: 'crops', label: 'Piano colturale' },
   { id: 'anomalies', label: 'Da verificare' },
 ];
 
@@ -116,6 +123,13 @@ function Land({
         <Parcels apiBase={apiBase} documentsPath={documentsPath} canManage={canManage} />
       )}
       {tab === 'plots' && <Plots apiBase={apiBase} canManage={canManage} />}
+      {tab === 'crops' && (
+        <CropPlanSection
+          apiBase={apiBase}
+          canManage={canManage}
+          canApprove={canManage && owner === null}
+        />
+      )}
       {tab === 'anomalies' && <Anomalies apiBase={apiBase} />}
     </>
   );
@@ -753,6 +767,441 @@ function Tenures({
           Chiudi i titoli
         </button>
       </p>
+    </section>
+  );
+}
+
+// --- crop plan (Fase 3C) -------------------------------------------------------------------------
+
+const EMPTY_CROP = {
+  plotId: '',
+  crop: '',
+  variety: '',
+  area: '',
+  unit: 'ha' as AreaUnit,
+  start: '' as '' | CropStart,
+  startDate: '',
+  harvestDate: '',
+  notes: '',
+};
+
+function cropForm(l: CropLine): typeof EMPTY_CROP {
+  return {
+    plotId: l.plotId,
+    crop: l.crop,
+    variety: l.variety ?? '',
+    area: String(l.area),
+    unit: 'm2',
+    start: l.start ?? '',
+    startDate: l.startDate ?? '',
+    harvestDate: l.harvestDate ?? '',
+    notes: l.notes ?? '',
+  };
+}
+
+function CropLinesTable({
+  label,
+  lines,
+  previous,
+  actions,
+}: {
+  label: string;
+  lines: CropLine[];
+  previous?: Record<string, string[]>;
+  actions?: (l: CropLine) => ReactNode;
+}) {
+  return (
+    <table className="list cards" aria-label={label}>
+      <thead>
+        <tr>
+          <th>Appezzamento</th>
+          <th>Coltura</th>
+          <th>Superficie</th>
+          <th>Semina o trapianto</th>
+          <th>Raccolta</th>
+          {actions && <th>Azioni</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {lines.map((l) => (
+          <tr key={l.id}>
+            <td data-label="Appezzamento">
+              {l.plotName}
+              {previous?.[l.plotId] && (
+                <span className="muted"> · l&apos;anno prima: {previous[l.plotId].join(', ')}</span>
+              )}
+            </td>
+            <td data-label="Coltura">
+              {l.crop}
+              {l.variety && <span className="muted"> · {l.variety}</span>}
+              {l.notes && <span className="muted"> · {l.notes}</span>}
+            </td>
+            <td data-label="Superficie">{hectares(l.area)}</td>
+            <td data-label="Semina o trapianto">{cropStartText(l)}</td>
+            <td data-label="Raccolta">{l.harvestDate ? italianDate(l.harvestDate) : '—'}</td>
+            {actions && <td data-label="Azioni">{actions(l)}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function CropPlanSection({
+  apiBase,
+  canManage,
+  canApprove,
+}: {
+  apiBase: string;
+  canManage: boolean;
+  canApprove: boolean;
+}) {
+  const { api } = useSession();
+  const queryClient = useQueryClient();
+  const thisYear = new Date().getFullYear();
+  const [campaign, setCampaign] = useState(thisYear);
+  const plan = useLand<CropPlan>(apiBase, `/crop-plans/${campaign}`);
+  const plots = useLand<Plot[]>(apiBase, '/plots');
+  const [form, setForm] = useState(EMPTY_CROP);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [approving, setApproving] = useState(false);
+  const [openVersion, setOpenVersion] = useState<string | null>(null);
+  const version = useQuery({
+    queryKey: ['land', apiBase, 'crop-plan-version', openVersion],
+    queryFn: () => api<CropPlanVersion>(`${apiBase}/crop-plan-versions/${openVersion}`),
+    enabled: openVersion !== null,
+  });
+  const area = form.area.trim() ? toSquareMetres(form.area, form.unit) : null;
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['land', apiBase] });
+  const save = useMutation({
+    mutationFn: () =>
+      api(
+        editing
+          ? `${apiBase}/crop-plan-lines/${editing}`
+          : `${apiBase}/crop-plans/${campaign}/lines`,
+        {
+          method: editing ? 'PATCH' : 'POST',
+          body: {
+            plotId: form.plotId,
+            crop: form.crop,
+            variety: form.variety.trim() || null,
+            area: typeof area === 'number' ? area : 0,
+            start: form.start || null,
+            startDate: form.startDate || null,
+            harvestDate: form.harvestDate || null,
+            notes: form.notes.trim() || null,
+          },
+        },
+      ),
+    onSuccess: async () => {
+      setForm(EMPTY_CROP);
+      setEditing(null);
+      await refresh();
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) =>
+      api(`${apiBase}/crop-plan-lines/${id}/remove`, { method: 'POST', body: {} }),
+    onSuccess: async () => {
+      setRemoving(null);
+      await refresh();
+    },
+  });
+  const approve = useMutation({
+    mutationFn: () =>
+      api<{ id: string; version: number }>(`${apiBase}/crop-plans/${campaign}/approve`, {
+        method: 'POST',
+        body: {},
+      }),
+    onSuccess: async () => {
+      setApproving(false);
+      await refresh();
+    },
+  });
+  const set = (key: keyof typeof EMPTY_CROP, value: string) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    save.reset();
+  };
+  const data = plan.data;
+  const latest = data?.versions[0];
+  const datesWrong =
+    form.startDate !== '' && form.harvestDate !== '' && form.harvestDate < form.startDate;
+  const ready =
+    form.plotId !== '' && form.crop.trim() !== '' && typeof area === 'number' && !datesWrong;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    save.mutate();
+  };
+  const years = [thisYear - 2, thisYear - 1, thisYear, thisYear + 1, thisYear + 2];
+
+  return (
+    <section aria-labelledby="crop-plan-title">
+      <h2 id="crop-plan-title">Piano colturale</h2>
+      <label htmlFor="crop-campaign">Campagna</label>
+      <select
+        id="crop-campaign"
+        value={campaign}
+        onChange={(e) => {
+          setCampaign(Number(e.target.value));
+          setEditing(null);
+          setForm(EMPTY_CROP);
+          setOpenVersion(null);
+          approve.reset();
+        }}
+      >
+        {years.map((y) => (
+          <option key={y} value={y}>
+            {y}
+          </option>
+        ))}
+      </select>
+      {plan.isError && <Problem error={plan.error} />}
+      {data && (
+        <>
+          <p className="muted">
+            {latest
+              ? `Versione ${latest.version} approvata il ${italianDate(latest.approvedAt.slice(0, 10))}${
+                  latest.approvedBy ? ` da ${latest.approvedBy}` : ''
+                }.`
+              : 'Nessuna versione approvata.'}
+            {latest && data.changed && ' La bozza ha modifiche non ancora approvate.'}
+          </p>
+          {data.checks.length > 0 && (
+            <ul className="plain" aria-label="Da verificare nel piano">
+              {data.checks.map((c, i) => (
+                <li key={i}>⚠ {describeCropCheck(c)}</li>
+              ))}
+            </ul>
+          )}
+          <h3>Bozza</h3>
+          {data.draft.length === 0 ? (
+            <p className="muted">Nessuna coltura nella bozza.</p>
+          ) : (
+            <CropLinesTable
+              label={`Bozza del piano colturale ${campaign}`}
+              lines={data.draft}
+              previous={data.previous}
+              actions={
+                canManage
+                  ? (l) => (
+                      <div className="actions">
+                        <button
+                          type="button"
+                          className="link"
+                          onClick={() => {
+                            setEditing(l.id);
+                            setForm(cropForm(l));
+                            save.reset();
+                          }}
+                        >
+                          Modifica
+                        </button>
+                        {removing === l.id ? (
+                          <>
+                            <button
+                              type="button"
+                              className="danger"
+                              disabled={remove.isPending}
+                              onClick={() => remove.mutate(l.id)}
+                            >
+                              Sì, togli
+                            </button>
+                            <button
+                              type="button"
+                              className="link"
+                              onClick={() => setRemoving(null)}
+                            >
+                              Annulla
+                            </button>
+                          </>
+                        ) : (
+                          <button type="button" className="link" onClick={() => setRemoving(l.id)}>
+                            Togli
+                          </button>
+                        )}
+                      </div>
+                    )
+                  : undefined
+              }
+            />
+          )}
+          {remove.isError && <Problem error={remove.error} />}
+          {canApprove && data.draft.length > 0 && data.changed && (
+            <div className="actions">
+              {approving ? (
+                <>
+                  <span>La versione {(latest?.version ?? 0) + 1} non si potrà più modificare.</span>
+                  <button
+                    type="button"
+                    disabled={approve.isPending}
+                    onClick={() => approve.mutate()}
+                  >
+                    Sì, approva
+                  </button>
+                  <button type="button" className="link" onClick={() => setApproving(false)}>
+                    Annulla
+                  </button>
+                </>
+              ) : (
+                <button type="button" onClick={() => setApproving(true)}>
+                  Approva la versione {(latest?.version ?? 0) + 1}
+                </button>
+              )}
+            </div>
+          )}
+          {approve.isSuccess && <p role="status">Versione {approve.data.version} approvata.</p>}
+          {approve.isError && <Problem error={approve.error} />}
+          {canManage && (
+            <form className="card form" onSubmit={submit} aria-labelledby="crop-form-title">
+              <h3 id="crop-form-title">{editing ? 'Modifica la coltura' : 'Nuova coltura'}</h3>
+              <label htmlFor="crop-plot">Appezzamento</label>
+              <select
+                id="crop-plot"
+                value={form.plotId}
+                onChange={(e) => set('plotId', e.target.value)}
+              >
+                <option value="">scegli…</option>
+                {(plots.data ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({hectares(p.area)})
+                  </option>
+                ))}
+              </select>
+              {form.plotId && data.previous[form.plotId] && (
+                <p className="muted">L&apos;anno prima: {data.previous[form.plotId].join(', ')}</p>
+              )}
+              <label htmlFor="crop-name">Coltura</label>
+              <input
+                id="crop-name"
+                list="crop-names"
+                maxLength={80}
+                value={form.crop}
+                onChange={(e) => set('crop', e.target.value)}
+              />
+              <datalist id="crop-names">
+                {data.cropNames.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+              <label htmlFor="crop-variety">Varietà (facoltativa)</label>
+              <input
+                id="crop-variety"
+                maxLength={80}
+                value={form.variety}
+                onChange={(e) => set('variety', e.target.value)}
+              />
+              <label htmlFor="crop-area">Superficie</label>
+              <span className="actions">
+                <input
+                  id="crop-area"
+                  inputMode="decimal"
+                  value={form.area}
+                  onChange={(e) => set('area', e.target.value)}
+                />
+                <select
+                  aria-label="Unità della superficie della coltura"
+                  value={form.unit}
+                  onChange={(e) => set('unit', e.target.value)}
+                >
+                  <option value="ha">ettari</option>
+                  <option value="m2">m²</option>
+                </select>
+              </span>
+              {typeof area === 'string' && (
+                <p className="error" role="alert">
+                  {area}
+                </p>
+              )}
+              {typeof area === 'number' && <p className="muted">= {hectares(area)}</p>}
+              <label htmlFor="crop-start">Semina o trapianto (facoltativo)</label>
+              <select
+                id="crop-start"
+                value={form.start}
+                onChange={(e) => set('start', e.target.value)}
+              >
+                <option value="">non indicato</option>
+                <option value="SEMINA">Semina</option>
+                <option value="TRAPIANTO">Trapianto</option>
+              </select>
+              <label htmlFor="crop-start-date">Data di semina o trapianto (facoltativa)</label>
+              <input
+                id="crop-start-date"
+                type="date"
+                value={form.startDate}
+                onChange={(e) => set('startDate', e.target.value)}
+              />
+              <label htmlFor="crop-harvest">Raccolta prevista (facoltativa)</label>
+              <input
+                id="crop-harvest"
+                type="date"
+                value={form.harvestDate}
+                onChange={(e) => set('harvestDate', e.target.value)}
+              />
+              {datesWrong && (
+                <p className="error" role="alert">
+                  La raccolta non può essere prima della semina o del trapianto
+                </p>
+              )}
+              <label htmlFor="crop-notes">Note</label>
+              <textarea
+                id="crop-notes"
+                rows={2}
+                maxLength={1000}
+                value={form.notes}
+                onChange={(e) => set('notes', e.target.value)}
+              />
+              <span className="actions">
+                <button type="submit" disabled={!ready || save.isPending}>
+                  {editing ? 'Salva la coltura' : 'Aggiungi alla bozza'}
+                </button>
+                {editing && (
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      setEditing(null);
+                      setForm(EMPTY_CROP);
+                    }}
+                  >
+                    Annulla
+                  </button>
+                )}
+              </span>
+              {save.isError && <Problem error={save.error} />}
+            </form>
+          )}
+          <h3>Versioni approvate</h3>
+          {data.versions.length === 0 ? (
+            <p className="muted">Nessuna.</p>
+          ) : (
+            <ul className="plain" aria-label={`Versioni del piano colturale ${campaign}`}>
+              {data.versions.map((v) => (
+                <li key={v.id}>
+                  <button
+                    type="button"
+                    className="link"
+                    aria-expanded={openVersion === v.id}
+                    onClick={() => setOpenVersion(openVersion === v.id ? null : v.id)}
+                  >
+                    Versione {v.version}
+                  </button>
+                  {` · ${italianDate(v.approvedAt.slice(0, 10))}`}
+                  {v.approvedBy ? ` · ${v.approvedBy}` : ''}
+                  {` · ${v.lines} ${v.lines === 1 ? 'coltura' : 'colture'}`}
+                </li>
+              ))}
+            </ul>
+          )}
+          {openVersion && version.isError && <Problem error={version.error} />}
+          {openVersion && version.data && version.data.id === openVersion && (
+            <CropLinesTable
+              label={`Versione ${version.data.version} del piano colturale ${version.data.campaign}`}
+              lines={version.data.lines}
+            />
+          )}
+        </>
+      )}
     </section>
   );
 }
