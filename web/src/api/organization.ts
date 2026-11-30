@@ -200,6 +200,9 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'FIELD_PLOT_ARCHIVED',
       'FIELD_PLOT_LINKED',
       'FIELD_PLOT_UNLINKED',
+      'LAND_TENURE_CREATED',
+      'LAND_TENURE_UPDATED',
+      'LAND_TENURE_ARCHIVED',
     ],
   },
   // Fase 2D: communications of networks to their companies.
@@ -496,6 +499,12 @@ export function describeEvent(event: AuditEvent): string {
       return `Appezzamento archiviato: ${String(d.name ?? '')}${via}`;
     case 'FIELD_PLOT_LINKED':
       return `${String(d.parcel ?? 'Particella')} nell'appezzamento «${String(d.name ?? '')}» (${String(d.area ?? '')}) dal ${String(d.dueDate ?? '')}${via}`;
+    case 'LAND_TENURE_CREATED':
+      return `Titolo di conduzione aggiunto: ${String(d.name ?? '')}${via}`;
+    case 'LAND_TENURE_UPDATED':
+      return `Titolo di conduzione modificato: ${String(d.name ?? '')}${via}`;
+    case 'LAND_TENURE_ARCHIVED':
+      return `Titolo di conduzione ritirato: ${String(d.name ?? '')}${via}`;
     case 'FIELD_PLOT_UNLINKED':
       return `${String(d.parcel ?? 'Particella')} tolta dall'appezzamento «${String(d.name ?? '')}» dal ${String(d.dueDate ?? '')}${via}`;
     case 'USAGE_QUOTAS_CHANGED':

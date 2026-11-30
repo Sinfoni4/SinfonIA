@@ -1,12 +1,25 @@
 import { z } from 'zod';
 
-import { PermissionDeniedError } from '../../../core/authz/authorization.service.js';
+import {
+  authorize,
+  PermissionDeniedError,
+  permits,
+  type Principal,
+} from '../../../core/authz/authorization.service.js';
 import {
   auditDelegatedUse,
   DelegationError,
   resolveDelegatedAccess,
 } from '../../../core/delegation/delegation.service.js';
 import { commitImport, previewImport, templateCsv } from '../../../core/land/land-import.js';
+import {
+  archiveTenure,
+  createTenure,
+  listTenures,
+  TENURE_KINDS,
+  updateTenure,
+  type DocumentReach,
+} from '../../../core/land/land-tenure.js';
 import {
   archiveParcel,
   archivePlot,
@@ -25,7 +38,7 @@ import { requirePermission } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
 
-import type { GrantOperation, PrismaClient } from '@prisma/client';
+import type { GrantOperation, PrismaClient, TenureKind } from '@prisma/client';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
 export type LandRoutesDeps = { prisma: PrismaClient };
@@ -64,6 +77,18 @@ const LinkBody = z
     from: z.string().max(10).optional(),
   })
   .strict();
+const TenureBody = z
+  .object({
+    kind: z.enum(TENURE_KINDS as [TenureKind, ...TenureKind[]]),
+    from: z.string().max(10),
+    to: z.string().max(10).nullable().optional(),
+    share: z.number().int().nullable().optional(),
+    area: z.number().int().nullable().optional(),
+    grantor: z.string().max(200).nullable().optional(),
+    documentId: z.string().uuid().nullable().optional(),
+    notes: z.string().max(2000).nullable().optional(),
+  })
+  .strict();
 const CloseBody = z.object({ to: z.string().max(10).optional() }).strict();
 const ImportBody = z
   .object({
@@ -80,12 +105,29 @@ function sendError(reply: FastifyReply, err: unknown) {
   return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
 }
 
-type Context = { orgId: string; userId: string; actorOrgId?: string };
+type Context = {
+  orgId: string;
+  userId: string;
+  actorOrgId?: string;
+  /** Fase 3B: which archive documents may be shown or chosen as the contract of a title. */
+  documents: DocumentReach;
+};
+
+/** The archive documents a person of the company reaches (as in the archive itself). */
+function documentReachOf(principal: Principal): DocumentReach {
+  try {
+    if (authorize(principal, 'document.read').scope !== 'tenant') return 'none';
+  } catch {
+    return 'none';
+  }
+  return permits(principal, 'document.confidential') ? 'all' : 'organization';
+}
 
 /**
  * Fase 3A: the land of a company (`/land/...`) and, through a delegation that covers it, of the
  * company that gave it (`/grants/:grantId/land/...`). Reading needs `land.read` or a delegation
  * with READ; changing needs `land.manage` or UPDATE. «Terreni» must be on for the company.
+ * Fase 3B: the conduct titles of a parcel (`/parcels/:id/tenures`, `/tenures/:id`).
  */
 export const landRoutes: FastifyPluginCallback<LandRoutesDeps> = (app, deps, done) => {
   const own = async (req: FastifyRequest, write: boolean): Promise<Context> => {
@@ -94,7 +136,11 @@ export const landRoutes: FastifyPluginCallback<LandRoutesDeps> = (app, deps, don
     // member's «own» scope is for the entries they write in a register, not for parcels).
     if (write && grant.scope !== 'tenant') throw new PermissionDeniedError('land.manage');
     await requireLand(deps.prisma, grant.principal.tenantId);
-    return { orgId: grant.principal.tenantId, userId: grant.principal.userId };
+    return {
+      orgId: grant.principal.tenantId,
+      userId: grant.principal.userId,
+      documents: documentReachOf(grant.principal),
+    };
   };
   const delegated = async (req: FastifyRequest, write: boolean): Promise<Context> => {
     const { grantId } = GrantParams.parse(req.params);
@@ -124,6 +170,8 @@ export const landRoutes: FastifyPluginCallback<LandRoutesDeps> = (app, deps, don
       orgId: access.grantorOrgId,
       userId: grant.principal.userId,
       actorOrgId: grant.principal.tenantId,
+      // A delegate sees the documents for the whole company when the delegation covers them.
+      documents: access.documents ? 'organization' : 'none',
     };
   };
 
@@ -248,6 +296,46 @@ export const landRoutes: FastifyPluginCallback<LandRoutesDeps> = (app, deps, don
         const c = await r.ctx(req, true);
         const body = CloseBody.parse(req.body ?? {});
         return reply.send(ok(await closeLink(deps.prisma, c, { linkId: r.idOf(req), ...body })));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/parcels/:id/tenures`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        return reply.send(ok(await listTenures(deps.prisma, c.orgId, r.idOf(req), c.documents)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/parcels/:id/tenures`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        const body = TenureBody.parse(req.body);
+        return reply
+          .status(201)
+          .send(ok(await createTenure(deps.prisma, c, r.idOf(req), body, c.documents)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.patch(`${r.prefix}/tenures/:id`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        const body = TenureBody.parse(req.body);
+        return reply.send(ok(await updateTenure(deps.prisma, c, r.idOf(req), body, c.documents)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/tenures/:id/archive`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        return reply.send(ok(await archiveTenure(deps.prisma, c, r.idOf(req))));
       } catch (err: unknown) {
         return sendError(reply, err);
       }

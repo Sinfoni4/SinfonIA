@@ -22,7 +22,10 @@ export type Deadline = {
   source?: DeadlineSource | null;
 };
 
-export type DeadlineSource = { kind: 'document' | 'practice' | 'register'; id: string };
+export type DeadlineSource = {
+  kind: 'document' | 'practice' | 'register' | 'tenure';
+  id: string;
+};
 
 /** Fase 2C: where the date of a linked deadline comes from, and where to see it. */
 export function sourceLink(source: DeadlineSource): { label: string; to: string | null } {
@@ -33,6 +36,8 @@ export function sourceLink(source: DeadlineSource): { label: string; to: string 
       return { label: 'Dal termine della pratica', to: `/pratiche/${source.id}` };
     case 'register':
       return { label: 'Da una voce di registro', to: null };
+    case 'tenure':
+      return { label: 'Dai terreni', to: '/terreni' };
   }
 }
 

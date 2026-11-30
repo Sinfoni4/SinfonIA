@@ -1,10 +1,16 @@
 import { AuditService } from '../../data/services/audit.service.js';
+import { parcelLabel } from '../land/land-label.js';
 import { readPracticePayload } from '../practice/practice.payload.js';
 
 import { parseIsoDate } from './compliance.dates.js';
 
 import type { PrismaLike } from '../../data/types/prisma.js';
-import type { ComplianceCategory, DeadlineCertainty, PracticeStatus } from '@prisma/client';
+import type {
+  ComplianceCategory,
+  DeadlineCertainty,
+  PracticeStatus,
+  TenureKind,
+} from '@prisma/client';
 
 /**
  * Fase 2C: deadlines that follow something else, kept in step with it.
@@ -39,7 +45,7 @@ type Desired = {
   verifiedBy: string | null;
 };
 
-type Link = { companyDocumentId: string } | { practiceId: string };
+type Link = { companyDocumentId: string } | { practiceId: string } | { landTenureId: string };
 
 export type SyncOutcome = 'created' | 'updated' | 'closed' | 'unchanged';
 
@@ -56,7 +62,9 @@ async function syncLinked(
   actorUserId: string | null,
 ): Promise<SyncOutcome> {
   const existing = await db.complianceDeadline.findUnique({
-    where: link as { companyDocumentId: string } & { practiceId: string },
+    where: link as { companyDocumentId: string } & { practiceId: string } & {
+      landTenureId: string;
+    },
     select: {
       id: true,
       tenantId: true,
@@ -69,7 +77,8 @@ async function syncLinked(
     },
   });
   if (existing && existing.tenantId !== tenantId) return 'unchanged';
-  const source = 'companyDocumentId' in link ? 'document' : 'practice';
+  const source =
+    'companyDocumentId' in link ? 'document' : 'practiceId' in link ? 'practice' : 'tenure';
 
   if (!desired) {
     if (!existing || existing.status !== 'OPEN') return 'unchanged';
@@ -210,6 +219,64 @@ export async function syncDocumentDeadline(
   );
 }
 
+/** The kinds of conduct title in Italian, lower case («affitto»). */
+export const TENURE_KIND_LABELS: Record<TenureKind, string> = {
+  PROPRIETA: 'proprietà',
+  AFFITTO: 'affitto',
+  COMODATO: 'comodato',
+  USUFRUTTO: 'usufrutto',
+  ENFITEUSI: 'enfiteusi',
+  ALTRO: 'altro titolo',
+};
+
+/**
+ * Fase 3B: brings the deadline of a conduct title's end in step with it. Ownership has no end to
+ * remind; a title withdrawn, without an end or on an archived parcel has no deadline.
+ */
+export async function syncTenureDeadline(
+  db: PrismaLike,
+  input: { orgId: string; tenureId: string; now?: Date; actorUserId?: string | null },
+): Promise<SyncOutcome> {
+  const tenure = await db.landTenure.findFirst({
+    where: { id: input.tenureId, orgId: input.orgId },
+    select: {
+      kind: true,
+      validTo: true,
+      archivedAt: true,
+      parcel: {
+        select: { municipality: true, sheet: true, number: true, sub: true, archivedAt: true },
+      },
+    },
+  });
+  const desired: Desired | null =
+    tenure &&
+    tenure.validTo &&
+    tenure.kind !== 'PROPRIETA' &&
+    !tenure.archivedAt &&
+    !tenure.parcel.archivedAt
+      ? {
+          tenantId: input.orgId,
+          title: clip(
+            `Fine del titolo di conduzione: ${TENURE_KIND_LABELS[tenure.kind]}, ${parcelLabel(tenure.parcel)}`,
+          ),
+          category: 'ALTRO',
+          dueDate: tenure.validTo,
+          // A date written by a person from the contract.
+          certainty: 'CONFIRMED',
+          userId: null,
+          verifiedBy: null,
+        }
+      : null;
+  return syncLinked(
+    db,
+    { landTenureId: input.tenureId },
+    input.orgId,
+    desired,
+    input.now ?? new Date(),
+    input.actorUserId ?? null,
+  );
+}
+
 /** The «termine di presentazione» of a practice, when it has one (an ISO date). */
 export function practiceDueDate(payload: unknown): Date | null {
   const value = readPracticePayload(payload).fields.dueDate;
@@ -263,12 +330,17 @@ export async function reconcileLinkedDeadlines(
   const linked = await db.complianceDeadline.findMany({
     where: {
       tenantId,
-      OR: [{ companyDocumentId: { not: null } }, { practiceId: { not: null } }],
+      OR: [
+        { companyDocumentId: { not: null } },
+        { practiceId: { not: null } },
+        { landTenureId: { not: null } },
+      ],
     },
-    select: { companyDocumentId: true, practiceId: true },
+    select: { companyDocumentId: true, practiceId: true, landTenureId: true },
   });
   const docs = new Set(linked.map((l) => l.companyDocumentId).filter((x): x is string => !!x));
   const practices = new Set(linked.map((l) => l.practiceId).filter((x): x is string => !!x));
+  const tenures = new Set(linked.map((l) => l.landTenureId).filter((x): x is string => !!x));
 
   const withExpiry = await db.companyDocument.findMany({
     where: { orgId: tenantId, expiresOn: { not: null }, archivedAt: null },
@@ -284,6 +356,19 @@ export async function reconcileLinkedDeadlines(
 
   for (const documentId of docs) {
     counts[await syncDocumentDeadline(db, { orgId: tenantId, documentId, now })]++;
+  }
+  const withEnd = await db.landTenure.findMany({
+    where: {
+      orgId: tenantId,
+      validTo: { not: null },
+      archivedAt: null,
+      kind: { not: 'PROPRIETA' },
+    },
+    select: { id: true },
+  });
+  for (const t of withEnd) tenures.add(t.id);
+  for (const tenureId of tenures) {
+    counts[await syncTenureDeadline(db, { orgId: tenantId, tenureId, now })]++;
   }
   for (const practiceId of practices) {
     counts[await syncPracticeDeadline(db, { tenantId, practiceId, now })]++;

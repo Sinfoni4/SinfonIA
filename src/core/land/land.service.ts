@@ -3,11 +3,13 @@ import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { sectorFeatureApplies } from '../../modules/registry.js';
 import { parseIsoDate, todayInRome, toIsoDate } from '../compliance/compliance.dates.js';
+import { syncTenureDeadline } from '../compliance/linked-deadlines.js';
 
+import { parcelKey, parcelLabel } from './land-label.js';
 import { formatHectares } from './land-units.js';
 
 import type { PrismaLike } from '../../data/types/prisma.js';
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient, TenureKind } from '@prisma/client';
 
 /**
  * Fase 3A (PAC-04, QD-01): the land of a company.
@@ -78,30 +80,7 @@ function cadastral(value: string | null | undefined, label: string): string {
   return clean.replace(/^0+(?=\w)/, '');
 }
 
-/** The key that tells the same parcel: Comune, foglio, particella, subalterno. */
-export function parcelKey(p: {
-  municipality: string;
-  sheet: string;
-  number: string;
-  sub: string | null;
-}): string {
-  const town = p.municipality
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '');
-  return [town, p.sheet, p.number, p.sub ?? ''].join('|');
-}
-
-/** «Cormons, foglio 12, particella 345 sub 2». */
-export function parcelLabel(p: {
-  municipality: string;
-  sheet: string;
-  number: string;
-  sub: string | null;
-}): string {
-  return `${p.municipality}, foglio ${p.sheet}, particella ${p.number}${p.sub ? ` sub ${p.sub}` : ''}`;
-}
+export { parcelKey, parcelLabel };
 
 export type ParcelInput = {
   municipality: string;
@@ -135,7 +114,7 @@ export function cleanParcel(input: ParcelInput) {
   };
 }
 
-const today = (now = new Date()) => parseIsoDate(todayInRome(now))!;
+export const today = (now = new Date()) => parseIsoDate(todayInRome(now))!;
 
 /** An ISO day (YYYY-MM-DD) or today. */
 function dayOf(value: string | undefined, label: string): Date {
@@ -159,6 +138,8 @@ export type ParcelView = {
   /** Square metres of the parcel in plots today. */
   usedArea: number;
   plots: Array<{ id: string; name: string; area: number }>;
+  /** Fase 3B: the conduct titles in force today. */
+  tenures: Array<{ id: string; kind: TenureKind; validTo: string | null; share: number | null }>;
   notes: string | null;
   archivedAt: Date | null;
 };
@@ -187,6 +168,11 @@ function activeOn(day: Date): Prisma.PlotParcelLinkWhereInput {
   return { validFrom: { lte: day }, OR: [{ validTo: null }, { validTo: { gt: day } }] };
 }
 
+/** A conduct title is in force on `day` from its first to its last day («al» included). */
+export function tenureActiveOn(day: Date): Prisma.LandTenureWhereInput {
+  return { validFrom: { lte: day }, OR: [{ validTo: null }, { validTo: { gte: day } }] };
+}
+
 export async function listParcels(
   db: PrismaLike,
   orgId: string,
@@ -201,6 +187,11 @@ export async function listParcels(
         where: activeOn(day),
         select: { area: true, plot: { select: { id: true, name: true } } },
       },
+      tenures: {
+        where: { archivedAt: null, ...tenureActiveOn(day) },
+        orderBy: { validFrom: 'asc' },
+        select: { id: true, kind: true, validTo: true, share: true },
+      },
     },
   });
   return rows.map((p) => ({
@@ -214,6 +205,12 @@ export async function listParcels(
     cadastralArea: p.cadastralArea,
     usedArea: p.links.reduce((n, l) => n + l.area, 0),
     plots: p.links.map((l) => ({ id: l.plot.id, name: l.plot.name, area: l.area })),
+    tenures: p.tenures.map((t) => ({
+      id: t.id,
+      kind: t.kind,
+      validTo: t.validTo ? toIsoDate(t.validTo) : null,
+      share: t.share,
+    })),
     notes: p.notes,
     archivedAt: p.archivedAt,
   }));
@@ -259,7 +256,7 @@ export async function listPlots(
 
 // --- changes -------------------------------------------------------------------------------------
 
-type Actor = {
+export type Actor = {
   orgId: string;
   userId: string;
   /** Through a delegation: who acts. */ actorOrgId?: string;
@@ -333,6 +330,18 @@ export async function archiveParcel(
       where: { id },
       data: { archivedAt: new Date(), archivedBy: actor.userId },
     });
+    // The ends of its conduct titles are no longer reminded.
+    const tenures = await tx.landTenure.findMany({
+      where: { parcelId: id, orgId: actor.orgId },
+      select: { id: true },
+    });
+    for (const t of tenures) {
+      await syncTenureDeadline(tx, {
+        orgId: actor.orgId,
+        tenureId: t.id,
+        actorUserId: actor.userId,
+      });
+    }
     await log(tx, actor, 'LAND_PARCEL_ARCHIVED', {
       parcelId: id,
       name: parcelLabel(parcel),
@@ -537,11 +546,47 @@ export type LandAnomaly =
       cadastralArea: number;
     }
   | { kind: 'PLOT_WITHOUT_PARCELS'; label: string; plotId: string }
-  | { kind: 'PARCEL_WITHOUT_PLOT'; label: string; parcelId: string };
+  | { kind: 'PARCEL_WITHOUT_PLOT'; label: string; parcelId: string }
+  /** Fase 3B: in a plot today, and no conduct title ever. */
+  | { kind: 'PARCEL_WITHOUT_TENURE'; label: string; parcelId: string }
+  /** Fase 3B: in a plot today, and its titles ended (the last on `validTo`). */
+  | { kind: 'TENURE_EXPIRED'; label: string; parcelId: string; validTo: string }
+  /** Fase 3B: titles in force together whose shares are more than the whole, from `day`. */
+  | { kind: 'TENURE_OVER_SHARE'; label: string; parcelId: string; day: string; share: number };
+
+/** The whole, in hundredths of a percent. */
+export const WHOLE_SHARE = 10_000;
+
+/**
+ * The first day on which titles in force together hold more than the whole (a title without a
+ * share holds all of it), and how much; null when they never do. Checked where a title starts,
+ * where the sum can only grow.
+ */
+export function overShare(
+  tenures: Array<{ validFrom: Date; validTo: Date | null; share: number | null }>,
+): { day: string; share: number } | null {
+  const starts = [...new Set(tenures.map((t) => t.validFrom.getTime()))].sort((a, b) => a - b);
+  for (const start of starts) {
+    const share = tenures
+      .filter((t) => t.validFrom.getTime() <= start && (!t.validTo || t.validTo.getTime() >= start))
+      .reduce((n, t) => n + (t.share ?? WHOLE_SHARE), 0);
+    if (share > WHOLE_SHARE) return { day: toIsoDate(new Date(start)), share };
+  }
+  return null;
+}
 
 /** What to check today: shown, never blocked. */
 export async function landAnomalies(db: PrismaLike, orgId: string): Promise<LandAnomaly[]> {
-  const [parcels, plots] = await Promise.all([listParcels(db, orgId), listPlots(db, orgId)]);
+  const [parcels, plots, tenures] = await Promise.all([
+    listParcels(db, orgId),
+    listPlots(db, orgId),
+    db.landTenure.findMany({
+      where: { orgId, archivedAt: null, parcel: { archivedAt: null } },
+      select: { parcelId: true, validFrom: true, validTo: true, share: true },
+    }),
+  ]);
+  const tenuresOf = new Map<string, typeof tenures>();
+  for (const t of tenures) tenuresOf.set(t.parcelId, [...(tenuresOf.get(t.parcelId) ?? []), t]);
   const out: LandAnomaly[] = [];
   const byKey = new Map<string, ParcelView[]>();
   for (const p of parcels) {
@@ -570,6 +615,20 @@ export async function landAnomalies(db: PrismaLike, orgId: string): Promise<Land
     if (p.plots.length === 0) {
       out.push({ kind: 'PARCEL_WITHOUT_PLOT', label: p.label, parcelId: p.id });
     }
+    const all = tenuresOf.get(p.id) ?? [];
+    if (p.plots.length > 0 && p.tenures.length === 0) {
+      const ended = all
+        .filter((t) => t.validTo !== null && t.validTo < today())
+        .map((t) => t.validTo!)
+        .sort((a, b) => b.getTime() - a.getTime());
+      out.push(
+        ended.length > 0
+          ? { kind: 'TENURE_EXPIRED', label: p.label, parcelId: p.id, validTo: toIsoDate(ended[0]) }
+          : { kind: 'PARCEL_WITHOUT_TENURE', label: p.label, parcelId: p.id },
+      );
+    }
+    const over = overShare(all);
+    if (over) out.push({ kind: 'TENURE_OVER_SHARE', label: p.label, parcelId: p.id, ...over });
   }
   for (const plot of plots) {
     if (plot.links.length === 0) {
