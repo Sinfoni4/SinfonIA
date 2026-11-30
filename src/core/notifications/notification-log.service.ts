@@ -171,6 +171,8 @@ export const NOTICE_LABELS: Record<string, string> = {
   ASSISTANCE_REQUESTED: 'Richiesta di assistenza',
   ASSISTANCE_UPDATED: 'Assistenza aggiornata',
   GRANT_EXPIRING: 'Delega in scadenza',
+  COMMUNICATION_SENT: 'Comunicazione di una rete',
+  COMMUNICATION_REPLIED: 'Risposta a una comunicazione',
 };
 
 export const OUTCOME_LABELS: Record<SendOutcome, string> = {

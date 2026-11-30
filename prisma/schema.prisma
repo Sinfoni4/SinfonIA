@@ -63,38 +63,41 @@ model Tenant {
   createdAt            DateTime           @default(now()) @map("created_at")
   updatedAt            DateTime           @default(now()) @map("updated_at")
 
-  practices           Practice[]
-  auditLogs           AuditLog[]
-  invites             InviteCode[]
-  userTenants         UserTenant[]
-  schedulerJobs       SchedulerJob[]
-  schedulerRuns       SchedulerRun[]
-  outboxMessages      OutboxMessage[]
-  attachments         PracticeAttachment[]
-  complianceDeadlines ComplianceDeadline[]
-  complianceReminders ComplianceReminder[]
-  sectorRecords       SectorRecord[]
-  sectorAttachments   SectorRecordAttachment[]
-  sectorVersions      SectorRecordVersion[]
-  profileVersions     CompanyProfileVersion[]
-  profileReviews      CompanyProfileReview[]
-  documents           CompanyDocument[]
-  practiceComments    PracticeComment[]
-  documentVersions    CompanyDocumentVersion[]
-  notificationLogs    NotificationLog[]
-  whatsappIdentities  WhatsappIdentity[]
-  aiTraces            AiTrace[]
-  conversationStates  ConversationState[]
-  memberships         Membership[]
-  orgRoles            OrgRole[]
-  parentRelations     OrganizationRelation[]   @relation("RelationChild")
-  childRelations      OrganizationRelation[]   @relation("RelationParent")
-  invitations         Invitation[]
-  grantsGiven         AccessGrant[]            @relation("GrantGrantor")
-  grantsReceived      AccessGrant[]            @relation("GrantGranteeOrg")
-  assistanceRequests  AssistanceRequest[]
-  documentRequests    DocumentRequest[]
-  usageEvents         UsageEvent[]
+  practices              Practice[]
+  auditLogs              AuditLog[]
+  invites                InviteCode[]
+  userTenants            UserTenant[]
+  schedulerJobs          SchedulerJob[]
+  schedulerRuns          SchedulerRun[]
+  outboxMessages         OutboxMessage[]
+  attachments            PracticeAttachment[]
+  complianceDeadlines    ComplianceDeadline[]
+  complianceReminders    ComplianceReminder[]
+  sectorRecords          SectorRecord[]
+  sectorAttachments      SectorRecordAttachment[]
+  sectorVersions         SectorRecordVersion[]
+  profileVersions        CompanyProfileVersion[]
+  profileReviews         CompanyProfileReview[]
+  documents              CompanyDocument[]
+  practiceComments       PracticeComment[]
+  documentVersions       CompanyDocumentVersion[]
+  notificationLogs       NotificationLog[]
+  sentCommunications     Communication[]          @relation("CommunicationSender")
+  receivedCommunications CommunicationRecipient[]
+  communicationReplies   CommunicationReply[]
+  whatsappIdentities     WhatsappIdentity[]
+  aiTraces               AiTrace[]
+  conversationStates     ConversationState[]
+  memberships            Membership[]
+  orgRoles               OrgRole[]
+  parentRelations        OrganizationRelation[]   @relation("RelationChild")
+  childRelations         OrganizationRelation[]   @relation("RelationParent")
+  invitations            Invitation[]
+  grantsGiven            AccessGrant[]            @relation("GrantGrantor")
+  grantsReceived         AccessGrant[]            @relation("GrantGranteeOrg")
+  assistanceRequests     AssistanceRequest[]
+  documentRequests       DocumentRequest[]
+  usageEvents            UsageEvent[]
 
   @@map("tenant")
 }
@@ -647,19 +650,21 @@ enum RelationStatus {
 
 /// E.g. a company that belongs to a network. Grants no permission on data by itself.
 model OrganizationRelation {
-  id           String         @id @default(uuid()) @db.Uuid
-  parentOrgId  String         @map("parent_org_id") @db.Uuid
-  childOrgId   String         @map("child_org_id") @db.Uuid
-  relationType RelationType   @default(MEMBER_OF) @map("relation_type")
-  status       RelationStatus @default(PENDING)
-  requestedBy  String?        @map("requested_by") @db.Uuid
-  confirmedBy  String?        @map("confirmed_by") @db.Uuid
-  startedAt    DateTime?      @map("started_at")
-  endedAt      DateTime?      @map("ended_at")
+  id                 String         @id @default(uuid()) @db.Uuid
+  parentOrgId        String         @map("parent_org_id") @db.Uuid
+  childOrgId         String         @map("child_org_id") @db.Uuid
+  relationType       RelationType   @default(MEMBER_OF) @map("relation_type")
+  status             RelationStatus @default(PENDING)
+  requestedBy        String?        @map("requested_by") @db.Uuid
+  confirmedBy        String?        @map("confirmed_by") @db.Uuid
+  startedAt          DateTime?      @map("started_at")
+  endedAt            DateTime?      @map("ended_at")
   /// MF9: who ended or refused it, and whether it was refused before starting.
-  endedBy      String?        @map("ended_by") @db.Uuid
-  refused      Boolean        @default(false)
-  createdAt    DateTime       @default(now()) @map("created_at")
+  endedBy            String?        @map("ended_by") @db.Uuid
+  refused            Boolean        @default(false)
+  /// Fase 2D: the company receives the network's informative communications (service ones always).
+  infoCommunications Boolean        @default(true) @map("info_communications")
+  createdAt          DateTime       @default(now()) @map("created_at")
 
   parent Tenant @relation("RelationParent", fields: [parentOrgId], references: [id], onDelete: Cascade)
   child  Tenant @relation("RelationChild", fields: [childOrgId], references: [id], onDelete: Cascade)
@@ -1240,4 +1245,67 @@ model NotificationLog {
   @@index([tenantId, createdAt])
   @@index([outboxMessageId])
   @@map("notification_log")
+}
+
+/// Fase 2D: how binding a communication of a network is. SERVICE always arrives; INFO can be
+/// refused by the company, network by network.
+enum CommunicationKind {
+  SERVICE
+  INFO
+}
+
+/// Fase 2D: a message of a network to some of its member companies. Never edited once sent; it can
+/// only be withdrawn (whoever has not opened it no longer sees it).
+model Communication {
+  id           String            @id @default(uuid()) @db.Uuid
+  senderOrgId  String            @map("sender_org_id") @db.Uuid
+  createdBy    String?           @map("created_by") @db.Uuid
+  kind         CommunicationKind
+  title        String
+  body         String
+  /// Confidential: the chat notice carries the title only, the text is read in the app.
+  confidential Boolean           @default(false)
+  withdrawnAt  DateTime?         @map("withdrawn_at")
+  withdrawnBy  String?           @map("withdrawn_by") @db.Uuid
+  createdAt    DateTime          @default(now()) @map("created_at")
+
+  sender     Tenant                   @relation("CommunicationSender", fields: [senderOrgId], references: [id], onDelete: Cascade)
+  recipients CommunicationRecipient[]
+  replies    CommunicationReply[]
+
+  @@index([senderOrgId, createdAt])
+  @@map("communication")
+}
+
+/// Fase 2D: one company a communication was sent to, and when it was first opened there.
+model CommunicationRecipient {
+  id              String    @id @default(uuid()) @db.Uuid
+  communicationId String    @map("communication_id") @db.Uuid
+  orgId           String    @map("org_id") @db.Uuid
+  readAt          DateTime? @map("read_at")
+  readBy          String?   @map("read_by") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  communication Communication @relation(fields: [communicationId], references: [id], onDelete: Cascade)
+  org           Tenant        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([communicationId, orgId])
+  @@index([orgId, createdAt])
+  @@map("communication_recipient")
+}
+
+/// Fase 2D: the answer of a company; only the network that wrote sees it.
+model CommunicationReply {
+  id              String   @id @default(uuid()) @db.Uuid
+  communicationId String   @map("communication_id") @db.Uuid
+  orgId           String   @map("org_id") @db.Uuid
+  authorId        String?  @map("author_id") @db.Uuid
+  body            String
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  communication Communication @relation(fields: [communicationId], references: [id], onDelete: Cascade)
+  org           Tenant        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([communicationId, createdAt])
+  @@map("communication_reply")
 }

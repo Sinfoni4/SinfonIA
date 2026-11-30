@@ -17,6 +17,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   LogOut,
+  Megaphone,
   Network,
   Settings,
   ShieldCheck,
@@ -81,6 +82,8 @@ function sections(me: Me): NavGroup[] {
           label: 'Assistenza',
           icon: <LifeBuoy aria-hidden />,
         }),
+        // Fase 2D: what the networks of the company send; a network also writes from here.
+        { to: '/comunicazioni', label: 'Comunicazioni', icon: <Megaphone aria-hidden /> },
       ],
     },
     {

@@ -62,6 +62,10 @@ const SHOWN_FIELDS = [
   'reminderDays',
   'overdueDays',
   'remindOperators',
+  // Fase 2D: the kind of a communication (SERVICE, INFO), confidential, informative ones received.
+  'kind',
+  'confidential',
+  'enabled',
 ] as const;
 
 type ShownField = (typeof SHOWN_FIELDS)[number];

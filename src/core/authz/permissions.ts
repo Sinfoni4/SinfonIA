@@ -47,6 +47,10 @@ const CORE_PERMISSIONS = [
   'grant.issue',
   'grant.beneficiaries',
   'grant.use',
+  // Fase 2D: communications of a network to its member companies.
+  'communications.send',
+  'communications.read',
+  'communications.reply',
 ] as const;
 
 /**
@@ -134,6 +138,11 @@ const STAFF: Partial<Record<Permission, PermissionScope>> = {
   'practice.note': 'tenant',
   'practice.cancel': 'tenant',
   'practice.prioritize': 'tenant',
+  // Fase 2D: staff of a network write to its member companies; staff of a company read and answer
+  // what its networks send.
+  'communications.send': 'tenant',
+  'communications.read': 'tenant',
+  'communications.reply': 'tenant',
 };
 
 export const ROLE_PERMISSIONS: Record<UserRole, Partial<Record<Permission, PermissionScope>>> = {
@@ -178,6 +187,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Partial<Record<Permission, Permi
     'compliance.read': 'own',
     'assistance.request': 'own',
     'grant.use': 'own',
+    // Fase 2D: everyone of a company reads what its networks send; staff answer.
+    'communications.read': 'tenant',
   },
 };
 

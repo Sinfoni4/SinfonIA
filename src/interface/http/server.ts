@@ -20,6 +20,7 @@ import { aiRoutes } from './routes/ai.routes.js';
 import { assistanceRoutes } from './routes/assistance.routes.js';
 import { attachmentReviewRoutes } from './routes/attachment-review.routes.js';
 import { authRoutes } from './routes/auth.routes.js';
+import { communicationRoutes } from './routes/communications.routes.js';
 import { complianceRoutes } from './routes/compliance.routes.js';
 import { delegationRoutes } from './routes/delegation.routes.js';
 import { documentRoutes } from './routes/document.routes.js';
@@ -227,6 +228,7 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
     void app.register(attachmentReviewRoutes, { prisma: deps.prisma });
     void app.register(assistanceRoutes, { prisma: deps.prisma });
     void app.register(networkRoutes, { prisma: deps.prisma });
+    void app.register(communicationRoutes, { prisma: deps.prisma });
     void app.register(sectorRoutes, {
       prisma: deps.prisma,
       ...(deps.complianceService ? { complianceService: deps.complianceService } : {}),

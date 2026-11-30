@@ -80,6 +80,10 @@ const EXPECTED: Record<Permission, Record<UserRole, Expected>> = {
   'grant.issue': { ADMIN: 'tenant', OPERATOR: 'denied', MEMBER: 'denied' },
   'grant.beneficiaries': { ADMIN: 'tenant', OPERATOR: 'denied', MEMBER: 'denied' },
   'grant.use': { ADMIN: 'own', OPERATOR: 'own', MEMBER: 'own' },
+  // Fase 2D: staff of a network write; everyone of a company reads, staff answer.
+  'communications.send': { ADMIN: 'tenant', OPERATOR: 'tenant', MEMBER: 'denied' },
+  'communications.read': { ADMIN: 'tenant', OPERATOR: 'tenant', MEMBER: 'tenant' },
+  'communications.reply': { ADMIN: 'tenant', OPERATOR: 'tenant', MEMBER: 'denied' },
 };
 
 const ROLES: UserRole[] = ['ADMIN', 'OPERATOR', 'MEMBER'];

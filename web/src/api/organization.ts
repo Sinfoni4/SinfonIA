@@ -103,7 +103,11 @@ export type AuditEvent = {
       // Fase 2C-2: reminder and «sollecito» days (as text), operators reminded.
       | 'reminderDays'
       | 'overdueDays'
-      | 'remindOperators',
+      | 'remindOperators'
+      // Fase 2D: kind of a communication, confidential, informative ones received.
+      | 'kind'
+      | 'confidential'
+      | 'enabled',
       string | number | boolean
     >
   >;
@@ -170,6 +174,19 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'NETWORK_MEMBERSHIP_REFUSED',
       'NETWORK_MEMBERSHIP_ENDED',
       'NETWORK_STATS_VIEWED',
+      'NETWORK_INFO_COMMUNICATIONS_CHANGED',
+    ],
+  },
+  // Fase 2D: communications of networks to their companies.
+  communications: {
+    label: 'Comunicazioni',
+    types: [
+      'COMMUNICATION_SENT',
+      'COMMUNICATION_RECEIVED',
+      'COMMUNICATION_READ',
+      'COMMUNICATION_REPLIED',
+      'COMMUNICATION_REPLY_RECEIVED',
+      'COMMUNICATION_WITHDRAWN',
     ],
   },
   // Fase 2A and Fase 1: the archive of documents, the registers of the sector, the profile.
@@ -415,6 +432,25 @@ export function describeEvent(event: AuditEvent): string {
         : `Adesione chiusa dall'azienda (${org})`;
     case 'NETWORK_STATS_VIEWED':
       return 'Statistiche della rete consultate';
+    case 'NETWORK_INFO_COMMUNICATIONS_CHANGED':
+      return d.enabled === false
+        ? `Comunicazioni informative non più ricevute (${org})`
+        : `Comunicazioni informative di nuovo ricevute (${org})`;
+    case 'COMMUNICATION_SENT': {
+      const kind = d.kind === 'INFO' ? 'informativa' : 'di servizio';
+      const n = typeof d.rows === 'number' ? d.rows : 0;
+      return `Comunicazione ${kind}${d.confidential === true ? ' riservata' : ''} inviata a ${n} ${n === 1 ? 'azienda' : 'aziende'}`;
+    }
+    case 'COMMUNICATION_RECEIVED':
+      return `Comunicazione ${d.kind === 'INFO' ? 'informativa' : 'di servizio'} ricevuta da ${org}`;
+    case 'COMMUNICATION_READ':
+      return `Comunicazione di ${org} letta`;
+    case 'COMMUNICATION_REPLIED':
+      return `Risposta inviata a ${org}`;
+    case 'COMMUNICATION_REPLY_RECEIVED':
+      return `Risposta ricevuta da ${org}`;
+    case 'COMMUNICATION_WITHDRAWN':
+      return 'Comunicazione ritirata';
     case 'GRANT_ISSUED':
       return `Delega concessa a ${org}${d.dueDate ? ` fino al ${String(d.dueDate)}` : ''}`;
     case 'GRANT_RECEIVED':
