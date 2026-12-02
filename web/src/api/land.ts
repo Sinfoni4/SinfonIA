@@ -48,7 +48,25 @@ export type LandAnomaly =
   | { kind: 'PARCEL_WITHOUT_PLOT'; label: string; parcelId: string }
   | { kind: 'PARCEL_WITHOUT_TENURE'; label: string; parcelId: string }
   | { kind: 'TENURE_EXPIRED'; label: string; parcelId: string; validTo: string }
-  | { kind: 'TENURE_OVER_SHARE'; label: string; parcelId: string; day: string; share: number };
+  | { kind: 'TENURE_OVER_SHARE'; label: string; parcelId: string; day: string; share: number }
+  // Fase 3D: the field book against the land and the crop plan.
+  | {
+      kind: 'FIELD_BOOK_CROP_NOT_IN_PLAN';
+      label: string;
+      recordId: string;
+      date: string;
+      plot: string;
+      crop: string;
+      campaign: number;
+    }
+  | {
+      kind: 'FIELD_BOOK_AREA_OVER_PLOT';
+      label: string;
+      recordId: string;
+      area: number;
+      plotArea: number;
+    }
+  | { kind: 'FIELD_BOOK_PLOT_ARCHIVED'; label: string; recordId: string; date: string };
 
 /** Fase 3B: how the company holds a parcel. */
 export type TenureKind = 'PROPRIETA' | 'AFFITTO' | 'COMODATO' | 'USUFRUTTO' | 'ENFITEUSI' | 'ALTRO';
@@ -180,6 +198,12 @@ export function describeAnomaly(a: LandAnomaly): string {
       return `${a.label}: in un appezzamento, ma senza titolo di conduzione`;
     case 'TENURE_EXPIRED':
       return `${a.label}: titolo di conduzione finito il ${italianDate(a.validTo)}, ma la particella è ancora in un appezzamento`;
+    case 'FIELD_BOOK_CROP_NOT_IN_PLAN':
+      return `Quaderno, ${a.label}: «${a.crop}» non risulta su ${a.plot} il ${italianDate(a.date)} nel piano colturale ${a.campaign}`;
+    case 'FIELD_BOOK_AREA_OVER_PLOT':
+      return `Quaderno, ${a.label}: superficie ${hectares(a.area)}, più dell'appezzamento (${hectares(a.plotArea)})`;
+    case 'FIELD_BOOK_PLOT_ARCHIVED':
+      return `Quaderno, ${a.label}: l'appezzamento era già archiviato il ${italianDate(a.date)}`;
     case 'TENURE_OVER_SHARE':
       return `${a.label}: dal ${italianDate(a.day)} titoli insieme per il ${percent(a.share)}, più del totale`;
   }
@@ -270,4 +294,33 @@ export function cropStartText(l: Pick<CropLine, 'start' | 'startDate'>): string 
   const kind = l.start ? CROP_START_LABELS[l.start] : '';
   const day = l.startDate ? italianDate(l.startDate) : '';
   return [kind, day].filter(Boolean).join(' ') || '—';
+}
+
+// --- Fase 3D: field book and land ---------------------------------------------------------------
+
+/** An entry of the field book without a plot, with the plot of the same name if there is one. */
+export type MatchProposal = {
+  recordId: string;
+  title: string;
+  kind: string;
+  date: string | null;
+  plotText: string;
+  proposed: { id: string; name: string } | null;
+};
+
+/** The areas of a campaign. */
+export type AreaSummary = {
+  campaign: number;
+  source: { kind: 'version'; version: number } | { kind: 'draft' } | null;
+  crops: Array<{ crop: string; area: number; plots: string[] }>;
+  totals: { held: number; plots: number; planned: number };
+  heldWithoutArea: string[];
+};
+
+/** Where the crops of the summary come from, in Italian. */
+export function summarySource(s: AreaSummary['source']): string {
+  if (!s) return 'Nessun piano per questa campagna.';
+  return s.kind === 'version'
+    ? `Dalla versione ${s.version} approvata.`
+    : 'Dalla bozza: nessuna versione approvata.';
 }

@@ -1,0 +1,319 @@
+import { toIsoDate } from '../compliance/compliance.dates.js';
+
+import { listPlots, parcelLabel, tenureActiveOn, today } from './land.service.js';
+
+import type { PrismaLike } from '../../data/types/prisma.js';
+import type { Prisma } from '@prisma/client';
+
+/**
+ * Fase 3D (QD-01, QD-03, QD-04): the field book linked to the land.
+ *
+ * - The entries of the field book (treatments, fertilizations, harvests) name a plot of the
+ *   company (`plotId` in their data) and a crop chosen from the crop plan of the year of their
+ *   date: the latest approved version, or the draft when nothing is approved yet.
+ * - What may be wrong is shown «da verificare», never blocked: a crop the plan does not have on
+ *   that plot on that day, an area over the plot, a plot archived before the entry.
+ * - Entries written before keep their text; when it is the name of a plot, the link is proposed
+ *   and a person confirms it (a correction of the entry, kept in its history).
+ * - The areas of a campaign: per crop, and the totals of the land held, of the plots and of the
+ *   plan.
+ */
+
+const FIELD_BOOK = 'field_book';
+const LINKED_KINDS = ['treatment', 'fertilization', 'harvest'];
+const MAX_ENTRIES = 5000;
+const MAX_PROPOSALS = 200;
+
+type PlanLine = {
+  plotId: string;
+  plotName: string;
+  crop: string;
+  area: number;
+  startDate: string | null;
+  harvestDate: string | null;
+};
+
+export type PlanSource = { kind: 'version'; version: number } | { kind: 'draft' };
+
+type CampaignPlan = { source: PlanSource; lines: PlanLine[] };
+
+function readLines(json: Prisma.JsonValue | null): PlanLine[] {
+  return Array.isArray(json) ? (json as unknown as PlanLine[]) : [];
+}
+
+/** Same crop whatever the case and the spaces («grano  Tenero» is «Grano tenero»). */
+export function sameText(a: string, b: string): boolean {
+  const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLocaleLowerCase('it');
+  return norm(a) === norm(b);
+}
+
+/**
+ * The plan of each campaign of the organization: its latest approved version, or its draft when
+ * nothing is approved yet.
+ */
+export async function plansByCampaign(
+  db: PrismaLike,
+  orgId: string,
+  campaigns?: number[],
+): Promise<Map<number, CampaignPlan>> {
+  const plans = await db.cropPlan.findMany({
+    where: { orgId, ...(campaigns ? { campaign: { in: campaigns } } : {}) },
+    include: {
+      versions: { orderBy: { version: 'desc' }, take: 1, select: { version: true, lines: true } },
+      lines: { include: { plot: { select: { name: true } } } },
+    },
+  });
+  const out = new Map<number, CampaignPlan>();
+  for (const p of plans) {
+    const latest = p.versions[0];
+    if (latest) {
+      out.set(p.campaign, {
+        source: { kind: 'version', version: latest.version },
+        lines: readLines(latest.lines),
+      });
+    } else if (p.lines.length > 0) {
+      out.set(p.campaign, {
+        source: { kind: 'draft' },
+        lines: p.lines.map((l) => ({
+          plotId: l.plotId,
+          plotName: l.plot.name,
+          crop: l.crop,
+          area: l.area,
+          startDate: l.startDate ? toIsoDate(l.startDate) : null,
+          harvestDate: l.harvestDate ? toIsoDate(l.harvestDate) : null,
+        })),
+      });
+    }
+  }
+  return out;
+}
+
+export type PlotChoice = {
+  id: string;
+  name: string;
+  /** Square metres today. */
+  area: number;
+  /** The crops of the plan on this plot, by campaign. */
+  crops: Record<string, string[]>;
+};
+
+/** The plots an entry of the field book may name, with their crops per campaign. */
+export async function plotChoices(db: PrismaLike, orgId: string): Promise<PlotChoice[]> {
+  const [plots, plans] = await Promise.all([listPlots(db, orgId), plansByCampaign(db, orgId)]);
+  return plots.map((p) => {
+    const crops: Record<string, string[]> = {};
+    for (const [campaign, plan] of plans) {
+      const here = plan.lines.filter((l) => l.plotId === p.id).map((l) => l.crop);
+      if (here.length > 0) crops[String(campaign)] = [...new Set(here)];
+    }
+    return { id: p.id, name: p.name, area: p.area, crops };
+  });
+}
+
+export type FieldBookCheck =
+  /** The plan of that year has not this crop on this plot on that day. */
+  | {
+      kind: 'FIELD_BOOK_CROP_NOT_IN_PLAN';
+      label: string;
+      recordId: string;
+      date: string;
+      plot: string;
+      crop: string;
+      campaign: number;
+    }
+  /** The area treated or fertilized is more than the plot. */
+  | {
+      kind: 'FIELD_BOOK_AREA_OVER_PLOT';
+      label: string;
+      recordId: string;
+      area: number;
+      plotArea: number;
+    }
+  /** The plot was archived before the date of the entry. */
+  | { kind: 'FIELD_BOOK_PLOT_ARCHIVED'; label: string; recordId: string; date: string };
+
+type EntryRow = {
+  id: string;
+  kind: string;
+  title: string;
+  data: Prisma.JsonValue;
+  occurredOn: Date | null;
+};
+
+/** The entries of the field book that may name a plot (not voided), the latest first. */
+function fieldBookEntries(db: PrismaLike, orgId: string): Promise<EntryRow[]> {
+  return db.sectorRecord.findMany({
+    where: { orgId, feature: FIELD_BOOK, kind: { in: LINKED_KINDS }, voidedAt: null },
+    select: { id: true, kind: true, title: true, data: true, occurredOn: true },
+    orderBy: [{ occurredOn: 'desc' }, { createdAt: 'desc' }],
+    take: MAX_ENTRIES,
+  });
+}
+
+function field(data: Prisma.JsonValue, key: string): unknown {
+  return data && typeof data === 'object' && !Array.isArray(data) ? data[key] : undefined;
+}
+
+/** A text value of an entry, or nothing. */
+function textOf(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/** The checks of the field book against the land and the crop plan. */
+export async function fieldBookChecks(db: PrismaLike, orgId: string): Promise<FieldBookCheck[]> {
+  const rows = (await fieldBookEntries(db, orgId)).filter(
+    (r) => typeof field(r.data, 'plotId') === 'string',
+  );
+  if (rows.length === 0) return [];
+  const campaigns = [
+    ...new Set(rows.filter((r) => r.occurredOn).map((r) => r.occurredOn!.getUTCFullYear())),
+  ];
+  const [plans, plots, archived] = await Promise.all([
+    plansByCampaign(db, orgId, campaigns),
+    listPlots(db, orgId),
+    db.fieldPlot.findMany({
+      where: { orgId, archivedAt: { not: null } },
+      select: { id: true, archivedAt: true },
+    }),
+  ]);
+  const areaOf = new Map(plots.map((p) => [p.id, p.area]));
+  const archivedOn = new Map(archived.map((p) => [p.id, p.archivedAt!]));
+  const out: FieldBookCheck[] = [];
+  for (const r of rows) {
+    const plotId = field(r.data, 'plotId') as string;
+    const plotName = textOf(field(r.data, 'plot'));
+    const date = r.occurredOn ? toIsoDate(r.occurredOn) : null;
+    // «Rame · Vite del 10/03/2027»: the date as people write it.
+    const label = `${r.title}${date ? ` del ${date.split('-').reverse().join('/')}` : ''}`;
+    const gone = archivedOn.get(plotId);
+    if (gone && r.occurredOn && gone <= r.occurredOn) {
+      out.push({ kind: 'FIELD_BOOK_PLOT_ARCHIVED', label, recordId: r.id, date: date! });
+    }
+    const crop = field(r.data, 'crop');
+    const campaign = r.occurredOn?.getUTCFullYear();
+    const plan = campaign !== undefined ? plans.get(campaign) : undefined;
+    if (date && typeof crop === 'string' && plan) {
+      const there = plan.lines.some(
+        (l) =>
+          l.plotId === plotId &&
+          sameText(l.crop, crop) &&
+          (!l.startDate || l.startDate <= date) &&
+          (!l.harvestDate || date <= l.harvestDate),
+      );
+      if (!there) {
+        out.push({
+          kind: 'FIELD_BOOK_CROP_NOT_IN_PLAN',
+          label,
+          recordId: r.id,
+          date,
+          plot: plotName,
+          crop,
+          campaign: campaign!,
+        });
+      }
+    }
+    const hectares = field(r.data, 'area');
+    const plotArea = areaOf.get(plotId);
+    if (typeof hectares === 'number' && plotArea && Math.round(hectares * 10_000) > plotArea) {
+      out.push({
+        kind: 'FIELD_BOOK_AREA_OVER_PLOT',
+        label,
+        recordId: r.id,
+        area: Math.round(hectares * 10_000),
+        plotArea,
+      });
+    }
+  }
+  return out;
+}
+
+export type MatchProposal = {
+  recordId: string;
+  title: string;
+  kind: string;
+  date: string | null;
+  /** The plot as written in the entry. */
+  plotText: string;
+  /** The plot of the same name, if there is one. */
+  proposed: { id: string; name: string } | null;
+};
+
+/** Entries of the field book without a plot: the plot of the same name is proposed. */
+export async function matchProposals(db: PrismaLike, orgId: string): Promise<MatchProposal[]> {
+  const [rows, plots] = await Promise.all([fieldBookEntries(db, orgId), listPlots(db, orgId)]);
+  return rows
+    .filter((r) => typeof field(r.data, 'plotId') !== 'string')
+    .slice(0, MAX_PROPOSALS)
+    .map((r) => {
+      const plotText = textOf(field(r.data, 'plot'));
+      const same = plots.find((p) => sameText(p.name, plotText));
+      return {
+        recordId: r.id,
+        title: r.title,
+        kind: r.kind,
+        date: r.occurredOn ? toIsoDate(r.occurredOn) : null,
+        plotText,
+        proposed: same ? { id: same.id, name: same.name } : null,
+      };
+    });
+}
+
+export type AreaSummary = {
+  campaign: number;
+  /** Where the crops come from: the latest approved version, the draft, or nothing yet. */
+  source: PlanSource | null;
+  crops: Array<{ crop: string; area: number; plots: string[] }>;
+  totals: {
+    /** Cadastral area of the parcels held today (a title in force), square metres. */
+    held: number;
+    /** Area of the plots today. */
+    plots: number;
+    /** Area in the plan. */
+    planned: number;
+  };
+  /** Parcels held today without a cadastral area: not in the total. */
+  heldWithoutArea: string[];
+};
+
+/** The areas of a campaign: per crop, and the land held, the plots and the plan. */
+export async function areaSummary(
+  db: PrismaLike,
+  orgId: string,
+  campaign: number,
+): Promise<AreaSummary> {
+  const day = today();
+  const [plans, plots, held] = await Promise.all([
+    plansByCampaign(db, orgId, [campaign]),
+    listPlots(db, orgId),
+    db.landParcel.findMany({
+      where: {
+        orgId,
+        archivedAt: null,
+        tenures: { some: { archivedAt: null, ...tenureActiveOn(day) } },
+      },
+      select: { municipality: true, sheet: true, number: true, sub: true, cadastralArea: true },
+    }),
+  ]);
+  const plan = plans.get(campaign) ?? null;
+  const byCrop = new Map<string, { crop: string; area: number; plots: Set<string> }>();
+  for (const l of plan?.lines ?? []) {
+    const key = l.crop.trim().toLocaleLowerCase('it');
+    const entry = byCrop.get(key) ?? { crop: l.crop, area: 0, plots: new Set<string>() };
+    entry.area += l.area;
+    entry.plots.add(l.plotName);
+    byCrop.set(key, entry);
+  }
+  return {
+    campaign,
+    source: plan?.source ?? null,
+    crops: [...byCrop.values()]
+      .map((c) => ({ crop: c.crop, area: c.area, plots: [...c.plots].sort() }))
+      .sort((a, b) => b.area - a.area || a.crop.localeCompare(b.crop, 'it')),
+    totals: {
+      held: held.reduce((n, p) => n + (p.cadastralArea ?? 0), 0),
+      plots: plots.reduce((n, p) => n + p.area, 0),
+      planned: (plan?.lines ?? []).reduce((n, l) => n + l.area, 0),
+    },
+    heldWithoutArea: held.filter((p) => p.cadastralArea === null).map((p) => parcelLabel(p)),
+  };
+}

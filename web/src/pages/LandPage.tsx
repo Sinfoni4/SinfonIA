@@ -17,7 +17,10 @@ import {
   tenureSummary,
   toShare,
   toSquareMetres,
+  summarySource,
+  type AreaSummary,
   type AreaUnit,
+  type MatchProposal,
   type CropLine,
   type CropPlan,
   type CropPlanVersion,
@@ -131,6 +134,7 @@ function Land({
         />
       )}
       {tab === 'anomalies' && <Anomalies apiBase={apiBase} />}
+      {tab === 'anomalies' && owner === null && canManage && <FieldBookMatches />}
     </>
   );
 }
@@ -1174,6 +1178,7 @@ function CropPlanSection({
               {save.isError && <Problem error={save.error} />}
             </form>
           )}
+          <AreaSummaryTable apiBase={apiBase} campaign={campaign} />
           <h3>Versioni approvate</h3>
           {data.versions.length === 0 ? (
             <p className="muted">Nessuna.</p>
@@ -1539,6 +1544,122 @@ function PlotCard({
 }
 
 // --- problems ------------------------------------------------------------------------------------
+
+// --- field book and land (Fase 3D) --------------------------------------------------------------
+
+/** The areas of a campaign: per crop, and the land held, the plots and the plan. */
+function AreaSummaryTable({ apiBase, campaign }: { apiBase: string; campaign: number }) {
+  const summary = useLand<AreaSummary>(apiBase, `/area-summary/${campaign}`);
+  const data = summary.data;
+  return (
+    <section aria-labelledby="area-summary-title">
+      <h3 id="area-summary-title">Quadro delle superfici {campaign}</h3>
+      {summary.isError && <Problem error={summary.error} />}
+      {data && (
+        <>
+          <p className="muted">{summarySource(data.source)}</p>
+          {data.crops.length > 0 && (
+            <table className="list cards" aria-label={`Superfici per coltura ${campaign}`}>
+              <thead>
+                <tr>
+                  <th>Coltura</th>
+                  <th>Superficie</th>
+                  <th>Appezzamenti</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.crops.map((c) => (
+                  <tr key={c.crop}>
+                    <td data-label="Coltura">{c.crop}</td>
+                    <td data-label="Superficie">{hectares(c.area)}</td>
+                    <td data-label="Appezzamenti">{c.plots.join(', ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <ul className="plain" aria-label={`Totali delle superfici ${campaign}`}>
+            <li>Terreni condotti oggi (superficie catastale): {hectares(data.totals.held)}</li>
+            <li>Negli appezzamenti oggi: {hectares(data.totals.plots)}</li>
+            <li>Nel piano colturale: {hectares(data.totals.planned)}</li>
+          </ul>
+          {data.heldWithoutArea.length > 0 && (
+            <p className="muted">
+              Senza superficie catastale, non contate: {data.heldWithoutArea.join('; ')}.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Entries of the field book written before the link: a person confirms the plot. */
+function FieldBookMatches() {
+  const { api } = useSession();
+  const queryClient = useQueryClient();
+  const list = useLand<MatchProposal[]>('/land', '/field-book/matches');
+  const plots = useLand<Plot[]>('/land', '/plots');
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  const confirm = useMutation({
+    mutationFn: (input: { recordId: string; plotId: string }) =>
+      api(`/land/field-book/matches/${input.recordId}/confirm`, {
+        method: 'POST',
+        body: { plotId: input.plotId },
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['land', '/land'] }),
+  });
+  const rows = list.data ?? [];
+  if (list.data && rows.length === 0) return null;
+  return (
+    <section className="card" aria-labelledby="field-book-matches-title">
+      <h2 id="field-book-matches-title">Quaderno da collegare agli appezzamenti</h2>
+      <p className="muted">
+        Voci scritte prima del collegamento: conferma l&apos;appezzamento. La voce viene rettificata
+        e il testo di prima resta nel suo storico.
+      </p>
+      {list.isError && <Problem error={list.error} />}
+      {rows.length > 0 && (
+        <ul className="plain" aria-label="Voci del quaderno da collegare">
+          {rows.map((m) => {
+            const value = chosen[m.recordId] ?? m.proposed?.id ?? '';
+            return (
+              <li key={m.recordId}>
+                <strong>{m.title}</strong>
+                {m.date ? ` · ${italianDate(m.date)}` : ''}
+                {` · scritto «${m.plotText}»`}
+                <span className="actions">
+                  <select
+                    aria-label={`Appezzamento di ${m.title}`}
+                    value={value}
+                    onChange={(e) => setChosen((c) => ({ ...c, [m.recordId]: e.target.value }))}
+                  >
+                    <option value="">scegli…</option>
+                    {(plots.data ?? []).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!value || confirm.isPending}
+                    onClick={() => confirm.mutate({ recordId: m.recordId, plotId: value })}
+                  >
+                    {m.proposed && value === m.proposed.id
+                      ? `Conferma «${m.proposed.name}»`
+                      : 'Collega'}
+                  </button>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {confirm.isError && <Problem error={confirm.error} />}
+    </section>
+  );
+}
 
 function Anomalies({ apiBase }: { apiBase: string }) {
   const list = useLand<LandAnomaly[]>(apiBase, '/anomalies');

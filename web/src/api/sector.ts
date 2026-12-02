@@ -27,7 +27,84 @@ export type SectorRecordKind = {
   dueField?: string;
   /** Label of the optional person of the organization to remind of the expiry. */
   notify?: string;
+  /** Fase 3D: the entry may name a plot of the company, chosen from a list. */
+  plotLink?: boolean;
 };
+
+/** Fase 3D: a plot an entry may name, with the crops of the plan per campaign (year). */
+export type SectorPlot = {
+  id: string;
+  name: string;
+  area: number;
+  crops: Record<string, string[]>;
+};
+
+/** The form value holding the plot of the company (beside the declared fields). */
+export const PLOT_KEY = 'plotId';
+/** The choice «write it by hand» in the lists of plots and crops. */
+export const OTHER_CHOICE = '__other__';
+const CROP_OTHER = '__cropOther';
+
+/** A field of a kind that links a plot, shown as a list to choose from. */
+export type LinkedChoice = {
+  options: Array<{ value: string; label: string }>;
+  value: string;
+  /** Written by hand: the field's own input is shown too. */
+  other: boolean;
+  /** The form values after choosing `value`. */
+  choose: (value: string) => Record<string, string>;
+};
+
+/**
+ * Fase 3D: «Appezzamento» from the plots of the company and «Coltura» from the crops of the plan
+ * on that plot in the year of the entry, with «Altro» to write them by hand; null when the field
+ * is written as usual (no plots, no crops in the plan, another field).
+ */
+export function linkedChoice(
+  kind: SectorRecordKind,
+  fieldKey: string,
+  plots: readonly SectorPlot[],
+  values: Record<string, string>,
+): LinkedChoice | null {
+  if (!kind.plotLink || plots.length === 0) return null;
+  if (fieldKey === 'plot') {
+    const value = values[PLOT_KEY] ?? '';
+    return {
+      options: [
+        ...plots.map((p) => ({ value: p.id, label: p.name })),
+        { value: OTHER_CHOICE, label: 'Altro appezzamento (scrivilo)' },
+      ],
+      value,
+      other: value === OTHER_CHOICE,
+      choose: (next) => ({
+        ...values,
+        [PLOT_KEY]: next,
+        plot: plots.find((p) => p.id === next)?.name ?? '',
+      }),
+    };
+  }
+  if (fieldKey === 'crop') {
+    const plot = plots.find((p) => p.id === values[PLOT_KEY]);
+    const year = (kind.dateField ? (values[kind.dateField] ?? '') : '').slice(0, 4);
+    const crops = plot?.crops[year] ?? [];
+    if (crops.length === 0) return null;
+    const crop = values.crop ?? '';
+    const other = values[CROP_OTHER] === '1' || (crop !== '' && !crops.includes(crop));
+    return {
+      options: [
+        ...crops.map((c) => ({ value: c, label: c })),
+        { value: OTHER_CHOICE, label: 'Altra coltura (scrivila)' },
+      ],
+      value: other ? OTHER_CHOICE : crop,
+      other,
+      choose: (next) =>
+        next === OTHER_CHOICE
+          ? { ...values, [CROP_OTHER]: '1', crop: '' }
+          : { ...values, [CROP_OTHER]: '', crop: next },
+    };
+  }
+  return null;
+}
 
 /** A person of the organization: email, or a chat-only account. */
 export type SectorPerson = { id: string; label: string };
@@ -119,6 +196,8 @@ export type SectorRegisterPage = {
   canVoid?: boolean;
   /** Who may be named as the person to remind (all people for staff, oneself for a member). */
   people: SectorPerson[];
+  /** Fase 3D: the plots an entry may name; empty without «Terreni». Older APIs: none. */
+  plots?: SectorPlot[];
   /** Through a delegation: whose register it is and what the delegation allows. */
   delegation?: { grantorName: string; operations: string[]; validUntil: string };
   items: SectorRecord[];
@@ -198,6 +277,9 @@ export function formToData(
   }
   // No person sent clears it on the server.
   if (kind.notify && values[NOTIFY_KEY]) data[NOTIFY_KEY] = values[NOTIFY_KEY];
+  // A plot of the company, not one written by hand.
+  const plot = values[PLOT_KEY];
+  if (kind.plotLink && plot && plot !== OTHER_CHOICE) data[PLOT_KEY] = plot;
   return data;
 }
 
@@ -212,6 +294,10 @@ export function dataToForm(
     values[field.key] = asText(value);
   }
   if (kind.notify) values[NOTIFY_KEY] = asText(data[NOTIFY_KEY]);
+  if (kind.plotLink) {
+    values[PLOT_KEY] =
+      typeof data[PLOT_KEY] === 'string' ? data[PLOT_KEY] : data.plot ? OTHER_CHOICE : '';
+  }
   return values;
 }
 
