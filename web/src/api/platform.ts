@@ -222,6 +222,18 @@ export function describePlatformAction(row: PlatformAuditRow): string {
       return `Invitato il primo amministratore di ${org}`;
     case 'ORGANIZATION_SUSPENDED':
       return `Sospesa ${org}${row.details.reason ? `: ${row.details.reason}` : ''}`;
+    case 'PLANT_PRODUCT_CREATED':
+      return `Catalogo prodotti: aggiunto ${row.details.name ?? ''}`;
+    case 'PLANT_PRODUCT_UPDATED':
+      return `Catalogo prodotti: modificato ${row.details.name ?? ''} (da verificare di nuovo)`;
+    case 'PLANT_PRODUCT_ARCHIVED':
+      return `Catalogo prodotti: archiviato ${row.details.name ?? ''}`;
+    case 'PLANT_PRODUCT_LABEL_ADDED':
+      return `Catalogo prodotti: nuova etichetta di ${row.details.name ?? ''}`;
+    case 'PLANT_PRODUCTS_VERIFIED':
+      return 'Catalogo prodotti: prodotti segnati come verificati';
+    case 'PLANT_PRODUCTS_IMPORTED':
+      return 'Catalogo prodotti: import da file';
     case 'ORGANIZATION_REACTIVATED':
       return `Riattivata ${org}`;
     case 'ORGANIZATION_MODULES_CHANGED': {

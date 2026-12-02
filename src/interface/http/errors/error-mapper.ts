@@ -25,6 +25,7 @@ import {
   DuplicateDocumentError,
 } from '../../../core/documents/company-document.service.js';
 import { FeatureDisabledError } from '../../../core/features/features.js';
+import { ProductError } from '../../../core/field-book/products.js';
 import { ChannelLinkError } from '../../../core/identity/channel-link.service.js';
 import { ChatInviteError } from '../../../core/identity/chat-invite.service.js';
 import { InvitationError, LoginError } from '../../../core/identity/login.service.js';
@@ -104,6 +105,7 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
     err instanceof NetworkError ||
     err instanceof CommunicationError ||
     err instanceof LandError ||
+    err instanceof ProductError ||
     err instanceof AreaError ||
     err instanceof DelegationError ||
     err instanceof SectorRecordError ||

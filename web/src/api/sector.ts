@@ -29,7 +29,53 @@ export type SectorRecordKind = {
   notify?: string;
   /** Fase 3D: the entry may name a plot of the company, chosen from a list. */
   plotLink?: boolean;
+  /** Fase 4A-1: the entry may name a product of the catalog of these kinds. */
+  productLink?: readonly string[];
 };
+
+/** Fase 4A-1: the form value holding the product of the catalog (beside the declared fields). */
+export const PRODUCT_KEY = 'productId';
+
+/** A product to choose in an entry. */
+export type ProductChoice = {
+  id: string;
+  name: string;
+  registrationNumber: string | null;
+  kind: string;
+  verified: boolean;
+  own: boolean;
+};
+
+/** How a product is shown in the list: «Rame 35 (reg. 12345)», «… · non verificato». */
+export function productChoiceLabel(c: ProductChoice): string {
+  return `${c.name}${c.registrationNumber ? ` (reg. ${c.registrationNumber})` : ''}${
+    c.verified ? '' : ' · non verificato'
+  }`;
+}
+
+/**
+ * The form values after writing in «Prodotto»: a product of the list when the text is one of
+ * them (its name is kept), otherwise text written by hand (no product of the catalog).
+ */
+export function writeProduct(
+  values: Record<string, string>,
+  text: string,
+  choices: readonly ProductChoice[],
+): Record<string, string> {
+  const chosen = choices.find((c) => productChoiceLabel(c) === text);
+  return chosen
+    ? { ...values, product: chosen.name, [PRODUCT_KEY]: chosen.id }
+    : { ...values, product: text, [PRODUCT_KEY]: '' };
+}
+
+/** Where to look for products, for the channel of the register. */
+export function productChoicesPath(channel: SectorChannel, q: string, kinds: readonly string[]) {
+  const root =
+    typeof channel === 'object'
+      ? `/grants/${encodeURIComponent(channel.grantId)}/products`
+      : '/products';
+  return `${root}/choices?q=${encodeURIComponent(q)}&kinds=${kinds.join(',')}`;
+}
 
 /** Fase 3D: a plot an entry may name, with the crops of the plan per campaign (year). */
 export type SectorPlot = {
@@ -280,6 +326,8 @@ export function formToData(
   // A plot of the company, not one written by hand.
   const plot = values[PLOT_KEY];
   if (kind.plotLink && plot && plot !== OTHER_CHOICE) data[PLOT_KEY] = plot;
+  // A product of the catalog, not one written by hand.
+  if (kind.productLink && values[PRODUCT_KEY]) data[PRODUCT_KEY] = values[PRODUCT_KEY];
   return data;
 }
 
@@ -294,6 +342,9 @@ export function dataToForm(
     values[field.key] = asText(value);
   }
   if (kind.notify) values[NOTIFY_KEY] = asText(data[NOTIFY_KEY]);
+  if (kind.productLink) {
+    values[PRODUCT_KEY] = typeof data[PRODUCT_KEY] === 'string' ? data[PRODUCT_KEY] : '';
+  }
   if (kind.plotLink) {
     values[PLOT_KEY] =
       typeof data[PLOT_KEY] === 'string' ? data[PLOT_KEY] : data.plot ? OTHER_CHOICE : '';

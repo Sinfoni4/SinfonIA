@@ -76,14 +76,15 @@ type ParcelRow = {
   notes: string;
 };
 
-const headerKey = (h: string) =>
+export const headerKey = (h: string) =>
   h
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
 
-async function rowsOf(input: { fileName: string; content: Buffer }): Promise<string[][]> {
+/** The rows of a CSV or Excel file, as text (also for the catalog of products, Fase 4A-1). */
+export async function rowsOf(input: { fileName: string; content: Buffer }): Promise<string[][]> {
   if (input.content.length > MAX_FILE_BYTES)
     throw new LandError('File troppo grande (massimo 5 MB)');
   if (/\.xlsx$/i.test(input.fileName)) {

@@ -66,7 +66,10 @@ export type LandAnomaly =
       area: number;
       plotArea: number;
     }
-  | { kind: 'FIELD_BOOK_PLOT_ARCHIVED'; label: string; recordId: string; date: string };
+  | { kind: 'FIELD_BOOK_PLOT_ARCHIVED'; label: string; recordId: string; date: string }
+  // Fase 4A-1: products not chosen from the catalog, or not verified.
+  | { kind: 'FIELD_BOOK_PRODUCT_UNKNOWN'; label: string; recordId: string; product: string }
+  | { kind: 'FIELD_BOOK_PRODUCT_UNVERIFIED'; label: string; recordId: string; product: string };
 
 /** Fase 3B: how the company holds a parcel. */
 export type TenureKind = 'PROPRIETA' | 'AFFITTO' | 'COMODATO' | 'USUFRUTTO' | 'ENFITEUSI' | 'ALTRO';
@@ -202,6 +205,10 @@ export function describeAnomaly(a: LandAnomaly): string {
       return `Quaderno, ${a.label}: «${a.crop}» non risulta su ${a.plot} il ${italianDate(a.date)} nel piano colturale ${a.campaign}`;
     case 'FIELD_BOOK_AREA_OVER_PLOT':
       return `Quaderno, ${a.label}: superficie ${hectares(a.area)}, più dell'appezzamento (${hectares(a.plotArea)})`;
+    case 'FIELD_BOOK_PRODUCT_UNKNOWN':
+      return `Quaderno, ${a.label}: il prodotto «${a.product}» non è scelto dal catalogo`;
+    case 'FIELD_BOOK_PRODUCT_UNVERIFIED':
+      return `Quaderno, ${a.label}: il prodotto «${a.product}» non è verificato`;
     case 'FIELD_BOOK_PLOT_ARCHIVED':
       return `Quaderno, ${a.label}: l'appezzamento era già archiviato il ${italianDate(a.date)}`;
     case 'TENURE_OVER_SHARE':

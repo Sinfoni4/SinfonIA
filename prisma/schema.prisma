@@ -104,6 +104,7 @@ model Tenant {
   fieldPlots             FieldPlot[]
   landTenures            LandTenure[]
   cropPlans              CropPlan[]
+  plantProducts          PlantProduct[]
 
   @@map("tenant")
 }
@@ -1548,4 +1549,66 @@ model CropPlanVersion {
   @@unique([planId, version])
   @@index([orgId])
   @@map("crop_plan_version")
+}
+
+/// Fase 4A-1: what a product is.
+enum PlantProductKind {
+  FITOSANITARIO
+  CONCIME
+  ALTRO
+}
+
+/// Fase 4A-1: whether the platform checked a product against an authoritative source.
+enum ProductVerification {
+  UNVERIFIED
+  VERIFIED
+}
+
+/// Fase 4A-1 (QD-02): a product of the catalog of the platform (orgId null) or of one company. Only
+/// the platform verifies; a product of a company is never verified. Nothing is inferred from it
+/// (no authorized crops, doses or intervals): it holds what its labels say, with their source.
+model PlantProduct {
+  id                 String              @id @default(uuid()) @db.Uuid
+  orgId              String?             @map("org_id") @db.Uuid
+  registrationNumber String?             @map("registration_number")
+  name               String
+  holder             String?
+  formulation        String?
+  activeSubstances   String?             @map("active_substances")
+  kind               PlantProductKind
+  /// Where the data come from (an import, a person of the company…).
+  source             String?
+  verification       ProductVerification @default(UNVERIFIED)
+  verifiedAt         DateTime?           @map("verified_at")
+  verifiedBy         String?             @map("verified_by") @db.Uuid
+  createdBy          String?             @map("created_by") @db.Uuid
+  archivedAt         DateTime?           @map("archived_at")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at")
+
+  org    Tenant?             @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  labels PlantProductLabel[]
+
+  @@index([orgId, archivedAt])
+  @@index([registrationNumber])
+  @@map("plant_product")
+}
+
+/// Fase 4A-1: a version of the label of a product: from when it applies and where it is read.
+/// Never changed (trigger).
+model PlantProductLabel {
+  id        String    @id @default(uuid()) @db.Uuid
+  productId String    @map("product_id") @db.Uuid
+  version   Int
+  validFrom DateTime? @map("valid_from") @db.Date
+  /// A link or a reference to the label (e.g. the registration decree).
+  source    String
+  notes     String?
+  createdBy String?   @map("created_by") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  product PlantProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, version])
+  @@map("plant_product_label")
 }
