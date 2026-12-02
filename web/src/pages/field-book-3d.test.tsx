@@ -172,7 +172,7 @@ function api(role: 'ADMIN' | 'MEMBER', routes: Record<string, (c: Call) => Answe
       ok([
         {
           kind: 'FIELD_BOOK_CROP_NOT_IN_PLAN',
-          label: 'Rame · Soia del 2027-04-03',
+          label: 'Rame · Soia del 03/04/2027',
           recordId: 'r9',
           date: '2027-04-03',
           plot: 'Vigna alta',
@@ -327,7 +327,7 @@ describe('field book and land (Fase 3D)', () => {
     await user.click(await screen.findByRole('button', { name: 'Da verificare' }));
     expect(
       await screen.findByText(
-        'Quaderno, Rame · Soia del 2027-04-03: «Soia» non risulta su Vigna alta il 03/04/2027 nel piano colturale 2027',
+        'Quaderno, Rame · Soia del 03/04/2027: «Soia» non risulta su Vigna alta il 03/04/2027 nel piano colturale 2027',
       ),
     ).toBeTruthy();
     const list = await screen.findByRole('list', { name: 'Voci del quaderno da collegare' });

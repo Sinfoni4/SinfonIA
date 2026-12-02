@@ -183,7 +183,8 @@ export async function fieldBookChecks(db: PrismaLike, orgId: string): Promise<Fi
     const plotId = field(r.data, 'plotId') as string;
     const plotName = textOf(field(r.data, 'plot'));
     const date = r.occurredOn ? toIsoDate(r.occurredOn) : null;
-    const label = `${r.title}${date ? ` del ${date}` : ''}`;
+    // «Rame · Vite del 10/03/2027»: the date as people write it.
+    const label = `${r.title}${date ? ` del ${date.split('-').reverse().join('/')}` : ''}`;
     const gone = archivedOn.get(plotId);
     if (gone && r.occurredOn && gone <= r.occurredOn) {
       out.push({ kind: 'FIELD_BOOK_PLOT_ARCHIVED', label, recordId: r.id, date: date! });
