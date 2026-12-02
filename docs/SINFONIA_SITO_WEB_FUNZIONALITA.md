@@ -345,7 +345,21 @@ Da **non** scrivere finché non è deciso: certificazioni (ISO, ecc.), percentua
 8. **Pilota TerreFVG / Casi**: quando ci saranno riscontri reali.
 9. **Contatti / Demo**.
 
-**Schermate da preparare** (da staging, con dati dimostrativi): chat Telegram con un promemoria e una proposta di pratica; Mini App «Oggi»; Home dell'impresa; scadenzario; pagina Terreni con un titolo d'affitto e il piano colturale; comunicazione della rete con le letture; pagina delle deleghe.
+**Schermate già pronte** in `docs/sito-screenshots/`, fatte il 02/12/2026 sul server di prova locale con un'azienda di prova e dati inventati (nessun dato reale né indirizzo personale):
+
+| File | Che cosa mostra | Formato |
+|---|---|---|
+| `01-scadenze-computer.png` | Scadenzario con giorni mancanti, affidabilità e una scadenza nata da un contratto d'affitto («Dai terreni») | Computer, 2880×1800 |
+| `02-terreni-particelle-computer.png` | Particelle con superficie, appezzamenti e titolo in corso | Computer, 2880×1800 |
+| `03-terreni-titoli-computer.png` | Titoli di conduzione di una particella con il contratto dall'archivio | Computer, 2880×1800 |
+| `04-piano-colturale-computer.png` | Bozza del piano colturale 2027, coltura dell'anno prima, «Approva la versione 1» | Computer, 2880×1800 |
+| `05-archivio-computer.png` | Archivio dei documenti dell'impresa | Computer, 2880×1800 |
+| `06-scadenze-telefono.png` | Scadenzario da telefono | Telefono, 1170×2532 |
+| `07-piano-colturale-telefono.png` | Piano colturale da telefono, righe a schede | Telefono, 1170×2532 |
+
+Nella barra laterale compare l'indirizzo dell'account di prova (`prova3b.admin@sinfonia.test`): va bene così o si può ritagliare.
+
+**Schermate ancora da preparare**: chat Telegram con un promemoria e una proposta di pratica e Mini App «Oggi» (vanno fatte dal telefono, dentro Telegram); Home dell'impresa con pratiche in corso; comunicazione della rete con le letture; pagina delle deleghe.
 
 ---
 
