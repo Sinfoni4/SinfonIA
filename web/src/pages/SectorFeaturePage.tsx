@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState, type FormEvent } from 'react';
+import { Fragment, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 
 import { dashboardSectorFeatures, describeError, type Me } from '../api/client';
@@ -21,8 +21,10 @@ import {
   sectorFilePath,
   fileSizeLabel,
   type SectorExportFormat,
+  linkedChoice,
   NOTIFY_KEY,
   type SectorPerson,
+  type SectorPlot,
   type SectorChannel,
   reasonProblem,
   sectorVersionsPath,
@@ -294,6 +296,7 @@ function SectorRegister({
           featureId={featureId}
           kinds={kinds}
           people={register.people}
+          plots={register.plots ?? []}
           editing={editing}
           onDone={async () => {
             setEditing(null);
@@ -499,6 +502,7 @@ function EntryForm({
   featureId,
   kinds,
   people,
+  plots,
   editing,
   onDone,
   onCancel,
@@ -507,6 +511,8 @@ function EntryForm({
   featureId: string;
   kinds: readonly SectorRecordKind[];
   people: readonly SectorPerson[];
+  /** Fase 3D: the plots of the company, for the field book. */
+  plots: readonly SectorPlot[];
   editing: Exclude<Editing, null>;
   onDone: () => Promise<void>;
   onCancel: () => void;
@@ -588,14 +594,44 @@ function EntryForm({
         </Label>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        {kind.fields.map((field) => (
-          <FieldInput
-            key={field.key}
-            field={field}
-            value={values[field.key] ?? ''}
-            onChange={(v) => setValues((old) => ({ ...old, [field.key]: v }))}
-          />
-        ))}
+        {kind.fields.map((field) => {
+          const input = (
+            <FieldInput
+              key={field.key}
+              field={field}
+              value={values[field.key] ?? ''}
+              onChange={(v) => setValues((old) => ({ ...old, [field.key]: v }))}
+            />
+          );
+          // Fase 3D: plot and crop from the land and the crop plan, or written by hand.
+          const linked = linkedChoice(kind, field.key, plots, values);
+          if (!linked) return input;
+          return (
+            <Fragment key={field.key}>
+              <Label>
+                {`${field.label}${field.required ? ' *' : ''}`}
+                <NativeSelect
+                  value={linked.value}
+                  onChange={(e) => setValues(linked.choose(e.target.value))}
+                >
+                  <option value="">—</option>
+                  {linked.options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Label>
+              {linked.other && (
+                <FieldInput
+                  field={{ ...field, label: `${field.label} (scritto a mano)` }}
+                  value={values[field.key] ?? ''}
+                  onChange={(v) => setValues((old) => ({ ...old, [field.key]: v }))}
+                />
+              )}
+            </Fragment>
+          );
+        })}
         {kind.notify && people.length > 0 && (
           <Label>
             {kind.notify}

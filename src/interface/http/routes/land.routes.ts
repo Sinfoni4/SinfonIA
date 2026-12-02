@@ -14,12 +14,18 @@ import {
 import {
   addCropLine,
   approveCropPlan,
+  campaignOf,
   CROP_STARTS,
   getCropPlan,
   getCropPlanVersion,
   removeCropLine,
   updateCropLine,
 } from '../../../core/land/crop-plan.js';
+import {
+  areaSummary,
+  fieldBookChecks,
+  matchProposals,
+} from '../../../core/land/field-book-link.js';
 import { commitImport, previewImport, templateCsv } from '../../../core/land/land-import.js';
 import {
   archiveTenure,
@@ -43,7 +49,8 @@ import {
   updateParcel,
   updatePlot,
 } from '../../../core/land/land.service.js';
-import { requirePermission } from '../auth/guards.js';
+import { PLOT_KEY, SectorRecordService } from '../../../core/sector/sector-records.service.js';
+import { requirePermission, requirePrincipal } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
 
@@ -114,6 +121,7 @@ const CropLineBody = z
     notes: z.string().max(2000).nullable().optional(),
   })
   .strict();
+const MatchBody = z.object({ plotId: z.string().uuid() }).strict();
 const CloseBody = z.object({ to: z.string().max(10).optional() }).strict();
 const ImportBody = z
   .object({
@@ -136,7 +144,18 @@ type Context = {
   actorOrgId?: string;
   /** Fase 3B: which archive documents may be shown or chosen as the contract of a title. */
   documents: DocumentReach;
+  /** Fase 3D: whether the entries of the field book may be shown (their checks). */
+  fieldBook: boolean;
 };
+
+/** Whether a person of the company reads the whole field book (its checks name its entries). */
+function fieldBookReachOf(principal: Principal): boolean {
+  try {
+    return authorize(principal, 'field_book.read').scope === 'tenant';
+  } catch {
+    return false;
+  }
+}
 
 /** The archive documents a person of the company reaches (as in the archive itself). */
 function documentReachOf(principal: Principal): DocumentReach {
@@ -154,8 +173,12 @@ function documentReachOf(principal: Principal): DocumentReach {
  * with READ; changing needs `land.manage` or UPDATE. «Terreni» must be on for the company.
  * Fase 3B: the conduct titles of a parcel (`/parcels/:id/tenures`, `/tenures/:id`).
  * Fase 3C: the crop plan of a campaign (`/crop-plans/:campaign`), approved only by the company.
+ * Fase 3D: the areas of a campaign (`/area-summary/:campaign`), the checks of the field book with
+ * the anomalies, and the links of its old entries to a plot (`/land/field-book/matches`).
  */
 export const landRoutes: FastifyPluginCallback<LandRoutesDeps> = (app, deps, done) => {
+  // Fase 3D: the field book, to link its entries to a plot (no files, no reminders here).
+  const records = new SectorRecordService(deps.prisma);
   const own = async (req: FastifyRequest, write: boolean): Promise<Context> => {
     const grant = requirePermission(req, write ? 'land.manage' : 'land.read');
     // The land belongs to the whole company: changing it needs the organization-wide scope (a
@@ -166,6 +189,7 @@ export const landRoutes: FastifyPluginCallback<LandRoutesDeps> = (app, deps, don
       orgId: grant.principal.tenantId,
       userId: grant.principal.userId,
       documents: documentReachOf(grant.principal),
+      fieldBook: fieldBookReachOf(grant.principal),
     };
   };
   const delegated = async (req: FastifyRequest, write: boolean): Promise<Context> => {
@@ -198,6 +222,8 @@ export const landRoutes: FastifyPluginCallback<LandRoutesDeps> = (app, deps, don
       actorOrgId: grant.principal.tenantId,
       // A delegate sees the documents for the whole company when the delegation covers them.
       documents: access.documents ? 'organization' : 'none',
+      // The checks of the field book only when the delegation covers that register too.
+      fieldBook: access.registers.includes('field_book'),
     };
   };
 
@@ -367,6 +393,16 @@ export const landRoutes: FastifyPluginCallback<LandRoutesDeps> = (app, deps, don
       }
     });
 
+    app.get(`${r.prefix}/area-summary/:campaign`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        const { campaign } = CampaignParams.parse(req.params);
+        return reply.send(ok(await areaSummary(deps.prisma, c.orgId, campaignOf(campaign))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
     app.get(`${r.prefix}/crop-plans/:campaign`, { config: r.config }, async (req, reply) => {
       try {
         const c = await r.ctx(req, false);
@@ -427,7 +463,11 @@ export const landRoutes: FastifyPluginCallback<LandRoutesDeps> = (app, deps, don
     app.get(`${r.prefix}/anomalies`, { config: r.config }, async (req, reply) => {
       try {
         const c = await r.ctx(req, false);
-        return reply.send(ok(await landAnomalies(deps.prisma, c.orgId)));
+        const [land, book] = await Promise.all([
+          landAnomalies(deps.prisma, c.orgId),
+          c.fieldBook ? fieldBookChecks(deps.prisma, c.orgId) : Promise.resolve([]),
+        ]);
+        return reply.send(ok([...land, ...book]));
       } catch (err: unknown) {
         return sendError(reply, err);
       }
@@ -457,6 +497,50 @@ export const landRoutes: FastifyPluginCallback<LandRoutesDeps> = (app, deps, don
       },
     );
   }
+
+  // Fase 3D: entries of the field book without a plot, with the plot of the same name proposed;
+  // a person of the company confirms the link (a correction of the entry, in its history).
+  app.get(
+    '/land/field-book/matches',
+    { config: { permission: 'land.read' } },
+    async (req, reply) => {
+      try {
+        const c = await own(req, false);
+        return reply.send(ok(c.fieldBook ? await matchProposals(deps.prisma, c.orgId) : []));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.post(
+    '/land/field-book/matches/:id/confirm',
+    { config: { permission: 'land.manage' } },
+    async (req, reply) => {
+      try {
+        await own(req, true);
+        const { id } = IdParams.parse(req.params);
+        const { plotId } = MatchBody.parse(req.body);
+        const principal = requirePrincipal(req);
+        const current = await records.get(principal, {
+          feature: 'field_book',
+          channel: 'dashboard',
+          id,
+        });
+        const updated = await records.update(principal, {
+          feature: 'field_book',
+          channel: 'dashboard',
+          id,
+          data: { ...current.data, [PLOT_KEY]: plotId },
+          reason: 'Abbinamento all’appezzamento',
+          ...(current.version ? { expectedVersion: current.version } : {}),
+        });
+        return reply.send(ok({ id: updated.id, plot: updated.data.plot ?? null }));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
 
   // Fase 3C: only the company approves its crop plan, never through a delegation.
   app.post(

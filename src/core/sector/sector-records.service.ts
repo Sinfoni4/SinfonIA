@@ -19,6 +19,8 @@ import {
 import { authorize, type Grant, type Principal } from '../authz/authorization.service.js';
 import { daysUntil, parseIsoDate, toIsoDate, todayInRome } from '../compliance/compliance.dates.js';
 import { FeatureDisabledError, featureEnabled } from '../features/features.js';
+import { plotChoices, type PlotChoice } from '../land/field-book-link.js';
+import { LAND_FEATURE } from '../land/land.service.js';
 import { fieldListSchema } from '../modules/module.contract.js';
 
 import { registerTable, type RegisterExportFormat } from './sector-records.export.js';
@@ -116,6 +118,11 @@ export type SectorRegisterPage = {
    * staff, only themselves for a member; empty when no kind of entry names one.
    */
   people: SectorPerson[];
+  /**
+   * Fase 3D: the plots an entry may name, with their crops per campaign; empty when no kind links
+   * a plot or «Terreni» is off.
+   */
+  plots: PlotChoice[];
   items: SectorRecordView[];
   page: number;
   limit: number;
@@ -217,6 +224,8 @@ export function deadlineTitle(kind: SectorRecordKind, title: string): string {
 
 /** The key of the person to remind in the data of an entry, apart from the declared fields. */
 const NOTIFY_KEY = 'notify';
+/** Fase 3D: the plot of the company an entry is about (kinds with `plotLink`). */
+export const PLOT_KEY = 'plotId';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** How a person shows in a register: the email, or a chat-only account (no email of its own). */
@@ -247,8 +256,31 @@ function notifyOf(data: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
 
+/** The plot named by an entry, taken out of the data: only for kinds that link one, as an id. */
+function splitPlot(
+  kind: SectorRecordKind,
+  data: unknown,
+): { fields: unknown; plotId: string | null } {
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !(PLOT_KEY in data)) {
+    return { fields: data, plotId: null };
+  }
+  const { [PLOT_KEY]: raw, ...fields } = data as Record<string, unknown>;
+  if (raw === null || raw === undefined || raw === '') return { fields, plotId: null };
+  if (!kind.plotLink || typeof raw !== 'string' || !UUID.test(raw)) {
+    throw new SectorRecordError('Campo «Appezzamento» non valido');
+  }
+  return { fields, plotId: raw.toLowerCase() };
+}
+
+/** The plot named by stored data, if any. */
+export function plotIdOf(data: unknown): string | null {
+  const value = (data as Record<string, unknown> | null)?.[PLOT_KEY];
+  return typeof value === 'string' ? value : null;
+}
+
 function validate(kind: SectorRecordKind, input: unknown): Record<string, unknown> {
-  const { fields: data, notify } = splitNotify(kind, input);
+  const { fields: withoutPlot, plotId } = splitPlot(kind, input);
+  const { fields: data, notify } = splitNotify(kind, withoutPlot);
   const parsed = fieldListSchema(kind.fields).safeParse(data ?? {});
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -266,7 +298,11 @@ function validate(kind: SectorRecordKind, input: unknown): Record<string, unknow
       throw new SectorRecordError(`Campo «${label}»: data inesistente`);
     }
   }
-  return notify ? { ...parsed.data, [NOTIFY_KEY]: notify } : parsed.data;
+  return {
+    ...parsed.data,
+    ...(notify ? { [NOTIFY_KEY]: notify } : {}),
+    ...(plotId ? { [PLOT_KEY]: plotId } : {}),
+  };
 }
 
 /** The reason of a correction or a voiding: required, 3 to 500 characters. */
@@ -531,6 +567,7 @@ export class SectorRecordService {
         ? principal.delegation.operations.includes('DELETE')
         : canManage,
       people: await this.people(principal, input.feature, input.channel),
+      plots: await this.plots(principal, access),
       items: rows.map((r) => toView(r, access, today, labels)),
       page,
       limit,
@@ -554,6 +591,17 @@ export class SectorRecordService {
       select: { id: true, email: true },
     });
     return new Map(users.map((u) => [u.id, personLabel(u)]));
+  }
+
+  /** The plots an entry may name (see SectorRegisterPage.plots). */
+  private async plots(principal: Principal, access: Access): Promise<PlotChoice[]> {
+    if (!access.definition.records.some((k) => k.plotLink)) return [];
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: principal.tenantId },
+      select: { enabledFeatures: true },
+    });
+    if (!tenant?.enabledFeatures.includes(LAND_FEATURE)) return [];
+    return plotChoices(this.prisma, principal.tenantId);
   }
 
   /** Who the writer may name as the person to remind (see SectorRegisterPage.people). */
@@ -613,6 +661,32 @@ export class SectorRecordService {
     }
   }
 
+  /**
+   * Fase 3D: the plot named by an entry must be of the organization; its name is written in the
+   * field «Appezzamento» as it is that day. An archived plot only if it was archived after the
+   * date of the entry, or the entry already named it.
+   */
+  private async withPlot(
+    access: Access,
+    kind: SectorRecordKind,
+    data: Record<string, unknown>,
+    before: unknown,
+  ): Promise<Record<string, unknown>> {
+    const plotId = plotIdOf(data);
+    if (!plotId || !kind.plotLink) return data;
+    const plot = await this.prisma.fieldPlot.findFirst({
+      where: { id: plotId, orgId: access.grant.principal.tenantId },
+      select: { name: true, archivedAt: true },
+    });
+    if (!plot) throw new SectorRecordError('Appezzamento non trovato');
+    const day = dateOf(data, kind.dateField);
+    if (plot.archivedAt && plotIdOf(before) !== plotId && (!day || plot.archivedAt <= day)) {
+      throw new SectorRecordError('L’appezzamento è archiviato: scegline un altro');
+    }
+    const field = kind.fields.find((f) => f.key === 'plot');
+    return field ? { ...data, plot: plot.name.slice(0, field.maxLength ?? 200) } : data;
+  }
+
   private async canManage(principal: Principal, feature: string, channel: SectorChannel) {
     // Through a delegation: writing only when the delegation includes it.
     if (principal.delegation) {
@@ -657,7 +731,7 @@ export class SectorRecordService {
       input.channel,
     );
     const kind = kindOf(access, input.kind);
-    const data = validate(kind, input.data);
+    const data = await this.withPlot(access, kind, validate(kind, input.data), null);
     await this.checkNotify(access, data);
     const { deadlineId, id } = await withTransaction(this.prisma, async (tx) => {
       const row = await tx.sectorRecord.create({
@@ -720,7 +794,7 @@ export class SectorRecordService {
       throw conflict();
     }
     const kind = kindOf(access, existing.kind);
-    const data = validate(kind, input.data);
+    const data = await this.withPlot(access, kind, validate(kind, input.data), existing.data);
     const reason = reasonOf(input.reason, 'rettifica');
     if (canonical(data) === canonical(existing.data)) {
       throw new SectorRecordError('Nessuna modifica da registrare', 400, 'NO_CHANGE');

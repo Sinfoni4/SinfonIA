@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 
 import { describeError, miniAppSectorFeatures, type Me } from '../api/client';
@@ -14,8 +14,10 @@ import {
   type SectorRegisterPage,
   fileSizeLabel,
   sectorFilePath,
+  linkedChoice,
   NOTIFY_KEY,
   type SectorPerson,
+  type SectorPlot,
   reasonProblem,
   sectorVoidPath,
 } from '../api/sector';
@@ -114,6 +116,7 @@ function SectorRegisterScreen({ me, featureId }: { me: Me; featureId: string }) 
             featureId={featureId}
             kinds={register.kinds}
             people={register.people}
+            plots={register.plots ?? []}
             record={view.mode === 'edit' ? view.record : undefined}
             canManage={register.canManage}
             canVoid={register.canVoid ?? register.canManage}
@@ -202,6 +205,7 @@ function EntryForm({
   featureId,
   kinds,
   people,
+  plots,
   record,
   canManage,
   canVoid,
@@ -210,6 +214,8 @@ function EntryForm({
   featureId: string;
   kinds: readonly SectorRecordKind[];
   people: readonly SectorPerson[];
+  /** Fase 3D: the plots of the company, for the field book. */
+  plots: readonly SectorPlot[];
   record?: SectorRecord;
   canManage: boolean;
   canVoid: boolean;
@@ -297,6 +303,41 @@ function EntryForm({
         const value = values[field.key] ?? '';
         const set = (v: string) => setValues((old) => ({ ...old, [field.key]: v }));
         const label = `${field.label}${field.required ? ' *' : ''}`;
+        // Fase 3D: plot and crop from the land and the crop plan, or written by hand.
+        const linked = linkedChoice(kind, field.key, plots, values);
+        if (linked) {
+          return (
+            <Fragment key={field.key}>
+              <label>
+                {label}
+                <select
+                  value={linked.value}
+                  disabled={!canManage}
+                  onChange={(e) => setValues(linked.choose(e.target.value))}
+                >
+                  <option value="">—</option>
+                  {linked.options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {linked.other && (
+                <label>
+                  {`${field.label} (scritto a mano)`}
+                  <input
+                    type="text"
+                    maxLength={field.maxLength}
+                    value={value}
+                    readOnly={!canManage}
+                    onChange={(e) => set(e.target.value)}
+                  />
+                </label>
+              )}
+            </Fragment>
+          );
+        }
         return (
           <label key={field.key}>
             {label}

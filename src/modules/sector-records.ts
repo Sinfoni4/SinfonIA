@@ -37,6 +37,12 @@ export type SectorRecordKind = {
    * among their deadlines. Stored as `notify` (a user id) beside the declared fields.
    */
   notify?: string;
+  /**
+   * Fase 3D: the entry may name a plot of the company (`plotId`, beside the declared fields): its
+   * name is then written in the field `plot` as it is that day, and the crop is checked against
+   * the crop plan.
+   */
+  plotLink?: boolean;
 };
 
 const NOTIFY = 'Persona da avvisare in SinfonIA';
@@ -80,6 +86,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
   {
     kind: 'treatment',
     label: 'Trattamento fitosanitario',
+    plotLink: true,
     titleFields: ['product', 'crop'],
     dateField: 'date',
     units: { quantity: 'unit' },
@@ -112,6 +119,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
   {
     kind: 'fertilization',
     label: 'Concimazione',
+    plotLink: true,
     titleFields: ['product', 'crop'],
     dateField: 'date',
     units: { quantity: 'unit' },
@@ -136,6 +144,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
   {
     kind: 'harvest',
     label: 'Raccolta',
+    plotLink: true,
     titleFields: ['crop', 'plot'],
     dateField: 'date',
     units: { quantity: 'unit' },
