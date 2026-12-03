@@ -20,6 +20,7 @@ import {
   DelegatedPracticesPage,
   DelegationsPage,
 } from './pages/DelegationPages';
+import { EquipmentPage } from './pages/EquipmentPage';
 import { ExportPage } from './pages/ExportPage';
 import { HomePage } from './pages/HomePage';
 import { InvitationPage } from './pages/InvitationPage';
@@ -87,6 +88,7 @@ export function App() {
         <Route path="deleghe/:grantId/terreni" element={<DelegatedLandPage />} />
         <Route path="terreni" element={<LandPage me={me} />} />
         <Route path="prodotti" element={<ProductsPage me={me} />} />
+        <Route path="attrezzature" element={<EquipmentPage me={me} />} />
         <Route path="deleghe/:grantId/archivio/:documentId" element={<DelegatedArchivePage />} />
         <Route
           path="deleghe/:grantId/registri/:featureId"

@@ -14,6 +14,7 @@ import {
   productChoiceLabel,
   productChoicesPath,
   reasonProblem,
+  registryChoice,
   sectorFilePath,
   sectorPath,
   sectorRecordsQuery,
@@ -122,6 +123,7 @@ function SectorRegisterScreen({ me, featureId }: { me: Me; featureId: string }) 
             kinds={register.kinds}
             people={register.people}
             plots={register.plots ?? []}
+            registry={{ operators: register.operators, equipment: register.equipment }}
             record={view.mode === 'edit' ? view.record : undefined}
             canManage={register.canManage}
             canVoid={register.canVoid ?? register.canManage}
@@ -263,6 +265,7 @@ function EntryForm({
   kinds,
   people,
   plots,
+  registry,
   record,
   canManage,
   canVoid,
@@ -273,6 +276,10 @@ function EntryForm({
   people: readonly SectorPerson[];
   /** Fase 3D: the plots of the company, for the field book. */
   plots: readonly SectorPlot[];
+  registry: {
+    operators?: SectorRegisterPage['operators'];
+    equipment?: SectorRegisterPage['equipment'];
+  };
   record?: SectorRecord;
   canManage: boolean;
   canVoid: boolean;
@@ -373,8 +380,11 @@ function EntryForm({
             />
           );
         }
-        // Fase 3D: plot and crop from the land and the crop plan, or written by hand.
-        const linked = linkedChoice(kind, field.key, plots, values);
+        // Fase 3D: plot and crop from the land and the crop plan; Fase 4A-2: operator and
+        // equipment of the company; or written by hand.
+        const linked =
+          registryChoice(kind, field.key, registry, values) ??
+          linkedChoice(kind, field.key, plots, values);
         if (linked) {
           return (
             <Fragment key={field.key}>

@@ -45,7 +45,11 @@ type Desired = {
   verifiedBy: string | null;
 };
 
-type Link = { companyDocumentId: string } | { practiceId: string } | { landTenureId: string };
+type Link =
+  | { companyDocumentId: string }
+  | { practiceId: string }
+  | { landTenureId: string }
+  | { equipmentId: string };
 
 export type SyncOutcome = 'created' | 'updated' | 'closed' | 'unchanged';
 
@@ -64,7 +68,7 @@ async function syncLinked(
   const existing = await db.complianceDeadline.findUnique({
     where: link as { companyDocumentId: string } & { practiceId: string } & {
       landTenureId: string;
-    },
+    } & { equipmentId: string },
     select: {
       id: true,
       tenantId: true,
@@ -78,7 +82,13 @@ async function syncLinked(
   });
   if (existing && existing.tenantId !== tenantId) return 'unchanged';
   const source =
-    'companyDocumentId' in link ? 'document' : 'practiceId' in link ? 'practice' : 'tenure';
+    'companyDocumentId' in link
+      ? 'document'
+      : 'practiceId' in link
+        ? 'practice'
+        : 'landTenureId' in link
+          ? 'tenure'
+          : 'equipment';
 
   if (!desired) {
     if (!existing || existing.status !== 'OPEN') return 'unchanged';
@@ -277,6 +287,41 @@ export async function syncTenureDeadline(
   );
 }
 
+/**
+ * Fase 4A-2: brings the deadline of the functional check of a piece of equipment in step with it.
+ * Archived, or without a date, it has no deadline.
+ */
+export async function syncEquipmentDeadline(
+  db: PrismaLike,
+  input: { orgId: string; equipmentId: string; now?: Date; actorUserId?: string | null },
+): Promise<SyncOutcome> {
+  const equipment = await db.fieldEquipment.findFirst({
+    where: { id: input.equipmentId, orgId: input.orgId },
+    select: { name: true, functionalCheckDue: true, archivedAt: true },
+  });
+  const desired: Desired | null =
+    equipment && equipment.functionalCheckDue && !equipment.archivedAt
+      ? {
+          tenantId: input.orgId,
+          title: clip(`Controllo funzionale: ${equipment.name}`),
+          category: 'ALTRO',
+          dueDate: equipment.functionalCheckDue,
+          // A date written by a person from the last check.
+          certainty: 'CONFIRMED',
+          userId: null,
+          verifiedBy: null,
+        }
+      : null;
+  return syncLinked(
+    db,
+    { equipmentId: input.equipmentId },
+    input.orgId,
+    desired,
+    input.now ?? new Date(),
+    input.actorUserId ?? null,
+  );
+}
+
 /** The «termine di presentazione» of a practice, when it has one (an ISO date). */
 export function practiceDueDate(payload: unknown): Date | null {
   const value = readPracticePayload(payload).fields.dueDate;
@@ -334,13 +379,15 @@ export async function reconcileLinkedDeadlines(
         { companyDocumentId: { not: null } },
         { practiceId: { not: null } },
         { landTenureId: { not: null } },
+        { equipmentId: { not: null } },
       ],
     },
-    select: { companyDocumentId: true, practiceId: true, landTenureId: true },
+    select: { companyDocumentId: true, practiceId: true, landTenureId: true, equipmentId: true },
   });
   const docs = new Set(linked.map((l) => l.companyDocumentId).filter((x): x is string => !!x));
   const practices = new Set(linked.map((l) => l.practiceId).filter((x): x is string => !!x));
   const tenures = new Set(linked.map((l) => l.landTenureId).filter((x): x is string => !!x));
+  const equipment = new Set(linked.map((l) => l.equipmentId).filter((x): x is string => !!x));
 
   const withExpiry = await db.companyDocument.findMany({
     where: { orgId: tenantId, expiresOn: { not: null }, archivedAt: null },
@@ -372,6 +419,14 @@ export async function reconcileLinkedDeadlines(
   }
   for (const practiceId of practices) {
     counts[await syncPracticeDeadline(db, { tenantId, practiceId, now })]++;
+  }
+  const withCheck = await db.fieldEquipment.findMany({
+    where: { orgId: tenantId, functionalCheckDue: { not: null }, archivedAt: null },
+    select: { id: true },
+  });
+  for (const e of withCheck) equipment.add(e.id);
+  for (const equipmentId of equipment) {
+    counts[await syncEquipmentDeadline(db, { orgId: tenantId, equipmentId, now })]++;
   }
   return counts;
 }

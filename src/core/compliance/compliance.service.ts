@@ -99,7 +99,7 @@ export type ComplianceDeadlineView = {
 };
 
 export type DeadlineSource = {
-  kind: 'document' | 'practice' | 'register' | 'tenure';
+  kind: 'document' | 'practice' | 'register' | 'tenure' | 'equipment';
   id: string;
 };
 
@@ -108,6 +108,7 @@ function sourceOf(row: ComplianceDeadlineDTO): DeadlineSource | null {
   if (row.practiceId) return { kind: 'practice', id: row.practiceId };
   if (row.sectorRecordId) return { kind: 'register', id: row.sectorRecordId };
   if (row.landTenureId) return { kind: 'tenure', id: row.landTenureId };
+  if (row.equipmentId) return { kind: 'equipment', id: row.equipmentId };
   return null;
 }
 

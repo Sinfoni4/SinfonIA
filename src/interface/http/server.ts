@@ -24,6 +24,7 @@ import { communicationRoutes } from './routes/communications.routes.js';
 import { complianceRoutes } from './routes/compliance.routes.js';
 import { delegationRoutes } from './routes/delegation.routes.js';
 import { documentRoutes } from './routes/document.routes.js';
+import { equipmentRoutes } from './routes/equipment.routes.js';
 import { landRoutes } from './routes/land.routes.js';
 import { membersRoutes } from './routes/members.routes.js';
 import { networkRoutes } from './routes/network.routes.js';
@@ -233,6 +234,7 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
     void app.register(communicationRoutes, { prisma: deps.prisma });
     void app.register(landRoutes, { prisma: deps.prisma });
     void app.register(productRoutes, { prisma: deps.prisma });
+    void app.register(equipmentRoutes, { prisma: deps.prisma });
     void app.register(sectorRoutes, {
       prisma: deps.prisma,
       ...(deps.complianceService ? { complianceService: deps.complianceService } : {}),
