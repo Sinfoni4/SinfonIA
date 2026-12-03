@@ -154,6 +154,14 @@ export function coversLand(scope: unknown): boolean {
   return Array.isArray(types) && types.includes(LAND_TYPE);
 }
 
+/** Fase 5A: the CAP campaigns of the grantor (read, or read and change). */
+const PAC_TYPE = 'pac';
+
+export function coversPac(scope: unknown): boolean {
+  const types = (scope as { types?: unknown } | null)?.types;
+  return Array.isArray(types) && types.includes(PAC_TYPE);
+}
+
 export function coversDocuments(scope: unknown): boolean {
   const types = (scope as { types?: unknown } | null)?.types;
   return Array.isArray(types) && types.includes(DOCUMENTS_TYPE);
@@ -190,6 +198,8 @@ export type IssuedGrant = {
   documents: boolean;
   /** Whether the land of the grantor is covered (Fase 3A). */
   land: boolean;
+  /** Whether the CAP campaigns of the grantor are covered (Fase 5A). */
+  pac: boolean;
   validFrom: Date;
   validUntil: Date;
   state: GrantState;
@@ -232,6 +242,7 @@ function toIssued(g: GrantRow, now: Date): IssuedGrant {
     profile: coversProfile(g.scope),
     documents: coversDocuments(g.scope),
     land: coversLand(g.scope),
+    pac: coversPac(g.scope),
     validFrom: g.validFrom,
     validUntil: g.validUntil,
     state: grantState(g, now),
@@ -276,6 +287,8 @@ export async function issueGrant(
     documents?: boolean;
     /** Whether the land of the grantor is covered too (Fase 3A). */
     land?: boolean;
+    /** Whether the CAP campaigns of the grantor are covered too (Fase 5A). */
+    pac?: boolean;
   },
 ): Promise<{ id: string }> {
   const operations = checkDelegation(input.operations, input.validUntil);
@@ -343,6 +356,7 @@ export async function issueGrant(
             ...(input.profile ? [PROFILE_TYPE] : []),
             ...(input.documents ? [DOCUMENTS_TYPE] : []),
             ...(input.land ? [LAND_TYPE] : []),
+            ...(input.pac ? [PAC_TYPE] : []),
           ],
         },
         operations,
@@ -517,6 +531,8 @@ export type ReceivedGrant = {
   documents: boolean;
   /** Whether the land of the grantor is covered (Fase 3A). */
   land: boolean;
+  /** Whether the CAP campaigns of the grantor are covered (Fase 5A). */
+  pac: boolean;
   validUntil: Date;
   state: GrantState;
   /** Whether the person asking can use it now. */
@@ -555,6 +571,7 @@ export async function listReceivedGrants(
       profile: coversProfile(g.scope),
       documents: coversDocuments(g.scope),
       land: coversLand(g.scope),
+      pac: coversPac(g.scope),
       validUntil: g.validUntil,
       state,
       usable,
@@ -646,6 +663,8 @@ export type DelegatedAccess = {
   documents: boolean;
   /** Whether it covers the land of the grantor (Fase 3A). */
   land: boolean;
+  /** Whether it covers the CAP campaigns of the grantor (Fase 5A). */
+  pac: boolean;
   validUntil: Date;
 };
 
@@ -706,6 +725,7 @@ export async function resolveDelegatedAccess(
     profile: coversProfile(grant.scope),
     documents: coversDocuments(grant.scope),
     land: coversLand(grant.scope),
+    pac: coversPac(grant.scope),
     validUntil: grant.validUntil,
   };
 }

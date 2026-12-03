@@ -1,0 +1,462 @@
+import { z } from 'zod';
+
+import {
+  authorize,
+  PermissionDeniedError,
+  permits,
+  type Principal,
+} from '../../../core/authz/authorization.service.js';
+import {
+  auditDelegatedUse,
+  DelegationError,
+  resolveDelegatedAccess,
+} from '../../../core/delegation/delegation.service.js';
+import { listPlots } from '../../../core/land/land.service.js';
+import {
+  addIntervention,
+  addSurfaces,
+  changeState,
+  createCampaign,
+  cropPlanProposals,
+  getCampaign,
+  listCampaigns,
+  PAC_REQUEST_STATUSES,
+  PAC_STATES,
+  removeIntervention,
+  removeSurface,
+  updateCampaign,
+  updateIntervention,
+  type PacReach,
+} from '../../../core/pac/pac-campaign.service.js';
+import {
+  archivePlatformIntervention,
+  createCompanyIntervention,
+  createPlatformIntervention,
+  interventionChoices,
+  listPlatformInterventions,
+  PAC_INTERVENTION_TYPES,
+  requirePac,
+  updatePlatformIntervention,
+  verifyPlatformInterventions,
+} from '../../../core/pac/pac-interventions.js';
+import { requirePermission, requirePlatform } from '../auth/guards.js';
+import { mapErrorToHttp } from '../errors/error-mapper.js';
+import { fail, ok } from '../errors/http.errors.js';
+
+import type {
+  GrantOperation,
+  PacCampaignState,
+  PacInterventionType,
+  PacRequestStatus,
+  PrismaClient,
+} from '@prisma/client';
+import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
+
+export type PacRoutesDeps = { prisma: PrismaClient };
+
+const IdParams = z.object({ id: z.string().uuid() });
+const GrantParams = z.object({ grantId: z.string().uuid() });
+const GrantIdParams = z.object({ grantId: z.string().uuid(), id: z.string().uuid() });
+const CampaignBody = z
+  .object({
+    year: z.number().int(),
+    payingAgency: z.string().max(200).nullable().optional(),
+    notes: z.string().max(2000).nullable().optional(),
+  })
+  .strict();
+const CampaignPatch = z
+  .object({
+    payingAgency: z.string().max(200).nullable().optional(),
+    notes: z.string().max(2000).nullable().optional(),
+  })
+  .strict();
+const StateBody = z
+  .object({
+    to: z.enum(PAC_STATES as [PacCampaignState, ...PacCampaignState[]]),
+    reason: z.string().max(2000).nullable().optional(),
+    documentId: z.string().uuid().nullable().optional(),
+  })
+  .strict();
+const RequestStatus = z.enum(PAC_REQUEST_STATUSES as [PacRequestStatus, ...PacRequestStatus[]]);
+const InterventionLineBody = z
+  .object({
+    interventionId: z.string().uuid(),
+    status: RequestStatus.optional(),
+    notes: z.string().max(2000).nullable().optional(),
+  })
+  .strict();
+const InterventionLinePatch = z
+  .object({
+    status: RequestStatus.optional(),
+    notes: z.string().max(2000).nullable().optional(),
+  })
+  .strict();
+const SurfacesBody = z
+  .object({
+    items: z
+      .array(
+        z
+          .object({
+            plotId: z.string().uuid(),
+            crop: z.string().max(200).nullable().optional(),
+            area: z.number().int(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(200),
+  })
+  .strict();
+const InterventionBody = z
+  .object({
+    code: z.string().max(100),
+    name: z.string().max(400),
+    type: z.enum(PAC_INTERVENTION_TYPES as [PacInterventionType, ...PacInterventionType[]]),
+    fromYear: z.number().int().nullable().optional(),
+    toYear: z.number().int().nullable().optional(),
+    sourceUrl: z.string().max(1000).nullable().optional(),
+    notes: z.string().max(2000).nullable().optional(),
+  })
+  .strict();
+const ChoicesQuery = z.object({
+  year: z.coerce.number().int().optional(),
+  q: z.string().max(100).optional(),
+});
+const PlatformListQuery = z.object({
+  archived: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+});
+const VerifyBody = z.object({ ids: z.array(z.string().uuid()).min(1).max(500) }).strict();
+
+function sendError(reply: FastifyReply, err: unknown) {
+  const mapped = mapErrorToHttp(err);
+  return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+}
+
+type Context = {
+  orgId: string;
+  userId: string;
+  actorOrgId?: string;
+  reach: PacReach;
+};
+
+/** The archive documents and the practices a person of the company reaches (as elsewhere). */
+function reachOf(principal: Principal): PacReach {
+  let documents: PacReach['documents'] = 'none';
+  try {
+    if (authorize(principal, 'document.read').scope === 'tenant') {
+      documents = permits(principal, 'document.confidential') ? 'all' : 'organization';
+    }
+  } catch {
+    documents = 'none';
+  }
+  let practices = false;
+  try {
+    practices = authorize(principal, 'practice.read').scope === 'tenant';
+  } catch {
+    practices = false;
+  }
+  return { documents, practices };
+}
+
+/**
+ * Fase 5A: the CAP campaigns of a company (`/pac/...`) and, through a delegation that covers
+ * them, of the company that gave it (`/grants/:grantId/pac/...`). Reading needs
+ * `pac_campaign.read` or a delegation with READ; changing needs `pac_campaign.manage` for the whole
+ * company or UPDATE. «Campagne PAC» must be on for the company.
+ * The catalog of the interventions is kept by the platform (`/platform/pac-interventions`).
+ */
+export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done) => {
+  const own = async (req: FastifyRequest, write: boolean): Promise<Context> => {
+    const grant = requirePermission(req, write ? 'pac_campaign.manage' : 'pac_campaign.read');
+    // The campaign belongs to the whole company: changing it needs the organization-wide scope.
+    if (write && grant.scope !== 'tenant') throw new PermissionDeniedError('pac_campaign.manage');
+    await requirePac(deps.prisma, grant.principal.tenantId);
+    return {
+      orgId: grant.principal.tenantId,
+      userId: grant.principal.userId,
+      reach: reachOf(grant.principal),
+    };
+  };
+  const delegated = async (req: FastifyRequest, write: boolean): Promise<Context> => {
+    const { grantId } = GrantParams.parse(req.params);
+    const grant = requirePermission(req, 'grant.use');
+    const operation: GrantOperation = write ? 'UPDATE' : 'READ';
+    const access = await resolveDelegatedAccess(deps.prisma, {
+      grantId,
+      userId: grant.principal.userId,
+      currentOrgId: grant.principal.tenantId,
+      operation,
+    });
+    if (!access.pac) {
+      throw new DelegationError(
+        'Le campagne PAC non sono comprese nella delega',
+        403,
+        'PAC_NOT_DELEGATED',
+      );
+    }
+    await requirePac(deps.prisma, access.grantorOrgId);
+    await auditDelegatedUse(
+      deps.prisma,
+      access,
+      grant.principal.userId,
+      write ? 'pac.update' : 'pac',
+    );
+    return {
+      orgId: access.grantorOrgId,
+      userId: grant.principal.userId,
+      actorOrgId: grant.principal.tenantId,
+      reach: {
+        // A delegate sees the documents for the whole company when the delegation covers them.
+        documents: access.documents ? 'organization' : 'none',
+        // Every delegation covers the practices.
+        practices: true,
+      },
+    };
+  };
+
+  const routes: Array<{
+    prefix: string;
+    config: { permission: 'pac_campaign.read' | 'grant.use' };
+    configWrite: { permission: 'pac_campaign.manage' | 'grant.use' };
+    ctx: (req: FastifyRequest, write: boolean) => Promise<Context>;
+    idOf: (req: FastifyRequest) => string;
+  }> = [
+    {
+      prefix: '/pac',
+      config: { permission: 'pac_campaign.read' },
+      configWrite: { permission: 'pac_campaign.manage' },
+      ctx: own,
+      idOf: (req) => IdParams.parse(req.params).id,
+    },
+    {
+      prefix: '/grants/:grantId/pac',
+      config: { permission: 'grant.use' },
+      configWrite: { permission: 'grant.use' },
+      ctx: delegated,
+      idOf: (req) => GrantIdParams.parse(req.params).id,
+    },
+  ];
+
+  for (const r of routes) {
+    app.get(`${r.prefix}/campaigns`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        return reply.send(ok(await listCampaigns(deps.prisma, c.orgId)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/campaigns`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        const body = CampaignBody.parse(req.body);
+        return reply.status(201).send(ok(await createCampaign(deps.prisma, c, body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/campaigns/:id`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        return reply.send(ok(await getCampaign(deps.prisma, c.orgId, r.idOf(req), c.reach)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.patch(`${r.prefix}/campaigns/:id`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        const body = CampaignPatch.parse(req.body);
+        return reply.send(ok(await updateCampaign(deps.prisma, c, r.idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/campaigns/:id/state`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        const body = StateBody.parse(req.body);
+        return reply.send(ok(await changeState(deps.prisma, c, r.idOf(req), body, c.reach)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/campaigns/:id/crop-plan`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        return reply.send(ok(await cropPlanProposals(deps.prisma, c.orgId, r.idOf(req))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(
+      `${r.prefix}/campaigns/:id/interventions`,
+      { config: r.configWrite },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          const body = InterventionLineBody.parse(req.body);
+          return reply
+            .status(201)
+            .send(ok(await addIntervention(deps.prisma, c, r.idOf(req), body)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+
+    app.patch(
+      `${r.prefix}/campaign-interventions/:id`,
+      { config: r.configWrite },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          const body = InterventionLinePatch.parse(req.body);
+          return reply.send(ok(await updateIntervention(deps.prisma, c, r.idOf(req), body)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+
+    app.delete(
+      `${r.prefix}/campaign-interventions/:id`,
+      { config: r.configWrite },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          return reply.send(ok(await removeIntervention(deps.prisma, c, r.idOf(req))));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+
+    app.post(
+      `${r.prefix}/campaign-interventions/:id/surfaces`,
+      { config: r.configWrite },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          const body = SurfacesBody.parse(req.body);
+          return reply
+            .status(201)
+            .send(ok(await addSurfaces(deps.prisma, c, r.idOf(req), body.items)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+
+    app.delete(`${r.prefix}/surfaces/:id`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        return reply.send(ok(await removeSurface(deps.prisma, c, r.idOf(req))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    // The plots in use, to choose the surfaces from (a delegate may not have the land).
+    app.get(`${r.prefix}/plots`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        const plots = await listPlots(deps.prisma, c.orgId);
+        return reply.send(ok(plots.map((p) => ({ id: p.id, name: p.name, area: p.area }))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/interventions`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        const q = ChoicesQuery.parse(req.query);
+        return reply.send(ok(await interventionChoices(deps.prisma, c.orgId, q)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/interventions`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        const body = InterventionBody.parse(req.body);
+        return reply.status(201).send(ok(await createCompanyIntervention(deps.prisma, c, body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+  }
+
+  done();
+};
+
+/** Fase 5A: the catalog of the interventions of the CAP, kept by the platform from the console. */
+export const platformPacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done) => {
+  const platform = { config: { permission: 'platform' as const } };
+
+  app.get('/platform/pac-interventions', platform, async (req, reply) => {
+    try {
+      requirePlatform(req);
+      const q = PlatformListQuery.parse(req.query);
+      return reply.send(ok(await listPlatformInterventions(deps.prisma, q)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/platform/pac-interventions', platform, async (req, reply) => {
+    try {
+      const { userId } = requirePlatform(req);
+      const body = InterventionBody.parse(req.body);
+      return reply
+        .status(201)
+        .send(ok(await createPlatformIntervention(deps.prisma, { userId }, body)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.patch('/platform/pac-interventions/:id', platform, async (req, reply) => {
+    try {
+      requirePlatform(req);
+      const { id } = IdParams.parse(req.params);
+      const body = InterventionBody.parse(req.body);
+      return reply.send(ok(await updatePlatformIntervention(deps.prisma, id, body)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/platform/pac-interventions/:id/archive', platform, async (req, reply) => {
+    try {
+      requirePlatform(req);
+      const { id } = IdParams.parse(req.params);
+      return reply.send(ok(await archivePlatformIntervention(deps.prisma, id)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/platform/pac-interventions/verify', platform, async (req, reply) => {
+    try {
+      const { userId } = requirePlatform(req);
+      const { ids } = VerifyBody.parse(req.body);
+      return reply.send(ok(await verifyPlatformInterventions(deps.prisma, { userId }, ids)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  done();
+};

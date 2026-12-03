@@ -76,7 +76,7 @@ export const AGRI_CATALOG: AgriCatalog = {
       title: 'Fascicolo PAC e rapporti con CAA',
       description:
         'Checklist per campagna, scadenze, anomalie e dossier da condividere con il CAA.',
-      features: ['cap_file'],
+      features: ['cap_file', 'pac_campaign'],
       technical: 'IN_TESTING',
       compliance: 'NOT_VERIFIED',
       limits: 'Fascicolo di supporto: non sostituisce il SIAN né presenta domande.',

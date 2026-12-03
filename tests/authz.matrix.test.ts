@@ -33,6 +33,9 @@ const SECTOR_FUNCTIONS = [
   // Fase 3A: «Terreni». In the catalog like the registers; the land routes also require the
   // organization-wide scope to change it, so a member only reads (tests/land-3a.test.ts).
   'land',
+  // Fase 5A: «Campagne PAC», a page of its own like «Terreni»: a member only reads
+  // (tests/pac-campaign-5a.test.ts).
+  'pac_campaign',
   'grants',
   'business_startup',
   'waste_records',
