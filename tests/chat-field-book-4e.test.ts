@@ -84,7 +84,7 @@ function port(): Omit<FieldBookPort, 'save'> & { save: Mock<FieldBookPort['save'
       ),
     save: vi
       .fn<FieldBookPort['save']>()
-      .mockResolvedValue({ title: 'Rame 20 · Vite', state: 'IN_REVIEW', reasons: [] }),
+      .mockResolvedValue({ id: 'r-1', title: 'Rame 20 · Vite', state: 'IN_REVIEW', reasons: [] }),
   };
 }
 
@@ -322,7 +322,12 @@ describe.runIf(Boolean(DATABASE_URL))('the field book in chat (Fase 4E-1) with P
       draft: false,
       via: 'telegram',
     });
-    expect(saved).toEqual({ title: `Aratura · Campo ${run}`, state: 'IN_REVIEW', reasons: [] });
+    expect(saved).toEqual({
+      id: expect.any(String) as string,
+      title: `Aratura · Campo ${run}`,
+      state: 'IN_REVIEW',
+      reasons: [],
+    });
     const version = await prisma.sectorRecordVersion.findFirst({
       where: { orgId: actor.tenantId },
       select: { channel: true },

@@ -76,6 +76,7 @@ model Tenant {
   sectorRecords          SectorRecord[]
   sectorAttachments      SectorRecordAttachment[]
   sectorVersions         SectorRecordVersion[]
+  fieldBookProposals     FieldBookProposal[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
   documents              CompanyDocument[]
@@ -1055,6 +1056,7 @@ model SectorRecord {
   deadline    ComplianceDeadline?
   attachments SectorRecordAttachment[]
   versions    SectorRecordVersion[]
+  proposals   FieldBookProposal[]
   /// Fase 4A-2: the operators whose licence this entry is.
   operators   FieldOperator[]
 
@@ -1130,6 +1132,40 @@ model SectorRecordAttachment {
   @@index([recordId])
   @@index([orgId])
   @@map("sector_record_attachment")
+}
+
+/// Fase 4E-2 (QD-10): what the AI proposed for an entry of the field book written in chat, per
+/// field with its confidence and source, and whether the person kept it. Written once, never
+/// changed (trigger, and the application role has SELECT and INSERT only). The text read is not
+/// kept: only its SHA-256.
+model FieldBookProposal {
+  id            String   @id @default(uuid()) @db.Uuid
+  orgId         String   @map("org_id") @db.Uuid
+  userId        String?  @map("user_id") @db.Uuid
+  /// The entry saved with it; null when the person cancelled.
+  recordId      String?  @map("record_id") @db.Uuid
+  kind          String
+  /// text: a sentence written in chat; label: the photo of a label, read with OCR.
+  source        String
+  /// telegram, whatsapp, app.
+  via           String
+  provider      String
+  model         String
+  /// Mean OCR confidence 0-100 of the photo; null for a sentence.
+  ocrConfidence Int?     @map("ocr_confidence")
+  inputHash     String   @map("input_hash")
+  /// [{ field, value, confidence, kept }]
+  fields        Json
+  /// saved, draft, cancelled.
+  outcome       String
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  org    Tenant        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  record SectorRecord? @relation(fields: [recordId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
+  @@index([recordId])
+  @@map("field_book_proposal")
 }
 
 /// Fase 1C: who wrote a version of a company profile: the company itself or a delegate.

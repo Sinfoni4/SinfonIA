@@ -791,13 +791,25 @@ export class ConversationService {
 
     // Fase 4E-1: the field book step by step. A new entry starts with «quaderno» or «nuovo
     // trattamento»; while one is in progress, text answers it, and a command closes it.
+    const downloadRef = this.channel.downloadRef;
+    const flowCtx: FieldBookContext = {
+      actor,
+      tenantName: tenant.name,
+      via: this.channel.name,
+      ...(this.channel.miniAppUrl ? { miniAppUrl: this.channel.miniAppUrl } : {}),
+      ...(downloadRef ? { download: (ref: string) => downloadRef(ref)() } : {}),
+    };
+    // Fase 4E-2: a photo sent while an entry is in progress is the label of its product.
+    if (
+      this.fieldBookFlow &&
+      message.file &&
+      (message.file.fileSize === undefined ||
+        message.file.fileSize <= (this.channel.maxDownloadBytes ?? Infinity)) &&
+      (await this.fieldBookFlow.photo(flowCtx, message.file, reply))
+    ) {
+      return;
+    }
     if (this.fieldBookFlow && !message.file) {
-      const flowCtx: FieldBookContext = {
-        actor,
-        tenantName: tenant.name,
-        via: this.channel.name,
-        ...(this.channel.miniAppUrl ? { miniAppUrl: this.channel.miniAppUrl } : {}),
-      };
       const start = fieldBookStart(trimmed);
       if (start) {
         await this.fieldBookFlow.start(flowCtx, start.kind, reply);

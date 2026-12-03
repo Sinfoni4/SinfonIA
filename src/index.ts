@@ -3,6 +3,7 @@ import path from 'node:path';
 import { ContextService } from './ai/context/context.service.js';
 import { DecisionEngine } from './ai/decision/decision.engine.js';
 import { ExecutorService } from './ai/execution/executor.service.js';
+import { FieldBookExtractor } from './ai/field-book/field-book-extractor.js';
 import { InterpreterService } from './ai/interpreter/interpreter.service.js';
 import { NormalizerService } from './ai/normalization/normalizer.service.js';
 import { defaultDocumentOcrService } from './ai/ocr/document-ocr.service.js';
@@ -361,6 +362,12 @@ async function main() {
           complianceService.sendDueReminders(input),
         storage: storageService,
         maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
+      }),
+      // Fase 4E-2: the AI proposes the fields from a sentence or a label (read on the server).
+      new FieldBookExtractor({
+        llm,
+        trace: (record) => tracer.record(record),
+        readImage: (content) => defaultDocumentOcrService.readPhoto(content),
       }),
     ),
     memory: conversationMemory,
