@@ -19,6 +19,7 @@ import {
 import { authorize, type Grant, type Principal } from '../authz/authorization.service.js';
 import { daysUntil, parseIsoDate, toIsoDate, todayInRome } from '../compliance/compliance.dates.js';
 import { FeatureDisabledError, featureEnabled } from '../features/features.js';
+import { registryChoices, registryForEntry } from '../field-book/equipment-operators.js';
 import { productForEntry } from '../field-book/products.js';
 import { plotChoices, type PlotChoice } from '../land/field-book-link.js';
 import { LAND_FEATURE } from '../land/land.service.js';
@@ -124,6 +125,9 @@ export type SectorRegisterPage = {
    * a plot or «Terreni» is off.
    */
   plots: PlotChoice[];
+  /** Fase 4A-2: the operators and equipment an entry may name; empty when no kind links them. */
+  operators: Array<{ id: string; name: string }>;
+  equipment: Array<{ id: string; name: string }>;
   items: SectorRecordView[];
   page: number;
   limit: number;
@@ -230,6 +234,9 @@ export const PLOT_KEY = 'plotId';
 /** Fase 4A-1: the product of the catalog an entry names, and its registration number that day. */
 export const PRODUCT_KEY = 'productId';
 export const PRODUCT_REG_KEY = 'productRegistration';
+/** Fase 4A-2: the operator and the equipment of the company an entry names. */
+export const OPERATOR_KEY = 'operatorId';
+export const EQUIPMENT_KEY = 'equipmentId';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** How a person shows in a register: the email, or a chat-only account (no email of its own). */
@@ -298,6 +305,40 @@ function splitProduct(
   return { fields, productId: raw.toLowerCase() };
 }
 
+/** The operator and the equipment named by an entry, taken out of the data, as ids. */
+function splitRegistry(
+  kind: SectorRecordKind,
+  data: unknown,
+): { fields: unknown; operatorId: string | null; equipmentId: string | null } {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return { fields: data, operatorId: null, equipmentId: null };
+  }
+  const fields = { ...(data as Record<string, unknown>) };
+  const ids: Record<string, string | null> = {};
+  for (const [key, label] of [
+    [OPERATOR_KEY, 'Operatore'],
+    [EQUIPMENT_KEY, 'Attrezzatura'],
+  ] as const) {
+    const raw = fields[key];
+    delete fields[key];
+    if (raw === null || raw === undefined || raw === '') {
+      ids[key] = null;
+      continue;
+    }
+    if (!kind.registryLink || typeof raw !== 'string' || !UUID.test(raw)) {
+      throw new SectorRecordError(`Campo «${label}» non valido`);
+    }
+    ids[key] = raw.toLowerCase();
+  }
+  return { fields, operatorId: ids[OPERATOR_KEY], equipmentId: ids[EQUIPMENT_KEY] };
+}
+
+/** The operator or equipment named by stored data, if any. */
+function registryIdOf(data: unknown, key: string): string | null {
+  const value = (data as Record<string, unknown> | null)?.[key];
+  return typeof value === 'string' ? value : null;
+}
+
 /** The product named by stored data, if any. */
 export function productIdOf(data: unknown): string | null {
   const value = (data as Record<string, unknown> | null)?.[PRODUCT_KEY];
@@ -311,7 +352,8 @@ export function plotIdOf(data: unknown): string | null {
 }
 
 function validate(kind: SectorRecordKind, input: unknown): Record<string, unknown> {
-  const { fields: withoutProduct, productId } = splitProduct(kind, input);
+  const { fields: withoutRegistry, operatorId, equipmentId } = splitRegistry(kind, input);
+  const { fields: withoutProduct, productId } = splitProduct(kind, withoutRegistry);
   const { fields: withoutPlot, plotId } = splitPlot(kind, withoutProduct);
   const { fields: data, notify } = splitNotify(kind, withoutPlot);
   const parsed = fieldListSchema(kind.fields).safeParse(data ?? {});
@@ -336,6 +378,8 @@ function validate(kind: SectorRecordKind, input: unknown): Record<string, unknow
     ...(notify ? { [NOTIFY_KEY]: notify } : {}),
     ...(plotId ? { [PLOT_KEY]: plotId } : {}),
     ...(productId ? { [PRODUCT_KEY]: productId } : {}),
+    ...(operatorId ? { [OPERATOR_KEY]: operatorId } : {}),
+    ...(equipmentId ? { [EQUIPMENT_KEY]: equipmentId } : {}),
   };
 }
 
@@ -602,6 +646,9 @@ export class SectorRecordService {
         : canManage,
       people: await this.people(principal, input.feature, input.channel),
       plots: await this.plots(principal, access),
+      ...(access.definition.records.some((k) => k.registryLink)
+        ? await registryChoices(this.prisma, principal.tenantId)
+        : { operators: [], equipment: [] }),
       items: rows.map((r) => toView(r, access, today, labels)),
       page,
       limit,
@@ -751,6 +798,39 @@ export class SectorRecordService {
     };
   }
 
+  /**
+   * Fase 4A-2: the operator and the equipment named by an entry must be of the organization; their
+   * names are written in the fields as they are that day. Archived ones only if the entry already
+   * named them.
+   */
+  private async withRegistry(
+    access: Access,
+    kind: SectorRecordKind,
+    data: Record<string, unknown>,
+    before: unknown,
+  ): Promise<Record<string, unknown>> {
+    if (!kind.registryLink) return data;
+    let out = data;
+    for (const [key, what, field, label] of [
+      [OPERATOR_KEY, 'operator', 'operator', 'Operatore'],
+      [EQUIPMENT_KEY, 'equipment', 'equipment', 'Attrezzatura'],
+    ] as const) {
+      const id = registryIdOf(out, key);
+      if (!id) continue;
+      const found = await registryForEntry(
+        this.prisma,
+        access.grant.principal.tenantId,
+        what,
+        id,
+        registryIdOf(before, key) === id,
+      );
+      if (!found) throw new SectorRecordError(`${label} non trovato tra quelli dell’azienda`);
+      const def = kind.fields.find((f) => f.key === field);
+      if (def) out = { ...out, [field]: found.name.slice(0, def.maxLength ?? 200) };
+    }
+    return out;
+  }
+
   private async canManage(principal: Principal, feature: string, channel: SectorChannel) {
     // Through a delegation: writing only when the delegation includes it.
     if (principal.delegation) {
@@ -795,10 +875,15 @@ export class SectorRecordService {
       input.channel,
     );
     const kind = kindOf(access, input.kind);
-    const data = await this.withProduct(
+    const data = await this.withRegistry(
       access,
       kind,
-      await this.withPlot(access, kind, validate(kind, input.data), null),
+      await this.withProduct(
+        access,
+        kind,
+        await this.withPlot(access, kind, validate(kind, input.data), null),
+        null,
+      ),
       null,
     );
     await this.checkNotify(access, data);
@@ -863,10 +948,15 @@ export class SectorRecordService {
       throw conflict();
     }
     const kind = kindOf(access, existing.kind);
-    const data = await this.withProduct(
+    const data = await this.withRegistry(
       access,
       kind,
-      await this.withPlot(access, kind, validate(kind, input.data), existing.data),
+      await this.withProduct(
+        access,
+        kind,
+        await this.withPlot(access, kind, validate(kind, input.data), existing.data),
+        existing.data,
+      ),
       existing.data,
     );
     const reason = reasonOf(input.reason, 'rettifica');

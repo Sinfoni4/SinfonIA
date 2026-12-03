@@ -49,6 +49,12 @@ export type SectorRecordKind = {
    * they are that day.
    */
   productLink?: readonly PlantProductKind[];
+  /**
+   * Fase 4A-2: the entry may name an operator and a piece of equipment of the company
+   * (`operatorId`, `equipmentId`, beside the fields): their names are written in the fields
+   * `operator` and `equipment` as they are that day.
+   */
+  registryLink?: boolean;
 };
 
 const NOTIFY = 'Persona da avvisare in SinfonIA';
@@ -94,6 +100,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
     label: 'Trattamento fitosanitario',
     plotLink: true,
     productLink: ['FITOSANITARIO', 'ALTRO'],
+    registryLink: true,
     titleFields: ['product', 'crop'],
     dateField: 'date',
     units: { quantity: 'unit' },
@@ -120,6 +127,8 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
       AREA,
       { key: 'target', label: 'Avversità', type: 'text', maxLength: 160 },
       { key: 'operator', label: 'Operatore', type: 'text', maxLength: 120 },
+      // Fase 4A-2: the sprayer or machine used, from the equipment of the company.
+      { key: 'equipment', label: 'Attrezzatura', type: 'text', maxLength: 120 },
       NOTES,
     ],
   },

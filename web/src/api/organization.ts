@@ -214,6 +214,12 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'PLANT_PRODUCT_UPDATED',
       'PLANT_PRODUCT_ARCHIVED',
       'PLANT_PRODUCT_LABEL_ADDED',
+      'FIELD_EQUIPMENT_CREATED',
+      'FIELD_EQUIPMENT_UPDATED',
+      'FIELD_EQUIPMENT_ARCHIVED',
+      'FIELD_OPERATOR_CREATED',
+      'FIELD_OPERATOR_UPDATED',
+      'FIELD_OPERATOR_ARCHIVED',
     ],
   },
   // Fase 2D: communications of networks to their companies.
@@ -510,6 +516,18 @@ export function describeEvent(event: AuditEvent): string {
       return `Appezzamento archiviato: ${String(d.name ?? '')}${via}`;
     case 'FIELD_PLOT_LINKED':
       return `${String(d.parcel ?? 'Particella')} nell'appezzamento «${String(d.name ?? '')}» (${String(d.area ?? '')}) dal ${String(d.dueDate ?? '')}${via}`;
+    case 'FIELD_EQUIPMENT_CREATED':
+      return `Attrezzatura aggiunta: ${String(d.name ?? '')}${via}`;
+    case 'FIELD_EQUIPMENT_UPDATED':
+      return `Attrezzatura modificata: ${String(d.name ?? '')}${via}`;
+    case 'FIELD_EQUIPMENT_ARCHIVED':
+      return `Attrezzatura archiviata: ${String(d.name ?? '')}${via}`;
+    case 'FIELD_OPERATOR_CREATED':
+      return `Operatore aggiunto: ${String(d.name ?? '')}${via}`;
+    case 'FIELD_OPERATOR_UPDATED':
+      return `Operatore modificato: ${String(d.name ?? '')}${via}`;
+    case 'FIELD_OPERATOR_ARCHIVED':
+      return `Operatore archiviato: ${String(d.name ?? '')}${via}`;
     case 'PLANT_PRODUCT_CREATED':
       return `Prodotto aggiunto: ${String(d.name ?? '')}${via}`;
     case 'PLANT_PRODUCT_UPDATED':

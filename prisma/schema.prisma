@@ -105,6 +105,8 @@ model Tenant {
   landTenures            LandTenure[]
   cropPlans              CropPlan[]
   plantProducts          PlantProduct[]
+  fieldEquipment         FieldEquipment[]
+  fieldOperators         FieldOperator[]
 
   @@map("tenant")
 }
@@ -435,9 +437,12 @@ model ComplianceDeadline {
   practiceId        String? @unique @map("practice_id") @db.Uuid
   /// Fase 3B: the conduct title (lease, loan for use…) whose end it follows, if any.
   landTenureId      String? @unique @map("land_tenure_id") @db.Uuid
+  /// Fase 4A-2: the equipment whose functional check it follows, if any.
+  equipmentId       String? @unique @map("equipment_id") @db.Uuid
 
   tenant          Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   landTenure      LandTenure?          @relation(fields: [landTenureId], references: [id], onDelete: Cascade)
+  equipment       FieldEquipment?      @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
   user            User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   sectorRecord    SectorRecord?        @relation(fields: [sectorRecordId], references: [id], onDelete: Cascade)
   companyDocument CompanyDocument?     @relation(fields: [companyDocumentId], references: [id], onDelete: Cascade)
@@ -1040,6 +1045,8 @@ model SectorRecord {
   deadline    ComplianceDeadline?
   attachments SectorRecordAttachment[]
   versions    SectorRecordVersion[]
+  /// Fase 4A-2: the operators whose licence this entry is.
+  operators   FieldOperator[]
 
   @@index([orgId, feature, occurredOn])
   @@index([orgId, feature, createdBy])
@@ -1611,4 +1618,57 @@ model PlantProductLabel {
 
   @@unique([productId, version])
   @@map("plant_product_label")
+}
+
+/// Fase 4A-2: what a piece of equipment is.
+enum EquipmentKind {
+  IRRORATRICE
+  TRATTRICE
+  SPANDICONCIME
+  ALTRO
+}
+
+/// Fase 4A-2 (QD-02): equipment of a company for the field book; the due date of its functional
+/// check is a deadline linked to it. Archived, never deleted.
+model FieldEquipment {
+  id                 String        @id @default(uuid()) @db.Uuid
+  orgId              String        @map("org_id") @db.Uuid
+  name               String
+  kind               EquipmentKind
+  /// Plate or serial number, as written.
+  identifier         String?
+  functionalCheckDue DateTime?     @map("functional_check_due") @db.Date
+  notes              String?
+  createdBy          String?       @map("created_by") @db.Uuid
+  archivedAt         DateTime?     @map("archived_at")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @default(now()) @updatedAt @map("updated_at")
+
+  org      Tenant              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  deadline ComplianceDeadline?
+
+  @@index([orgId, archivedAt])
+  @@map("field_equipment")
+}
+
+/// Fase 4A-2 (QD-02): a person who works the fields (treatments), with their licence: an entry of
+/// the register «Abilitazioni e patentini» of the company. Archived, never deleted.
+model FieldOperator {
+  id              String    @id @default(uuid()) @db.Uuid
+  orgId           String    @map("org_id") @db.Uuid
+  name            String
+  /// The person of the organization in SinfonIA, if they have an account.
+  userId          String?   @map("user_id") @db.Uuid
+  licenseRecordId String?   @map("license_record_id") @db.Uuid
+  notes           String?
+  createdBy       String?   @map("created_by") @db.Uuid
+  archivedAt      DateTime? @map("archived_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  org           Tenant        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  licenseRecord SectorRecord? @relation(fields: [licenseRecordId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, archivedAt])
+  @@map("field_operator")
 }

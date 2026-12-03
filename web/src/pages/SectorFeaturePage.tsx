@@ -16,6 +16,7 @@ import {
   productChoiceLabel,
   productChoicesPath,
   reasonProblem,
+  registryChoice,
   saveBlob,
   sectorExportPath,
   sectorFilePath,
@@ -278,8 +279,9 @@ function SectorRegister({
           {register && <p className="m-0 text-muted-foreground">{register.feature.description}</p>}
           {/* Fase 4A-1: the products to choose in the entries of the field book. */}
           {featureId === 'field_book' && channel === 'dashboard' && (
-            <p className="m-0">
+            <p className="m-0 flex gap-3">
               <Link to="/prodotti">Prodotti del quaderno</Link>
+              <Link to="/attrezzature">Attrezzature e operatori</Link>
             </p>
           )}
         </div>
@@ -308,6 +310,7 @@ function SectorRegister({
           kinds={kinds}
           people={register.people}
           plots={register.plots ?? []}
+          registry={{ operators: register.operators, equipment: register.equipment }}
           editing={editing}
           onDone={async () => {
             setEditing(null);
@@ -514,6 +517,7 @@ function EntryForm({
   kinds,
   people,
   plots,
+  registry,
   editing,
   onDone,
   onCancel,
@@ -524,6 +528,11 @@ function EntryForm({
   people: readonly SectorPerson[];
   /** Fase 3D: the plots of the company, for the field book. */
   plots: readonly SectorPlot[];
+  /** Fase 4A-2: the operators and equipment of the company, for the treatments. */
+  registry: {
+    operators?: SectorRegisterPage['operators'];
+    equipment?: SectorRegisterPage['equipment'];
+  };
   editing: Exclude<Editing, null>;
   onDone: () => Promise<void>;
   onCancel: () => void;
@@ -627,8 +636,11 @@ function EntryForm({
               />
             );
           }
-          // Fase 3D: plot and crop from the land and the crop plan, or written by hand.
-          const linked = linkedChoice(kind, field.key, plots, values);
+          // Fase 3D: plot and crop from the land and the crop plan; Fase 4A-2: operator and
+          // equipment of the company; or written by hand.
+          const linked =
+            registryChoice(kind, field.key, registry, values) ??
+            linkedChoice(kind, field.key, plots, values);
           if (!linked) return input;
           return (
             <Fragment key={field.key}>

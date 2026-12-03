@@ -23,7 +23,7 @@ export type Deadline = {
 };
 
 export type DeadlineSource = {
-  kind: 'document' | 'practice' | 'register' | 'tenure';
+  kind: 'document' | 'practice' | 'register' | 'tenure' | 'equipment';
   id: string;
 };
 
@@ -38,6 +38,8 @@ export function sourceLink(source: DeadlineSource): { label: string; to: string 
       return { label: 'Da una voce di registro', to: null };
     case 'tenure':
       return { label: 'Dai terreni', to: '/terreni' };
+    case 'equipment':
+      return { label: 'Dalle attrezzature', to: '/attrezzature' };
   }
 }
 

@@ -69,7 +69,23 @@ export type LandAnomaly =
   | { kind: 'FIELD_BOOK_PLOT_ARCHIVED'; label: string; recordId: string; date: string }
   // Fase 4A-1: products not chosen from the catalog, or not verified.
   | { kind: 'FIELD_BOOK_PRODUCT_UNKNOWN'; label: string; recordId: string; product: string }
-  | { kind: 'FIELD_BOOK_PRODUCT_UNVERIFIED'; label: string; recordId: string; product: string };
+  | { kind: 'FIELD_BOOK_PRODUCT_UNVERIFIED'; label: string; recordId: string; product: string }
+  // Fase 4A-2: operators and equipment of the treatments.
+  | { kind: 'FIELD_BOOK_OPERATOR_UNKNOWN'; label: string; recordId: string; operator: string }
+  | {
+      kind: 'FIELD_BOOK_OPERATOR_LICENSE';
+      label: string;
+      recordId: string;
+      operator: string;
+      expiresOn: string | null;
+    }
+  | {
+      kind: 'FIELD_BOOK_EQUIPMENT_CHECK';
+      label: string;
+      recordId: string;
+      equipment: string;
+      due: string;
+    };
 
 /** Fase 3B: how the company holds a parcel. */
 export type TenureKind = 'PROPRIETA' | 'AFFITTO' | 'COMODATO' | 'USUFRUTTO' | 'ENFITEUSI' | 'ALTRO';
@@ -209,6 +225,14 @@ export function describeAnomaly(a: LandAnomaly): string {
       return `Quaderno, ${a.label}: il prodotto «${a.product}» non è scelto dal catalogo`;
     case 'FIELD_BOOK_PRODUCT_UNVERIFIED':
       return `Quaderno, ${a.label}: il prodotto «${a.product}» non è verificato`;
+    case 'FIELD_BOOK_OPERATOR_UNKNOWN':
+      return `Quaderno, ${a.label}: l'operatore «${a.operator}» non è scelto tra quelli dell'azienda`;
+    case 'FIELD_BOOK_OPERATOR_LICENSE':
+      return a.expiresOn
+        ? `Quaderno, ${a.label}: il patentino di ${a.operator} era scaduto il ${italianDate(a.expiresOn)}`
+        : `Quaderno, ${a.label}: ${a.operator} non ha un patentino collegato`;
+    case 'FIELD_BOOK_EQUIPMENT_CHECK':
+      return `Quaderno, ${a.label}: il controllo funzionale di ${a.equipment} era scaduto il ${italianDate(a.due)}`;
     case 'FIELD_BOOK_PLOT_ARCHIVED':
       return `Quaderno, ${a.label}: l'appezzamento era già archiviato il ${italianDate(a.date)}`;
     case 'TENURE_OVER_SHARE':

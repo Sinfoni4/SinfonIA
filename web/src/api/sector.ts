@@ -31,7 +31,50 @@ export type SectorRecordKind = {
   plotLink?: boolean;
   /** Fase 4A-1: the entry may name a product of the catalog of these kinds. */
   productLink?: readonly string[];
+  /** Fase 4A-2: the entry may name an operator and a piece of equipment of the company. */
+  registryLink?: boolean;
 };
+
+/** Fase 4A-2: the form values holding the operator and the equipment of the company. */
+export const OPERATOR_KEY = 'operatorId';
+export const EQUIPMENT_KEY = 'equipmentId';
+const REGISTRY_FIELDS: Record<string, { key: string; other: string }> = {
+  operator: { key: OPERATOR_KEY, other: 'Altro operatore (scrivilo)' },
+  equipment: { key: EQUIPMENT_KEY, other: 'Altra attrezzatura (scrivila)' },
+};
+
+/**
+ * Fase 4A-2: «Operatore» and «Attrezzatura» from those of the company, with «Altro» to write them
+ * by hand; null when the field is written as usual.
+ */
+export function registryChoice(
+  kind: SectorRecordKind,
+  fieldKey: string,
+  lists: {
+    operators?: readonly { id: string; name: string }[];
+    equipment?: readonly { id: string; name: string }[];
+  },
+  values: Record<string, string>,
+): LinkedChoice | null {
+  const def = REGISTRY_FIELDS[fieldKey];
+  if (!kind.registryLink || !def) return null;
+  const items = (fieldKey === 'operator' ? lists.operators : lists.equipment) ?? [];
+  if (items.length === 0) return null;
+  const value = values[def.key] ?? (values[fieldKey] ? OTHER_CHOICE : '');
+  return {
+    options: [
+      ...items.map((i) => ({ value: i.id, label: i.name })),
+      { value: OTHER_CHOICE, label: def.other },
+    ],
+    value,
+    other: value === OTHER_CHOICE,
+    choose: (next) => ({
+      ...values,
+      [def.key]: next,
+      [fieldKey]: items.find((i) => i.id === next)?.name ?? '',
+    }),
+  };
+}
 
 /** Fase 4A-1: the form value holding the product of the catalog (beside the declared fields). */
 export const PRODUCT_KEY = 'productId';
@@ -244,6 +287,9 @@ export type SectorRegisterPage = {
   people: SectorPerson[];
   /** Fase 3D: the plots an entry may name; empty without «Terreni». Older APIs: none. */
   plots?: SectorPlot[];
+  /** Fase 4A-2: the operators and the equipment an entry may name. Older APIs: none. */
+  operators?: Array<{ id: string; name: string }>;
+  equipment?: Array<{ id: string; name: string }>;
   /** Through a delegation: whose register it is and what the delegation allows. */
   delegation?: { grantorName: string; operations: string[]; validUntil: string };
   items: SectorRecord[];
@@ -328,6 +374,11 @@ export function formToData(
   if (kind.plotLink && plot && plot !== OTHER_CHOICE) data[PLOT_KEY] = plot;
   // A product of the catalog, not one written by hand.
   if (kind.productLink && values[PRODUCT_KEY]) data[PRODUCT_KEY] = values[PRODUCT_KEY];
+  // An operator or a piece of equipment of the company, not written by hand.
+  for (const key of [OPERATOR_KEY, EQUIPMENT_KEY]) {
+    const id = values[key];
+    if (kind.registryLink && id && id !== OTHER_CHOICE) data[key] = id;
+  }
   return data;
 }
 
@@ -344,6 +395,14 @@ export function dataToForm(
   if (kind.notify) values[NOTIFY_KEY] = asText(data[NOTIFY_KEY]);
   if (kind.productLink) {
     values[PRODUCT_KEY] = typeof data[PRODUCT_KEY] === 'string' ? data[PRODUCT_KEY] : '';
+  }
+  if (kind.registryLink) {
+    for (const [key, field] of [
+      [OPERATOR_KEY, 'operator'],
+      [EQUIPMENT_KEY, 'equipment'],
+    ] as const) {
+      values[key] = typeof data[key] === 'string' ? data[key] : data[field] ? OTHER_CHOICE : '';
+    }
   }
   if (kind.plotLink) {
     values[PLOT_KEY] =

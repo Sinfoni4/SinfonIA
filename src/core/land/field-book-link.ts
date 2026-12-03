@@ -134,7 +134,89 @@ export type FieldBookCheck =
   /** Fase 4A-1: the product is written by hand, not chosen from the catalog. */
   | { kind: 'FIELD_BOOK_PRODUCT_UNKNOWN'; label: string; recordId: string; product: string }
   /** Fase 4A-1: the product is not verified (of the company, or not yet checked). */
-  | { kind: 'FIELD_BOOK_PRODUCT_UNVERIFIED'; label: string; recordId: string; product: string };
+  | { kind: 'FIELD_BOOK_PRODUCT_UNVERIFIED'; label: string; recordId: string; product: string }
+  /** Fase 4A-2: the operator of a treatment is written by hand. */
+  | { kind: 'FIELD_BOOK_OPERATOR_UNKNOWN'; label: string; recordId: string; operator: string }
+  /** Fase 4A-2: the operator has no licence, or it had expired on the day of the treatment. */
+  | {
+      kind: 'FIELD_BOOK_OPERATOR_LICENSE';
+      label: string;
+      recordId: string;
+      operator: string;
+      expiresOn: string | null;
+    }
+  /** Fase 4A-2: the functional check of the equipment had expired on the day of the treatment. */
+  | {
+      kind: 'FIELD_BOOK_EQUIPMENT_CHECK';
+      label: string;
+      recordId: string;
+      equipment: string;
+      due: string;
+    };
+
+/** Fase 4A-2: operators and equipment of the treatments. */
+async function registryChecks(db: PrismaLike, rows: EntryRow[]): Promise<FieldBookCheck[]> {
+  const treatments = rows.filter((r) => r.kind === 'treatment');
+  const ids = (key: string) => [
+    ...new Set(
+      treatments.map((r) => field(r.data, key)).filter((v): v is string => typeof v === 'string'),
+    ),
+  ];
+  const [operators, equipment] = await Promise.all([
+    db.fieldOperator.findMany({
+      where: { id: { in: ids('operatorId') } },
+      select: { id: true, licenseRecord: { select: { dueDate: true, voidedAt: true } } },
+    }),
+    db.fieldEquipment.findMany({
+      where: { id: { in: ids('equipmentId') } },
+      select: { id: true, functionalCheckDue: true },
+    }),
+  ]);
+  const operatorOf = new Map(operators.map((o) => [o.id, o]));
+  const equipmentOf = new Map(equipment.map((e) => [e.id, e]));
+  const out: FieldBookCheck[] = [];
+  for (const r of treatments) {
+    const date = r.occurredOn ? toIsoDate(r.occurredOn) : null;
+    const label = entryLabel(r);
+    const operatorName = textOf(field(r.data, 'operator'));
+    const operatorId = field(r.data, 'operatorId');
+    if (typeof operatorId !== 'string') {
+      if (operatorName) {
+        out.push({
+          kind: 'FIELD_BOOK_OPERATOR_UNKNOWN',
+          label,
+          recordId: r.id,
+          operator: operatorName,
+        });
+      }
+    } else {
+      const license = operatorOf.get(operatorId)?.licenseRecord;
+      const expiresOn = license?.dueDate ? toIsoDate(license.dueDate) : null;
+      if (!license || license.voidedAt || (date && expiresOn && expiresOn < date)) {
+        out.push({
+          kind: 'FIELD_BOOK_OPERATOR_LICENSE',
+          label,
+          recordId: r.id,
+          operator: operatorName,
+          expiresOn: license && !license.voidedAt ? expiresOn : null,
+        });
+      }
+    }
+    const equipmentId = field(r.data, 'equipmentId');
+    const due =
+      typeof equipmentId === 'string' ? equipmentOf.get(equipmentId)?.functionalCheckDue : null;
+    if (date && due && toIsoDate(due) < date) {
+      out.push({
+        kind: 'FIELD_BOOK_EQUIPMENT_CHECK',
+        label,
+        recordId: r.id,
+        equipment: textOf(field(r.data, 'equipment')),
+        due: toIsoDate(due),
+      });
+    }
+  }
+  return out;
+}
 
 /** The kinds of entry that name a product (Fase 4A-1). */
 const PRODUCT_KINDS = ['treatment', 'fertilization'];
@@ -217,7 +299,7 @@ function textOf(value: unknown): string {
 /** The checks of the field book against the land and the crop plan. */
 export async function fieldBookChecks(db: PrismaLike, orgId: string): Promise<FieldBookCheck[]> {
   const all = await fieldBookEntries(db, orgId);
-  const products = await productChecks(db, all);
+  const products = [...(await productChecks(db, all)), ...(await registryChecks(db, all))];
   const rows = all.filter((r) => typeof field(r.data, 'plotId') === 'string');
   if (rows.length === 0) return products;
   const campaigns = [
