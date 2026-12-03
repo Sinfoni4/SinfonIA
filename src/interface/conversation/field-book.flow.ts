@@ -3,7 +3,23 @@ import { randomUUID } from 'node:crypto';
 import { todayInRome } from '../../core/compliance/compliance.dates.js';
 import { sameText } from '../../core/land/field-book-link.js';
 
+import {
+  askedFields,
+  hectares,
+  idleQualifier,
+  italianDay,
+  normal,
+  number,
+  numberProblem,
+  parseAmount,
+  parseDay,
+  parseNumber,
+  UNIT_WORDS,
+} from './field-book.parse.js';
+import { settleProposal } from './field-book.proposal.js';
+
 import type { ConversationMemory } from './conversation.memory.js';
+import type { Proposal, ProposalSource } from '../../ai/field-book/field-book-extractor.js';
 import type { Principal } from '../../core/authz/authorization.service.js';
 import type { FieldDefinition } from '../../core/modules/module.contract.js';
 import type { ChatChannel } from '../../core/sector/sector-records.service.js';
@@ -22,7 +38,15 @@ import type { SectorRecordKind } from '../../modules/sector-records.js';
  *   permissions, review (4B) and checks of the values (4D).
  * - Where the person is lives in the conversation memory, so it survives a restart; it expires
  *   after 30 minutes without answers. A confirmation sent twice saves the entry once.
+ *
+ * Fase 4E-2: with the AI on for the company, «✍️ Descrivi in una frase» lets the AI propose the
+ * fields from a sentence, and a photo sent during an entry is read as the label of the product.
+ * Only a proposal: the values are matched by fixed rules (field-book.proposal.ts), the rest is
+ * asked, the summary says where each value comes from, «✏️ Correggi» changes any of them, and the
+ * person always confirms. Without the AI, or when it fails, the chat goes on step by step.
  */
+
+export { parseAmount, parseDay, parseNumber } from './field-book.parse.js';
 
 export const ENTRY_TTL_MS = 30 * 60_000;
 const MAX_PRODUCTS = 5;
@@ -48,6 +72,18 @@ export type FieldBookOptions = {
   plots: readonly FieldBookPlot[];
   operators: readonly FieldBookChoice[];
   equipment: readonly FieldBookChoice[];
+  /** Fase 4E-2: whether the AI may propose the fields (on for the server and the company). */
+  ai?: boolean;
+};
+
+/** What the AI proposed, kept with the entry until it is saved or cancelled. */
+export type StoredProposal = {
+  source: ProposalSource;
+  provider: string;
+  model: string;
+  inputHash: string;
+  ocrConfidence: number | null;
+  values: Array<{ field: string; value: string; confidence: number }>;
 };
 
 /** The field book as the chat sees it: a port, so the flow is tested without the database. */
@@ -64,7 +100,39 @@ export type FieldBookPort = {
   save(
     actor: Principal,
     input: { kind: string; data: Record<string, unknown>; draft: boolean; via: ChatChannel },
-  ): Promise<{ title: string; state: string | null; reasons: string[] }>;
+  ): Promise<{ id: string; title: string; state: string | null; reasons: string[] }>;
+  /** Fase 4E-2: the fields of a sentence proposed by the AI; null when it cannot propose. */
+  propose?(actor: Principal, kind: string, text: string): Promise<Proposal | null>;
+  /** Fase 4E-2: name and registration number from the photo of a label; null when unreadable. */
+  readLabel?(actor: Principal, content: Buffer): Promise<Proposal | null>;
+  /** Fase 4E-2: records what the AI proposed and what the person kept, never changed after. */
+  recordProposals?(
+    actor: Principal,
+    input: {
+      recordId: string | null;
+      kind: string;
+      via: ChatChannel;
+      outcome: 'saved' | 'draft' | 'cancelled';
+      proposals: Array<
+        Omit<StoredProposal, 'values'> & {
+          values: Array<{ field: string; value: string; confidence: number; kept: boolean }>;
+        }
+      >;
+    },
+  ): Promise<void>;
+  /** Fase 4E-2: attaches the photo of the label to the entry saved. */
+  attach?(
+    actor: Principal,
+    input: { recordId: string; fileName: string; content: Buffer },
+  ): Promise<void>;
+};
+
+/** A photo received during an entry: downloaded only when it is read. */
+export type FieldBookPhoto = {
+  fileName: string;
+  fileSize?: number;
+  ref?: string;
+  download: () => Promise<Buffer>;
 };
 
 export type FieldBookContext = {
@@ -72,6 +140,8 @@ export type FieldBookContext = {
   tenantName: string;
   via: ChatChannel;
   miniAppUrl?: string;
+  /** Downloads again a photo from its id on the channel, to attach it once the entry is saved. */
+  download?: (ref: string) => Promise<Buffer>;
 };
 
 /** The entry in progress, as stored in the conversation memory. */
@@ -87,10 +157,15 @@ type EntryState = {
   /** Fields answered or skipped. */
   done: string[];
   /** A step within a field: writing a plot by hand, choosing a product, the unit of a quantity. */
-  sub: 'text' | 'pick' | 'unit' | null;
+  sub: 'text' | 'pick' | 'unit' | 'sentence' | 'fix' | null;
   /** The products offered for the current step: the name, and the button with its number. */
   picks: Array<{ id: string; name: string; label: string }>;
   expiresAt: number;
+  /** Fase 4E-2: the fields proposed by the AI (and not corrected), with where they come from. */
+  proposed?: Record<string, { source: ProposalSource; confidence: number }>;
+  proposals?: StoredProposal[];
+  /** The photo of the label, attached to the entry once saved. */
+  photo?: { ref: string; fileName: string };
 };
 
 const KIND_WORDS: Array<{ word: RegExp; kind: string }> = [
@@ -123,120 +198,21 @@ const CONFIRM = /^(?:✅\s*)?conferma(?: e invia in revisione)?[.!]?$/i;
 const DRAFT = /^(?:📝\s*)?salva come bozza[.!]?$/i;
 const OTHER = /^(?:✍️\s*)?altro(?: \(scrivilo\))?$/i;
 const WHOLE_PLOT = /^tutto(?: l'appezzamento)?/i;
+const SENTENCE = /^(?:✍️\s*)?descrivi(?: in una frase)?[.!]?$/i;
+const STEP_BY_STEP = /^(?:👣\s*)?passo per passo[.!]?$/i;
+const FIX = /^(?:✏️\s*)?correggi(?: un campo)?[.!]?$/i;
 /** Answers that only make sense inside an entry: after it expired, they say so. */
 const FLOW_ANSWER = /^(conferma|salva come bozza|salta|oggi|ieri)/i;
 
 const SKIP_BUTTON: Button = { label: '⏭️ Salta', answer: 'salta' };
 const CANCEL_BUTTON: Button = { label: '❌ Annulla', answer: 'annulla' };
-
-/** Italian numbers: «2,5», «1.234,5», «12». */
-export function parseNumber(text: string): number | null {
-  const t = text.trim().replace(/\s/g, '');
-  if (!/^-?\d{1,3}(?:\.\d{3})*(?:,\d+)?$|^-?\d+(?:[.,]\d+)?$/.test(t)) return null;
-  const normal = t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t;
-  const n = Number(normal);
-  return Number.isFinite(n) ? n : null;
-}
-
-/** The words people write for the units of the field book. */
-const UNIT_WORDS: Record<string, string> = {
-  kg: 'kg',
-  chili: 'kg',
-  chilogrammi: 'kg',
-  'kg/ha': 'kg_ha',
-  'kg/ettaro': 'kg_ha',
-  l: 'l',
-  lt: 'l',
-  litri: 'l',
-  'l/ha': 'l_ha',
-  'lt/ha': 'l_ha',
-  'litri/ha': 'l_ha',
-  'l/ettaro': 'l_ha',
-  q: 'q',
-  quintali: 'q',
-  t: 't',
-  tonnellate: 't',
-  piantine: 'plants',
-  'piantine/ha': 'plants_ha',
+const SENTENCE_BUTTON: Button = { label: '✍️ Descrivi in una frase', answer: 'descrivi' };
+const FIX_BUTTON: Button = { label: '✏️ Correggi un campo', answer: 'correggi' };
+const NOT_READ = 'Non sono riuscito a leggerla, procediamo passo per passo.';
+const PROPOSAL_LABELS: Record<ProposalSource, string> = {
+  text: 'dalla frase',
+  label: 'dall’etichetta',
 };
-
-/** «2,5 l/ha» → 2.5 and l_ha; the unit only when it is one of the kind's. */
-export function parseAmount(
-  text: string,
-  units: readonly string[],
-): { value: number | null; unit: string | null } {
-  const m = /^\s*(-?[\d.,]+)\s*(.*?)\s*$/.exec(text);
-  if (!m) return { value: null, unit: null };
-  const value = parseNumber(m[1]);
-  const word = m[2].toLowerCase().replace(/\s+/g, '').replace('perettaro', '/ha');
-  const unit = word ? (UNIT_WORDS[word] ?? null) : null;
-  return { value, unit: unit && units.includes(unit) ? unit : null };
-}
-
-/** «oggi», «ieri», «12/03», «12/03/2026», «2026-03-12» → YYYY-MM-DD; null when not a day. */
-export function parseDay(text: string, today: string): string | null {
-  const t = text.trim().toLowerCase();
-  const base = new Date(`${today}T12:00:00Z`);
-  if (/^oggi$/.test(t)) return today;
-  if (/^ieri$/.test(t)) return new Date(base.getTime() - 86_400_000).toISOString().slice(0, 10);
-  let y: number, mo: number, d: number;
-  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
-  const it = /^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2}|\d{4}))?$/.exec(t);
-  if (iso) [y, mo, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
-  else if (it) {
-    d = Number(it[1]);
-    mo = Number(it[2]);
-    y = it[3] ? Number(it[3].length === 2 ? `20${it[3]}` : it[3]) : base.getUTCFullYear();
-  } else return null;
-  const date = new Date(Date.UTC(y, mo - 1, d));
-  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) {
-    return null;
-  }
-  return date.toISOString().slice(0, 10);
-}
-
-const italianDay = (iso: string) => iso.split('-').reverse().join('/');
-const hectares = (m2: number) =>
-  (m2 / 10_000).toLocaleString('it-IT', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
-const number = (n: number) => n.toLocaleString('it-IT', { maximumFractionDigits: 4 });
-
-function normal(text: string): string {
-  return text
-    .trim()
-    .replace(/^[^\p{L}\p{N}]+/u, '')
-    .replace(/\s+/g, ' ')
-    .toLocaleLowerCase('it-IT');
-}
-
-/** Asked first, in this order: where, what grows there, when. */
-const FIRST = ['plot', 'crop'];
-
-/**
- * The fields the chat asks, in order: plot, crop, the day, then the others as declared; the unit
- * goes with its quantity, the notes are written in the app.
- */
-function askedFields(kind: SectorRecordKind): FieldDefinition[] {
-  const units = new Set(Object.values(kind.units ?? {}));
-  const asked = kind.fields.filter((f) => f.key !== 'notes' && !units.has(f.key));
-  const rank = (f: FieldDefinition) => {
-    const first = FIRST.indexOf(f.key);
-    if (first >= 0) return first;
-    return f.key === kind.dateField ? FIRST.length : FIRST.length + 1;
-  };
-  // A stable sort: the other fields keep their order.
-  return asked
-    .map((f, i) => ({ f, i }))
-    .sort((a, b) => rank(a.f) - rank(b.f) || a.i - b.i)
-    .map(({ f }) => f);
-}
-
-/** A field that only qualifies others (volume measured or estimated), when none of them is set. */
-function idleQualifier(kind: SectorRecordKind, key: string, data: Record<string, unknown>) {
-  const qualified = Object.entries(kind.qualifiedBy ?? {})
-    .filter(([, q]) => q.field === key)
-    .map(([value]) => value);
-  return qualified.length > 0 && qualified.every((v) => data[v] === undefined);
-}
 
 function readState(value: unknown): EntryState | null {
   if (!value || typeof value !== 'object') return null;
@@ -319,6 +295,7 @@ export class FieldBookFlow {
     if (CANCEL.test(text.trim())) {
       await this.memory.setPendingEntry(ctx.actor.tenantId, ctx.actor.userId, null);
       await reply('❌ Voce annullata: non ho registrato nulla nel quaderno.');
+      await this.recordProposals(ctx, state, null, 'cancelled');
       return true;
     }
     const options = await this.port.options(ctx.actor);
@@ -370,17 +347,40 @@ export class FieldBookFlow {
       });
       return;
     }
+    if (state.sub === 'fix') {
+      await reply(`${before}Quale campo correggi?`, {
+        buttons: [
+          ...askedFields(kind)
+            .filter((f) => state.shown[f.key] !== undefined)
+            .map((f) => ({ label: f.label, answer: f.label })),
+          CANCEL_BUTTON,
+        ],
+      });
+      return;
+    }
     const field = this.current(state, kind);
     if (field === 'summary') {
       await reply(before + this.summary(ctx, state, kind), {
         buttons: [
           { label: '✅ Conferma e invia in revisione', answer: 'conferma' },
           { label: '📝 Salva come bozza', answer: 'salva come bozza' },
+          ...(Object.keys(state.shown).length > 0 ? [FIX_BUTTON] : []),
           CANCEL_BUTTON,
         ],
       });
       return;
     }
+    if (state.sub === 'sentence') {
+      await reply(
+        `${before}✍️ Scrivi in una frase che cosa hai fatto, per esempio: «ieri trattato Vigna ` +
+          'alta con Rame 20, 2,5 l/ha, operatore Anna». Ti propongo i campi; li controlli prima ' +
+          'di confermare.',
+        { buttons: [{ label: '👣 Passo per passo', answer: 'passo per passo' }, CANCEL_BUTTON] },
+      );
+      return;
+    }
+    // Fase 4E-2: at the first question, the AI may propose the fields from a sentence.
+    const sentence = this.offersSentence(state, options) ? [SENTENCE_BUTTON] : [];
     const label = `${field.label}${field.required ? ' (obbligatorio)' : ''}`;
     const skip = field.required ? [] : [SKIP_BUTTON];
     if (state.sub === 'text') {
@@ -413,6 +413,7 @@ export class FieldBookFlow {
         buttons: [
           ...options.plots.map((p) => ({ label: p.name, answer: p.name })),
           { label: '✍️ Altro (scrivilo)', answer: 'altro' },
+          ...sentence,
           CANCEL_BUTTON,
         ],
       });
@@ -424,7 +425,12 @@ export class FieldBookFlow {
       await reply(
         `${before}${label}: ${crops.length ? 'scegli dal piano colturale o scrivila' : 'scrivila'}.`,
         {
-          buttons: [...crops.map((c) => ({ label: c, answer: c })), ...skip, CANCEL_BUTTON],
+          buttons: [
+            ...crops.map((c) => ({ label: c, answer: c })),
+            ...skip,
+            ...sentence,
+            CANCEL_BUTTON,
+          ],
         },
       );
       return;
@@ -435,6 +441,7 @@ export class FieldBookFlow {
           { label: 'Oggi', answer: 'oggi' },
           { label: 'Ieri', answer: 'ieri' },
           ...skip,
+          ...sentence,
           CANCEL_BUTTON,
         ],
       });
@@ -492,7 +499,18 @@ export class FieldBookFlow {
       });
       return;
     }
-    await reply(`${before}${label}: scrivilo.`, { buttons: [...skip, CANCEL_BUTTON] });
+    await reply(`${before}${label}: scrivilo.`, { buttons: [...skip, ...sentence, CANCEL_BUTTON] });
+  }
+
+  /** Before any answer, when the AI may propose: the sentence is offered. */
+  private offersSentence(state: EntryState, options: FieldBookOptions): boolean {
+    return (
+      options.ai === true &&
+      this.port.propose !== undefined &&
+      state.sub === null &&
+      state.done.length === 0 &&
+      !(state.proposals ?? []).some((p) => p.source === 'text')
+    );
   }
 
   /** Takes the answer to the current question. */
@@ -514,6 +532,33 @@ export class FieldBookFlow {
       state.kind = chosen.kind;
       return this.ask(ctx, state, options, reply);
     }
+    // Fase 4E-2: a field to correct, chosen from the summary or during the questions.
+    if (state.sub === 'fix') {
+      const chosen = askedFields(kind).find(
+        (f) => state.shown[f.key] !== undefined && normal(f.label) === normal(text),
+      );
+      if (!chosen) return again('Scegli il campo con un pulsante.');
+      this.clear(state, kind, chosen.key);
+      state.sub = null;
+      return this.ask(ctx, state, options, reply);
+    }
+    if (FIX.test(text) && state.sub === null && Object.keys(state.shown).length > 0) {
+      state.sub = 'fix';
+      return this.ask(ctx, state, options, reply);
+    }
+    if (state.sub === 'sentence') {
+      if (STEP_BY_STEP.test(text)) {
+        state.sub = null;
+        return this.ask(ctx, state, options, reply);
+      }
+      state.sub = null;
+      return this.fromSentence(ctx, state, options, kind, text, reply);
+    }
+    if (SENTENCE.test(text) && this.offersSentence(state, options)) {
+      state.sub = 'sentence';
+      return this.ask(ctx, state, options, reply);
+    }
+
     const field = this.current(state, kind);
     if (field === 'summary') return this.finish(ctx, state, kind, text, reply, again);
 
@@ -719,16 +764,22 @@ export class FieldBookFlow {
     for (const key of Object.keys(data)) {
       if (data[key] === undefined) delete data[key];
     }
+    let saved: Awaited<ReturnType<FieldBookPort['save']>>;
     try {
-      const saved = await this.port.save(ctx.actor, { kind: kind.kind, data, draft, via: ctx.via });
+      saved = await this.port.save(ctx.actor, { kind: kind.kind, data, draft, via: ctx.via });
       const outcome =
         saved.state === 'INCOMPLETE'
           ? `⚠️ Incompleta: ${saved.reasons.join(' · ')}. Completala nella Mini App o nella dashboard.`
           : saved.state === 'DRAFT'
             ? '📝 Salvata come bozza: inviala in revisione quando è pronta.'
             : '⏳ In revisione: la approva chi ha il permesso.';
+      const attached = await this.attachPhoto(ctx, state, saved.id);
       await reply(
-        `✅ Registrata nel quaderno: «${saved.title}».\n${outcome}`,
+        `✅ Registrata nel quaderno: «${saved.title}».\n${outcome}` +
+          (attached === true ? '\n📎 Ho allegato la foto dell’etichetta.' : '') +
+          (attached === false
+            ? '\n⚠️ Non sono riuscito ad allegare la foto dell’etichetta: aggiungila nella Mini App.'
+            : ''),
         ctx.miniAppUrl
           ? { webApp: { label: '📱 Aggiungi una foto nell’app', url: ctx.miniAppUrl } }
           : undefined,
@@ -741,31 +792,212 @@ export class FieldBookFlow {
           : '⚠️ Non sono riuscito a registrare la voce. Riprova più tardi.',
       );
       if (!message) throw err;
+      return;
     }
+    // What the AI proposed is kept with the entry; a failure here is logged, the entry stays.
+    await this.recordProposals(ctx, state, saved.id, draft ? 'draft' : 'saved');
+  }
+
+  /** The photo of the label on the entry saved: true, false when it failed, null when none. */
+  private async attachPhoto(
+    ctx: FieldBookContext,
+    state: EntryState,
+    recordId: string,
+  ): Promise<boolean | null> {
+    if (!state.photo || !ctx.download || !this.port.attach) return null;
+    try {
+      const content = await ctx.download(state.photo.ref);
+      await this.port.attach(ctx.actor, { recordId, fileName: state.photo.fileName, content });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async recordProposals(
+    ctx: FieldBookContext,
+    state: EntryState,
+    recordId: string | null,
+    outcome: 'saved' | 'draft' | 'cancelled',
+  ): Promise<void> {
+    const proposals = state.proposals ?? [];
+    if (proposals.length === 0 || !this.port.recordProposals || !state.kind) return;
+    const proposed = state.proposed ?? {};
+    await this.port.recordProposals(ctx.actor, {
+      recordId,
+      kind: state.kind,
+      via: ctx.via,
+      outcome,
+      proposals: proposals.map((p) => ({
+        ...p,
+        values: p.values.map((v) => ({
+          ...v,
+          kept: outcome !== 'cancelled' && proposed[v.field]?.source === p.source,
+        })),
+      })),
+    });
+  }
+
+  /** Removes a field (and its id or unit) to ask it again. */
+  private clear(state: EntryState, kind: SectorRecordKind, key: string): void {
+    const linked: Record<string, string[]> = {
+      plot: ['plotId'],
+      product: ['productId'],
+      operator: ['operatorId'],
+      equipment: ['equipmentId'],
+    };
+    for (const k of [key, ...(linked[key] ?? []), kind.units?.[key] ?? '']) {
+      if (k) delete state.data[k];
+    }
+    delete state.shown[key];
+    if (state.proposed) delete state.proposed[key];
+    state.done = state.done.filter((k) => k !== key);
+    state.picks = [];
+  }
+
+  /** Fase 4E-2: the fields of a sentence, proposed by the AI and matched by fixed rules. */
+  private async fromSentence(
+    ctx: FieldBookContext,
+    state: EntryState,
+    options: FieldBookOptions,
+    kind: SectorRecordKind,
+    text: string,
+    reply: Reply,
+  ): Promise<void> {
+    const proposal = this.port.propose
+      ? await this.port.propose(ctx.actor, kind.kind, text).catch(() => null)
+      : null;
+    if (!proposal) return this.ask(ctx, state, options, reply, NOT_READ);
+    const count = await this.apply(ctx, state, options, kind, proposal);
+    await reply(
+      count > 0
+        ? `🤖 Ti ho proposto ${count === 1 ? 'un campo' : `${count} campi`}: li vedi nel ` +
+            'riepilogo con la loro provenienza. Ti chiedo il resto.'
+        : 'ℹ️ Non ho trovato campi sicuri nella frase: procediamo passo per passo.',
+    );
+    return this.ask(ctx, state, options, reply);
+  }
+
+  /** Applies a proposal: only the fields settled, never over an answer of the person. */
+  private async apply(
+    ctx: FieldBookContext,
+    state: EntryState,
+    options: FieldBookOptions,
+    kind: SectorRecordKind,
+    proposal: Proposal,
+  ): Promise<number> {
+    const proposed = (state.proposed ??= {});
+    const answered = new Set(state.done.filter((k) => !proposed[k]));
+    const settled = await settleProposal({
+      kind,
+      options,
+      values: proposal.values,
+      today: this.today(),
+      ...(typeof state.data.plotId === 'string' ? { plotId: state.data.plotId } : {}),
+      answered,
+      products: (q) => this.port.products(ctx.actor, kind.kind, q),
+    });
+    for (const f of settled) {
+      if (proposed[f.key]) this.clear(state, kind, f.key);
+      Object.assign(state.data, f.data);
+      state.shown[f.key] = f.shown;
+      if (!state.done.includes(f.key)) state.done.push(f.key);
+      proposed[f.key] = { source: proposal.source, confidence: f.confidence };
+    }
+    state.sub = null;
+    state.picks = [];
+    (state.proposals ??= []).push({
+      source: proposal.source,
+      provider: proposal.provider,
+      model: proposal.model,
+      inputHash: proposal.inputHash,
+      ocrConfidence: proposal.ocrConfidence,
+      values: proposal.values.map((v) => ({
+        field: v.field,
+        value: settled.find((f) => f.key === v.field)?.shown ?? v.text,
+        confidence: v.confidence,
+      })),
+    });
+    return settled.length;
+  }
+
+  /**
+   * Fase 4E-2: a photo received while an entry is in progress is read as the label of the
+   * product. True when it was for the entry (handled here), false when no entry is in progress.
+   */
+  async photo(ctx: FieldBookContext, photo: FieldBookPhoto, reply: Reply): Promise<boolean> {
+    const state = readState(await this.memory.getPendingEntry(ctx.actor.userId));
+    if (!state || state.tenantId !== ctx.actor.tenantId) return false;
+    if (state.expiresAt <= this.now().getTime()) return false;
+    const options = await this.port.options(ctx.actor);
+    if (!options) return false;
+    const kind = this.kindOf(state, options);
+    const productDone = state.done.includes('product') && !state.proposed?.product;
+    if (!kind?.productLink) {
+      await this.ask(
+        ctx,
+        state,
+        options,
+        reply,
+        'La foto dell’etichetta serve per il prodotto di un trattamento o di una concimazione. ' +
+          'Le altre foto si aggiungono nella Mini App, dopo aver registrato la voce.',
+      );
+      return true;
+    }
+    if (!options.ai || !this.port.readLabel) {
+      await this.ask(
+        ctx,
+        state,
+        options,
+        reply,
+        'La lettura delle etichette non è attiva per la tua azienda: scrivi il prodotto.',
+      );
+      return true;
+    }
+    if (productDone) {
+      await this.ask(ctx, state, options, reply, 'Il prodotto l’hai già indicato tu.');
+      return true;
+    }
+    let proposal: Proposal | null = null;
+    try {
+      proposal = await this.port.readLabel(ctx.actor, await photo.download());
+    } catch {
+      proposal = null;
+    }
+    if (!proposal) {
+      await this.ask(ctx, state, options, reply, `Etichetta: ${NOT_READ.toLowerCase()}`);
+      return true;
+    }
+    if (photo.ref) state.photo = { ref: photo.ref, fileName: photo.fileName };
+    const count = await this.apply(ctx, state, options, kind, proposal);
+    await reply(
+      count > 0
+        ? `🤖 Dall’etichetta: ${state.shown.product}. Controllalo nel riepilogo.`
+        : 'ℹ️ Ho letto l’etichetta ma non ho trovato con certezza il prodotto nel catalogo: ' +
+            'scrivilo tu.',
+    );
+    await this.ask(ctx, state, options, reply);
+    return true;
   }
 
   private summary(ctx: FieldBookContext, state: EntryState, kind: SectorRecordKind): string {
     const lines = askedFields(kind)
       .filter((f) => state.shown[f.key] !== undefined)
-      .map((f) => `• ${f.label}: ${state.shown[f.key]}`);
+      .map((f) => {
+        const from = state.proposed?.[f.key];
+        const note = from
+          ? ` — 🤖 ${PROPOSAL_LABELS[from.source]}, affidabilità ${from.confidence >= 0.9 ? 'alta' : 'media'}`
+          : '';
+        return `• ${f.label}: ${state.shown[f.key]}${note}`;
+      });
     return [
       `📒 Riepilogo — ${kind.label} per ${ctx.tenantName}`,
       ...lines,
+      ...(state.proposed && Object.keys(state.proposed).length > 0
+        ? ['', '🤖 = proposto dall’assistente IA: controllalo, o «✏️ Correggi un campo».']
+        : []),
       '',
       'Note e foto si aggiungono nella Mini App.',
     ].join('\n');
   }
-}
-
-/** What is wrong with a number for its field, in Italian; null when it is fine. */
-function numberProblem(field: FieldDefinition, value: number): string | null {
-  if (field.min !== undefined && value < field.min) return `Il minimo è ${number(field.min)}.`;
-  if (field.max !== undefined && value > field.max) return `Il massimo è ${number(field.max)}.`;
-  const decimals = field.decimals;
-  if (decimals === undefined) return null;
-  const scaled = value * 10 ** decimals;
-  if (Math.abs(Math.round(scaled) - scaled) > 1e-6) {
-    return decimals === 0 ? 'Scrivi un numero intero.' : `Al massimo ${decimals} decimali.`;
-  }
-  return null;
 }

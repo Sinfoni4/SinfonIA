@@ -102,6 +102,20 @@ export class DocumentOcrService {
     };
   }
 
+  /**
+   * Fase 4E-2: the text of a photo (JPEG, PNG, WEBP, recognized from its content) read on the
+   * server, with its mean OCR confidence; null for anything else.
+   */
+  async readPhoto(
+    content: Buffer | Uint8Array,
+  ): Promise<{ text: string; confidence: number; pages: number } | null> {
+    const buffer = Buffer.from(content);
+    const kind = detectFileKind(buffer);
+    if (kind !== 'jpeg' && kind !== 'png' && kind !== 'webp') return null;
+    const read = await this.extractor.extract(buffer, kind);
+    return { text: read.text, confidence: read.confidence ?? 0, pages: read.ocrPages ?? 1 };
+  }
+
   detectFileKind(content: Buffer | Uint8Array): DetectedFileKind | null {
     return detectFileKind(Buffer.from(content));
   }
