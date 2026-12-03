@@ -97,7 +97,7 @@ describe.runIf(Boolean(DATABASE_URL))('field book and land of Fase 3D with Postg
           plotId: p.id,
           parcelId: parcel.id,
           area,
-          validFrom: new Date('2026-01-01T00:00:00Z'),
+          validFrom: new Date('2024-01-01T00:00:00Z'),
         },
       });
       await prisma.landTenure.create({
@@ -117,13 +117,13 @@ describe.runIf(Boolean(DATABASE_URL))('field book and land of Fase 3D with Postg
         data: {
           orgId: org.farm,
           name: 'Prato vecchio',
-          archivedAt: new Date('2027-02-01T12:00:00Z'),
+          archivedAt: new Date('2025-02-01T12:00:00Z'),
         },
       })
     ).id;
     plot.foreign = await makePlot(org.other, 'Altrui', 5_000);
-    // The approved plan of 2027: vine on the vineyard all year, wheat on the field until July.
-    const plan = await prisma.cropPlan.create({ data: { orgId: org.farm, campaign: 2027 } });
+    // The approved plan of 2025: vine on the vineyard all year, wheat on the field until July.
+    const plan = await prisma.cropPlan.create({ data: { orgId: org.farm, campaign: 2025 } });
     await prisma.cropPlanVersion.create({
       data: {
         orgId: org.farm,
@@ -151,8 +151,8 @@ describe.runIf(Boolean(DATABASE_URL))('field book and land of Fase 3D with Postg
             variety: null,
             area: 20_000,
             start: 'SEMINA',
-            startDate: '2026-10-20',
-            harvestDate: '2027-07-05',
+            startDate: '2024-10-20',
+            harvestDate: '2025-07-05',
             notes: null,
           },
         ],
@@ -202,7 +202,7 @@ describe.runIf(Boolean(DATABASE_URL))('field book and land of Fase 3D with Postg
     const page = (await call('GET', '/sector/field_book/records', as('member'))).body.data;
     const plots = page.plots as Array<{ id: string; name: string; crops: object }>;
     expect(plots.map((p) => p.name).sort()).toEqual(['Campo grande', 'Vigna alta']);
-    expect(plots.find((p) => p.id === plot.field)?.crops).toEqual({ '2027': ['Grano tenero'] });
+    expect(plots.find((p) => p.id === plot.field)?.crops).toEqual({ '2025': ['Grano tenero'] });
     const miniapp = await call('GET', '/miniapp/sector/field_book/records', as('member'));
     // The Mini App needs the register on for it; then the same plots.
     expect([200, 403]).toContain(miniapp.status);
@@ -221,7 +221,7 @@ describe.runIf(Boolean(DATABASE_URL))('field book and land of Fase 3D with Postg
 
   it('writes the plot as it is named and refuses plots of others or archived before', async () => {
     const made = await entry('treatment', {
-      date: '2027-03-10',
+      date: '2025-03-10',
       plot: 'scritto male',
       plotId: plot.field,
       crop: 'Grano tenero',
@@ -232,7 +232,7 @@ describe.runIf(Boolean(DATABASE_URL))('field book and land of Fase 3D with Postg
     expect(made.body.data.data).toMatchObject({ plot: 'Campo grande', plotId: plot.field });
 
     const foreign = await entry('treatment', {
-      date: '2027-03-10',
+      date: '2025-03-10',
       plot: 'x',
       plotId: plot.foreign,
       crop: 'Vite',
@@ -241,7 +241,7 @@ describe.runIf(Boolean(DATABASE_URL))('field book and land of Fase 3D with Postg
     expect(foreign.status).toBe(400);
     expect(foreign.body.error?.message).toContain('Appezzamento non trovato');
     const archived = await entry('harvest', {
-      date: '2027-03-01',
+      date: '2025-03-01',
       plot: 'x',
       plotId: plot.old,
       crop: 'Fieno',
@@ -251,7 +251,7 @@ describe.runIf(Boolean(DATABASE_URL))('field book and land of Fase 3D with Postg
     expect(
       (
         await entry('harvest', {
-          date: '2027-01-15',
+          date: '2025-01-15',
           plot: 'x',
           plotId: plot.old,
           crop: 'Fieno',
@@ -268,14 +268,14 @@ describe.runIf(Boolean(DATABASE_URL))('field book and land of Fase 3D with Postg
 
   it('shows what does not match the plan or the plot, never blocking', async () => {
     await entry('treatment', {
-      date: '2027-08-20',
+      date: '2025-08-20',
       plot: 'x',
       plotId: plot.field,
       crop: 'Grano tenero',
       product: 'Dopo la raccolta',
     });
     await entry('fertilization', {
-      date: '2027-04-02',
+      date: '2025-04-02',
       plot: 'x',
       plotId: plot.vineyard,
       crop: 'vite',
@@ -283,7 +283,7 @@ describe.runIf(Boolean(DATABASE_URL))('field book and land of Fase 3D with Postg
       area: 1.5,
     });
     await entry('treatment', {
-      date: '2027-04-03',
+      date: '2025-04-03',
       plot: 'x',
       plotId: plot.vineyard,
       crop: 'Soia',
@@ -310,9 +310,9 @@ describe.runIf(Boolean(DATABASE_URL))('field book and land of Fase 3D with Postg
   });
 
   it('proposes the plot of the same name for old entries, and links it with a correction', async () => {
-    oldEntry = (await entry('harvest', { date: '2027-06-30', plot: '  vigna ALTA ', crop: 'Vite' }))
+    oldEntry = (await entry('harvest', { date: '2025-06-30', plot: '  vigna ALTA ', crop: 'Vite' }))
       .body.data.id as string;
-    const other = (await entry('harvest', { date: '2027-06-30', plot: 'Boh', crop: 'Vite' })).body
+    const other = (await entry('harvest', { date: '2025-06-30', plot: 'Boh', crop: 'Vite' })).body
       .data.id as string;
     const proposals = (await call('GET', '/land/field-book/matches', as('admin'))).body.data;
     expect(proposals.find((p) => p.recordId === oldEntry)).toMatchObject({
@@ -352,9 +352,9 @@ describe.runIf(Boolean(DATABASE_URL))('field book and land of Fase 3D with Postg
   });
 
   it('sums the areas of a campaign from its approved version', async () => {
-    const summary = (await call('GET', '/land/area-summary/2027', as('member'))).body.data;
+    const summary = (await call('GET', '/land/area-summary/2025', as('member'))).body.data;
     expect(summary).toMatchObject({
-      campaign: 2027,
+      campaign: 2025,
       source: { kind: 'version', version: 1 },
       crops: [
         { crop: 'Grano tenero', area: 20_000, plots: ['Campo grande'] },
@@ -365,7 +365,7 @@ describe.runIf(Boolean(DATABASE_URL))('field book and land of Fase 3D with Postg
     });
     const none = (await call('GET', '/land/area-summary/2030', as('admin'))).body.data;
     expect(none).toMatchObject({ source: null, crops: [], totals: { planned: 0 } });
-    expect((await call('GET', '/land/area-summary/2027', as('stranger'))).body.data).toMatchObject({
+    expect((await call('GET', '/land/area-summary/2025', as('stranger'))).body.data).toMatchObject({
       crops: [],
       totals: { held: 5_000 },
     });

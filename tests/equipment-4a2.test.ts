@@ -31,8 +31,8 @@ const DATABASE_URL = process.env.DATABASE_URL;
 
 describe('licences of operators (Fase 4A-2)', () => {
   it('reads a licence as in force until its last day, or forever without one', () => {
-    expect(licenseValidOn('2027-01-31', '2027-01-31')).toBe(true);
-    expect(licenseValidOn('2027-01-31', '2027-02-01')).toBe(false);
+    expect(licenseValidOn('2025-01-31', '2025-01-31')).toBe(true);
+    expect(licenseValidOn('2025-01-31', '2025-02-01')).toBe(false);
     expect(licenseValidOn(null, '2030-01-01')).toBe(true);
   });
 });
@@ -115,7 +115,7 @@ describe.runIf(Boolean(DATABASE_URL))(
           })
         ).id;
       license.valid = await licence(`Anna ${run}`, 'plant_protection', '2030-12-31');
-      license.expired = await licence(`Bruno ${run}`, 'plant_protection', '2027-01-31');
+      license.expired = await licence(`Bruno ${run}`, 'plant_protection', '2025-01-31');
       license.tractor = await licence(`Carlo ${run}`, 'tractor', '2030-12-31');
       const grant = async (types: string[]) =>
         (
@@ -167,7 +167,7 @@ describe.runIf(Boolean(DATABASE_URL))(
         name: `Atomizzatore ${run}`,
         kind: 'IRRORATRICE',
         identifier: 'AB123',
-        functionalCheckDue: '2027-03-31',
+        functionalCheckDue: '2025-03-31',
       });
       expect(made.status).toBe(201);
       sprayer = made.body.data.id as string;
@@ -178,7 +178,7 @@ describe.runIf(Boolean(DATABASE_URL))(
         status: 'OPEN',
         certainty: 'CONFIRMED',
       });
-      expect(deadline?.dueDate.toISOString().slice(0, 10)).toBe('2027-03-31');
+      expect(deadline?.dueDate.toISOString().slice(0, 10)).toBe('2025-03-31');
 
       await call('PATCH', `/equipment/${sprayer}`, as('admin'), {
         name: `Atomizzatore ${run}`,
@@ -188,7 +188,7 @@ describe.runIf(Boolean(DATABASE_URL))(
       await call('PATCH', `/equipment/${sprayer}`, as('admin'), {
         name: `Atomizzatore ${run}`,
         kind: 'IRRORATRICE',
-        functionalCheckDue: '2027-04-30',
+        functionalCheckDue: '2025-04-30',
       });
       expect((await deadlineOf(sprayer))?.status).toBe('OPEN');
 
@@ -251,7 +251,8 @@ describe.runIf(Boolean(DATABASE_URL))(
       const list = (await call('GET', '/operators', as('member'))).body.data;
       expect(list.map((o) => [o.name, o.licenseState])).toEqual([
         [`Anna ${run}`, 'VALID'],
-        [`Bruno ${run}`, 'VALID'],
+        // Dates in the past (Fase 4D: no entry after today): Bruno's licence is expired today too.
+        [`Bruno ${run}`, 'EXPIRED'],
       ]);
       expect(list[0].license).toMatchObject({ id: license.valid, expiresOn: '2030-12-31' });
     });
@@ -263,7 +264,7 @@ describe.runIf(Boolean(DATABASE_URL))(
           data: { plot: 'Vigna', crop: 'Vite', product: 'Rame', ...data },
         });
       const made = await entry({
-        date: '2027-03-01',
+        date: '2025-03-01',
         operator: 'scritto male',
         operatorId: anna,
         equipment: 'x',
@@ -280,20 +281,20 @@ describe.runIf(Boolean(DATABASE_URL))(
         data: { orgId: org.other, name: 'Altrui', kind: 'ALTRO' },
       });
       expect(
-        (await entry({ date: '2027-03-01', equipmentId: foreign.id })).body.error?.message,
+        (await entry({ date: '2025-03-01', equipmentId: foreign.id })).body.error?.message,
       ).toContain('non trovato');
       expect(
         (
           await call('POST', '/sector/field_book/records', as('admin'), {
             kind: 'harvest',
-            data: { date: '2027-03-01', plot: 'Vigna', crop: 'Vite', operatorId: anna },
+            data: { date: '2025-03-01', plot: 'Vigna', crop: 'Vite', operatorId: anna },
           })
         ).status,
       ).toBe(400);
 
       // Bruno's licence had expired; the functional check was due in April; Gino is by hand.
-      await entry({ date: '2027-06-01', operator: 'x', operatorId: bruno, equipmentId: sprayer });
-      await entry({ date: '2027-03-02', operator: `Gino ${run}` });
+      await entry({ date: '2025-06-01', operator: 'x', operatorId: bruno, equipmentId: sprayer });
+      await entry({ date: '2025-03-02', operator: `Gino ${run}` });
       const checks = (await call('GET', '/land/anomalies', as('admin'))).body.data.filter((a) =>
         /FIELD_BOOK_(OPERATOR|EQUIPMENT)/.test(String(a.kind)),
       );
@@ -301,8 +302,8 @@ describe.runIf(Boolean(DATABASE_URL))(
         checks.map((c) => [c.kind, c.operator ?? c.equipment, c.expiresOn ?? c.due ?? null]).sort(),
       ).toEqual(
         [
-          ['FIELD_BOOK_EQUIPMENT_CHECK', `Atomizzatore ${run}`, '2027-04-30'],
-          ['FIELD_BOOK_OPERATOR_LICENSE', `Bruno ${run}`, '2027-01-31'],
+          ['FIELD_BOOK_EQUIPMENT_CHECK', `Atomizzatore ${run}`, '2025-04-30'],
+          ['FIELD_BOOK_OPERATOR_LICENSE', `Bruno ${run}`, '2025-01-31'],
           ['FIELD_BOOK_OPERATOR_UNKNOWN', `Gino ${run}`, null],
         ].sort(),
       );

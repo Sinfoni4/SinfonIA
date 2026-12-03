@@ -424,6 +424,16 @@ function validate(kind: SectorRecordKind, input: unknown): Record<string, unknow
       throw new SectorRecordError(`Campo «${label}»: data inesistente`);
     }
   }
+  // Fase 4D: what is written is what has been done, and the numbers agree with each other.
+  const done = kind.pastOnly && kind.dateField ? parsed.data[kind.dateField] : undefined;
+  if (typeof done === 'string' && done > todayInRome()) {
+    throw new SectorRecordError('La data non può essere dopo oggi');
+  }
+  for (const { low, high, message } of kind.ordered ?? []) {
+    const [a, b] = [parsed.data[low], parsed.data[high]];
+    if (typeof a === 'number' && typeof b === 'number' && a > b)
+      throw new SectorRecordError(message);
+  }
   return {
     ...parsed.data,
     ...(notify ? { [NOTIFY_KEY]: notify } : {}),

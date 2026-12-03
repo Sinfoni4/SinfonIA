@@ -66,6 +66,18 @@ export type SectorRecordKind = {
    * this reason, until the other field is filled.
    */
   qualifiedBy?: Readonly<Record<string, { field: string; reason: string }>>;
+  /**
+   * Fase 4D: the register holds what has been done: the date of an entry (`dateField`) cannot be
+   * after today (Rome), not even in a draft.
+   */
+  pastOnly?: boolean;
+  /** Fase 4D: pairs of numbers where the first cannot be more than the second (min and max). */
+  ordered?: readonly { low: string; high: string; message: string }[];
+  /**
+   * Fase 4D: at least one of these fields says what was done (an irrigation with neither volume
+   * nor duration): without them the entry stays «incompleta», with this reason.
+   */
+  oneOf?: readonly { fields: readonly string[]; reason: string }[];
 };
 
 const NOTIFY = 'Persona da avvisare in SinfonIA';
@@ -142,6 +154,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
     productLink: ['FITOSANITARIO', 'ALTRO'],
     registryLink: true,
     review: true,
+    pastOnly: true,
     titleFields: ['product', 'crop'],
     dateField: 'date',
     units: { quantity: 'unit' },
@@ -179,6 +192,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
     plotLink: true,
     productLink: ['CONCIME', 'ALTRO'],
     review: true,
+    pastOnly: true,
     titleFields: ['product', 'crop'],
     dateField: 'date',
     units: { quantity: 'unit' },
@@ -226,6 +240,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
     label: 'Raccolta',
     plotLink: true,
     review: true,
+    pastOnly: true,
     titleFields: ['crop', 'plot'],
     dateField: 'date',
     units: { quantity: 'unit' },
@@ -253,6 +268,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
     plotLink: true,
     registryLink: true,
     review: true,
+    pastOnly: true,
     titleFields: ['crop', 'plot'],
     dateField: 'date',
     units: { quantity: 'unit' },
@@ -292,6 +308,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
     plotLink: true,
     registryLink: true,
     review: true,
+    pastOnly: true,
     titleFields: ['operation', 'plot'],
     dateField: 'date',
     fields: [
@@ -328,6 +345,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
     label: 'Irrigazione',
     plotLink: true,
     review: true,
+    pastOnly: true,
     titleFields: ['crop', 'plot'],
     dateField: 'date',
     qualifiedBy: {
@@ -336,6 +354,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
         reason: 'Volume d’acqua senza «misurato» o «stimato»',
       },
     },
+    oneOf: [{ fields: ['volume', 'hours'], reason: 'Irrigazione senza volume né durata' }],
     fields: [
       { key: 'date', label: 'Data', type: 'date', required: true },
       PLOT,
@@ -386,6 +405,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
     label: 'Osservazione in campo',
     plotLink: true,
     review: true,
+    pastOnly: true,
     titleFields: ['observationType', 'plot'],
     dateField: 'date',
     qualifiedBy: {
@@ -393,6 +413,13 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
       tempMin: { field: WEATHER_SOURCE, reason: WEATHER_REASON },
       tempMax: { field: WEATHER_SOURCE, reason: WEATHER_REASON },
     },
+    ordered: [
+      {
+        low: 'tempMin',
+        high: 'tempMax',
+        message: 'La temperatura minima è più alta della massima',
+      },
+    ],
     fields: [
       { key: 'date', label: 'Data', type: 'date', required: true },
       PLOT,
