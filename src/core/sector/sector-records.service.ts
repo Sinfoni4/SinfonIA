@@ -16,7 +16,12 @@ import {
   type SectorFeatureDefinition,
   type SectorRecordKind,
 } from '../../modules/registry.js';
-import { authorize, type Grant, type Principal } from '../authz/authorization.service.js';
+import {
+  authorize,
+  PermissionDeniedError,
+  type Grant,
+  type Principal,
+} from '../authz/authorization.service.js';
 import { daysUntil, parseIsoDate, toIsoDate, todayInRome } from '../compliance/compliance.dates.js';
 import { FeatureDisabledError, featureEnabled } from '../features/features.js';
 import { registryChoices, registryForEntry } from '../field-book/equipment-operators.js';
@@ -25,12 +30,19 @@ import { plotChoices, type PlotChoice } from '../land/field-book-link.js';
 import { LAND_FEATURE } from '../land/land.service.js';
 import { fieldListSchema } from '../modules/module.contract.js';
 
+import {
+  closedUntil,
+  inClosedPeriod,
+  incompleteReasons,
+  REVIEWABLE,
+  stateOnSave,
+} from './register-review.js';
 import { registerTable, type RegisterExportFormat } from './sector-records.export.js';
 
 import type { StorageService } from '../../data/storage/storage.service.js';
 import type { PrismaTx } from '../../data/types/prisma.js';
 import type { TableFile } from '../../shared/table-file.js';
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient, RecordReviewState } from '@prisma/client';
 
 /**
  * The register of a function of a sector (Quaderno di campagna, Abilitazioni e patentini, ...):
@@ -80,6 +92,17 @@ export type SectorRecordView = {
   version: number;
   /** When, why and by whom the entry was voided; null for an entry in force. */
   voided: { at: string; reason: string; by: string | null } | null;
+  /**
+   * Fase 4B: where the review stands (reviewed registers only): the state, what keeps it from
+   * review, who approved it and when, the note of the approval or the reason it was sent back.
+   */
+  review: {
+    state: RecordReviewState;
+    reasons: string[];
+    by: string | null;
+    at: string | null;
+    note: string | null;
+  } | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -87,7 +110,7 @@ export type SectorRecordView = {
 /** One version of an entry, as kept in its history. */
 export type SectorRecordVersionView = {
   version: number;
-  action: 'CREATED' | 'CORRECTED' | 'VOIDED';
+  action: 'CREATED' | 'CORRECTED' | 'VOIDED' | 'APPROVED' | 'RETURNED';
   title: string;
   data: Record<string, unknown>;
   occurredOn: string | null;
@@ -128,6 +151,11 @@ export type SectorRegisterPage = {
   /** Fase 4A-2: the operators and equipment an entry may name; empty when no kind links them. */
   operators: Array<{ id: string; name: string }>;
   equipment: Array<{ id: string; name: string }>;
+  /**
+   * Fase 4B: for a reviewed register, whether the caller reviews, may reopen a closed period, and
+   * the day up to which it is closed; null for the other registers.
+   */
+  review: { canReview: boolean; canReopen: boolean; closedUntil: string | null } | null;
   items: SectorRecordView[];
   page: number;
   limit: number;
@@ -198,6 +226,29 @@ export async function authorizeSector(
     definition: { ...definition, records: definition.records },
     module: getModule(tenant.module),
   };
+}
+
+/** Fase 4B: whether a person reopens a closed register: an administrator, never by delegation. */
+function canReopen(principal: Principal): boolean {
+  if (principal.delegation) return false;
+  try {
+    return authorize(principal, 'organization.manage').scope === 'tenant';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Fase 4B: whether a person reviews the field book: the review permission for the whole
+ * organization, or a delegation with its APPROVE operation.
+ */
+function canReview(principal: Principal): boolean {
+  if (principal.delegation) return principal.delegation.operations.includes('APPROVE');
+  try {
+    return authorize(principal, 'field_book.review').scope === 'tenant';
+  } catch {
+    return false;
+  }
 }
 
 function choiceLabel(kind: SectorRecordKind, key: string, value: unknown): string {
@@ -384,11 +435,16 @@ function validate(kind: SectorRecordKind, input: unknown): Record<string, unknow
 }
 
 /** The reason of a correction or a voiding: required, 3 to 500 characters. */
-function reasonOf(value: unknown, what: 'rettifica' | 'annullamento'): string {
+function reasonOf(value: unknown, what: 'rettifica' | 'annullamento' | 'rinvio'): string {
   const reason = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
   if (reason.length < REASON_MIN) {
+    const of = {
+      rettifica: 'della rettifica',
+      annullamento: 'dell’annullamento',
+      rinvio: 'del rinvio',
+    };
     throw new SectorRecordError(
-      `Indica il motivo ${what === 'rettifica' ? 'della rettifica' : 'dell’annullamento'} (almeno ${REASON_MIN} caratteri)`,
+      `Indica il motivo ${of[what]} (almeno ${REASON_MIN} caratteri)`,
       400,
       'REASON_REQUIRED',
     );
@@ -440,7 +496,7 @@ function versionOf(
     occurredOn: Date | null;
     dueDate: Date | null;
   },
-  action: 'CREATED' | 'CORRECTED' | 'VOIDED',
+  action: 'CREATED' | 'CORRECTED' | 'VOIDED' | 'APPROVED' | 'RETURNED',
   reason: string | null,
   channel: SectorChannel,
   userId: string,
@@ -502,6 +558,19 @@ function toView(
             by: row.voidedBy ? (people.get(row.voidedBy) ?? null) : null,
           }
         : null,
+    review:
+      kind?.review && row.reviewState
+        ? {
+            state: row.reviewState,
+            reasons:
+              row.reviewState === 'INCOMPLETE'
+                ? incompleteReasons(kind, (row.data ?? {}) as Record<string, unknown>)
+                : [],
+            by: row.reviewedBy ? (people.get(row.reviewedBy) ?? null) : null,
+            at: row.reviewedAt ? row.reviewedAt.toISOString() : null,
+            note: row.reviewNote,
+          }
+        : null,
     attachments: row.attachments.map((a) => ({
       id: a.id,
       fileName: a.fileName,
@@ -532,6 +601,8 @@ export type SectorFilters = {
   from?: string;
   to?: string;
   expiringWithinDays?: number;
+  /** Fase 4B: only the entries in this state of the review. */
+  review?: RecordReviewState;
 };
 
 /** The entries a grant reaches, narrowed by the filters of the register. */
@@ -545,6 +616,7 @@ function filterWhere(
   if (state === 'active') where.voidedAt = null;
   if (state === 'voided') where.voidedAt = { not: null };
   if (input.kind) where.kind = kindOf(access, input.kind).kind;
+  if (input.review) where.reviewState = input.review;
   const from = input.from ? parseIsoDate(input.from) : null;
   const to = input.to ? parseIsoDate(input.to) : null;
   if ((input.from && !from) || (input.to && !to)) {
@@ -649,6 +721,13 @@ export class SectorRecordService {
       ...(access.definition.records.some((k) => k.registryLink)
         ? await registryChoices(this.prisma, principal.tenantId)
         : { operators: [], equipment: [] }),
+      review: access.definition.records.some((k) => k.review)
+        ? {
+            canReview: canReview(principal),
+            canReopen: canReopen(principal),
+            closedUntil: await closedUntil(this.prisma, principal.tenantId, access.definition.id),
+          }
+        : null,
       items: rows.map((r) => toView(r, access, today, labels)),
       page,
       limit,
@@ -659,11 +738,13 @@ export class SectorRecordService {
 
   /** The labels of the people named in these entries, or who voided them. */
   private async labelsOf(
-    rows: ReadonlyArray<{ data: unknown; voidedBy?: string | null }>,
+    rows: ReadonlyArray<{ data: unknown; voidedBy?: string | null; reviewedBy?: string | null }>,
   ): Promise<Map<string, string>> {
     const ids = [
       ...new Set(
-        rows.flatMap((r) => [notifyOf(r.data), r.voidedBy ?? null]).filter((v) => v !== null),
+        rows
+          .flatMap((r) => [notifyOf(r.data), r.voidedBy ?? null, r.reviewedBy ?? null])
+          .filter((v) => v !== null),
       ),
     ];
     if (ids.length === 0) return new Map();
@@ -865,7 +946,14 @@ export class SectorRecordService {
 
   async create(
     principal: Principal,
-    input: { feature: string; channel: SectorChannel; kind: string; data: unknown },
+    input: {
+      feature: string;
+      channel: SectorChannel;
+      kind: string;
+      data: unknown;
+      /** Fase 4B: saved as a draft (reviewed registers). */
+      draft?: boolean;
+    },
   ): Promise<SectorRecordView> {
     const access = await authorizeSector(
       this.prisma,
@@ -887,6 +975,8 @@ export class SectorRecordService {
       null,
     );
     await this.checkNotify(access, data);
+    await this.assertOpen(access, kind, [dateOf(data, kind.dateField)]);
+    const reviewState = stateOnSave(kind, data, input.draft === true, null);
     const { deadlineId, id } = await withTransaction(this.prisma, async (tx) => {
       const row = await tx.sectorRecord.create({
         data: {
@@ -899,6 +989,7 @@ export class SectorRecordService {
           dueDate: dateOf(data, kind.dueField),
           createdBy: principal.userId,
           updatedBy: principal.userId,
+          reviewState,
         },
       });
       await tx.sectorRecordVersion.create({
@@ -930,6 +1021,8 @@ export class SectorRecordService {
       data: unknown;
       reason: unknown;
       expectedVersion?: number;
+      /** Fase 4B: kept as a draft (reviewed registers). */
+      draft?: boolean;
     },
   ): Promise<SectorRecordView> {
     const access = await authorizeSector(
@@ -964,6 +1057,8 @@ export class SectorRecordService {
       throw new SectorRecordError('Nessuna modifica da registrare', 400, 'NO_CHANGE');
     }
     await this.checkNotify(access, data);
+    await this.assertOpen(access, kind, [existing.occurredOn, dateOf(data, kind.dateField)]);
+    const reviewState = stateOnSave(kind, data, input.draft === true, existing.reviewState);
     const deadlineId = await withTransaction(this.prisma, async (tx) => {
       // Only from the version just read: a change made meanwhile is never overwritten.
       const done = await tx.sectorRecord.updateMany({
@@ -975,6 +1070,10 @@ export class SectorRecordService {
           dueDate: dateOf(data, kind.dueField),
           updatedBy: principal.userId,
           version: existing.version + 1,
+          // A correction is reviewed again; the approval stays in the history.
+          ...(kind.review
+            ? { reviewState, reviewedBy: null, reviewedAt: null, reviewNote: null }
+            : {}),
         },
       });
       if (done.count !== 1) throw conflict();
@@ -1033,6 +1132,7 @@ export class SectorRecordService {
       throw conflict();
     }
     const reason = reasonOf(input.reason, 'annullamento');
+    await this.assertOpen(access, kindOf(access, existing.kind), [existing.occurredOn]);
     const now = this.options.clock?.() ?? new Date();
     await withTransaction(this.prisma, async (tx) => {
       const done = await tx.sectorRecord.updateMany({
@@ -1108,7 +1208,7 @@ export class SectorRecordService {
       channel: SectorChannel;
       format: RegisterExportFormat;
     },
-  ): Promise<TableFile & { count: number }> {
+  ): Promise<TableFile & { count: number; sha256: string | null }> {
     const access = await authorizeSector(
       this.prisma,
       principal,
@@ -1142,6 +1242,31 @@ export class SectorRecordService {
       format: input.format,
       today,
     });
+    // Fase 4B: the export of a reviewed register is recorded with its SHA-256, to check a file
+    // later.
+    let sha256: string | null = null;
+    if (access.definition.records.some((k) => k.review)) {
+      sha256 = createHash('sha256').update(file.content).digest('hex');
+      await this.prisma.registerExport.create({
+        data: {
+          orgId: principal.tenantId,
+          feature: access.definition.id,
+          format: input.format,
+          fileName: file.fileName.slice(0, 200),
+          sha256,
+          rows: rows.length,
+          filters: {
+            kind: input.kind ?? null,
+            state: input.state ?? 'active',
+            from: input.from ?? null,
+            to: input.to ?? null,
+            search: input.search ?? null,
+            review: input.review ?? null,
+          },
+          createdBy: principal.userId,
+        },
+      });
+    }
     await new AuditService(this.prisma).logEvent({
       tenantId: principal.tenantId,
       userId: principal.userId,
@@ -1155,7 +1280,365 @@ export class SectorRecordService {
         channel: input.channel,
       },
     });
-    return { ...file, count: rows.length };
+    return { ...file, count: rows.length, sha256 };
+  }
+
+  // --- Fase 4B: review, closed periods, recorded exports ---------------------------------------
+
+  /** Refuses a change to an entry dated in a closed period of a reviewed register. */
+  private async assertOpen(
+    access: Access,
+    kind: SectorRecordKind,
+    days: ReadonlyArray<Date | null>,
+  ): Promise<void> {
+    if (!kind.review) return;
+    const until = await closedUntil(
+      this.prisma,
+      access.grant.principal.tenantId,
+      access.definition.id,
+    );
+    if (days.some((d) => inClosedPeriod(d, until))) {
+      throw new SectorRecordError(
+        `Il registro è chiuso fino al ${until!.split('-').reverse().join('/')}: le voci di quel periodo non si cambiano`,
+        409,
+        'PERIOD_CLOSED',
+      );
+    }
+  }
+
+  /** The entry a reviewer acts on, with the access to its register. */
+  private async forReview(
+    principal: Principal,
+    input: { feature: string; channel: SectorChannel; id: string; expectedVersion?: number },
+  ) {
+    const access = await authorizeSector(
+      this.prisma,
+      principal,
+      input.feature,
+      'read',
+      input.channel,
+    );
+    if (!access.definition.records.some((k) => k.review)) {
+      throw new SectorRecordError('Questo registro non ha la revisione', 409, 'NO_REVIEW');
+    }
+    if (!canReview(principal)) throw new PermissionDeniedError('field_book.review');
+    const existing = await this.prisma.sectorRecord.findFirst({
+      where: { orgId: principal.tenantId, feature: access.definition.id, id: input.id },
+    });
+    if (!existing) throw new NotFoundError('Voce non trovata');
+    if (existing.voidedAt) throw voidedError();
+    if (input.expectedVersion !== undefined && input.expectedVersion !== existing.version) {
+      throw conflict();
+    }
+    const kind = kindOf(access, existing.kind);
+    await this.assertOpen(access, kind, [existing.occurredOn]);
+    return { access, existing, kind };
+  }
+
+  private async reviewStep(
+    principal: Principal,
+    channel: SectorChannel,
+    existing: { id: string; version: number },
+    state: RecordReviewState,
+    note: string | null,
+    action: 'APPROVED' | 'RETURNED',
+  ): Promise<void> {
+    const now = this.options.clock?.() ?? new Date();
+    await withTransaction(this.prisma, async (tx) => {
+      const done = await tx.sectorRecord.updateMany({
+        where: { id: existing.id, version: existing.version, voidedAt: null },
+        data: {
+          reviewState: state,
+          reviewedBy: action === 'APPROVED' ? principal.userId : null,
+          reviewedAt: action === 'APPROVED' ? now : null,
+          reviewNote: note,
+          updatedBy: principal.userId,
+          version: existing.version + 1,
+        },
+      });
+      if (done.count !== 1) throw conflict();
+      const row = await tx.sectorRecord.findUniqueOrThrow({ where: { id: existing.id } });
+      await tx.sectorRecordVersion.create({
+        data: versionOf(row, action, note, channel, principal.userId),
+      });
+      await new AuditService(tx).logEvent({
+        tenantId: principal.tenantId,
+        userId: principal.userId,
+        eventType: action === 'APPROVED' ? 'SECTOR_RECORD_APPROVED' : 'SECTOR_RECORD_RETURNED',
+        payload: { recordId: row.id, feature: row.feature, kind: row.kind, version: row.version },
+      });
+    });
+  }
+
+  /** Approves an entry in review (or corrected), with an optional note. */
+  async approve(
+    principal: Principal,
+    input: {
+      feature: string;
+      channel: SectorChannel;
+      id: string;
+      note?: string | null;
+      expectedVersion?: number;
+    },
+  ): Promise<SectorRecordView> {
+    const { existing } = await this.forReview(principal, input);
+    if (!existing.reviewState || !REVIEWABLE.includes(existing.reviewState)) {
+      throw new SectorRecordError(
+        existing.reviewState === 'INCOMPLETE'
+          ? 'La voce è incompleta: va completata prima della revisione'
+          : 'La voce non è in revisione',
+        409,
+        'NOT_IN_REVIEW',
+      );
+    }
+    const note = (input.note ?? '').trim().replace(/\s+/g, ' ');
+    if (note.length > REASON_MAX) {
+      throw new SectorRecordError(`La nota può avere al massimo ${REASON_MAX} caratteri`);
+    }
+    await this.reviewStep(principal, input.channel, existing, 'APPROVED', note || null, 'APPROVED');
+    return this.get(principal, input);
+  }
+
+  /** Sends an entry back to its author, with the reason: it becomes a draft again. */
+  async sendBack(
+    principal: Principal,
+    input: {
+      feature: string;
+      channel: SectorChannel;
+      id: string;
+      reason: unknown;
+      expectedVersion?: number;
+    },
+  ): Promise<SectorRecordView> {
+    const { existing } = await this.forReview(principal, input);
+    if (!existing.reviewState || existing.reviewState === 'DRAFT') {
+      throw new SectorRecordError('La voce è già una bozza', 409, 'ALREADY_DRAFT');
+    }
+    const reason = reasonOf(input.reason, 'rinvio');
+    await this.reviewStep(principal, input.channel, existing, 'DRAFT', reason, 'RETURNED');
+    return this.get(principal, input);
+  }
+
+  /** Sends a draft to review: in review, or incomplete when it cannot be approved yet. */
+  async submit(
+    principal: Principal,
+    input: { feature: string; channel: SectorChannel; id: string },
+  ): Promise<SectorRecordView> {
+    const access = await authorizeSector(
+      this.prisma,
+      principal,
+      input.feature,
+      'manage',
+      input.channel,
+    );
+    const existing = await this.prisma.sectorRecord.findFirst({
+      where: { ...reach(access), id: input.id },
+    });
+    if (!existing) throw new NotFoundError('Voce non trovata');
+    if (existing.voidedAt) throw voidedError();
+    const kind = kindOf(access, existing.kind);
+    if (!kind.review || existing.reviewState !== 'DRAFT') {
+      throw new SectorRecordError('Solo una bozza si manda in revisione', 409, 'NOT_DRAFT');
+    }
+    await this.assertOpen(access, kind, [existing.occurredOn]);
+    const state = stateOnSave(kind, (existing.data ?? {}) as Record<string, unknown>, false, null);
+    await this.prisma.sectorRecord.update({
+      where: { id: existing.id },
+      data: { reviewState: state, updatedBy: principal.userId },
+    });
+    await new AuditService(this.prisma).logEvent({
+      tenantId: principal.tenantId,
+      userId: principal.userId,
+      eventType: 'SECTOR_RECORD_SUBMITTED',
+      payload: { recordId: existing.id, feature: existing.feature, kind: existing.kind },
+    });
+    return this.get(principal, input);
+  }
+
+  private async reviewedRegister(principal: Principal, feature: string, channel: SectorChannel) {
+    const access = await authorizeSector(this.prisma, principal, feature, 'read', channel);
+    if (!access.definition.records.some((k) => k.review)) {
+      throw new SectorRecordError('Questo registro non ha la revisione', 409, 'NO_REVIEW');
+    }
+    return access;
+  }
+
+  /** The closures of a reviewed register, the latest first. */
+  async closures(
+    principal: Principal,
+    input: { feature: string; channel: SectorChannel },
+  ): Promise<
+    Array<{
+      id: string;
+      closedUntil: string;
+      note: string | null;
+      closedAt: string;
+      closedBy: string | null;
+      reopenedAt: string | null;
+      reopenReason: string | null;
+    }>
+  > {
+    const access = await this.reviewedRegister(principal, input.feature, input.channel);
+    const rows = await this.prisma.registerPeriodClose.findMany({
+      where: { orgId: principal.tenantId, feature: access.definition.id },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    const who = await this.labelsOf(rows.map((r) => ({ data: null, voidedBy: r.closedBy })));
+    return rows.map((r) => ({
+      id: r.id,
+      closedUntil: toIsoDate(r.closedUntil),
+      note: r.note,
+      closedAt: r.createdAt.toISOString(),
+      closedBy: r.closedBy ? (who.get(r.closedBy) ?? null) : null,
+      reopenedAt: r.reopenedAt ? r.reopenedAt.toISOString() : null,
+      reopenReason: r.reopenReason,
+    }));
+  }
+
+  /**
+   * Closes a reviewed register up to a day: only when every entry until then is approved or
+   * voided. Its entries until then are no longer changed.
+   */
+  async closePeriod(
+    principal: Principal,
+    input: { feature: string; channel: SectorChannel; until: string; note?: string | null },
+  ): Promise<{ closedUntil: string }> {
+    const access = await this.reviewedRegister(principal, input.feature, input.channel);
+    if (!canReview(principal)) throw new PermissionDeniedError('field_book.review');
+    const until = parseIsoDate(input.until);
+    if (!until) throw new SectorRecordError('Data di chiusura non valida');
+    if (input.until > this.today()) {
+      throw new SectorRecordError('Non si chiude un periodo che non è ancora finito');
+    }
+    const current = await closedUntil(this.prisma, principal.tenantId, access.definition.id);
+    if (current && input.until <= current) {
+      throw new SectorRecordError(
+        `Il registro è già chiuso fino al ${current.split('-').reverse().join('/')}`,
+        409,
+        'ALREADY_CLOSED',
+      );
+    }
+    const pending = await this.prisma.sectorRecord.count({
+      where: {
+        orgId: principal.tenantId,
+        feature: access.definition.id,
+        voidedAt: null,
+        occurredOn: { lte: until },
+        reviewState: { not: 'APPROVED' },
+      },
+    });
+    if (pending > 0) {
+      throw new SectorRecordError(
+        `Ci sono ${pending} voci non approvate fino a quel giorno: vanno approvate o annullate prima della chiusura`,
+        409,
+        'PENDING_ENTRIES',
+      );
+    }
+    const note = (input.note ?? '').trim().slice(0, REASON_MAX) || null;
+    await withTransaction(this.prisma, async (tx) => {
+      await tx.registerPeriodClose.create({
+        data: {
+          orgId: principal.tenantId,
+          feature: access.definition.id,
+          closedUntil: until,
+          note,
+          closedBy: principal.userId,
+        },
+      });
+      await new AuditService(tx).logEvent({
+        tenantId: principal.tenantId,
+        userId: principal.userId,
+        eventType: 'REGISTER_PERIOD_CLOSED',
+        payload: { feature: access.definition.id, dueDate: input.until },
+      });
+    });
+    return { closedUntil: input.until };
+  }
+
+  /** Reopens the latest closure of a register: an administrator, with a reason. */
+  async reopenPeriod(
+    principal: Principal,
+    input: { feature: string; channel: SectorChannel; reason: unknown },
+  ): Promise<{ closedUntil: string | null }> {
+    const access = await this.reviewedRegister(principal, input.feature, input.channel);
+    if (!canReopen(principal)) throw new PermissionDeniedError('organization.manage');
+    const reason = reasonOf(input.reason, 'rinvio');
+    const latest = await this.prisma.registerPeriodClose.findFirst({
+      where: { orgId: principal.tenantId, feature: access.definition.id, reopenedAt: null },
+      orderBy: { closedUntil: 'desc' },
+    });
+    if (!latest) throw new SectorRecordError('Il registro non è chiuso', 409, 'NOT_CLOSED');
+    await withTransaction(this.prisma, async (tx) => {
+      await tx.registerPeriodClose.update({
+        where: { id: latest.id },
+        data: { reopenedAt: new Date(), reopenedBy: principal.userId, reopenReason: reason },
+      });
+      await new AuditService(tx).logEvent({
+        tenantId: principal.tenantId,
+        userId: principal.userId,
+        eventType: 'REGISTER_PERIOD_REOPENED',
+        payload: { feature: access.definition.id, dueDate: toIsoDate(latest.closedUntil) },
+      });
+    });
+    return {
+      closedUntil: await closedUntil(this.prisma, principal.tenantId, access.definition.id),
+    };
+  }
+
+  /** The recorded exports of a reviewed register, the latest first. */
+  async exportsOf(
+    principal: Principal,
+    input: { feature: string; channel: SectorChannel },
+  ): Promise<
+    Array<{
+      id: string;
+      format: string;
+      fileName: string;
+      sha256: string;
+      rows: number;
+      createdAt: string;
+      by: string | null;
+    }>
+  > {
+    const access = await this.reviewedRegister(principal, input.feature, input.channel);
+    const rows = await this.prisma.registerExport.findMany({
+      where: { orgId: principal.tenantId, feature: access.definition.id },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    const who = await this.labelsOf(rows.map((r) => ({ data: null, voidedBy: r.createdBy })));
+    return rows.map((r) => ({
+      id: r.id,
+      format: r.format,
+      fileName: r.fileName,
+      sha256: r.sha256,
+      rows: r.rows,
+      createdAt: r.createdAt.toISOString(),
+      by: r.createdBy ? (who.get(r.createdBy) ?? null) : null,
+    }));
+  }
+
+  /** Whether a file is one of the recorded exports of the register (same SHA-256). */
+  async verifyExport(
+    principal: Principal,
+    input: { feature: string; channel: SectorChannel; content: Buffer },
+  ): Promise<{
+    sha256: string;
+    match: { fileName: string; createdAt: string; rows: number } | null;
+  }> {
+    const access = await this.reviewedRegister(principal, input.feature, input.channel);
+    const sha256 = createHash('sha256').update(input.content).digest('hex');
+    const found = await this.prisma.registerExport.findFirst({
+      where: { orgId: principal.tenantId, feature: access.definition.id, sha256 },
+      orderBy: { createdAt: 'asc' },
+    });
+    return {
+      sha256,
+      match: found
+        ? { fileName: found.fileName, createdAt: found.createdAt.toISOString(), rows: found.rows }
+        : null,
+    };
   }
 
   private async deleteFile(tenantId: string, storagePath: string): Promise<void> {

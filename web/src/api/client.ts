@@ -153,6 +153,16 @@ const EXPLAINED_CODES = new Set([
   'DOCUMENT_ARCHIVED',
   'DOCUMENT_CHANGED',
   'DOCUMENTS_NOT_DELEGATED',
+  // The registers of the sector explain their refusals in Italian (Fase 4B: review, closures).
+  'SECTOR_RECORD_INVALID',
+  'PERIOD_CLOSED',
+  'NOT_IN_REVIEW',
+  'ALREADY_DRAFT',
+  'NOT_DRAFT',
+  'NO_REVIEW',
+  'ALREADY_CLOSED',
+  'PENDING_ENTRIES',
+  'NOT_CLOSED',
 ]);
 
 /** A message the person can act on, in Italian, for an error of the API. */

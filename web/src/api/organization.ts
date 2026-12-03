@@ -252,6 +252,11 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'SECTOR_RECORD_FILE_ADDED',
       'SECTOR_RECORD_FILE_REMOVED',
       'SECTOR_RECORDS_EXPORTED',
+      'SECTOR_RECORD_SUBMITTED',
+      'SECTOR_RECORD_APPROVED',
+      'SECTOR_RECORD_RETURNED',
+      'REGISTER_PERIOD_CLOSED',
+      'REGISTER_PERIOD_REOPENED',
       'COMPANY_PROFILE_UPDATED',
       'COMPANY_PROFILE_REVIEWED',
     ],
@@ -702,6 +707,16 @@ export function describeEvent(event: AuditEvent): string {
       return `File tolto da una voce di un registro${channel}`;
     case 'SECTOR_RECORDS_EXPORTED':
       return `Registro esportato${channel}`;
+    case 'SECTOR_RECORD_SUBMITTED':
+      return 'Voce del quaderno mandata in revisione';
+    case 'SECTOR_RECORD_APPROVED':
+      return 'Voce del quaderno approvata';
+    case 'SECTOR_RECORD_RETURNED':
+      return "Voce del quaderno rimandata indietro all'autore";
+    case 'REGISTER_PERIOD_CLOSED':
+      return 'Periodo del quaderno chiuso';
+    case 'REGISTER_PERIOD_REOPENED':
+      return 'Periodo del quaderno riaperto, con il motivo';
     case 'COMPANY_PROFILE_UPDATED':
       return 'Profilo aziendale aggiornato';
     case 'COMPANY_PROFILE_REVIEWED':

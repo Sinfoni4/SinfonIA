@@ -87,6 +87,8 @@ const EXPECTED: Record<Permission, Record<UserRole, Expected>> = {
   'communications.send': { ADMIN: 'tenant', OPERATOR: 'tenant', MEMBER: 'denied' },
   'communications.read': { ADMIN: 'tenant', OPERATOR: 'tenant', MEMBER: 'tenant' },
   'communications.reply': { ADMIN: 'tenant', OPERATOR: 'tenant', MEMBER: 'denied' },
+  // Fase 4B: operators review the field book only when an administrator allows it.
+  'field_book.review': { ADMIN: 'tenant', OPERATOR: 'own', MEMBER: 'denied' },
 };
 
 const ROLES: UserRole[] = ['ADMIN', 'OPERATOR', 'MEMBER'];

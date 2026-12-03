@@ -15,6 +15,7 @@ import {
   productChoicesPath,
   reasonProblem,
   registryChoice,
+  REVIEW_STATE_LABELS,
   sectorFilePath,
   sectorPath,
   sectorRecordsQuery,
@@ -180,7 +181,10 @@ function SectorRegisterScreen({ me, featureId }: { me: Me; featureId: string }) 
               <DocIcon size={20} />
               <span className="ma-row-title">
                 {r.title}
-                <small className="ma-row-sub">{r.kindLabel}</small>
+                <small className="ma-row-sub">
+                  {r.kindLabel}
+                  {r.review && !r.voided ? ` · ${REVIEW_STATE_LABELS[r.review.state]}` : ''}
+                </small>
               </span>
               <span className={`ma-row-when${(r.daysLeft ?? 0) < 0 ? ' error' : ''}`}>
                 {whenLabel(r)}

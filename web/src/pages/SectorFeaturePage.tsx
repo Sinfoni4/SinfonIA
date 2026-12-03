@@ -24,6 +24,10 @@ import {
   sectorRecordsQuery,
   sectorVersionsPath,
   sectorVoidPath,
+  sectorReviewPath,
+  reviewable,
+  REVIEW_STATE_LABELS,
+  type ReviewState,
   VERSION_ACTIONS,
   versionChanges,
   writeProduct,
@@ -42,6 +46,8 @@ import {
 } from '../api/sector';
 import { DataTable, type DataColumn } from '../components/DataTable';
 import { useSession } from '../session/session';
+
+import { RegisterControls, ReviewBadge, ReviewForm } from './RegisterReview';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -117,6 +123,11 @@ function SectorRegister({
   // Fase 1A: an entry is voided with a reason, never deleted; its history can always be read.
   const [voiding, setVoiding] = useState<SectorRecord | null>(null);
   const [history, setHistory] = useState<SectorRecord | null>(null);
+  // Fase 4B: approving an entry or sending it back.
+  const [reviewing, setReviewing] = useState<{
+    record: SectorRecord;
+    mode: 'approve' | 'send-back';
+  } | null>(null);
   const key = [
     'sector',
     me.current.orgId,
@@ -140,12 +151,22 @@ function SectorRegister({
     void: register?.canVoid === true,
     removeFile: ops ? false : register?.canManage === true,
     export: ops ? ops.includes('EXPORT') : true,
+    review: register?.review?.canReview === true,
   };
-  const open = (panel: 'edit' | 'void' | 'history', record: SectorRecord) => {
+  const open = (
+    panel: 'edit' | 'void' | 'history' | 'approve' | 'send-back',
+    record: SectorRecord,
+  ) => {
     setEditing(panel === 'edit' ? { mode: 'edit', record } : null);
     setVoiding(panel === 'void' ? record : null);
     setHistory(panel === 'history' ? record : null);
+    setReviewing(panel === 'approve' || panel === 'send-back' ? { record, mode: panel } : null);
   };
+  const submit = useMutation({
+    mutationFn: (record: SectorRecord) =>
+      api(sectorReviewPath(channel, featureId, record.id, 'submit'), { method: 'POST' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
+  });
   const hasExpiry = kinds.some((k) => k.dueField);
   const expiring = useQuery({
     queryKey: [...key, 'expiring'],
@@ -217,8 +238,42 @@ function SectorRegister({
         meta: { label: 'Azioni', className: 'whitespace-nowrap' },
         cell: ({ row }) => {
           const record = row.original;
+          const state = record.voided ? null : record.review?.state;
           return (
-            <span className="flex gap-2">
+            <span className="flex flex-wrap gap-2">
+              {can.review && reviewable(record) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  aria-label={`Approva ${record.title}`}
+                  onClick={() => open('approve', record)}
+                >
+                  Approva
+                </Button>
+              )}
+              {can.review && state && state !== 'DRAFT' && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Rimanda indietro ${record.title}`}
+                  onClick={() => open('send-back', record)}
+                >
+                  Rimanda indietro
+                </Button>
+              )}
+              {can.edit && state === 'DRAFT' && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  aria-label={`Invia in revisione ${record.title}`}
+                  disabled={submit.isPending}
+                  onClick={() => submit.mutate(record)}
+                >
+                  Invia in revisione
+                </Button>
+              )}
               {can.edit && !record.voided && (
                 <Button
                   type="button"
@@ -256,7 +311,7 @@ function SectorRegister({
       },
     ],
     // `open` only sets state: not a dependency.
-    [hasExpiry, kinds, can.edit, can.void],
+    [hasExpiry, kinds, can.edit, can.void, can.review, submit.isPending],
   );
 
   const set = (patch: Partial<SectorFilters>) => setFilters((f) => ({ ...f, page: 1, ...patch }));
@@ -287,7 +342,13 @@ function SectorRegister({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {register && register.total > 0 && can.export && (
-            <ExportButtons channel={channel} featureId={featureId} filters={filters} />
+            <ExportButtons
+              channel={channel}
+              featureId={featureId}
+              filters={filters}
+              // Fase 4B: a recorded export shows in the list of the register.
+              onExported={() => queryClient.invalidateQueries({ queryKey: [...key, 'exports'] })}
+            />
           )}
           {can.create && kinds.length > 0 && (
             <Button type="button" onClick={() => setEditing({ mode: 'new', kind: kinds[0].kind })}>
@@ -330,6 +391,27 @@ function SectorRegister({
           }}
           onCancel={() => setVoiding(null)}
         />
+      )}
+      {reviewing && (
+        <ReviewForm
+          channel={channel}
+          featureId={featureId}
+          record={reviewing.record}
+          mode={reviewing.mode}
+          onDone={async () => {
+            setReviewing(null);
+            await queryClient.invalidateQueries({ queryKey: key });
+          }}
+          onCancel={() => setReviewing(null)}
+        />
+      )}
+      {submit.isError && (
+        <p className="error m-0" role="alert">
+          {describeError(submit.error)}
+        </p>
+      )}
+      {register?.review && channel === 'dashboard' && (
+        <RegisterControls featureId={featureId} review={register.review} registerKey={key} />
       )}
       {history && (
         <EntryHistory
@@ -405,6 +487,23 @@ function SectorRegister({
                   <option value="all">Tutte</option>
                 </NativeSelect>
               </Label>
+              {register.review && (
+                <Label>
+                  Revisione
+                  <NativeSelect
+                    className="w-auto"
+                    value={filters.review ?? ''}
+                    onChange={(e) => set({ review: e.target.value as ReviewState | '' })}
+                  >
+                    <option value="">Tutte</option>
+                    {(Object.keys(REVIEW_STATE_LABELS) as ReviewState[]).map((s) => (
+                      <option key={s} value={s}>
+                        {REVIEW_STATE_LABELS[s]}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Label>
+              )}
               {kinds.length > 1 && (
                 <Label>
                   Tipo
@@ -486,6 +585,7 @@ function EntrySummary({
           il {isoToItalian(record.voided.at.slice(0, 10))}: {record.voided.reason}
         </span>
       )}
+      <ReviewBadge record={record} />
       <span className={record.voided ? 'font-medium line-through' : 'font-medium'}>
         {record.title}
         {record.attachments.length > 0 && (
@@ -504,7 +604,10 @@ function EntrySummary({
       )}
       {(record.version ?? 1) > 1 && !record.voided && (
         <span className="text-sm text-muted-foreground">
-          Rettificata (versione {record.version})
+          {/* Fase 4B: an approval is a version too, not a correction. */}
+          {record.review
+            ? `Versione ${record.version}`
+            : `Rettificata (versione ${record.version})`}
         </span>
       )}
     </div>
@@ -550,7 +653,7 @@ function EntryForm({
   const [reason, setReason] = useState('');
 
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: (draft: boolean) => {
       const data = formToData(kind, values);
       return editing.mode === 'edit'
         ? api(sectorPath(channel, featureId, editing.record.id), {
@@ -559,18 +662,23 @@ function EntryForm({
               data,
               reason: reason.trim(),
               ...(editing.record.version ? { expectedVersion: editing.record.version } : {}),
+              ...(kind.review ? { draft } : {}),
             },
           })
         : api(sectorPath(channel, featureId), {
             method: 'POST',
-            body: { kind: kind.kind, data },
+            body: { kind: kind.kind, data, ...(kind.review ? { draft } : {}) },
           });
     },
     onSuccess: onDone,
   });
 
+  // Fase 4B: «Salva come bozza» keeps an entry of the field book out of the review.
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    send(false);
+  };
+  const send = (draft: boolean) => {
     const missing = missingRequired(kind, values);
     if (missing) {
       setProblem(`Compila «${missing.label}».`);
@@ -582,7 +690,7 @@ function EntryForm({
       return;
     }
     setProblem(null);
-    save.mutate();
+    save.mutate(draft);
   };
 
   const title = editing.mode === 'edit' ? `Rettifica: ${editing.record.title}` : 'Nuova voce';
@@ -708,8 +816,18 @@ function EntryForm({
       )}
       <div className="flex gap-2">
         <Button type="submit" disabled={save.isPending}>
-          {save.isPending ? 'Salvataggio…' : 'Salva'}
+          {save.isPending ? 'Salvataggio…' : kind.review ? 'Salva e invia in revisione' : 'Salva'}
         </Button>
+        {kind.review && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={save.isPending}
+            onClick={() => send(true)}
+          >
+            Salva come bozza
+          </Button>
+        )}
         <Button type="button" variant="ghost" onClick={onCancel}>
           Annulla
         </Button>
@@ -998,10 +1116,12 @@ function ExportButtons({
   channel,
   featureId,
   filters,
+  onExported,
 }: {
   channel: SectorChannel;
   featureId: string;
   filters: SectorFilters;
+  onExported?: () => Promise<void>;
 }) {
   const { download } = useSession();
   const [busy, setBusy] = useState<SectorExportFormat | null>(null);
@@ -1014,6 +1134,7 @@ function ExportButtons({
         sectorExportPath(channel, featureId, format, filters),
       );
       saveBlob(blob, fileName);
+      await onExported?.();
     } catch (err: unknown) {
       setError(describeError(err));
     } finally {

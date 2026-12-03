@@ -107,6 +107,8 @@ model Tenant {
   plantProducts          PlantProduct[]
   fieldEquipment         FieldEquipment[]
   fieldOperators         FieldOperator[]
+  registerCloses         RegisterPeriodClose[]
+  registerExports        RegisterExport[]
 
   @@map("tenant")
 }
@@ -1020,25 +1022,31 @@ model UsageQuotaWarning {
 
 /// One entry of the register of a function of a sector (src/modules/sector-records.ts).
 model SectorRecord {
-  id         String    @id @default(uuid()) @db.Uuid
-  orgId      String    @map("org_id") @db.Uuid
-  feature    String
-  kind       String
-  title      String
+  id          String             @id @default(uuid()) @db.Uuid
+  orgId       String             @map("org_id") @db.Uuid
+  feature     String
+  kind        String
+  title       String
   /// The fields declared for the kind, validated by the application.
-  data       Json      @default("{}")
-  occurredOn DateTime? @map("occurred_on") @db.Date
-  dueDate    DateTime? @map("due_date") @db.Date
-  createdBy  String?   @map("created_by") @db.Uuid
-  updatedBy  String?   @map("updated_by") @db.Uuid
-  createdAt  DateTime  @default(now()) @map("created_at")
-  updatedAt  DateTime  @updatedAt @map("updated_at")
+  data        Json               @default("{}")
+  occurredOn  DateTime?          @map("occurred_on") @db.Date
+  dueDate     DateTime?          @map("due_date") @db.Date
+  createdBy   String?            @map("created_by") @db.Uuid
+  updatedBy   String?            @map("updated_by") @db.Uuid
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
   /// The number of the current version: 1 when written, +1 at every correction or voiding.
-  version    Int       @default(1)
+  version     Int                @default(1)
   /// Voided entries stay in the register, out of the lists unless asked for (never deleted).
-  voidedAt   DateTime? @map("voided_at")
-  voidedBy   String?   @map("voided_by") @db.Uuid
-  voidReason String?   @map("void_reason")
+  voidedAt    DateTime?          @map("voided_at")
+  voidedBy    String?            @map("voided_by") @db.Uuid
+  voidReason  String?            @map("void_reason")
+  /// Fase 4B: the review of an entry of a reviewed register (null elsewhere): its state, who
+  /// approved it and when, and the note of the approval or the reason it was sent back.
+  reviewState RecordReviewState? @map("review_state")
+  reviewedBy  String?            @map("reviewed_by") @db.Uuid
+  reviewedAt  DateTime?          @map("reviewed_at")
+  reviewNote  String?            @map("review_note")
 
   org         Tenant                   @relation(fields: [orgId], references: [id], onDelete: Cascade)
   author      User?                    @relation(fields: [createdBy], references: [id], onDelete: SetNull)
@@ -1057,6 +1065,18 @@ enum SectorRecordAction {
   CREATED
   CORRECTED
   VOIDED
+  /// Fase 4B: approved by a reviewer, or sent back to its author with a reason.
+  APPROVED
+  RETURNED
+}
+
+/// Fase 4B (QD-09): where an entry of a reviewed register stands.
+enum RecordReviewState {
+  DRAFT
+  INCOMPLETE
+  IN_REVIEW
+  APPROVED
+  CORRECTED
 }
 
 /// The history of an entry of a sector register: one row per version, written with the change and
@@ -1671,4 +1691,46 @@ model FieldOperator {
 
   @@index([orgId, archivedAt])
   @@map("field_operator")
+}
+
+/// Fase 4B (QD-09): a reviewed register closed up to a day: its entries until then are no longer
+/// written, corrected, voided or reviewed. Reopened only by an administrator, with a reason; both
+/// stay in the history.
+model RegisterPeriodClose {
+  id           String    @id @default(uuid()) @db.Uuid
+  orgId        String    @map("org_id") @db.Uuid
+  feature      String
+  closedUntil  DateTime  @map("closed_until") @db.Date
+  note         String?
+  closedBy     String?   @map("closed_by") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at")
+  reopenedAt   DateTime? @map("reopened_at")
+  reopenedBy   String?   @map("reopened_by") @db.Uuid
+  reopenReason String?   @map("reopen_reason")
+
+  org Tenant @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, feature])
+  @@map("register_period_close")
+}
+
+/// Fase 4B (QD-09): an export of a reviewed register, with the SHA-256 of the file, to check later
+/// that a file is the one exported.
+model RegisterExport {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  feature   String
+  format    String
+  fileName  String   @map("file_name")
+  sha256    String
+  rows      Int
+  filters   Json     @default("{}")
+  createdBy String?  @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  org Tenant @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, feature, createdAt])
+  @@index([sha256])
+  @@map("register_export")
 }

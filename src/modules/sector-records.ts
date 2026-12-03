@@ -55,6 +55,11 @@ export type SectorRecordKind = {
    * `operator` and `equipment` as they are that day.
    */
   registryLink?: boolean;
+  /**
+   * Fase 4B: entries of this kind are reviewed (draft, incomplete, in review, approved,
+   * corrected) and the register can be closed up to a day.
+   */
+  review?: boolean;
 };
 
 const NOTIFY = 'Persona da avvisare in SinfonIA';
@@ -101,6 +106,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
     plotLink: true,
     productLink: ['FITOSANITARIO', 'ALTRO'],
     registryLink: true,
+    review: true,
     titleFields: ['product', 'crop'],
     dateField: 'date',
     units: { quantity: 'unit' },
@@ -137,6 +143,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
     label: 'Concimazione',
     plotLink: true,
     productLink: ['CONCIME', 'ALTRO'],
+    review: true,
     titleFields: ['product', 'crop'],
     dateField: 'date',
     units: { quantity: 'unit' },
@@ -162,6 +169,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
     kind: 'harvest',
     label: 'Raccolta',
     plotLink: true,
+    review: true,
     titleFields: ['crop', 'plot'],
     dateField: 'date',
     units: { quantity: 'unit' },

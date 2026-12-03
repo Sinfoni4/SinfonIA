@@ -33,6 +33,8 @@ export type SectorRecordKind = {
   productLink?: readonly string[];
   /** Fase 4A-2: the entry may name an operator and a piece of equipment of the company. */
   registryLink?: boolean;
+  /** Fase 4B: the entries are reviewed (bozza, in revisione, approvata). */
+  review?: boolean;
 };
 
 /** Fase 4A-2: the form values holding the operator and the equipment of the company. */
@@ -219,14 +221,82 @@ export type SectorRecord = {
   version?: number;
   /** When, why and by whom it was voided; null for an entry in force (older APIs: none). */
   voided?: { at: string; reason: string; by: string | null } | null;
+  /** Fase 4B: the review of the entry (reviewed registers only); older APIs: none. */
+  review?: SectorReview | null;
   createdAt: string;
   updatedAt: string;
 };
 
+/** Fase 4B: the states of the review of an entry of the field book. */
+export type ReviewState = 'DRAFT' | 'INCOMPLETE' | 'IN_REVIEW' | 'APPROVED' | 'CORRECTED';
+
+export const REVIEW_STATE_LABELS: Record<ReviewState, string> = {
+  DRAFT: 'Bozza',
+  INCOMPLETE: 'Incompleta',
+  IN_REVIEW: 'In revisione',
+  APPROVED: 'Approvata',
+  CORRECTED: 'Rettificata, in revisione',
+};
+
+export type SectorReview = {
+  state: ReviewState;
+  reasons: string[];
+  by: string | null;
+  at: string | null;
+  note: string | null;
+};
+
+/** Whether a reviewer can approve the entry now. */
+export function reviewable(r: SectorRecord): boolean {
+  return !r.voided && (r.review?.state === 'IN_REVIEW' || r.review?.state === 'CORRECTED');
+}
+
+/** A closure of a reviewed register. */
+export type RegisterClosure = {
+  id: string;
+  closedUntil: string;
+  note: string | null;
+  closedAt: string;
+  closedBy: string | null;
+  reopenedAt: string | null;
+  reopenReason: string | null;
+};
+
+/** A recorded export of a reviewed register. */
+export type RegisterExportRow = {
+  id: string;
+  format: string;
+  fileName: string;
+  sha256: string;
+  rows: number;
+  createdAt: string;
+  by: string | null;
+};
+
+export type ExportCheck = {
+  sha256: string;
+  match: { fileName: string; createdAt: string; rows: number } | null;
+};
+
+/** Where an entry is approved, sent back or sent to review (POST). */
+export function sectorReviewPath(
+  channel: SectorChannel,
+  feature: string,
+  id: string,
+  step: 'approve' | 'send-back' | 'submit',
+): string {
+  return `${sectorPath(channel, feature, id)}/${step}`;
+}
+
+/** The closures and the recorded exports of a register (dashboard only). */
+export function registerPath(feature: string, what: 'closures' | 'exports'): string {
+  return `/sector/${encodeURIComponent(feature)}/${what}`;
+}
+
 /** One version of an entry, as kept in its history. */
 export type SectorRecordVersion = {
   version: number;
-  action: 'CREATED' | 'CORRECTED' | 'VOIDED';
+  action: 'CREATED' | 'CORRECTED' | 'VOIDED' | 'APPROVED' | 'RETURNED';
   title: string;
   data: Record<string, unknown>;
   occurredOn: string | null;
@@ -241,16 +311,26 @@ export const VERSION_ACTIONS: Record<SectorRecordVersion['action'], string> = {
   CREATED: 'Inserita',
   CORRECTED: 'Rettificata',
   VOIDED: 'Annullata',
+  APPROVED: 'Approvata',
+  RETURNED: 'Rimandata indietro',
 };
 
 /** The shortest reason the server accepts for a correction or a voiding. */
 export const REASON_MIN = 3;
 
 /** What is wrong with a reason before sending it, or null. */
-export function reasonProblem(reason: string, what: 'rettifica' | 'annullamento'): string | null {
+export function reasonProblem(
+  reason: string,
+  what: 'rettifica' | 'annullamento' | 'rinvio',
+): string | null {
+  const of = {
+    rettifica: 'della rettifica',
+    annullamento: 'dell’annullamento',
+    rinvio: 'del rinvio',
+  };
   return reason.trim().length >= REASON_MIN
     ? null
-    : `Scrivi il motivo ${what === 'rettifica' ? 'della rettifica' : 'dell’annullamento'} (almeno ${REASON_MIN} caratteri).`;
+    : `Scrivi il motivo ${of[what]} (almeno ${REASON_MIN} caratteri).`;
 }
 
 /** The fields a version changed from the one before, as people read them. */
@@ -290,6 +370,11 @@ export type SectorRegisterPage = {
   /** Fase 4A-2: the operators and the equipment an entry may name. Older APIs: none. */
   operators?: Array<{ id: string; name: string }>;
   equipment?: Array<{ id: string; name: string }>;
+  /**
+   * Fase 4B: for a reviewed register, whether the caller reviews, may reopen a closed period, and
+   * the day up to which it is closed; null (or none, older APIs) for the other registers.
+   */
+  review?: { canReview: boolean; canReopen: boolean; closedUntil: string | null } | null;
   /** Through a delegation: whose register it is and what the delegation allows. */
   delegation?: { grantorName: string; operations: string[]; validUntil: string };
   items: SectorRecord[];
@@ -312,6 +397,7 @@ export type SectorFilters = {
   from?: string;
   to?: string;
   expiringWithinDays?: number;
+  review?: ReviewState | '';
   page?: number;
   limit?: number;
 };
