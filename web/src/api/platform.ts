@@ -208,6 +208,11 @@ export function organizationsQuery(filters: {
   return `/platform/organizations?${params.toString()}`;
 }
 
+/** «: <reason>» when the action has one. */
+function because(row: PlatformAuditRow): string {
+  return row.details.reason ? `: ${row.details.reason}` : '';
+}
+
 /** What happened, in one Italian sentence. */
 export function describePlatformAction(row: PlatformAuditRow): string {
   const org = row.organization ? `«${row.organization.name ?? 'organizzazione eliminata'}»` : '';
@@ -234,6 +239,28 @@ export function describePlatformAction(row: PlatformAuditRow): string {
       return 'Catalogo prodotti: prodotti segnati come verificati';
     case 'PLANT_PRODUCTS_IMPORTED':
       return 'Catalogo prodotti: import da file';
+    case 'PAC_RULE_CREATED':
+      return `Regole PAC: nuova regola ${row.details.name ?? ''}`;
+    case 'PAC_RULE_VERSION_CREATED':
+      return `Regole PAC: nuova versione ${row.details.name ?? ''}${because(row)}`;
+    case 'PAC_RULE_DRAFT_DELETED':
+      return `Regole PAC: eliminata la bozza ${row.details.name ?? ''}`;
+    case 'PAC_RULE_SUBMITTED':
+      return `Regole PAC: inviata in revisione ${row.details.name ?? ''}`;
+    case 'PAC_RULE_RETURNED':
+      return `Regole PAC: riportata in bozza ${row.details.name ?? ''}${because(row)}`;
+    case 'PAC_RULE_REJECTED':
+      return `Regole PAC: respinta ${row.details.name ?? ''}${because(row)}`;
+    case 'PAC_RULE_PUBLISHED':
+      return `Regole PAC: pubblicata ${row.details.name ?? ''}${because(row)}`;
+    case 'PAC_RULE_RETIRED':
+      return `Regole PAC: ritirata ${row.details.name ?? ''}${because(row)}`;
+    case 'PAC_RULE_CASE_CREATED':
+      return `Regole PAC: nuovo caso campione ${row.details.name ?? ''}`;
+    case 'PAC_RULE_CASE_UPDATED':
+      return `Regole PAC: modificato il caso campione ${row.details.name ?? ''}`;
+    case 'PAC_RULE_CASE_ARCHIVED':
+      return `Regole PAC: archiviato il caso campione ${row.details.name ?? ''}`;
     case 'ORGANIZATION_REACTIVATED':
       return `Riattivata ${org}`;
     case 'ORGANIZATION_MODULES_CHANGED': {

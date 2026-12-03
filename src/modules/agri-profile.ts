@@ -1,3 +1,5 @@
+import { ITALIAN_REGIONS } from './italian-regions.js';
+
 import type { FieldDefinition } from '../core/modules/module.contract.js';
 
 /**
@@ -49,6 +51,8 @@ export const AGRI_PROFILE: CompanyProfileDefinition = {
   edition: '2026-11 (prima versione, da verificare con TerreFVG)',
   common: [
     TEXT('units', 'Unità produttive e sedi (comune, località)', true, 500),
+    // Fase 5B: where the CAP rules of a region apply; without it they are «da verificare».
+    { key: 'region', label: 'Regione della sede', type: 'choice', options: ITALIAN_REGIONS },
     TEXT('caa', 'CAA di riferimento'),
     TEXT('advisor', 'Consulente o studio di riferimento'),
     {

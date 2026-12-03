@@ -1920,3 +1920,115 @@ model PacCampaignEvent {
   @@index([campaignId, createdAt])
   @@map("pac_campaign_event")
 }
+
+/// Fase 5B: where a version of a CAP rule is in its life. Only a draft can be changed; a version
+/// sent to review is never changed again (it can only go back to draft, with a reason).
+enum PacRuleState {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  SUPERSEDED
+  RETIRED
+  REJECTED
+}
+
+/// Fase 5B: how sure the platform is of a rule. A rule not confirmed never says «si applica»: it
+/// says «da verificare».
+enum PacRuleCertainty {
+  CONFIRMED
+  PROBABLE
+  TO_VERIFY
+}
+
+/// Fase 5B (PAC-05): a rule of the CAP, kept by the platform. Its content is in its versions.
+model PacRule {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique
+  createdBy String?  @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  versions PacRuleVersion[]
+  events   PacRuleEvent[]
+
+  @@map("pac_rule")
+}
+
+/// Fase 5B: one version of a rule: its source, where and when it is in force, its conditions and
+/// exceptions (deterministic, src/core/pac/pac-rule-engine.ts) and the evidence it asks for. Written
+/// by one person and published only by another (the validator).
+model PacRuleVersion {
+  id                String           @id @default(uuid()) @db.Uuid
+  ruleId            String           @map("rule_id") @db.Uuid
+  version           Int
+  state             PacRuleState     @default(DRAFT)
+  title             String
+  summary           String?
+  /// `[{ url, reference, publishedOn }]`: at least one before review.
+  sources           Json             @default("[]")
+  validFrom         DateTime?        @map("valid_from") @db.Date
+  validTo           DateTime?        @map("valid_to") @db.Date
+  fromYear          Int?             @map("from_year")
+  toYear            Int?             @map("to_year")
+  /// Regions (ids of src/modules/italian-regions.ts); empty = the whole of Italy.
+  territory         String[]         @default([])
+  /// Codes of the catalog of interventions; empty = whatever the campaign asks.
+  interventionCodes String[]         @default([]) @map("intervention_codes")
+  /// A condition tree; null = always.
+  conditions        Json?
+  /// `[{ label, when }]`: when one is true the rule does not apply.
+  exceptions        Json             @default("[]")
+  evidence          String[]         @default([])
+  certainty         PacRuleCertainty @default(TO_VERIFY)
+  reviewedOn        DateTime?        @map("reviewed_on") @db.Date
+  /// The version it was copied from (a new version, or going back to an older one).
+  copiedFromId      String?          @map("copied_from_id") @db.Uuid
+  createdBy         String?          @map("created_by") @db.Uuid
+  publishedBy       String?          @map("published_by") @db.Uuid
+  publishedAt       DateTime?        @map("published_at")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @default(now()) @updatedAt @map("updated_at")
+
+  rule   PacRule        @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  events PacRuleEvent[]
+
+  @@unique([ruleId, version])
+  @@index([state])
+  @@map("pac_rule_version")
+}
+
+/// Fase 5B: every change of state of a version of a rule, never changed.
+model PacRuleEvent {
+  id        String        @id @default(uuid()) @db.Uuid
+  ruleId    String        @map("rule_id") @db.Uuid
+  versionId String        @map("version_id") @db.Uuid
+  fromState PacRuleState? @map("from_state")
+  toState   PacRuleState  @map("to_state")
+  reason    String?
+  changedBy String?       @map("changed_by") @db.Uuid
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  rule    PacRule        @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  version PacRuleVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@index([ruleId, createdAt])
+  @@index([versionId])
+  @@map("pac_rule_event")
+}
+
+/// Fase 5B: an invented company the rules are tried on before they are published: never the data
+/// of a real organization.
+model PacRuleCase {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String
+  description String?
+  /// The facts of the case (src/core/pac/pac-rule-engine.ts); a missing fact is unknown.
+  facts       Json      @default("{}")
+  /// `{ <rule code>: "APPLIES" | "NOT_APPLICABLE" | "TO_VERIFY" }`.
+  expected    Json      @default("{}")
+  createdBy   String?   @map("created_by") @db.Uuid
+  archivedAt  DateTime? @map("archived_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  @@map("pac_rule_case")
+}

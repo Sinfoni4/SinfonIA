@@ -10,6 +10,7 @@ import {
   FlaskConical,
   HeartPulse,
   LogOut,
+  Scale,
   ScrollText,
   ShieldCheck,
   SlidersHorizontal,
@@ -54,6 +55,7 @@ import { QuotasCard } from '../components/QuotasCard';
 import { useSession } from '../session/session';
 
 import { PlatformPacInterventionsPage } from './PacPage';
+import { PacRulePage, PacRulesPage } from './PacRulesPage';
 import { PlatformFeaturesPage } from './PlatformFeaturesPage';
 import { AiUsagePage, HealthPage } from './PlatformHealthPages';
 import { PlatformProductsPage } from './ProductsPage';
@@ -81,6 +83,8 @@ export function PlatformApp({ admin }: { admin: PlatformAdmin }) {
         <Route path="piattaforma/funzioni" element={<PlatformFeaturesPage />} />
         <Route path="piattaforma/prodotti" element={<PlatformProductsPage />} />
         <Route path="piattaforma/interventi-pac" element={<PlatformPacInterventionsPage />} />
+        <Route path="piattaforma/regole-pac" element={<PacRulesPage />} />
+        <Route path="piattaforma/regole-pac/:id" element={<PacRulePage />} />
         <Route path="piattaforma/registro" element={<AuditPage />} />
         <Route path="piattaforma/salute" element={<HealthPage />} />
         <Route path="piattaforma/consumi-ia" element={<AiUsagePage />} />
@@ -147,6 +151,11 @@ function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
               to: '/piattaforma/interventi-pac',
               label: 'Interventi PAC',
               icon: <Wheat aria-hidden />,
+            },
+            {
+              to: '/piattaforma/regole-pac',
+              label: 'Regole PAC',
+              icon: <Scale aria-hidden />,
             },
             { to: '/piattaforma/registro', label: 'Registro', icon: <ScrollText aria-hidden /> },
           ],
