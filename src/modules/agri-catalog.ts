@@ -62,7 +62,10 @@ export const AGRI_CATALOG: AgriCatalog = {
     {
       code: 'AGR-02',
       title: 'Fertilizzazioni, nitrati e irrigazioni',
-      description: 'Registrazioni, calendari e avvisi su concimazioni e acqua utilizzata.',
+      // Fase 4C: fertilizations and irrigations are written in the field book (AGR-01); a
+      // function belongs to one module only, so here stay the calendars and the nitrates.
+      description:
+        'Concimazioni e irrigazioni si registrano nel Quaderno di campagna (AGR-01); qui calendari e avvisi su nitrati e acqua.',
       features: [],
       technical: 'DESIGNED',
       compliance: 'NOT_VERIFIED',

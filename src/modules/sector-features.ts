@@ -50,7 +50,7 @@ export const SECTOR_FEATURES = [
     id: 'field_book',
     label: 'Quaderno di campagna',
     description:
-      'Registro dei trattamenti e delle lavorazioni per appezzamento, da compilare anche dal telefono.',
+      'Trattamenti, concimazioni, semine, lavorazioni, irrigazioni, raccolte e osservazioni per appezzamento, da compilare anche dal telefono.',
     modules: ['agri'],
     ready: true,
     records: FIELD_BOOK_RECORDS,

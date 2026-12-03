@@ -45,6 +45,10 @@ export function incompleteReasons(kind: SectorRecordKind, data: Record<string, u
     if (has(data, value) && !has(data, unit)) out.push('Quantità senza unità di misura');
     if (!has(data, value) && has(data, unit)) out.push('Unità di misura senza quantità');
   }
+  // Fase 4C: a value that needs another field (water measured or estimated, weather source).
+  for (const [value, { field, reason }] of Object.entries(kind.qualifiedBy ?? {})) {
+    if (has(data, value) && !has(data, field) && !out.includes(reason)) out.push(reason);
+  }
   return out;
 }
 

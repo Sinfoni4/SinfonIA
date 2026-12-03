@@ -20,7 +20,16 @@ import type { Prisma } from '@prisma/client';
  */
 
 const FIELD_BOOK = 'field_book';
-const LINKED_KINDS = ['treatment', 'fertilization', 'harvest'];
+// Fase 4C: the new kinds name a plot too; a field operation without crop skips the plan check.
+const LINKED_KINDS = [
+  'treatment',
+  'fertilization',
+  'harvest',
+  'sowing',
+  'tillage',
+  'irrigation',
+  'observation',
+];
 const MAX_ENTRIES = 5000;
 const MAX_PROPOSALS = 200;
 

@@ -60,6 +60,12 @@ export type SectorRecordKind = {
    * corrected) and the register can be closed up to a day.
    */
   review?: boolean;
+  /**
+   * Fase 4C: a value that is not complete without another field (an amount of water without
+   * «misurato» or «stimato», weather without its source): the entry stays «incompleta», with
+   * this reason, until the other field is filled.
+   */
+  qualifiedBy?: Readonly<Record<string, { field: string; reason: string }>>;
 };
 
 const NOTIFY = 'Persona da avvisare in SinfonIA';
@@ -98,7 +104,36 @@ const AMOUNT_UNITS = [
   { value: 't', label: 'tonnellate' },
 ] as const;
 
-/** Quaderno di campagna: treatments, fertilizations and harvests per plot. */
+/** Fase 4C: the seed or the seedlings of a sowing or a transplant. */
+const SOWING_UNITS = [
+  { value: 'kg', label: 'kg' },
+  { value: 'kg_ha', label: 'kg/ha' },
+  { value: 'plants', label: 'piantine' },
+  { value: 'plants_ha', label: 'piantine/ha' },
+] as const;
+
+/** The people and the machine of a field operation, chosen from the company's lists (4A-2). */
+const OPERATOR: FieldDefinition = {
+  key: 'operator',
+  label: 'Operatore',
+  type: 'text',
+  maxLength: 120,
+};
+const EQUIPMENT: FieldDefinition = {
+  key: 'equipment',
+  label: 'Attrezzatura',
+  type: 'text',
+  maxLength: 120,
+};
+
+/** Fase 4C: weather written by hand, always with where it comes from (QD-08). */
+const WEATHER_SOURCE = 'weatherSource';
+const WEATHER_REASON = 'Dati meteo senza la fonte (osservati o stimati)';
+
+/**
+ * Quaderno di campagna: treatments, fertilizations and harvests per plot; with Fase 4C also
+ * sowings, field operations, irrigations and observations (QD-04, QD-05, QD-06, QD-08).
+ */
 export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
   {
     kind: 'treatment',
@@ -132,9 +167,9 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
       { key: 'unit', label: 'Unità', type: 'choice', options: AMOUNT_UNITS },
       AREA,
       { key: 'target', label: 'Avversità', type: 'text', maxLength: 160 },
-      { key: 'operator', label: 'Operatore', type: 'text', maxLength: 120 },
+      OPERATOR,
       // Fase 4A-2: the sprayer or machine used, from the equipment of the company.
-      { key: 'equipment', label: 'Attrezzatura', type: 'text', maxLength: 120 },
+      EQUIPMENT,
       NOTES,
     ],
   },
@@ -152,6 +187,27 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
       PLOT,
       CROP,
       { key: 'product', label: 'Concime', type: 'text', required: true, maxLength: 160 },
+      // Fase 4C (QD-04): what kind of material, and its title or composition as written on it.
+      {
+        key: 'fertilizerType',
+        label: 'Tipologia',
+        type: 'choice',
+        options: [
+          { value: 'mineral', label: 'Concime minerale' },
+          { value: 'organic', label: 'Concime organico' },
+          { value: 'organo_mineral', label: 'Concime organo-minerale' },
+          { value: 'amendment', label: 'Ammendante' },
+          { value: 'corrective', label: 'Correttivo' },
+          { value: 'manure', label: 'Effluente zootecnico o digestato' },
+          { value: 'other', label: 'Altro' },
+        ],
+      },
+      {
+        key: 'composition',
+        label: 'Titolo o composizione',
+        type: 'text',
+        maxLength: 120,
+      },
       {
         key: 'quantity',
         label: 'Quantità',
@@ -186,6 +242,210 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
         decimals: 3,
       },
       { key: 'unit', label: 'Unità', type: 'choice', options: AMOUNT_UNITS },
+      // Fase 4C (QD-06): the lot of the harvested product, for traceability.
+      { key: 'lot', label: 'Lotto del prodotto', type: 'text', maxLength: 60 },
+      NOTES,
+    ],
+  },
+  {
+    kind: 'sowing',
+    label: 'Semina o trapianto',
+    plotLink: true,
+    registryLink: true,
+    review: true,
+    titleFields: ['crop', 'plot'],
+    dateField: 'date',
+    units: { quantity: 'unit' },
+    fields: [
+      { key: 'date', label: 'Data', type: 'date', required: true },
+      PLOT,
+      CROP,
+      { key: 'variety', label: 'Varietà', type: 'text', maxLength: 120 },
+      {
+        key: 'method',
+        label: 'Semina o trapianto',
+        type: 'choice',
+        options: [
+          { value: 'sowing', label: 'Semina' },
+          { value: 'transplant', label: 'Trapianto' },
+        ],
+      },
+      {
+        key: 'quantity',
+        label: 'Quantità',
+        type: 'number',
+        min: 0,
+        max: 1_000_000,
+        decimals: 3,
+      },
+      { key: 'unit', label: 'Unità', type: 'choice', options: SOWING_UNITS },
+      AREA,
+      { key: 'seedLot', label: 'Lotto della semente', type: 'text', maxLength: 60 },
+      OPERATOR,
+      EQUIPMENT,
+      NOTES,
+    ],
+  },
+  {
+    kind: 'tillage',
+    label: 'Lavorazione',
+    plotLink: true,
+    registryLink: true,
+    review: true,
+    titleFields: ['operation', 'plot'],
+    dateField: 'date',
+    fields: [
+      { key: 'date', label: 'Data', type: 'date', required: true },
+      PLOT,
+      // A field operation may come before the sowing: the crop is not required.
+      { ...CROP, required: false },
+      {
+        key: 'operation',
+        label: 'Tipo di lavorazione',
+        type: 'choice',
+        required: true,
+        options: [
+          { value: 'ploughing', label: 'Aratura' },
+          { value: 'harrowing', label: 'Erpicatura' },
+          { value: 'milling', label: 'Fresatura' },
+          { value: 'rolling', label: 'Rullatura' },
+          { value: 'mowing', label: 'Sfalcio' },
+          { value: 'shredding', label: 'Trinciatura' },
+          { value: 'pruning', label: 'Potatura' },
+          { value: 'weeding', label: 'Diserbo meccanico' },
+          { value: 'other', label: 'Altro' },
+        ],
+      },
+      AREA,
+      { key: 'hours', label: 'Ore di lavoro', type: 'number', min: 0, max: 1000, decimals: 2 },
+      OPERATOR,
+      EQUIPMENT,
+      NOTES,
+    ],
+  },
+  {
+    kind: 'irrigation',
+    label: 'Irrigazione',
+    plotLink: true,
+    review: true,
+    titleFields: ['crop', 'plot'],
+    dateField: 'date',
+    qualifiedBy: {
+      volume: {
+        field: 'volumeSource',
+        reason: 'Volume d’acqua senza «misurato» o «stimato»',
+      },
+    },
+    fields: [
+      { key: 'date', label: 'Data', type: 'date', required: true },
+      PLOT,
+      CROP,
+      {
+        key: 'method',
+        label: 'Metodo',
+        type: 'choice',
+        options: [
+          { value: 'drip', label: 'A goccia' },
+          { value: 'sprinkler', label: 'Per aspersione' },
+          { value: 'furrow', label: 'Per scorrimento' },
+          { value: 'flood', label: 'Per sommersione' },
+          { value: 'other', label: 'Altro' },
+        ],
+      },
+      { key: 'hours', label: 'Durata (ore)', type: 'number', min: 0, max: 1000, decimals: 2 },
+      { key: 'volume', label: 'Volume (m³)', type: 'number', min: 0, max: 10_000_000, decimals: 3 },
+      {
+        key: 'volumeSource',
+        label: 'Volume misurato o stimato',
+        type: 'choice',
+        options: [
+          { value: 'measured', label: 'Misurato' },
+          { value: 'estimated', label: 'Stimato' },
+        ],
+      },
+      {
+        key: 'waterSource',
+        label: 'Fonte dell’acqua',
+        type: 'choice',
+        options: [
+          { value: 'well', label: 'Pozzo' },
+          { value: 'consortium', label: 'Consorzio di bonifica' },
+          { value: 'mains', label: 'Acquedotto' },
+          { value: 'reservoir', label: 'Invaso' },
+          { value: 'river', label: 'Corso d’acqua' },
+          { value: 'other', label: 'Altro' },
+        ],
+      },
+      { key: 'meter', label: 'Contatore', type: 'text', maxLength: 60 },
+      AREA,
+      NOTES,
+    ],
+  },
+  {
+    kind: 'observation',
+    label: 'Osservazione in campo',
+    plotLink: true,
+    review: true,
+    titleFields: ['observationType', 'plot'],
+    dateField: 'date',
+    qualifiedBy: {
+      rain: { field: WEATHER_SOURCE, reason: WEATHER_REASON },
+      tempMin: { field: WEATHER_SOURCE, reason: WEATHER_REASON },
+      tempMax: { field: WEATHER_SOURCE, reason: WEATHER_REASON },
+    },
+    fields: [
+      { key: 'date', label: 'Data', type: 'date', required: true },
+      PLOT,
+      CROP,
+      {
+        key: 'observationType',
+        label: 'Tipo di osservazione',
+        type: 'choice',
+        required: true,
+        options: [
+          { value: 'pest', label: 'Avversità' },
+          { value: 'crop_state', label: 'Stato della coltura' },
+          { value: 'weather_damage', label: 'Danno da meteo' },
+          { value: 'other', label: 'Altro' },
+        ],
+      },
+      { key: 'subject', label: 'Cosa si è osservato', type: 'text', maxLength: 300 },
+      {
+        key: 'severity',
+        label: 'Intensità',
+        type: 'choice',
+        options: [
+          { value: 'low', label: 'Bassa' },
+          { value: 'medium', label: 'Media' },
+          { value: 'high', label: 'Alta' },
+        ],
+      },
+      { key: 'rain', label: 'Pioggia (mm)', type: 'number', min: 0, max: 2000, decimals: 1 },
+      {
+        key: 'tempMin',
+        label: 'Temperatura minima (°C)',
+        type: 'number',
+        min: -60,
+        max: 60,
+        decimals: 1,
+      },
+      {
+        key: 'tempMax',
+        label: 'Temperatura massima (°C)',
+        type: 'number',
+        min: -60,
+        max: 60,
+        decimals: 1,
+      },
+      {
+        key: WEATHER_SOURCE,
+        label: 'Fonte del meteo',
+        type: 'choice',
+        options: [
+          { value: 'observed', label: 'Osservato in azienda' },
+          { value: 'estimated', label: 'Stimato da servizio meteo' },
+        ],
+      },
       NOTES,
     ],
   },
