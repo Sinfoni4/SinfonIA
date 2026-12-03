@@ -596,8 +596,11 @@ describe.runIf(Boolean(DATABASE_URL))('the proposals of the AI with PostgreSQL (
     expect(row.fields).toEqual([
       { field: 'plot', value: `Campo ${run}`, confidence: 0.9, kept: true },
     ]);
+    // Never changed: the application role cannot update it, the trigger stops everyone else.
+    const [{ app: appRole }] = await prisma.$queryRaw<Array<{ app: boolean }>>`
+      SELECT NOT has_table_privilege(current_user, 'field_book_proposal', 'UPDATE') AS app`;
     await expect(
-      prisma.fieldBookProposal.update({ where: { id: row.id }, data: { outcome: 'draft' } }),
-    ).rejects.toThrow(/not allowed/);
+      prisma.$executeRaw`UPDATE field_book_proposal SET outcome = 'draft' WHERE id = ${row.id}::uuid`,
+    ).rejects.toThrow(appRole ? /permission denied/ : /updates are not allowed/);
   });
 });
