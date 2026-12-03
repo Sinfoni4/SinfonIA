@@ -85,7 +85,24 @@ export type LandAnomaly =
       recordId: string;
       equipment: string;
       due: string;
-    };
+    }
+  // Fase 4D: checks of the values of the entries.
+  | {
+      kind: 'FIELD_BOOK_LATE_ENTRY';
+      label: string;
+      recordId: string;
+      date: string;
+      recordedOn: string;
+      days: number;
+    }
+  | { kind: 'FIELD_BOOK_DUPLICATE'; label: string; recordId: string; recordIds: string[] }
+  | {
+      kind: 'FIELD_BOOK_HARVEST_BEFORE_SOWING';
+      label: string;
+      recordId: string;
+      sowingDate: string;
+    }
+  | { kind: 'FIELD_BOOK_UNIT_UNUSUAL'; label: string; recordId: string; unit: string };
 
 /** Fase 3B: how the company holds a parcel. */
 export type TenureKind = 'PROPRIETA' | 'AFFITTO' | 'COMODATO' | 'USUFRUTTO' | 'ENFITEUSI' | 'ALTRO';
@@ -233,6 +250,16 @@ export function describeAnomaly(a: LandAnomaly): string {
         : `Quaderno, ${a.label}: ${a.operator} non ha un patentino collegato`;
     case 'FIELD_BOOK_EQUIPMENT_CHECK':
       return `Quaderno, ${a.label}: il controllo funzionale di ${a.equipment} era scaduto il ${italianDate(a.due)}`;
+    case 'FIELD_BOOK_LATE_ENTRY':
+      return `Quaderno, ${a.label}: registrata il ${italianDate(a.recordedOn)}, ${a.days} giorni dopo`;
+    case 'FIELD_BOOK_DUPLICATE':
+      return a.recordIds.length === 1
+        ? `Quaderno, ${a.label}: c'è un'altra voce uguale, forse un doppione`
+        : `Quaderno, ${a.label}: ci sono altre ${a.recordIds.length} voci uguali, forse doppioni`;
+    case 'FIELD_BOOK_HARVEST_BEFORE_SOWING':
+      return `Quaderno, ${a.label}: raccolta prima della semina del ${italianDate(a.sowingDate)}`;
+    case 'FIELD_BOOK_UNIT_UNUSUAL':
+      return `Quaderno, ${a.label}: trattamento in ${a.unit}, unità insolita per una dose`;
     case 'FIELD_BOOK_PLOT_ARCHIVED':
       return `Quaderno, ${a.label}: l'appezzamento era già archiviato il ${italianDate(a.date)}`;
     case 'TENURE_OVER_SHARE':

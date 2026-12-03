@@ -154,6 +154,7 @@ describe.runIf(Boolean(DATABASE_URL))(
         method: 'sowing',
         quantity: 25,
         unit: 'kg_ha',
+        area: 2,
         seedLot: 'L-2026-01',
       });
       expect(sowing.status).toBe(201);

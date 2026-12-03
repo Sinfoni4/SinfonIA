@@ -25,6 +25,7 @@ import {
   sectorVersionsPath,
   sectorVoidPath,
   sectorReviewPath,
+  maxDateOf,
   reviewable,
   REVIEW_STATE_LABELS,
   type ReviewState,
@@ -727,6 +728,7 @@ function EntryForm({
             <FieldInput
               key={field.key}
               field={field}
+              max={maxDateOf(kind, field.key)}
               value={values[field.key] ?? ''}
               onChange={(v) => setValues((old) => ({ ...old, [field.key]: v }))}
             />
@@ -1054,10 +1056,13 @@ function ProductField({
 
 function FieldInput({
   field,
+  max,
   value,
   onChange,
 }: {
   field: SectorField;
+  /** Fase 4D: the latest day of a date (today, for what has been done). */
+  max?: string;
   value: string;
   onChange: (value: string) => void;
 }) {
@@ -1098,6 +1103,7 @@ function FieldInput({
         type={field.type === 'date' ? 'date' : 'text'}
         inputMode={field.type === 'number' ? 'decimal' : undefined}
         maxLength={field.type === 'text' ? field.maxLength : undefined}
+        max={max}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />

@@ -12,6 +12,7 @@ import {
   NOTIFY_KEY,
   PRODUCT_KEY,
   productChoiceLabel,
+  maxDateOf,
   productChoicesPath,
   reasonProblem,
   registryChoice,
@@ -446,6 +447,7 @@ function EntryForm({
                 type={field.type === 'date' ? 'date' : 'text'}
                 inputMode={field.type === 'number' ? 'decimal' : undefined}
                 maxLength={field.type === 'text' ? field.maxLength : undefined}
+                max={maxDateOf(kind, field.key)}
                 value={value}
                 readOnly={!canManage}
                 onChange={(e) => set(e.target.value)}

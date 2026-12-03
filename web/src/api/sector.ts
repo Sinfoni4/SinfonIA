@@ -35,7 +35,18 @@ export type SectorRecordKind = {
   registryLink?: boolean;
   /** Fase 4B: the entries are reviewed (bozza, in revisione, approvata). */
   review?: boolean;
+  /** Fase 4D: the date of an entry cannot be after today. */
+  pastOnly?: boolean;
 };
+
+/** Today in Rome, YYYY-MM-DD. */
+export const todayInRome = () =>
+  new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+
+/** Fase 4D: the latest day the date of an entry may have, for the date input. */
+export function maxDateOf(kind: SectorRecordKind, key: string): string | undefined {
+  return kind.pastOnly && key === kind.dateField ? todayInRome() : undefined;
+}
 
 /** Fase 4A-2: the form values holding the operator and the equipment of the company. */
 export const OPERATOR_KEY = 'operatorId';

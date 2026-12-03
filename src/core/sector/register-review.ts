@@ -10,7 +10,8 @@ import type { RecordReviewState } from '@prisma/client';
  * - An entry is never «verified» by itself: it waits for a person with the review permission.
  * - Bozza: saved as a draft, or sent back by the reviewer with a reason.
  * - Incompleta: what cannot be approved (a product not chosen from the catalog, a quantity
- *   without its unit or the other way round): it does not go to review until it is fixed.
+ *   without its unit or the other way round, a dose per hectare without the area, an irrigation
+ *   with neither volume nor duration): it does not go to review until it is fixed.
  * - In revisione → Approvata; an approved entry corrected later is «rettificata» and waits for a
  *   new review. Annullata is the voiding of the register, as before.
  * - A register closed up to a day: its entries until then are no longer written, corrected,
@@ -28,6 +29,9 @@ export const REVIEW_STATE_LABELS: Record<RecordReviewState, string> = {
 /** The states a reviewer can act on. */
 export const REVIEWABLE: readonly RecordReviewState[] = ['IN_REVIEW', 'CORRECTED'];
 
+/** Fase 4D: why a dose per hectare cannot be approved alone. */
+export const PER_HECTARE_REASON = 'Quantità per ettaro senza superficie';
+
 function has(data: Record<string, unknown>, key: string): boolean {
   const v = data[key];
   return v !== undefined && v !== null && v !== '';
@@ -41,13 +45,23 @@ export function incompleteReasons(kind: SectorRecordKind, data: Record<string, u
     out.push('Prodotto non scelto dal catalogo');
   }
   const unitOf = kind.units ?? {};
+  const hasArea = kind.fields.some((f) => f.key === 'area');
   for (const [value, unit] of Object.entries(unitOf)) {
     if (has(data, value) && !has(data, unit)) out.push('Quantità senza unità di misura');
     if (!has(data, value) && has(data, unit)) out.push('Unità di misura senza quantità');
+    // Fase 4D: a dose per hectare says nothing of the total without the area of the entry.
+    const perHectare = typeof data[unit] === 'string' && data[unit].endsWith('_ha');
+    if (perHectare && has(data, value) && hasArea && !has(data, 'area')) {
+      out.push(PER_HECTARE_REASON);
+    }
   }
   // Fase 4C: a value that needs another field (water measured or estimated, weather source).
   for (const [value, { field, reason }] of Object.entries(kind.qualifiedBy ?? {})) {
     if (has(data, value) && !has(data, field) && !out.includes(reason)) out.push(reason);
+  }
+  // Fase 4D: nothing that says what was done (an irrigation with neither volume nor duration).
+  for (const { fields, reason } of kind.oneOf ?? []) {
+    if (!fields.some((f) => has(data, f))) out.push(reason);
   }
   return out;
 }
