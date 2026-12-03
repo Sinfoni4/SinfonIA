@@ -82,9 +82,9 @@ describe('conditions of the CAP rules (Fase 5B)', () => {
     expect(() => parseCondition({ fact: 'tax.income', op: 'gte', value: 1 })).toThrow(PacRuleError);
     expect(() => parseCondition({ fact: 'land.area', op: 'has', value: 1 })).toThrow(/Operazione/);
     expect(() => parseCondition({ fact: 'land.area', op: 'gte', value: '10' })).toThrow(/Valore/);
-    expect(() =>
-      parseCondition({ fact: 'company.region', op: 'eq', value: 'atlantide' }),
-    ).toThrow(/Valore/);
+    expect(() => parseCondition({ fact: 'company.region', op: 'eq', value: 'atlantide' })).toThrow(
+      /Valore/,
+    );
     expect(() => parseCondition({ all: [] })).toThrow(/almeno una/);
     let deep: object = big;
     for (let i = 0; i < 8; i += 1) deep = { not: deep };
@@ -97,10 +97,16 @@ describe('conditions of the CAP rules (Fase 5B)', () => {
   });
 
   it('reads the facts of the profile from its questionnaire, the region apart', () => {
-    const node = parseCondition({ fact: 'profile.brewery.regime', op: 'eq', value: 'agricultural' });
+    const node = parseCondition({
+      fact: 'profile.brewery.regime',
+      op: 'eq',
+      value: 'agricultural',
+    });
     expect(describeCondition(node)).toBe('Birrificio: Regime è «Birrificio agricolo»');
     expect(AGRI_PROFILE.common.some((f) => f.key === 'region')).toBe(true);
-    expect(() => parseCondition({ fact: 'profile.common.region', op: 'known' })).toThrow(/sconosciuto/);
+    expect(() => parseCondition({ fact: 'profile.common.region', op: 'known' })).toThrow(
+      /sconosciuto/,
+    );
   });
 
   it('says «da verificare» when a fact is missing, never «non applicabile»', () => {
@@ -330,7 +336,10 @@ describe.runIf(Boolean(DATABASE_URL))('CAP rules of Fase 5B with PostgreSQL', ()
       [`Senza regione ${run}`, 'TO_VERIFY', false],
       [`Vigneto in Friuli ${run}`, 'APPLIES', true],
     ]);
-    expect(mine[0].missing).toEqual(['Regione della sede', 'Interventi richiesti nella campagna (codici)']);
+    expect(mine[0].missing).toEqual([
+      'Regione della sede',
+      'Interventi richiesti nella campagna (codici)',
+    ]);
 
     await expect(changeRuleState(prisma, author, v1, { to: 'PUBLISHED' })).rejects.toThrow(
       /un’altra persona/,
@@ -402,9 +411,7 @@ describe.runIf(Boolean(DATABASE_URL))('CAP rules of Fase 5B with PostgreSQL', ()
 
     await changeRuleState(prisma, validator, v2.id, { to: 'IN_REVIEW' });
     // Back to draft with a reason, then again to review: the author still cannot publish.
-    await expect(changeRuleState(prisma, author, v2.id, { to: 'DRAFT' })).rejects.toThrow(
-      /motivo/,
-    );
+    await expect(changeRuleState(prisma, author, v2.id, { to: 'DRAFT' })).rejects.toThrow(/motivo/);
     await changeRuleState(prisma, author, v2.id, { to: 'DRAFT', reason: 'Manca una fonte' });
     await changeRuleState(prisma, validator, v2.id, { to: 'IN_REVIEW' });
     await expect(changeRuleState(prisma, validator, v2.id, { to: 'PUBLISHED' })).rejects.toThrow(

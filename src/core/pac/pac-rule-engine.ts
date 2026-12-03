@@ -72,7 +72,8 @@ function profileFacts(): FactDefinition[] {
         ...(f.options ? { options: f.options } : {}),
       }));
   out.push(...usable('profile.common', '', AGRI_PROFILE.common));
-  for (const a of AGRI_PROFILE.activities) out.push(...usable(`profile.${a.id}`, a.label, a.fields));
+  for (const a of AGRI_PROFILE.activities)
+    out.push(...usable(`profile.${a.id}`, a.label, a.fields));
   return out;
 }
 
@@ -145,7 +146,8 @@ function checkValue(def: FactDefinition, value: unknown, what: string): FactValu
   };
   switch (def.type) {
     case 'number':
-      if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > 1e9) throw bad();
+      if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > 1e9)
+        throw bad();
       return value;
     case 'boolean':
       if (typeof value !== 'boolean') throw bad();
@@ -161,24 +163,11 @@ function checkValue(def: FactDefinition, value: unknown, what: string): FactValu
 // --- the conditions -----------------------------------------------------------------------------
 
 export type ConditionOp =
-  | 'eq'
-  | 'ne'
-  | 'in'
-  | 'gt'
-  | 'gte'
-  | 'lt'
-  | 'lte'
-  | 'has'
-  | 'hasAny'
-  | 'is'
-  | 'known';
+  'eq' | 'ne' | 'in' | 'gt' | 'gte' | 'lt' | 'lte' | 'has' | 'hasAny' | 'is' | 'known';
 
 export type ConditionLeaf = { fact: string; op: ConditionOp; value?: FactValue };
 export type ConditionNode =
-  | { all: ConditionNode[] }
-  | { any: ConditionNode[] }
-  | { not: ConditionNode }
-  | ConditionLeaf;
+  { all: ConditionNode[] } | { any: ConditionNode[] } | { not: ConditionNode } | ConditionLeaf;
 
 export type RuleException = { label: string; when: ConditionNode };
 
@@ -245,7 +234,8 @@ export function parseCondition(input: unknown): ConditionNode {
     const what = `la condizione su «${def.label}»`;
     let value: FactValue;
     if (op === 'in' || op === 'hasAny') {
-      if (!Array.isArray(n.value) || n.value.length === 0) throw fail(`Scegli i valori per ${what}`);
+      if (!Array.isArray(n.value) || n.value.length === 0)
+        throw fail(`Scegli i valori per ${what}`);
       value = checkValue({ ...def, type: 'list' }, n.value, what);
     } else if (op === 'has') {
       value = checkValue({ ...def, type: 'choice' }, n.value, what);
@@ -482,7 +472,8 @@ export function evaluateRule(rule: RuleContent, facts: Facts, onDate: string): R
   }
 
   const all = and(reasons.map((r) => r.value));
-  let outcome: PacOutcome = all === false ? 'NOT_APPLICABLE' : all === null ? 'TO_VERIFY' : 'APPLIES';
+  let outcome: PacOutcome =
+    all === false ? 'NOT_APPLICABLE' : all === null ? 'TO_VERIFY' : 'APPLIES';
   if (outcome === 'APPLIES' && rule.certainty !== 'CONFIRMED') {
     outcome = 'TO_VERIFY';
     reasons.push({

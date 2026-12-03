@@ -35,7 +35,9 @@ export type PacRuleRoutesDeps = { prisma: PrismaClient };
 
 const IdParams = z.object({ id: z.string().uuid() });
 const RuleBody = RuleContentInput.extend({ code: z.string().max(40) }).strict();
-const NewVersionBody = z.object({ fromVersionId: z.string().uuid().nullable().optional() }).strict();
+const NewVersionBody = z
+  .object({ fromVersionId: z.string().uuid().nullable().optional() })
+  .strict();
 const StateBody = z
   .object({
     to: z.enum(PAC_RULE_STATES as [PacRuleState, ...PacRuleState[]]),

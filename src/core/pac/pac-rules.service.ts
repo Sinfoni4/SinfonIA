@@ -92,10 +92,7 @@ export const RuleContentInput = z
     fromYear: Year,
     toYear: Year,
     territory: z.array(z.string()).max(30).optional(),
-    interventionCodes: z
-      .array(z.string().trim().min(1).max(60))
-      .max(30)
-      .optional(),
+    interventionCodes: z.array(z.string().trim().min(1).max(60)).max(30).optional(),
     conditions: z.unknown().optional(),
     exceptions: z.unknown().optional(),
     evidence: z.array(z.string().trim().min(1).max(300)).max(20).optional(),
@@ -499,7 +496,8 @@ export async function newVersion(
         toYear: from.toYear,
         territory: from.territory,
         interventionCodes: from.interventionCodes,
-        conditions: from.conditions === null ? Prisma.DbNull : (from.conditions as Prisma.InputJsonValue),
+        conditions:
+          from.conditions === null ? Prisma.DbNull : (from.conditions as Prisma.InputJsonValue),
         exceptions: from.exceptions as Prisma.InputJsonValue,
         evidence: from.evidence,
         certainty: from.certainty,
@@ -703,11 +701,7 @@ export async function listCases(db: Db, archived = false): Promise<CaseView[]> {
   return rows.map(caseView);
 }
 
-export async function createCase(
-  db: Db,
-  actor: RuleActor,
-  input: CaseInput,
-): Promise<CaseView> {
+export async function createCase(db: Db, actor: RuleActor, input: CaseInput): Promise<CaseView> {
   const data = cleanCase(CaseInput.parse(input));
   return db.$transaction(async (tx) => {
     const row = await tx.pacRuleCase.create({ data: { ...data, createdBy: actor.userId } });
@@ -814,7 +808,10 @@ export async function simulateVersion(
   versionId: string,
   onDate?: string | null,
 ): Promise<SimulationView> {
-  const v = await db.pacRuleVersion.findUnique({ where: { id: versionId }, include: { rule: true } });
+  const v = await db.pacRuleVersion.findUnique({
+    where: { id: versionId },
+    include: { rule: true },
+  });
   if (!v) throw new PacRuleError('Versione non trovata', 404, 'PAC_RULE_NOT_FOUND');
   return simulateWith(db, v, onDate ?? null);
 }
