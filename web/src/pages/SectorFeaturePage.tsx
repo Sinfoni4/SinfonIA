@@ -7,32 +7,37 @@ import { daysLabel, isoToItalian } from '../api/compliance';
 import {
   dataToForm,
   fieldValueLabel,
+  fileSizeLabel,
   formToData,
+  linkedChoice,
   missingRequired,
-  sectorPath,
-  sectorRecordsQuery,
-  type SectorField,
-  type SectorFilters,
-  type SectorRecord,
-  type SectorRecordKind,
-  type SectorRegisterPage,
+  NOTIFY_KEY,
+  PRODUCT_KEY,
+  productChoiceLabel,
+  productChoicesPath,
+  reasonProblem,
   saveBlob,
   sectorExportPath,
   sectorFilePath,
-  fileSizeLabel,
-  type SectorExportFormat,
-  linkedChoice,
-  NOTIFY_KEY,
-  type SectorPerson,
-  type SectorPlot,
-  type SectorChannel,
-  reasonProblem,
+  sectorPath,
+  sectorRecordsQuery,
   sectorVersionsPath,
   sectorVoidPath,
-  versionChanges,
   VERSION_ACTIONS,
+  versionChanges,
+  writeProduct,
+  type ProductChoice,
+  type SectorChannel,
+  type SectorExportFormat,
+  type SectorField,
+  type SectorFilters,
+  type SectorPerson,
+  type SectorPlot,
+  type SectorRecord,
+  type SectorRecordKind,
   type SectorRecordState,
   type SectorRecordVersion,
+  type SectorRegisterPage,
 } from '../api/sector';
 import { DataTable, type DataColumn } from '../components/DataTable';
 import { useSession } from '../session/session';
@@ -271,6 +276,12 @@ function SectorRegister({
             {register?.delegation ? ` di ${register.delegation.grantorName}` : ''}
           </h1>
           {register && <p className="m-0 text-muted-foreground">{register.feature.description}</p>}
+          {/* Fase 4A-1: the products to choose in the entries of the field book. */}
+          {featureId === 'field_book' && channel === 'dashboard' && (
+            <p className="m-0">
+              <Link to="/prodotti">Prodotti del quaderno</Link>
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {register && register.total > 0 && can.export && (
@@ -603,6 +614,19 @@ function EntryForm({
               onChange={(v) => setValues((old) => ({ ...old, [field.key]: v }))}
             />
           );
+          // Fase 4A-1: the product from the catalog, or written by hand.
+          if (field.key === 'product' && kind.productLink) {
+            return (
+              <ProductField
+                key={field.key}
+                channel={channel}
+                kind={kind}
+                label={`${field.label}${field.required ? ' *' : ''}`}
+                values={values}
+                onChange={setValues}
+              />
+            );
+          }
           // Fase 3D: plot and crop from the land and the crop plan, or written by hand.
           const linked = linkedChoice(kind, field.key, plots, values);
           if (!linked) return input;
@@ -837,6 +861,64 @@ function EntryHistory({
         </ol>
       )}
     </section>
+  );
+}
+
+/**
+ * Fase 4A-1: «Prodotto» with the products of the catalog that match what is written (at least two
+ * letters); a product chosen from the list is linked, anything else is written by hand and shown
+ * «da verificare».
+ */
+function ProductField({
+  channel,
+  kind,
+  label,
+  values,
+  onChange,
+}: {
+  channel: SectorChannel;
+  kind: SectorRecordKind;
+  label: string;
+  values: Record<string, string>;
+  onChange: (values: Record<string, string>) => void;
+}) {
+  const { api } = useSession();
+  const text = values.product ?? '';
+  const q = text.trim();
+  const choices = useQuery({
+    queryKey: ['product-choices', typeof channel === 'object' ? channel.grantId : channel, q],
+    queryFn: () => api<ProductChoice[]>(productChoicesPath(channel, q, kind.productLink ?? [])),
+    enabled: q.length >= 2,
+    retry: false,
+  });
+  const list = choices.data ?? [];
+  const linked = values[PRODUCT_KEY];
+  const chosen = list.find((c) => c.id === linked);
+  const listId = `products-${kind.kind}`;
+  return (
+    <Label>
+      {label}
+      <Input
+        list={listId}
+        maxLength={160}
+        value={text}
+        onChange={(e) => onChange(writeProduct(values, e.target.value, list))}
+      />
+      <datalist id={listId}>
+        {list.map((c) => (
+          <option key={c.id} value={productChoiceLabel(c)} />
+        ))}
+      </datalist>
+      <span className="text-xs text-muted-foreground">
+        {linked
+          ? chosen && !chosen.verified
+            ? 'Dal catalogo, non verificato'
+            : 'Dal catalogo'
+          : q
+            ? 'Non scelto dal catalogo: sarà da verificare'
+            : 'Scrivi almeno 2 lettere per cercare nel catalogo'}
+      </span>
+    </Label>
   );
 }
 

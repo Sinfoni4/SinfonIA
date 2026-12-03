@@ -7,6 +7,7 @@ import {
   Building2,
   ChartColumn,
   CirclePlus,
+  FlaskConical,
   HeartPulse,
   LogOut,
   ScrollText,
@@ -53,6 +54,7 @@ import { useSession } from '../session/session';
 
 import { PlatformFeaturesPage } from './PlatformFeaturesPage';
 import { AiUsagePage, HealthPage } from './PlatformHealthPages';
+import { PlatformProductsPage } from './ProductsPage';
 import { PlatformUsagePage } from './UsagePages';
 
 import { Badge } from '@/components/ui/badge';
@@ -75,6 +77,7 @@ export function PlatformApp({ admin }: { admin: PlatformAdmin }) {
         <Route path="piattaforma/nuova" element={<NewOrganizationPage />} />
         <Route path="piattaforma/organizzazioni/:id" element={<OrganizationPage />} />
         <Route path="piattaforma/funzioni" element={<PlatformFeaturesPage />} />
+        <Route path="piattaforma/prodotti" element={<PlatformProductsPage />} />
         <Route path="piattaforma/registro" element={<AuditPage />} />
         <Route path="piattaforma/salute" element={<HealthPage />} />
         <Route path="piattaforma/consumi-ia" element={<AiUsagePage />} />
@@ -131,6 +134,11 @@ function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
               to: '/piattaforma/funzioni',
               label: 'Funzioni',
               icon: <SlidersHorizontal aria-hidden />,
+            },
+            {
+              to: '/piattaforma/prodotti',
+              label: 'Catalogo prodotti',
+              icon: <FlaskConical aria-hidden />,
             },
             { to: '/piattaforma/registro', label: 'Registro', icon: <ScrollText aria-hidden /> },
           ],

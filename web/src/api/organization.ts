@@ -210,6 +210,10 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'CROP_PLAN_LINE_UPDATED',
       'CROP_PLAN_LINE_REMOVED',
       'CROP_PLAN_APPROVED',
+      'PLANT_PRODUCT_CREATED',
+      'PLANT_PRODUCT_UPDATED',
+      'PLANT_PRODUCT_ARCHIVED',
+      'PLANT_PRODUCT_LABEL_ADDED',
     ],
   },
   // Fase 2D: communications of networks to their companies.
@@ -506,6 +510,14 @@ export function describeEvent(event: AuditEvent): string {
       return `Appezzamento archiviato: ${String(d.name ?? '')}${via}`;
     case 'FIELD_PLOT_LINKED':
       return `${String(d.parcel ?? 'Particella')} nell'appezzamento «${String(d.name ?? '')}» (${String(d.area ?? '')}) dal ${String(d.dueDate ?? '')}${via}`;
+    case 'PLANT_PRODUCT_CREATED':
+      return `Prodotto aggiunto: ${String(d.name ?? '')}${via}`;
+    case 'PLANT_PRODUCT_UPDATED':
+      return `Prodotto modificato: ${String(d.name ?? '')}${via}`;
+    case 'PLANT_PRODUCT_ARCHIVED':
+      return `Prodotto archiviato: ${String(d.name ?? '')}${via}`;
+    case 'PLANT_PRODUCT_LABEL_ADDED':
+      return `Nuova etichetta del prodotto ${String(d.name ?? '')}${via}`;
     case 'CROP_PLAN_LINE_ADDED':
       return `Piano colturale ${String(d.campaign ?? '')}: aggiunta ${String(d.name ?? '')}${via}`;
     case 'CROP_PLAN_LINE_UPDATED':

@@ -33,6 +33,7 @@ import { PeoplePage } from './pages/PeoplePage';
 import { PlatformApp } from './pages/PlatformPages';
 import { PracticeDetailPage } from './pages/PracticeDetailPage';
 import { PracticesPage } from './pages/PracticesPage';
+import { ProductsPage } from './pages/ProductsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RequestsPage } from './pages/RequestsPage';
 import { ReviewPage } from './pages/ReviewPage';
@@ -85,6 +86,7 @@ export function App() {
         <Route path="deleghe/:grantId/archivio" element={<DelegatedArchivePage />} />
         <Route path="deleghe/:grantId/terreni" element={<DelegatedLandPage />} />
         <Route path="terreni" element={<LandPage me={me} />} />
+        <Route path="prodotti" element={<ProductsPage me={me} />} />
         <Route path="deleghe/:grantId/archivio/:documentId" element={<DelegatedArchivePage />} />
         <Route
           path="deleghe/:grantId/registri/:featureId"

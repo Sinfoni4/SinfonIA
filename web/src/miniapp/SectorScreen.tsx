@@ -5,21 +5,26 @@ import { Link, Navigate, useParams } from 'react-router';
 import { describeError, miniAppSectorFeatures, type Me } from '../api/client';
 import {
   dataToForm,
+  fileSizeLabel,
   formToData,
+  linkedChoice,
   missingRequired,
+  NOTIFY_KEY,
+  PRODUCT_KEY,
+  productChoiceLabel,
+  productChoicesPath,
+  reasonProblem,
+  sectorFilePath,
   sectorPath,
   sectorRecordsQuery,
+  sectorVoidPath,
+  writeProduct,
+  type ProductChoice,
+  type SectorPerson,
+  type SectorPlot,
   type SectorRecord,
   type SectorRecordKind,
   type SectorRegisterPage,
-  fileSizeLabel,
-  sectorFilePath,
-  linkedChoice,
-  NOTIFY_KEY,
-  type SectorPerson,
-  type SectorPlot,
-  reasonProblem,
-  sectorVoidPath,
 } from '../api/sector';
 import { useSession } from '../session/session';
 
@@ -201,6 +206,58 @@ function SectorRegisterScreen({ me, featureId }: { me: Me; featureId: string }) 
 
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 
+/** Fase 4A-1: «Prodotto» with the matching products of the catalog (see the dashboard). */
+function MiniProductField({
+  kind,
+  label,
+  disabled,
+  values,
+  onChange,
+}: {
+  kind: SectorRecordKind;
+  label: string;
+  disabled: boolean;
+  values: Record<string, string>;
+  onChange: (values: Record<string, string>) => void;
+}) {
+  const { api } = useSession();
+  const text = values.product ?? '';
+  const q = text.trim();
+  const choices = useQuery({
+    queryKey: ['product-choices', 'miniapp', q],
+    queryFn: () => api<ProductChoice[]>(productChoicesPath('miniapp', q, kind.productLink ?? [])),
+    enabled: q.length >= 2 && !disabled,
+    retry: false,
+  });
+  const list = choices.data ?? [];
+  const listId = `ma-products-${kind.kind}`;
+  return (
+    <label>
+      {label}
+      <input
+        type="text"
+        list={listId}
+        maxLength={160}
+        value={text}
+        readOnly={disabled}
+        onChange={(e) => onChange(writeProduct(values, e.target.value, list))}
+      />
+      <datalist id={listId}>
+        {list.map((c) => (
+          <option key={c.id} value={productChoiceLabel(c)} />
+        ))}
+      </datalist>
+      <small>
+        {values[PRODUCT_KEY]
+          ? 'Dal catalogo'
+          : q
+            ? 'Non scelto dal catalogo: sarà da verificare'
+            : 'Scrivi almeno 2 lettere per cercare'}
+      </small>
+    </label>
+  );
+}
+
 function EntryForm({
   featureId,
   kinds,
@@ -303,6 +360,19 @@ function EntryForm({
         const value = values[field.key] ?? '';
         const set = (v: string) => setValues((old) => ({ ...old, [field.key]: v }));
         const label = `${field.label}${field.required ? ' *' : ''}`;
+        // Fase 4A-1: the product from the catalog, or written by hand.
+        if (field.key === 'product' && kind.productLink) {
+          return (
+            <MiniProductField
+              key={field.key}
+              kind={kind}
+              label={label}
+              disabled={!canManage}
+              values={values}
+              onChange={setValues}
+            />
+          );
+        }
         // Fase 3D: plot and crop from the land and the crop plan, or written by hand.
         const linked = linkedChoice(kind, field.key, plots, values);
         if (linked) {

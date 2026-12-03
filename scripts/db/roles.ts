@@ -87,6 +87,8 @@ export function roleStatements(
     `REVOKE UPDATE, DELETE ON public.company_profile_review FROM ${ident(app)}`,
     // Approved crop plans (Fase 3C): written once, never changed or deleted.
     `REVOKE UPDATE, DELETE ON public.crop_plan_version FROM ${ident(app)}`,
+    // Label versions of the products (Fase 4A-1): written once, never changed or deleted.
+    `REVOKE UPDATE, DELETE ON public.plant_product_label FROM ${ident(app)}`,
     // Migration history is for the owner only.
     `REVOKE ALL ON public._prisma_migrations FROM ${ident(app)}`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public

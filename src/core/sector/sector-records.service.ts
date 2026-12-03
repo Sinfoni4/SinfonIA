@@ -19,6 +19,7 @@ import {
 import { authorize, type Grant, type Principal } from '../authz/authorization.service.js';
 import { daysUntil, parseIsoDate, toIsoDate, todayInRome } from '../compliance/compliance.dates.js';
 import { FeatureDisabledError, featureEnabled } from '../features/features.js';
+import { productForEntry } from '../field-book/products.js';
 import { plotChoices, type PlotChoice } from '../land/field-book-link.js';
 import { LAND_FEATURE } from '../land/land.service.js';
 import { fieldListSchema } from '../modules/module.contract.js';
@@ -226,6 +227,9 @@ export function deadlineTitle(kind: SectorRecordKind, title: string): string {
 const NOTIFY_KEY = 'notify';
 /** Fase 3D: the plot of the company an entry is about (kinds with `plotLink`). */
 export const PLOT_KEY = 'plotId';
+/** Fase 4A-1: the product of the catalog an entry names, and its registration number that day. */
+export const PRODUCT_KEY = 'productId';
+export const PRODUCT_REG_KEY = 'productRegistration';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** How a person shows in a register: the email, or a chat-only account (no email of its own). */
@@ -272,6 +276,34 @@ function splitPlot(
   return { fields, plotId: raw.toLowerCase() };
 }
 
+/**
+ * The product named by an entry, taken out of the data: only for kinds that link one, as an id.
+ * Its registration number is written by the server, never taken from the request.
+ */
+function splitProduct(
+  kind: SectorRecordKind,
+  data: unknown,
+): { fields: unknown; productId: string | null } {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return { fields: data, productId: null };
+  }
+  const fields = { ...(data as Record<string, unknown>) };
+  const raw = fields[PRODUCT_KEY];
+  delete fields[PRODUCT_KEY];
+  delete fields[PRODUCT_REG_KEY];
+  if (raw === null || raw === undefined || raw === '') return { fields, productId: null };
+  if (!kind.productLink || typeof raw !== 'string' || !UUID.test(raw)) {
+    throw new SectorRecordError('Campo «Prodotto» non valido');
+  }
+  return { fields, productId: raw.toLowerCase() };
+}
+
+/** The product named by stored data, if any. */
+export function productIdOf(data: unknown): string | null {
+  const value = (data as Record<string, unknown> | null)?.[PRODUCT_KEY];
+  return typeof value === 'string' ? value : null;
+}
+
 /** The plot named by stored data, if any. */
 export function plotIdOf(data: unknown): string | null {
   const value = (data as Record<string, unknown> | null)?.[PLOT_KEY];
@@ -279,7 +311,8 @@ export function plotIdOf(data: unknown): string | null {
 }
 
 function validate(kind: SectorRecordKind, input: unknown): Record<string, unknown> {
-  const { fields: withoutPlot, plotId } = splitPlot(kind, input);
+  const { fields: withoutProduct, productId } = splitProduct(kind, input);
+  const { fields: withoutPlot, plotId } = splitPlot(kind, withoutProduct);
   const { fields: data, notify } = splitNotify(kind, withoutPlot);
   const parsed = fieldListSchema(kind.fields).safeParse(data ?? {});
   if (!parsed.success) {
@@ -302,6 +335,7 @@ function validate(kind: SectorRecordKind, input: unknown): Record<string, unknow
     ...parsed.data,
     ...(notify ? { [NOTIFY_KEY]: notify } : {}),
     ...(plotId ? { [PLOT_KEY]: plotId } : {}),
+    ...(productId ? { [PRODUCT_KEY]: productId } : {}),
   };
 }
 
@@ -687,6 +721,36 @@ export class SectorRecordService {
     return field ? { ...data, plot: plot.name.slice(0, field.maxLength ?? 200) } : data;
   }
 
+  /**
+   * Fase 4A-1: the product named by an entry must be of the catalog or of the organization, and of
+   * a kind the entry takes; its name and registration number are written as they are that day. An
+   * archived product only if the entry already named it.
+   */
+  private async withProduct(
+    access: Access,
+    kind: SectorRecordKind,
+    data: Record<string, unknown>,
+    before: unknown,
+  ): Promise<Record<string, unknown>> {
+    const productId = productIdOf(data);
+    if (!productId || !kind.productLink) return data;
+    const product = await productForEntry(
+      this.prisma,
+      access.grant.principal.tenantId,
+      productId,
+      productIdOf(before) === productId,
+    );
+    if (!product || !kind.productLink.includes(product.kind)) {
+      throw new SectorRecordError('Prodotto non trovato nel catalogo');
+    }
+    const field = kind.fields.find((f) => f.key === 'product');
+    return {
+      ...data,
+      ...(field ? { product: product.name.slice(0, field.maxLength ?? 200) } : {}),
+      ...(product.registrationNumber ? { [PRODUCT_REG_KEY]: product.registrationNumber } : {}),
+    };
+  }
+
   private async canManage(principal: Principal, feature: string, channel: SectorChannel) {
     // Through a delegation: writing only when the delegation includes it.
     if (principal.delegation) {
@@ -731,7 +795,12 @@ export class SectorRecordService {
       input.channel,
     );
     const kind = kindOf(access, input.kind);
-    const data = await this.withPlot(access, kind, validate(kind, input.data), null);
+    const data = await this.withProduct(
+      access,
+      kind,
+      await this.withPlot(access, kind, validate(kind, input.data), null),
+      null,
+    );
     await this.checkNotify(access, data);
     const { deadlineId, id } = await withTransaction(this.prisma, async (tx) => {
       const row = await tx.sectorRecord.create({
@@ -794,7 +863,12 @@ export class SectorRecordService {
       throw conflict();
     }
     const kind = kindOf(access, existing.kind);
-    const data = await this.withPlot(access, kind, validate(kind, input.data), existing.data);
+    const data = await this.withProduct(
+      access,
+      kind,
+      await this.withPlot(access, kind, validate(kind, input.data), existing.data),
+      existing.data,
+    );
     const reason = reasonOf(input.reason, 'rettifica');
     if (canonical(data) === canonical(existing.data)) {
       throw new SectorRecordError('Nessuna modifica da registrare', 400, 'NO_CHANGE');

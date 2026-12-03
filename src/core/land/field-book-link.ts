@@ -130,7 +130,62 @@ export type FieldBookCheck =
       plotArea: number;
     }
   /** The plot was archived before the date of the entry. */
-  | { kind: 'FIELD_BOOK_PLOT_ARCHIVED'; label: string; recordId: string; date: string };
+  | { kind: 'FIELD_BOOK_PLOT_ARCHIVED'; label: string; recordId: string; date: string }
+  /** Fase 4A-1: the product is written by hand, not chosen from the catalog. */
+  | { kind: 'FIELD_BOOK_PRODUCT_UNKNOWN'; label: string; recordId: string; product: string }
+  /** Fase 4A-1: the product is not verified (of the company, or not yet checked). */
+  | { kind: 'FIELD_BOOK_PRODUCT_UNVERIFIED'; label: string; recordId: string; product: string };
+
+/** The kinds of entry that name a product (Fase 4A-1). */
+const PRODUCT_KINDS = ['treatment', 'fertilization'];
+
+/** «Rame · Vite del 10/03/2027»: the date as people write it. */
+function entryLabel(r: { title: string; occurredOn: Date | null }): string {
+  const date = r.occurredOn ? toIsoDate(r.occurredOn) : null;
+  return `${r.title}${date ? ` del ${date.split('-').reverse().join('/')}` : ''}`;
+}
+
+/** Fase 4A-1: products written by hand or not verified. */
+async function productChecks(db: PrismaLike, rows: EntryRow[]): Promise<FieldBookCheck[]> {
+  const withProduct = rows.filter((r) => PRODUCT_KINDS.includes(r.kind));
+  const ids = [
+    ...new Set(
+      withProduct
+        .map((r) => field(r.data, 'productId'))
+        .filter((v): v is string => typeof v === 'string'),
+    ),
+  ];
+  const verified = new Set(
+    (
+      await db.plantProduct.findMany({
+        where: { id: { in: ids }, verification: 'VERIFIED', orgId: null },
+        select: { id: true },
+      })
+    ).map((p) => p.id),
+  );
+  const out: FieldBookCheck[] = [];
+  for (const r of withProduct) {
+    const product = textOf(field(r.data, 'product'));
+    const id = field(r.data, 'productId');
+    if (!product) continue;
+    if (typeof id !== 'string') {
+      out.push({
+        kind: 'FIELD_BOOK_PRODUCT_UNKNOWN',
+        label: entryLabel(r),
+        recordId: r.id,
+        product,
+      });
+    } else if (!verified.has(id)) {
+      out.push({
+        kind: 'FIELD_BOOK_PRODUCT_UNVERIFIED',
+        label: entryLabel(r),
+        recordId: r.id,
+        product,
+      });
+    }
+  }
+  return out;
+}
 
 type EntryRow = {
   id: string;
@@ -161,10 +216,10 @@ function textOf(value: unknown): string {
 
 /** The checks of the field book against the land and the crop plan. */
 export async function fieldBookChecks(db: PrismaLike, orgId: string): Promise<FieldBookCheck[]> {
-  const rows = (await fieldBookEntries(db, orgId)).filter(
-    (r) => typeof field(r.data, 'plotId') === 'string',
-  );
-  if (rows.length === 0) return [];
+  const all = await fieldBookEntries(db, orgId);
+  const products = await productChecks(db, all);
+  const rows = all.filter((r) => typeof field(r.data, 'plotId') === 'string');
+  if (rows.length === 0) return products;
   const campaigns = [
     ...new Set(rows.filter((r) => r.occurredOn).map((r) => r.occurredOn!.getUTCFullYear())),
   ];
@@ -183,8 +238,7 @@ export async function fieldBookChecks(db: PrismaLike, orgId: string): Promise<Fi
     const plotId = field(r.data, 'plotId') as string;
     const plotName = textOf(field(r.data, 'plot'));
     const date = r.occurredOn ? toIsoDate(r.occurredOn) : null;
-    // «Rame · Vite del 10/03/2027»: the date as people write it.
-    const label = `${r.title}${date ? ` del ${date.split('-').reverse().join('/')}` : ''}`;
+    const label = entryLabel(r);
     const gone = archivedOn.get(plotId);
     if (gone && r.occurredOn && gone <= r.occurredOn) {
       out.push({ kind: 'FIELD_BOOK_PLOT_ARCHIVED', label, recordId: r.id, date: date! });
@@ -224,7 +278,7 @@ export async function fieldBookChecks(db: PrismaLike, orgId: string): Promise<Fi
       });
     }
   }
-  return out;
+  return [...out, ...products];
 }
 
 export type MatchProposal = {

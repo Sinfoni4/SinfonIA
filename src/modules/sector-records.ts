@@ -1,5 +1,5 @@
 import type { FieldDefinition } from '../core/modules/module.contract.js';
-import type { ComplianceCategory } from '@prisma/client';
+import type { ComplianceCategory, PlantProductKind } from '@prisma/client';
 
 /**
  * Data, like the modules: what the register of each function of a sector holds.
@@ -43,6 +43,12 @@ export type SectorRecordKind = {
    * the crop plan.
    */
   plotLink?: boolean;
+  /**
+   * Fase 4A-1: the entry may name a product of the catalog (`productId`, beside the fields), of
+   * these kinds: its name is written in the field `product` and its registration number kept as
+   * they are that day.
+   */
+  productLink?: readonly PlantProductKind[];
 };
 
 const NOTIFY = 'Persona da avvisare in SinfonIA';
@@ -87,6 +93,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
     kind: 'treatment',
     label: 'Trattamento fitosanitario',
     plotLink: true,
+    productLink: ['FITOSANITARIO', 'ALTRO'],
     titleFields: ['product', 'crop'],
     dateField: 'date',
     units: { quantity: 'unit' },
@@ -120,6 +127,7 @@ export const FIELD_BOOK_RECORDS: readonly SectorRecordKind[] = [
     kind: 'fertilization',
     label: 'Concimazione',
     plotLink: true,
+    productLink: ['CONCIME', 'ALTRO'],
     titleFields: ['product', 'crop'],
     dateField: 'date',
     units: { quantity: 'unit' },
