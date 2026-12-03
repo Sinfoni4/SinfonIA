@@ -29,6 +29,7 @@ import { landRoutes } from './routes/land.routes.js';
 import { membersRoutes } from './routes/members.routes.js';
 import { networkRoutes } from './routes/network.routes.js';
 import { organizationRoutes } from './routes/organization.routes.js';
+import { platformPacRuleRoutes } from './routes/pac-rules.routes.js';
 import { pacRoutes, platformPacRoutes } from './routes/pac.routes.js';
 import { platformRoutes } from './routes/platform.routes.js';
 import { practiceRoutes } from './routes/practice.routes.js';
@@ -284,6 +285,7 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
     if (deps.prisma && deps.emailLogin !== false) {
       void app.register(platformProductRoutes, { prisma: deps.prisma });
       void app.register(platformPacRoutes, { prisma: deps.prisma });
+      void app.register(platformPacRuleRoutes, { prisma: deps.prisma });
       void app.register(platformRoutes, {
         prisma: deps.prisma,
         login: deps.login,
