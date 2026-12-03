@@ -220,7 +220,8 @@ function CampaignDetail({
             </span>
           </h2>
           <p className="muted">
-            {c.interventions} {c.interventions === 1 ? 'intervento' : 'interventi'} non esclusi ·{' '}
+            {c.interventions}{' '}
+            {c.interventions === 1 ? 'intervento non escluso' : 'interventi non esclusi'} ·{' '}
             {hectares(c.area)}
             {c.deliveredAt ? ` · consegnata il ${italianDate(c.deliveredAt.slice(0, 10))}` : ''}
           </p>
