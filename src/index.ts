@@ -75,6 +75,7 @@ import { moduleOfTenant } from './core/practice/practice-module.js';
 import { PracticeApplicationService } from './core/practice/practice.application.service.js';
 import { DocumentRequestDueHandler } from './core/practice/request-reminders.js';
 import { SchedulerService } from './core/scheduler/scheduler.service.js';
+import { SectorRecordService } from './core/sector/sector-records.service.js';
 import { parseBackupKey } from './data/backup/encrypted-backup.js';
 import { databaseName } from './data/backup/pg-tools.js';
 import { createPrismaClient } from './data/db/prisma.js';
@@ -83,6 +84,7 @@ import { AiTraceRepository } from './data/repositories/ai-trace.repository.js';
 import { createStorageService } from './data/storage/storage.factory.js';
 import { createAppChat } from './interface/conversation/app-chat.js';
 import { PrismaConversationMemory } from './interface/conversation/conversation.memory.js';
+import { createFieldBookPort } from './interface/conversation/field-book.port.js';
 import { buildServer } from './interface/http/server.js';
 import {
   executeCommunicationsCommand,
@@ -351,6 +353,16 @@ async function main() {
     },
     revealCompanyIdentifiers: (actor: Principal, channel: string) =>
       revealCompanyIdentifiers(prisma, actor, channel),
+    // Fase 4E-1: «🌾 Quaderno» in chat, saved by the same service as the dashboard and the app.
+    fieldBook: createFieldBookPort(
+      prisma,
+      new SectorRecordService(prisma, {
+        remindNow: (input: { tenantId: string; deadlineId: string }) =>
+          complianceService.sendDueReminders(input),
+        storage: storageService,
+        maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
+      }),
+    ),
     memory: conversationMemory,
     practiceService,
     complianceService,

@@ -20,6 +20,15 @@ export interface ConversationMemory {
   getPendingFile(userId: string): Promise<unknown>;
   /** Stores the waiting file, or removes it with null. */
   setPendingFile(tenantId: string, userId: string, value: object | null): Promise<void>;
+  /** Fase 4E-1: the guided entry of the field book in progress, as stored (checked by the reader). */
+  getPendingEntry(userId: string): Promise<unknown>;
+  /** Stores the entry in progress, or removes it with null. */
+  setPendingEntry(tenantId: string, userId: string, value: object | null): Promise<void>;
+  /**
+   * Fase 4E-1: takes the entry in progress `id` for saving, once: true only for the first of
+   * several concurrent confirmations (a double tap, a message sent twice).
+   */
+  claimPendingEntry(userId: string, id: string): Promise<boolean>;
 }
 
 /** Process memory: for tests and single-process development. Lost on restart. */
@@ -28,6 +37,7 @@ export class InMemoryConversationMemory implements ConversationMemory {
   private readonly onboarded = new Set<string>();
   private readonly activeOrg = new Map<string, string>();
   private readonly pendingFile = new Map<string, object>();
+  private readonly pendingEntry = new Map<string, object>();
 
   getLastPractice(userId: string): Promise<string | null> {
     return Promise.resolve(this.lastPractice.get(userId) ?? null);
@@ -49,7 +59,25 @@ export class InMemoryConversationMemory implements ConversationMemory {
     this.onboarded.delete(userId);
     this.activeOrg.delete(userId);
     this.pendingFile.delete(userId);
+    this.pendingEntry.delete(userId);
     return Promise.resolve();
+  }
+
+  getPendingEntry(userId: string): Promise<unknown> {
+    return Promise.resolve(this.pendingEntry.get(userId) ?? null);
+  }
+
+  setPendingEntry(_tenantId: string, userId: string, value: object | null): Promise<void> {
+    if (value) this.pendingEntry.set(userId, value);
+    else this.pendingEntry.delete(userId);
+    return Promise.resolve();
+  }
+
+  claimPendingEntry(userId: string, id: string): Promise<boolean> {
+    const current = this.pendingEntry.get(userId) as { id?: unknown } | undefined;
+    if (current?.id !== id) return Promise.resolve(false);
+    this.pendingEntry.delete(userId);
+    return Promise.resolve(true);
   }
 
   getPendingFile(userId: string): Promise<unknown> {
@@ -134,6 +162,37 @@ export class PrismaConversationMemory implements ConversationMemory {
       create: { userId, tenantId },
       update: { tenantId, lastPracticeId: null },
     });
+  }
+
+  async getPendingEntry(userId: string): Promise<unknown> {
+    const row = await this.prisma.conversationState.findUnique({
+      where: { userId },
+      select: { pendingEntry: true },
+    });
+    return row?.pendingEntry ?? null;
+  }
+
+  async setPendingEntry(tenantId: string, userId: string, value: object | null): Promise<void> {
+    const pendingEntry = value ? (value as Prisma.InputJsonValue) : Prisma.DbNull;
+    if (!value) {
+      await this.prisma.conversationState.updateMany({ where: { userId }, data: { pendingEntry } });
+      return;
+    }
+    // The active organization (tenant_id) is never changed here.
+    await this.prisma.conversationState.upsert({
+      where: { userId },
+      create: { userId, tenantId, pendingEntry },
+      update: { pendingEntry },
+    });
+  }
+
+  async claimPendingEntry(userId: string, id: string): Promise<boolean> {
+    // Only one of several concurrent confirmations clears the entry it confirms.
+    const { count } = await this.prisma.conversationState.updateMany({
+      where: { userId, pendingEntry: { path: ['id'], equals: id } },
+      data: { pendingEntry: Prisma.DbNull },
+    });
+    return count === 1;
   }
 
   async getPendingFile(userId: string): Promise<unknown> {

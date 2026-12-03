@@ -522,6 +522,8 @@ model ConversationState {
   onboardedAt    DateTime? @map("onboarded_at")
   /// AGX-01: a file received in chat still waiting for the person to choose its practice.
   pendingFile    Json?     @map("pending_file")
+  /// Fase 4E-1: the guided entry of the field book in progress in chat (kind, answers, expiry).
+  pendingEntry   Json?     @map("pending_entry")
   updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -47,6 +47,12 @@ import {
 } from './chat-link.flow.js';
 import { suggestCommand } from './command.typos.js';
 import { InMemoryConversationMemory, type ConversationMemory } from './conversation.memory.js';
+import {
+  FieldBookFlow,
+  fieldBookStart,
+  type FieldBookContext,
+  type FieldBookPort,
+} from './field-book.flow.js';
 
 import type { Principal } from '../../core/authz/authorization.service.js';
 import type { CustomPermissions } from '../../core/authz/permissions.js';
@@ -204,6 +210,11 @@ export type ConversationDeps = {
   demoAccess?: DemoPort;
   /** Personal Telegram links: «/start i…» accepts an invitation, «/start l…» links one's own. */
   chatInvites?: InvitePort;
+  /**
+   * Fase 4E-1: the field book written step by step in chat («🌾 Quaderno», «nuovo trattamento»…),
+   * through the same service as the dashboard and the Mini App.
+   */
+  fieldBook?: FieldBookPort;
   /** Defaults to process memory; production passes the database one. */
   memory?: ConversationMemory;
   log?: { info: (obj: unknown, msg?: string) => void; error: (obj: unknown, msg?: string) => void };
@@ -260,9 +271,16 @@ export const MENU_BUTTONS: ReplyButton[] = [
 /** Fase 2E: entries shown only to some people. */
 const COMMUNICATIONS_BUTTON: ReplyButton = { label: '📣 Comunicazioni', answer: 'comunicazioni' };
 const SWITCH_ORG_BUTTON: ReplyButton = { label: '🔁 Cambia azienda', answer: 'azienda' };
+/** Fase 4E-1: a new entry of the field book, step by step. */
+const FIELD_BOOK_BUTTON: ReplyButton = { label: '🌾 Quaderno', answer: 'quaderno' };
 
 /** Every entry a menu may have, to recognise a pressed one (also from an older menu). */
-const ALL_MENU_BUTTONS: ReplyButton[] = [...MENU_BUTTONS, COMMUNICATIONS_BUTTON, SWITCH_ORG_BUTTON];
+const ALL_MENU_BUTTONS: ReplyButton[] = [
+  ...MENU_BUTTONS,
+  COMMUNICATIONS_BUTTON,
+  SWITCH_ORG_BUTTON,
+  FIELD_BOOK_BUTTON,
+];
 
 /** What a person can do in chat, for the menu and the help (Fase 2E). */
 export type ChatOffer = {
@@ -273,6 +291,8 @@ export type ChatOffer = {
   communications: boolean;
   /** The person works for more than one organization. */
   severalOrganizations: boolean;
+  /** Fase 4E-1: the person may write in the field book in chat. */
+  fieldBook?: boolean;
 };
 
 const FULL_OFFER: ChatOffer = {
@@ -288,6 +308,7 @@ export function personalMenu(offer: ChatOffer): ReplyButton[] {
   const by = (answer: string) => MENU_BUTTONS.find((b) => b.answer === answer)!;
   return [
     by('lista pratiche'),
+    ...(offer.fieldBook ? [FIELD_BOOK_BUTTON] : []),
     ...(offer.deadlines ? [by('scadenze')] : []),
     ...(offer.documents ? [by('documenti')] : []),
     ...(offer.communications ? [COMMUNICATIONS_BUTTON] : []),
@@ -457,6 +478,11 @@ export function onboardingMessage(
   const of = orgName ? ` di ${orgName}` : '';
   const line = (on: boolean, text: string) => (on ? [`• ${text}`] : []);
   const common = [
+    ...line(
+      offer.fieldBook === true,
+      'registrare nel quaderno di campagna trattamenti, concimazioni, irrigazioni e altro ' +
+        '(scrivi "quaderno" o "nuovo trattamento")',
+    ),
     ...line(offer.assistance, 'parlare con un operatore (scrivi "operatore")'),
     ...line(offer.documents, 'vedere i documenti delle pratiche (scrivi "documenti")'),
     '• vedere i dati della tua azienda (scrivi "la mia azienda")',
@@ -601,6 +627,7 @@ export class ConversationService {
     private readonly channel: ChannelOptions,
   ) {
     this.memory = deps.memory ?? new InMemoryConversationMemory();
+    this.fieldBookFlow = deps.fieldBook ? new FieldBookFlow(this.memory, deps.fieldBook) : null;
     this.linkFlow = new ChatLinkFlow(
       deps.channelLinks,
       channel.name === 'telegram' ? 'TELEGRAM' : 'WHATSAPP',
@@ -625,6 +652,7 @@ export class ConversationService {
   }
 
   private readonly linkFlow: ChatLinkFlow;
+  private readonly fieldBookFlow: FieldBookFlow | null;
 
   async handle(message: InboundMessage, reply: Reply): Promise<void> {
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -758,7 +786,29 @@ export class ConversationService {
         permits(dbUser, 'communications.read') &&
         (await deps.hasCommunications!(tenant.id)),
       severalOrganizations,
+      fieldBook: this.fieldBookFlow ? await this.fieldBookFlow.available(actor) : false,
     });
+
+    // Fase 4E-1: the field book step by step. A new entry starts with «quaderno» or «nuovo
+    // trattamento»; while one is in progress, text answers it, and a command closes it.
+    if (this.fieldBookFlow && !message.file) {
+      const flowCtx: FieldBookContext = {
+        actor,
+        tenantName: tenant.name,
+        via: this.channel.name,
+        ...(this.channel.miniAppUrl ? { miniAppUrl: this.channel.miniAppUrl } : {}),
+      };
+      const start = fieldBookStart(trimmed);
+      if (start) {
+        await this.fieldBookFlow.start(flowCtx, start.kind, reply);
+        return;
+      }
+      if (menuEntry || orgCommand || this.isCommand(trimmed)) {
+        await this.fieldBookFlow.interrupt(flowCtx, reply);
+      } else if (await this.fieldBookFlow.answer(flowCtx, trimmed, reply)) {
+        return;
+      }
+    }
 
     // AGX-12a: the card of the company, read only and without the AI.
     if ((orgCommand || CARD_COMMAND.test(trimmed)) && deps.companyCard) {
