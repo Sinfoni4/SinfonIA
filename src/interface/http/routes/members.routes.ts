@@ -63,7 +63,7 @@ const MemberParamsSchema = z.object({ userId: z.string().uuid() });
 const RevokeBodySchema = z.object({ reason: z.string().trim().max(500).optional() }).default({});
 const RoleBodySchema = z.object({ role: z.enum(['ADMIN', 'OPERATOR', 'MEMBER']) });
 const PermissionBodySchema = z.object({
-  permission: z.enum(['practice.export']),
+  permission: z.enum(['practice.export', 'field_book.review']),
   granted: z.boolean(),
 });
 const ScheduledExportBodySchema = z.object({ enabled: z.boolean() });

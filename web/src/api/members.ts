@@ -45,6 +45,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'practice.create': 'Creare pratiche',
   'practice.read': 'Vedere le pratiche',
   'practice.export': 'Esportare le pratiche',
+  'field_book.review': 'Revisionare il quaderno di campagna',
   'practice.transition': 'Cambiare lo stato delle pratiche',
   'practice.delete': 'Eliminare le proprie pratiche',
   'practice.assign': 'Assegnare le pratiche',
@@ -135,6 +136,11 @@ export function memberState(member: Pick<Member, 'status' | 'personStatus'>): {
 /** An OPERATOR allowed by an ADMIN to export the whole organization (D5). */
 export function exportsWholeOrganization(member: Pick<Member, 'extraPermissions'>): boolean {
   return member.extraPermissions.includes('practice.export:tenant');
+}
+
+/** Fase 4B: an OPERATOR allowed by an ADMIN to review the field book of the whole company. */
+export function reviewsFieldBook(member: Pick<Member, 'extraPermissions'>): boolean {
+  return member.extraPermissions.includes('field_book.review:tenant');
 }
 
 /** The invitation token of an acceptance link (`/app/invito#<token>`), if any. */

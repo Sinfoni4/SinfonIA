@@ -46,6 +46,7 @@ const ExportQuery = z
     from: z.string().max(10).optional(),
     to: z.string().max(10).optional(),
     expiringWithinDays: z.coerce.number().int().min(0).max(3650).optional(),
+    review: z.enum(['DRAFT', 'INCOMPLETE', 'IN_REVIEW', 'APPROVED', 'CORRECTED']).optional(),
   })
   .strict();
 const ListQuery = z
@@ -56,12 +57,17 @@ const ListQuery = z
     from: z.string().max(10).optional(),
     to: z.string().max(10).optional(),
     expiringWithinDays: z.coerce.number().int().min(0).max(3650).optional(),
+    review: z.enum(['DRAFT', 'INCOMPLETE', 'IN_REVIEW', 'APPROVED', 'CORRECTED']).optional(),
     page: z.coerce.number().int().min(1).max(10_000).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
   })
   .strict();
 const CreateBody = z
-  .object({ kind: z.string().min(1).max(40), data: z.record(z.string(), z.unknown()) })
+  .object({
+    kind: z.string().min(1).max(40),
+    data: z.record(z.string(), z.unknown()),
+    draft: z.boolean().optional(),
+  })
   .strict();
 /** A correction: the whole new content and why (the service checks the reason). */
 const UpdateBody = z
@@ -69,6 +75,7 @@ const UpdateBody = z
     data: z.record(z.string(), z.unknown()),
     reason: z.string().max(2000),
     expectedVersion: z.number().int().min(1).optional(),
+    draft: z.boolean().optional(),
   })
   .strict();
 const VoidBody = z
@@ -77,6 +84,18 @@ const VoidBody = z
     expectedVersion: z.number().int().min(1).optional(),
   })
   .strict();
+
+/** Fase 4B: the review of the field book. */
+const ApproveBody = z
+  .object({
+    note: z.string().max(2000).nullable().optional(),
+    expectedVersion: z.number().int().min(1).optional(),
+  })
+  .strict();
+const CloseBody = z
+  .object({ until: z.string().max(10), note: z.string().max(2000).nullable().optional() })
+  .strict();
+const ReopenBody = z.object({ reason: z.string().max(2000) }).strict();
 
 /** The dashboard and the Mini App reach the registers on paths of their own (G: channels). */
 const PREFIXES: Record<SectorChannel, string> = {
@@ -156,6 +175,7 @@ export const sectorRoutes: FastifyPluginCallback<SectorRoutesDeps> = (app, deps,
           channel,
           kind: body.kind,
           data: body.data,
+          ...(body.draft !== undefined ? { draft: body.draft } : {}),
         });
         return reply.status(201).send(ok(created));
       } catch (err: unknown) {
@@ -267,6 +287,140 @@ export const sectorRoutes: FastifyPluginCallback<SectorRoutesDeps> = (app, deps,
     });
   }
 
+  // --- Fase 4B: review of the field book (dashboard) --------------------------------------------
+  const own = `${PREFIXES.dashboard}/:feature`;
+  const dashboard: SectorChannel = 'dashboard';
+
+  app.post(`${own}/records/:id/approve`, { config }, async (req, reply) => {
+    try {
+      const { feature, id } = RecordParams.parse(req.params);
+      const body = ApproveBody.parse(req.body ?? {});
+      return reply.send(
+        ok(
+          await service.approve(requirePrincipal(req), {
+            feature,
+            channel: dashboard,
+            id,
+            ...body,
+          }),
+        ),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post(`${own}/records/:id/send-back`, { config }, async (req, reply) => {
+    try {
+      const { feature, id } = RecordParams.parse(req.params);
+      const body = VoidBody.parse(req.body);
+      return reply.send(
+        ok(
+          await service.sendBack(requirePrincipal(req), {
+            feature,
+            channel: dashboard,
+            id,
+            ...body,
+          }),
+        ),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post(`${own}/records/:id/submit`, { config }, async (req, reply) => {
+    try {
+      const { feature, id } = RecordParams.parse(req.params);
+      return reply.send(
+        ok(await service.submit(requirePrincipal(req), { feature, channel: dashboard, id })),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.get(`${own}/closures`, { config }, async (req, reply) => {
+    try {
+      const { feature } = FeatureParams.parse(req.params);
+      return reply.send(
+        ok(await service.closures(requirePrincipal(req), { feature, channel: dashboard })),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post(`${own}/closures`, { config }, async (req, reply) => {
+    try {
+      const { feature } = FeatureParams.parse(req.params);
+      const body = CloseBody.parse(req.body);
+      return reply.send(
+        ok(
+          await service.closePeriod(requirePrincipal(req), {
+            feature,
+            channel: dashboard,
+            ...body,
+          }),
+        ),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post(`${own}/closures/reopen`, { config }, async (req, reply) => {
+    try {
+      const { feature } = FeatureParams.parse(req.params);
+      const body = ReopenBody.parse(req.body);
+      return reply.send(
+        ok(
+          await service.reopenPeriod(requirePrincipal(req), {
+            feature,
+            channel: dashboard,
+            ...body,
+          }),
+        ),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.get(`${own}/exports`, { config }, async (req, reply) => {
+    try {
+      const { feature } = FeatureParams.parse(req.params);
+      return reply.send(
+        ok(await service.exportsOf(requirePrincipal(req), { feature, channel: dashboard })),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // A file to check against the recorded exports: multipart (field «file») or JSON in base64.
+  app.post(
+    `${own}/exports/verify`,
+    { config, bodyLimit: attachmentBodyLimit(deps.maxAttachmentBytes ?? DEFAULT_MAX_BYTES) },
+    async (req, reply) => {
+      try {
+        const { feature } = FeatureParams.parse(req.params);
+        const upload = await readAttachmentUpload(req);
+        return reply.send(
+          ok(
+            await service.verifyExport(requirePrincipal(req), {
+              feature,
+              channel: dashboard,
+              content: upload.content,
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
   // --- through a delegation (MF8) -------------------------------------------------------------
   // The registers a delegation covers, of the grantor, on the dashboard: every request checks the
   // delegation, its operation and the register, then works as the grantor's staff would, without
@@ -275,7 +429,10 @@ export const sectorRoutes: FastifyPluginCallback<SectorRoutesDeps> = (app, deps,
     req: FastifyRequest,
     grantId: string,
     feature: string,
-    operation: Extract<GrantOperation, 'READ' | 'CREATE' | 'UPDATE' | 'DELETE' | 'EXPORT'>,
+    operation: Extract<
+      GrantOperation,
+      'READ' | 'CREATE' | 'UPDATE' | 'DELETE' | 'EXPORT' | 'APPROVE'
+    >,
   ) => {
     const own = requirePermission(req, 'grant.use').principal;
     const access = await resolveDelegatedAccess(deps.prisma, {
@@ -355,6 +512,7 @@ export const sectorRoutes: FastifyPluginCallback<SectorRoutesDeps> = (app, deps,
         channel,
         kind: body.kind,
         data: body.data,
+        ...(body.draft !== undefined ? { draft: body.draft } : {}),
       });
       await d.audit('create', { recordId: created.id });
       return reply.status(201).send(ok(created));
@@ -448,6 +606,46 @@ export const sectorRoutes: FastifyPluginCallback<SectorRoutesDeps> = (app, deps,
       }
     },
   );
+
+  // Fase 4B: reviewing through a delegation needs its APPROVE operation; sending a draft to review
+  // is a change (UPDATE).
+  app.post(`${grantBase}/:id/approve`, { config: grantConfig }, async (req, reply) => {
+    try {
+      const { grantId, feature, id } = GrantRecordParams.parse(req.params);
+      const d = await delegated(req, grantId, feature, 'APPROVE');
+      const body = ApproveBody.parse(req.body ?? {});
+      const approved = await service.approve(d.principal, { feature, channel, id, ...body });
+      await d.audit('approve', { recordId: id });
+      return reply.send(ok(approved));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post(`${grantBase}/:id/send-back`, { config: grantConfig }, async (req, reply) => {
+    try {
+      const { grantId, feature, id } = GrantRecordParams.parse(req.params);
+      const d = await delegated(req, grantId, feature, 'APPROVE');
+      const body = VoidBody.parse(req.body);
+      const back = await service.sendBack(d.principal, { feature, channel, id, ...body });
+      await d.audit('send-back', { recordId: id });
+      return reply.send(ok(back));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post(`${grantBase}/:id/submit`, { config: grantConfig }, async (req, reply) => {
+    try {
+      const { grantId, feature, id } = GrantRecordParams.parse(req.params);
+      const d = await delegated(req, grantId, feature, 'UPDATE');
+      const sent = await service.submit(d.principal, { feature, channel, id });
+      await d.audit('submit', { recordId: id });
+      return reply.send(ok(sent));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
 
   done();
 };

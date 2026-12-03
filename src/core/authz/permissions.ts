@@ -51,6 +51,9 @@ const CORE_PERMISSIONS = [
   'communications.send',
   'communications.read',
   'communications.reply',
+  // Fase 4B: reviewing (approving, sending back) the entries of the field book and closing its
+  // periods.
+  'field_book.review',
 ] as const;
 
 /**
@@ -162,10 +165,18 @@ export const ROLE_PERMISSIONS: Record<UserRole, Partial<Record<Permission, Permi
     'grant.beneficiaries': 'tenant',
     // Fase 2A: the documents of the archive visible only to administrators.
     'document.confidential': 'tenant',
+    // Fase 4B: the review of the field book.
+    'field_book.review': 'tenant',
   },
   // D5: an OPERATOR exports its own practices; the organization only with an extra permission.
   // MF9: operators of a network read its aggregate statistics (D4).
-  OPERATOR: { ...STAFF, 'practice.export': 'own', 'network.stats': 'tenant' },
+  // Fase 4B: an OPERATOR reviews the field book only when an ADMIN allows it (an extra scope).
+  OPERATOR: {
+    ...STAFF,
+    'practice.export': 'own',
+    'network.stats': 'tenant',
+    'field_book.review': 'own',
+  },
   MEMBER: {
     // A member fills in the registers of the sector functions (e.g. a treatment from the field)
     // and sees only the entries they wrote.
@@ -198,6 +209,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Partial<Record<Permission, Permi
  */
 export const GRANTABLE_TENANT_SCOPES: Partial<Record<Permission, readonly UserRole[]>> = {
   'practice.export': ['OPERATOR'],
+  'field_book.review': ['OPERATOR'],
 };
 
 export function tenantScopeKey(permission: Permission): string {

@@ -3,9 +3,16 @@ import { CircleCheck, CircleDashed, CircleX } from 'lucide-react';
 import { useCallback, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
-import { ApiError, describeError, type Me, type Role } from '../api/client';
+import {
+  ApiError,
+  dashboardSectorFeatures,
+  describeError,
+  type Me,
+  type Role,
+} from '../api/client';
 import {
   exportsWholeOrganization,
+  reviewsFieldBook,
   INVITATION_LABELS,
   invitationLink,
   memberState,
@@ -102,6 +109,7 @@ function Members({ me }: { me: Me }) {
   // field being filled (the reason of a revocation) keeps its text and focus.
   const busy = act.isPending;
   const customRoles = roles.data;
+  const fieldBook = dashboardSectorFeatures(me).some((f) => f.id === 'field_book');
   const columns = useMemo<Array<DataColumn<Member>>>(
     () => [
       {
@@ -197,6 +205,35 @@ function Members({ me }: { me: Me }) {
           />
         ),
       },
+      ...(fieldBook
+        ? [
+            {
+              id: 'review',
+              header: 'Quaderno',
+              meta: { label: 'Quaderno' },
+              cell: ({ row: { original: m } }: { row: { original: Member } }) =>
+                m.role === 'OPERATOR' && memberState(m).active ? (
+                  <label className="m-0 flex items-center gap-2 text-sm font-normal">
+                    <input
+                      type="checkbox"
+                      className="m-0 size-4 p-0 accent-primary"
+                      checked={reviewsFieldBook(m)}
+                      disabled={busy}
+                      onChange={(e) =>
+                        run(m.userId, 'permissions', {
+                          permission: 'field_book.review',
+                          granted: e.target.checked,
+                        })
+                      }
+                    />
+                    revisiona
+                  </label>
+                ) : m.role === 'ADMIN' ? (
+                  <span className="text-sm text-muted-foreground">revisiona</span>
+                ) : null,
+            } satisfies DataColumn<Member>,
+          ]
+        : []),
       {
         id: 'actions',
         header: () => <span className="sr-only">Azioni</span>,
@@ -253,7 +290,7 @@ function Members({ me }: { me: Me }) {
         },
       },
     ],
-    [pending, busy, customRoles, me.userId, run],
+    [pending, busy, customRoles, me.userId, run, fieldBook],
   );
 
   return (

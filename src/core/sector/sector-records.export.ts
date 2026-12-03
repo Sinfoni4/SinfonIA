@@ -1,5 +1,7 @@
 import { tableFileFromRows, tableFileName, type TableFile } from '../../shared/table-file.js';
 
+import { REVIEW_STATE_LABELS } from './register-review.js';
+
 import type { SectorRecordView } from './sector-records.service.js';
 import type { SectorRecordKind } from '../../modules/registry.js';
 import type { FieldDefinition } from '../modules/module.contract.js';
@@ -95,8 +97,18 @@ export async function registerTable(input: {
   format: RegisterExportFormat;
   today: string;
 }): Promise<TableFile> {
-  const title = `${input.label} al ${italianDate(input.today)}`;
+  // Fase 4B: a reviewed register says the state of each entry, and that the file is an extract.
+  const hasReview = input.kinds.some((k) => k.review);
+  const title = `${input.label} al ${italianDate(input.today)}${
+    hasReview ? ' — estratto di SinfonIA, non registro ufficiale convalidato' : ''
+  }`;
   const kindOf = new Map(input.kinds.map((k) => [k.kind, k]));
+  const stateOf = (r: SectorRecordView) =>
+    r.review && !r.voided ? REVIEW_STATE_LABELS[r.review.state] : '';
+  const approvalOf = (r: SectorRecordView) =>
+    r.review?.state === 'APPROVED' && !r.voided
+      ? [r.review.by ?? '', italianDate(r.review.at?.slice(0, 10) ?? null)]
+      : ['', ''];
   const hasExpiry = input.kinds.some((k) => k.dueField);
   const hasNotify = input.kinds.some((k) => k.notify);
   const hasVoided = input.records.some((r) => r.voided);
@@ -108,6 +120,10 @@ export async function registerTable(input: {
         const details = [
           entryDetails(kindOf.get(r.kind), r.data),
           r.version > 1 ? `Versione ${r.version}` : '',
+          stateOf(r) ? `Stato: ${stateOf(r)}` : '',
+          r.review?.state === 'APPROVED' && !r.voided && r.review.by
+            ? `Approvata da ${r.review.by}`
+            : '',
           r.voided ? `Motivo dell’annullamento: ${r.voided.reason}` : '',
         ]
           .filter((part) => part !== '')
@@ -139,6 +155,7 @@ export async function registerTable(input: {
       'Versione',
       'Ultima modifica il',
       ...(hasVoided ? ['Annullata il', 'Motivo dell’annullamento'] : []),
+      ...(hasReview ? ['Stato', 'Approvata da', 'Approvata il'] : []),
     ],
     ...input.records.map((r) => [
       italianDate(r.occurredOn),
@@ -158,6 +175,7 @@ export async function registerTable(input: {
       ...(hasVoided
         ? [r.voided ? italianDate(r.voided.at.slice(0, 10)) : '', r.voided?.reason ?? '']
         : []),
+      ...(hasReview ? [stateOf(r), ...approvalOf(r)] : []),
     ]),
   ];
   if (input.format === 'xlsx') return tableFileFromRows({ title, rows, format: 'xlsx' });
