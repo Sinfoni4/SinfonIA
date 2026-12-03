@@ -181,6 +181,10 @@ describe.runIf(Boolean(DATABASE_URL))('sector registers', () => {
       'treatment',
       'fertilization',
       'harvest',
+      'sowing',
+      'tillage',
+      'irrigation',
+      'observation',
     ]);
     const miniApp = await call('GET', '/miniapp/sector/field_book/records', farmer());
     expect(miniApp.status).toBe(403);
