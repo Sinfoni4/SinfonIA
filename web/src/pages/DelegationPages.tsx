@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Fragment, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { dashboardSectorFeatures, describeError, type Me } from '../api/client';
+import { dashboardSectorFeatures, describeError, SECTOR_PAGES, type Me } from '../api/client';
 import {
   BENEFICIARY_NAMES,
   DURATIONS,
@@ -146,6 +146,7 @@ function IssuedTab({ me }: { me: Me }) {
             {g.profile && <p className="muted">Comprende il profilo aziendale</p>}
             {g.documents && <p className="muted">Comprende l'archivio dei documenti</p>}
             {g.land && <p className="muted">Comprende i terreni</p>}
+            {g.pac && <p className="muted">Comprende le campagne PAC</p>}
             {g.granteeType === 'ORGANIZATION' && (
               <div>
                 <strong>Persone che possono usarla</strong>
@@ -238,9 +239,14 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
   const { api } = useSession();
   // The registers of the organization's sector functions, built and on in the dashboard.
   // Fase 3A: «Terreni» is offered apart, not as a register.
-  const offeredRegisters = dashboardSectorFeatures(me).filter((f) => f.ready && f.id !== 'land');
+  // Fase 5A: «Campagne PAC» too.
+  const offeredRegisters = dashboardSectorFeatures(me).filter(
+    (f) => f.ready && !(f.id in SECTOR_PAGES),
+  );
   const offersLand = dashboardSectorFeatures(me).some((f) => f.id === 'land');
   const [land, setLand] = useState(false);
+  const offersPac = dashboardSectorFeatures(me).some((f) => f.id === 'pac_campaign');
+  const [pac, setPac] = useState(false);
   const [registers, setRegisters] = useState<string[]>([]);
   // Fase 1C: the company profile, for the organizations that have one.
   const offersProfile = hasCompanyProfile(
@@ -267,6 +273,7 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           ...(profile ? { profile: true } : {}),
           ...(documents ? { documents: true } : {}),
           ...(land ? { land: true } : {}),
+          ...(pac ? { pac: true } : {}),
         },
       }),
     onSuccess: async () => {
@@ -358,6 +365,12 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
         <label className="check">
           <input type="checkbox" checked={land} onChange={() => setLand((l) => !l)} />
           Comprende i terreni: particelle e appezzamenti (con «aggiornare» può anche modificarli)
+        </label>
+      )}
+      {offersPac && (
+        <label className="check">
+          <input type="checkbox" checked={pac} onChange={() => setPac((p) => !p)} />
+          Comprende le campagne PAC (con «aggiornare» può anche prepararle)
         </label>
       )}
       <label htmlFor="grant-months">Durata</label>
@@ -477,6 +490,11 @@ function ReceivedTab({ me }: { me: Me }) {
                   {g.land && (
                     <Link to={`/deleghe/${g.id}/terreni`} className="button secondary">
                       Terreni
+                    </Link>
+                  )}
+                  {g.pac && (
+                    <Link to={`/deleghe/${g.id}/campagne-pac`} className="button secondary">
+                      Campagne PAC
                     </Link>
                   )}
                 </div>

@@ -73,7 +73,7 @@ export type TenureView = {
   archivedAt: Date | null;
 };
 
-function documentWhere(reach: DocumentReach): Prisma.CompanyDocumentWhereInput | null {
+export function documentWhere(reach: DocumentReach): Prisma.CompanyDocumentWhereInput | null {
   if (reach === 'none') return null;
   return reach === 'all' ? {} : { visibility: 'ORGANIZATION' };
 }

@@ -30,6 +30,7 @@ import { MemberCardPage } from './pages/MemberCardPage';
 import { DelegatedModuleCatalogPage, ModuleCatalogPage } from './pages/ModuleCatalogPage';
 import { MembershipsPage, NetworkMembersPage, NetworkStatsPage } from './pages/NetworkPages';
 import { NewPracticePage } from './pages/NewPracticePage';
+import { DelegatedPacPage, PacPage } from './pages/PacPage';
 import { PeoplePage } from './pages/PeoplePage';
 import { PlatformApp } from './pages/PlatformPages';
 import { PracticeDetailPage } from './pages/PracticeDetailPage';
@@ -87,6 +88,8 @@ export function App() {
         <Route path="deleghe/:grantId/archivio" element={<DelegatedArchivePage />} />
         <Route path="deleghe/:grantId/terreni" element={<DelegatedLandPage />} />
         <Route path="terreni" element={<LandPage me={me} />} />
+        <Route path="deleghe/:grantId/campagne-pac" element={<DelegatedPacPage />} />
+        <Route path="campagne-pac" element={<PacPage me={me} />} />
         <Route path="prodotti" element={<ProductsPage me={me} />} />
         <Route path="attrezzature" element={<EquipmentPage me={me} />} />
         <Route path="deleghe/:grantId/archivio/:documentId" element={<DelegatedArchivePage />} />

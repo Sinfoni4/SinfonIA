@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Wheat,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router';
@@ -52,6 +53,7 @@ import { LogoCard } from '../components/LogoCard';
 import { QuotasCard } from '../components/QuotasCard';
 import { useSession } from '../session/session';
 
+import { PlatformPacInterventionsPage } from './PacPage';
 import { PlatformFeaturesPage } from './PlatformFeaturesPage';
 import { AiUsagePage, HealthPage } from './PlatformHealthPages';
 import { PlatformProductsPage } from './ProductsPage';
@@ -78,6 +80,7 @@ export function PlatformApp({ admin }: { admin: PlatformAdmin }) {
         <Route path="piattaforma/organizzazioni/:id" element={<OrganizationPage />} />
         <Route path="piattaforma/funzioni" element={<PlatformFeaturesPage />} />
         <Route path="piattaforma/prodotti" element={<PlatformProductsPage />} />
+        <Route path="piattaforma/interventi-pac" element={<PlatformPacInterventionsPage />} />
         <Route path="piattaforma/registro" element={<AuditPage />} />
         <Route path="piattaforma/salute" element={<HealthPage />} />
         <Route path="piattaforma/consumi-ia" element={<AiUsagePage />} />
@@ -139,6 +142,11 @@ function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
               to: '/piattaforma/prodotti',
               label: 'Catalogo prodotti',
               icon: <FlaskConical aria-hidden />,
+            },
+            {
+              to: '/piattaforma/interventi-pac',
+              label: 'Interventi PAC',
+              icon: <Wheat aria-hidden />,
             },
             { to: '/piattaforma/registro', label: 'Registro', icon: <ScrollText aria-hidden /> },
           ],

@@ -1,0 +1,1152 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { Link, useParams } from 'react-router';
+
+import { describeError, type Me } from '../api/client';
+import { hectares, italianDate, toSquareMetres, type AreaUnit } from '../api/land';
+import {
+  describePacCheck,
+  PAC_INTERVENTION_TYPE_LABELS,
+  PAC_REQUEST_STATUS_LABELS,
+  PAC_STATE_LABELS,
+  yearsText,
+  type Campaign,
+  type CampaignLine,
+  type CampaignSummary,
+  type CropPlanProposal,
+  type PacCampaignState,
+  type PacIntervention,
+  type PacInterventionType,
+  type PacPlot,
+  type PacRequestStatus,
+} from '../api/pac';
+import { useSession } from '../session/session';
+
+import type { ReceivedGrant } from '../api/delegations';
+import type { ArchiveDocument } from '../api/documents';
+
+/** Fase 5A: the CAP campaigns of the company. */
+export function PacPage({ me }: { me: Me }) {
+  const staff = me.current.role !== 'MEMBER';
+  return (
+    <>
+      <h1>Campagne PAC</h1>
+      <Pac apiBase="/pac" documentsPath="/documents" canManage={staff} owner={null} />
+    </>
+  );
+}
+
+/** Fase 5A: the CAP campaigns of a company through a delegation that covers them. */
+export function DelegatedPacPage() {
+  const { grantId = '' } = useParams();
+  const { api } = useSession();
+  const grants = useQuery({
+    queryKey: ['grants', 'received'],
+    queryFn: () => api<ReceivedGrant[]>('/grants/received'),
+  });
+  const grant = grants.data?.find((g) => g.id === grantId);
+  return (
+    <>
+      <p>
+        <Link to="/deleghe">← Deleghe</Link>
+      </p>
+      <h1>Campagne PAC{grant ? ` di ${grant.grantor.name}` : ''}</h1>
+      {grants.isError && <Problem error={grants.error} />}
+      {grant && (
+        <Pac
+          apiBase={`/grants/${grantId}/pac`}
+          documentsPath={grant.documents ? `/grants/${grantId}/documents` : null}
+          canManage={grant.operations.includes('UPDATE')}
+          owner={grant.grantor.name}
+        />
+      )}
+    </>
+  );
+}
+
+function Problem({ error }: { error: unknown }) {
+  return (
+    <p className="error" role="alert">
+      {describeError(error)}
+    </p>
+  );
+}
+
+type PacProps = {
+  apiBase: string;
+  /** Where to choose the proof of the delivery from; null when the archive is not reachable. */
+  documentsPath: string | null;
+  canManage: boolean;
+  owner: string | null;
+};
+
+function Pac({ apiBase, documentsPath, canManage, owner }: PacProps) {
+  const { api } = useSession();
+  const queryClient = useQueryClient();
+  const list = useQuery({
+    queryKey: ['pac', apiBase, 'campaigns'],
+    queryFn: () => api<CampaignSummary[]>(`${apiBase}/campaigns`),
+  });
+  const [open, setOpen] = useState<string | null>(null);
+  const [year, setYear] = useState(String(new Date().getFullYear()));
+  const [agency, setAgency] = useState('');
+  const create = useMutation({
+    mutationFn: () =>
+      api<{ id: string }>(`${apiBase}/campaigns`, {
+        method: 'POST',
+        body: { year: Number(year), payingAgency: agency.trim() || null },
+      }),
+    onSuccess: async (created) => {
+      setAgency('');
+      await queryClient.invalidateQueries({ queryKey: ['pac', apiBase] });
+      setOpen(created.id);
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    create.mutate();
+  };
+  const rows = list.data ?? [];
+
+  if (open) {
+    return (
+      <CampaignDetail
+        apiBase={apiBase}
+        documentsPath={documentsPath}
+        canManage={canManage}
+        id={open}
+        onClose={() => setOpen(null)}
+      />
+    );
+  }
+  return (
+    <>
+      <p className="muted">
+        {owner ? `Stai lavorando sui dati di ${owner}. ` : ''}
+        Una campagna per ogni anno: organismo pagatore, interventi richiesti e superfici degli
+        appezzamenti. Se l’azienda abbia diritto a un intervento non lo decide SinfonIA: quello che
+        può essere sbagliato è mostrato «da verificare».
+      </p>
+      {list.isError && <Problem error={list.error} />}
+      {list.isSuccess && rows.length === 0 && <p className="muted">Nessuna campagna ancora.</p>}
+      {rows.length > 0 && (
+        <ul className="list cards">
+          {rows.map((c) => (
+            <li key={c.id} className="card">
+              <p>
+                <strong>Campagna {c.year}</strong>{' '}
+                <span className={`badge ${c.state === 'TO_INTEGRATE' ? 'warn' : ''}`}>
+                  {c.stateLabel}
+                </span>
+              </p>
+              <p className="muted">
+                {c.payingAgency ?? 'Organismo pagatore da indicare'} · {c.interventions}{' '}
+                {c.interventions === 1 ? 'intervento' : 'interventi'} · {hectares(c.area)}
+              </p>
+              <button type="button" className="secondary" onClick={() => setOpen(c.id)}>
+                Apri la campagna {c.year}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canManage && (
+        <form className="card form" onSubmit={submit} aria-labelledby="pac-new-title">
+          <h2 id="pac-new-title">Nuova campagna</h2>
+          <label htmlFor="pac-year">Anno</label>
+          <input
+            id="pac-year"
+            inputMode="numeric"
+            maxLength={4}
+            value={year}
+            onChange={(e) => setYear(e.target.value)}
+          />
+          <label htmlFor="pac-agency">Organismo pagatore (facoltativo)</label>
+          <input
+            id="pac-agency"
+            maxLength={120}
+            placeholder="es. AGEA, ARPEA, AVEPA…"
+            value={agency}
+            onChange={(e) => setAgency(e.target.value)}
+          />
+          <span className="actions">
+            <button type="submit" disabled={!/^\d{4}$/.test(year) || create.isPending}>
+              Crea la campagna
+            </button>
+          </span>
+          {create.isError && <Problem error={create.error} />}
+        </form>
+      )}
+    </>
+  );
+}
+
+// --- one campaign --------------------------------------------------------------------------------
+
+function CampaignDetail({
+  apiBase,
+  documentsPath,
+  canManage,
+  id,
+  onClose,
+}: {
+  apiBase: string;
+  documentsPath: string | null;
+  canManage: boolean;
+  id: string;
+  onClose: () => void;
+}) {
+  const { api } = useSession();
+  const detail = useQuery({
+    queryKey: ['pac', apiBase, 'campaign', id],
+    queryFn: () => api<Campaign>(`${apiBase}/campaigns/${id}`),
+  });
+  const c = detail.data;
+  const change = canManage && Boolean(c?.editable);
+  return (
+    <>
+      <p>
+        <button type="button" className="link" onClick={onClose}>
+          ← Tutte le campagne
+        </button>
+      </p>
+      {detail.isError && <Problem error={detail.error} />}
+      {c && (
+        <>
+          <h2>
+            Campagna {c.year}{' '}
+            <span className={`badge ${c.state === 'TO_INTEGRATE' ? 'warn' : ''}`}>
+              {c.stateLabel}
+            </span>
+          </h2>
+          <p className="muted">
+            {c.interventions}{' '}
+            {c.interventions === 1 ? 'intervento non escluso' : 'interventi non esclusi'} ·{' '}
+            {hectares(c.area)}
+            {c.deliveredAt ? ` · consegnata il ${italianDate(c.deliveredAt.slice(0, 10))}` : ''}
+          </p>
+          {c.delivery && <p>Prova della consegna: {c.delivery.title}</p>}
+          {!c.editable && canManage && c.state !== 'CLOSED' && (
+            <p className="muted">
+              La campagna è «{c.stateLabel}»: per cambiarne i dati riportala in verifica.
+            </p>
+          )}
+          <Checks campaign={c} />
+          {c.practices && (
+            <section aria-labelledby="pac-practices">
+              <h3 id="pac-practices">Pratiche della domanda PAC {c.year}</h3>
+              {c.practices.length === 0 ? (
+                <p className="muted">Nessuna pratica di domanda PAC per questo anno.</p>
+              ) : (
+                <ul className="plain">
+                  {c.practices.map((p) => (
+                    <li key={p.id}>
+                      {apiBase === '/pac' ? <Link to={`/pratiche/${p.id}`}>{p.name}</Link> : p.name}{' '}
+                      <span className="muted">({p.status})</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+          <CampaignFields apiBase={apiBase} campaign={c} canChange={change} />
+          <section aria-labelledby="pac-lines">
+            <h3 id="pac-lines">Interventi</h3>
+            {c.lines.length === 0 && <p className="muted">Nessun intervento ancora.</p>}
+            {c.lines.map((l) => (
+              <LineCard key={l.id} apiBase={apiBase} campaign={c} line={l} canChange={change} />
+            ))}
+            {change && <AddIntervention apiBase={apiBase} campaign={c} />}
+          </section>
+          {canManage && c.next.length > 0 && (
+            <StateChange apiBase={apiBase} documentsPath={documentsPath} campaign={c} />
+          )}
+          <History campaign={c} />
+        </>
+      )}
+    </>
+  );
+}
+
+function useRefresh(apiBase: string) {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: ['pac', apiBase] });
+}
+
+function Checks({ campaign }: { campaign: Campaign }) {
+  if (campaign.checks.length === 0) {
+    return <p className="muted">Nulla da verificare.</p>;
+  }
+  return (
+    <section aria-labelledby="pac-checks">
+      <h3 id="pac-checks">Da verificare</h3>
+      <ul className="plain">
+        {campaign.checks.map((ch, i) => (
+          <li key={i}>⚠️ {describePacCheck(ch)}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function CampaignFields({
+  apiBase,
+  campaign,
+  canChange,
+}: {
+  apiBase: string;
+  campaign: Campaign;
+  canChange: boolean;
+}) {
+  const { api } = useSession();
+  const refresh = useRefresh(apiBase);
+  const [editing, setEditing] = useState(false);
+  const [agency, setAgency] = useState(campaign.payingAgency ?? '');
+  const [notes, setNotes] = useState(campaign.notes ?? '');
+  const save = useMutation({
+    mutationFn: () =>
+      api(`${apiBase}/campaigns/${campaign.id}`, {
+        method: 'PATCH',
+        body: { payingAgency: agency.trim() || null, notes: notes.trim() || null },
+      }),
+    onSuccess: async () => {
+      setEditing(false);
+      await refresh();
+    },
+  });
+  if (!editing) {
+    return (
+      <section aria-labelledby="pac-fields">
+        <h3 id="pac-fields">Dati della campagna</h3>
+        <p>Organismo pagatore: {campaign.payingAgency ?? <em>da indicare</em>}</p>
+        {campaign.notes && <p className="muted">{campaign.notes}</p>}
+        {canChange && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setAgency(campaign.payingAgency ?? '');
+              setNotes(campaign.notes ?? '');
+              setEditing(true);
+            }}
+          >
+            Modifica i dati
+          </button>
+        )}
+      </section>
+    );
+  }
+  return (
+    <form
+      className="card form"
+      aria-labelledby="pac-fields-title"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+    >
+      <h3 id="pac-fields-title">Dati della campagna</h3>
+      <label htmlFor="pac-edit-agency">Organismo pagatore</label>
+      <input
+        id="pac-edit-agency"
+        maxLength={120}
+        value={agency}
+        onChange={(e) => setAgency(e.target.value)}
+      />
+      <label htmlFor="pac-edit-notes">Note</label>
+      <textarea
+        id="pac-edit-notes"
+        rows={2}
+        maxLength={1000}
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+      />
+      <span className="actions">
+        <button type="submit" disabled={save.isPending}>
+          Salva
+        </button>
+        <button type="button" className="link" onClick={() => setEditing(false)}>
+          Annulla
+        </button>
+      </span>
+      {save.isError && <Problem error={save.error} />}
+    </form>
+  );
+}
+
+const STATUSES = Object.keys(PAC_REQUEST_STATUS_LABELS) as PacRequestStatus[];
+
+function LineCard({
+  apiBase,
+  campaign,
+  line,
+  canChange,
+}: {
+  apiBase: string;
+  campaign: Campaign;
+  line: CampaignLine;
+  canChange: boolean;
+}) {
+  const { api } = useSession();
+  const refresh = useRefresh(apiBase);
+  const [removing, setRemoving] = useState(false);
+  const status = useMutation({
+    mutationFn: (next: PacRequestStatus) =>
+      api(`${apiBase}/campaign-interventions/${line.id}`, {
+        method: 'PATCH',
+        body: { status: next },
+      }),
+    onSuccess: refresh,
+  });
+  const remove = useMutation({
+    mutationFn: () => api(`${apiBase}/campaign-interventions/${line.id}`, { method: 'DELETE' }),
+    onSuccess: refresh,
+  });
+  const removeSurface = useMutation({
+    mutationFn: (surfaceId: string) =>
+      api(`${apiBase}/surfaces/${surfaceId}`, { method: 'DELETE' }),
+    onSuccess: refresh,
+  });
+  return (
+    <article className="card" aria-label={`Intervento ${line.code}`}>
+      <p>
+        <strong>
+          {line.code} · {line.name}
+        </strong>{' '}
+        {!line.verified && <span className="badge warn">non verificato</span>}
+        {line.own && <span className="badge">dell’azienda</span>}
+      </p>
+      {canChange ? (
+        <>
+          <label htmlFor={`pac-status-${line.id}`}>Stato della richiesta</label>
+          <select
+            id={`pac-status-${line.id}`}
+            value={line.status}
+            disabled={status.isPending}
+            onChange={(e) => status.mutate(e.target.value as PacRequestStatus)}
+          >
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {PAC_REQUEST_STATUS_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </>
+      ) : (
+        <p className="muted">{line.statusLabel}</p>
+      )}
+      {line.notes && <p className="muted">{line.notes}</p>}
+      {line.surfaces.length === 0 ? (
+        <p className="muted">Nessuna superficie.</p>
+      ) : (
+        <ul className="plain" aria-label={`Superfici di ${line.code}`}>
+          {line.surfaces.map((s) => (
+            <li key={s.id}>
+              {s.plotName}
+              {s.crop ? ` · ${s.crop}` : ''} · {hectares(s.area)}{' '}
+              {canChange && (
+                <button
+                  type="button"
+                  className="link"
+                  disabled={removeSurface.isPending}
+                  onClick={() => removeSurface.mutate(s.id)}
+                >
+                  Togli {s.plotName}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="muted">Totale: {hectares(line.area)}</p>
+      {canChange && <AddSurfaces apiBase={apiBase} campaign={campaign} line={line} />}
+      {canChange &&
+        (removing ? (
+          <span className="actions">
+            <button type="button" className="danger" onClick={() => remove.mutate()}>
+              Conferma: togli {line.code} dalla campagna
+            </button>
+            <button type="button" className="link" onClick={() => setRemoving(false)}>
+              Annulla
+            </button>
+          </span>
+        ) : (
+          <button type="button" className="link" onClick={() => setRemoving(true)}>
+            Togli l’intervento
+          </button>
+        ))}
+      {status.isError && <Problem error={status.error} />}
+      {remove.isError && <Problem error={remove.error} />}
+      {removeSurface.isError && <Problem error={removeSurface.error} />}
+    </article>
+  );
+}
+
+function AddSurfaces({
+  apiBase,
+  campaign,
+  line,
+}: {
+  apiBase: string;
+  campaign: Campaign;
+  line: CampaignLine;
+}) {
+  const { api } = useSession();
+  const refresh = useRefresh(apiBase);
+  const [open, setOpen] = useState<'none' | 'manual' | 'plan'>('none');
+  const [plotId, setPlotId] = useState('');
+  const [crop, setCrop] = useState('');
+  const [area, setArea] = useState('');
+  const [unit, setUnit] = useState<AreaUnit>('ha');
+  const [chosen, setChosen] = useState<Set<number>>(new Set());
+  const plots = useQuery({
+    queryKey: ['pac', apiBase, 'plots'],
+    queryFn: () => api<PacPlot[]>(`${apiBase}/plots`),
+    enabled: open === 'manual',
+  });
+  const plan = useQuery({
+    queryKey: ['pac', apiBase, 'crop-plan', campaign.id],
+    queryFn: () => api<CropPlanProposal>(`${apiBase}/campaigns/${campaign.id}/crop-plan`),
+    enabled: open === 'plan',
+  });
+  const m2 = area.trim() ? toSquareMetres(area, unit) : null;
+  const add = useMutation({
+    mutationFn: (items: Array<{ plotId: string; crop: string | null; area: number }>) =>
+      api(`${apiBase}/campaign-interventions/${line.id}/surfaces`, {
+        method: 'POST',
+        body: { items },
+      }),
+    onSuccess: async () => {
+      setOpen('none');
+      setPlotId('');
+      setCrop('');
+      setArea('');
+      setChosen(new Set());
+      await refresh();
+    },
+  });
+
+  if (open === 'none') {
+    return (
+      <span className="actions">
+        <button type="button" className="secondary" onClick={() => setOpen('manual')}>
+          Aggiungi una superficie
+        </button>
+        <button type="button" className="secondary" onClick={() => setOpen('plan')}>
+          Proponi dal piano colturale
+        </button>
+      </span>
+    );
+  }
+  if (open === 'plan') {
+    const lines = plan.data?.lines ?? [];
+    return (
+      <div className="card form">
+        <h4>Dal piano colturale {campaign.year}</h4>
+        {plan.isError && <Problem error={plan.error} />}
+        {plan.isSuccess && plan.data.version === null && (
+          <p className="muted">Nessun piano colturale approvato per il {campaign.year}.</p>
+        )}
+        {plan.isSuccess && plan.data.version !== null && (
+          <>
+            <p className="muted">
+              Versione {plan.data.version} approvata il {italianDate(plan.data.approvedAt ?? '')}.
+              Scegli le righe da usare per {line.code}.
+            </p>
+            {lines.map((l, i) => (
+              <label key={i} className="check">
+                <input
+                  type="checkbox"
+                  checked={chosen.has(i)}
+                  onChange={() =>
+                    setChosen((s) => {
+                      const next = new Set(s);
+                      if (next.has(i)) next.delete(i);
+                      else next.add(i);
+                      return next;
+                    })
+                  }
+                />
+                {l.plotName} · {l.crop} · {hectares(l.area)}
+              </label>
+            ))}
+          </>
+        )}
+        <span className="actions">
+          <button
+            type="button"
+            disabled={chosen.size === 0 || add.isPending}
+            onClick={() =>
+              add.mutate(
+                [...chosen].map((i) => ({
+                  plotId: lines[i].plotId,
+                  crop: lines[i].crop,
+                  area: lines[i].area,
+                })),
+              )
+            }
+          >
+            Aggiungi le superfici scelte
+          </button>
+          <button type="button" className="link" onClick={() => setOpen('none')}>
+            Annulla
+          </button>
+        </span>
+        {add.isError && <Problem error={add.error} />}
+      </div>
+    );
+  }
+  const plotList = plots.data ?? [];
+  return (
+    <form
+      className="card form"
+      aria-label={`Nuova superficie per ${line.code}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (typeof m2 === 'number') add.mutate([{ plotId, crop: crop.trim() || null, area: m2 }]);
+      }}
+    >
+      <label htmlFor={`pac-plot-${line.id}`}>Appezzamento</label>
+      <select id={`pac-plot-${line.id}`} value={plotId} onChange={(e) => setPlotId(e.target.value)}>
+        <option value="">Scegli…</option>
+        {plotList.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name} ({hectares(p.area)})
+          </option>
+        ))}
+      </select>
+      {plots.isError && <Problem error={plots.error} />}
+      <label htmlFor={`pac-crop-${line.id}`}>Coltura (facoltativa)</label>
+      <input
+        id={`pac-crop-${line.id}`}
+        maxLength={120}
+        value={crop}
+        onChange={(e) => setCrop(e.target.value)}
+      />
+      <label htmlFor={`pac-area-${line.id}`}>Superficie</label>
+      <span className="actions">
+        <input
+          id={`pac-area-${line.id}`}
+          inputMode="decimal"
+          value={area}
+          onChange={(e) => setArea(e.target.value)}
+        />
+        <select
+          aria-label="Unità della superficie"
+          value={unit}
+          onChange={(e) => setUnit(e.target.value as AreaUnit)}
+        >
+          <option value="ha">ettari</option>
+          <option value="m2">m²</option>
+        </select>
+      </span>
+      {typeof m2 === 'string' && (
+        <p className="error" role="alert">
+          {m2}
+        </p>
+      )}
+      <span className="actions">
+        <button type="submit" disabled={!plotId || typeof m2 !== 'number' || add.isPending}>
+          Aggiungi la superficie
+        </button>
+        <button type="button" className="link" onClick={() => setOpen('none')}>
+          Annulla
+        </button>
+      </span>
+      {add.isError && <Problem error={add.error} />}
+    </form>
+  );
+}
+
+const TYPES = Object.keys(PAC_INTERVENTION_TYPE_LABELS) as PacInterventionType[];
+
+function AddIntervention({ apiBase, campaign }: { apiBase: string; campaign: Campaign }) {
+  const { api } = useSession();
+  const refresh = useRefresh(apiBase);
+  const [search, setSearch] = useState('');
+  const [chosen, setChosen] = useState('');
+  const [own, setOwn] = useState(false);
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [type, setType] = useState<PacInterventionType>('DIRECT_PAYMENT');
+  const choices = useQuery({
+    queryKey: ['pac', apiBase, 'interventions', campaign.year, search.trim()],
+    queryFn: () =>
+      api<PacIntervention[]>(
+        `${apiBase}/interventions?year=${campaign.year}${search.trim() ? `&q=${encodeURIComponent(search.trim())}` : ''}`,
+      ),
+  });
+  const already = new Set(campaign.lines.map((l) => l.interventionId));
+  const list = (choices.data ?? []).filter((i) => !already.has(i.id));
+  const add = useMutation({
+    mutationFn: (interventionId: string) =>
+      api(`${apiBase}/campaigns/${campaign.id}/interventions`, {
+        method: 'POST',
+        body: { interventionId },
+      }),
+    onSuccess: async () => {
+      setChosen('');
+      await refresh();
+    },
+  });
+  const createOwn = useMutation({
+    mutationFn: async () => {
+      const created = await api<PacIntervention>(`${apiBase}/interventions`, {
+        method: 'POST',
+        body: { code, name, type, fromYear: campaign.year, toYear: campaign.year },
+      });
+      await api(`${apiBase}/campaigns/${campaign.id}/interventions`, {
+        method: 'POST',
+        body: { interventionId: created.id },
+      });
+    },
+    onSuccess: async () => {
+      setOwn(false);
+      setCode('');
+      setName('');
+      await refresh();
+    },
+  });
+  return (
+    <div className="card form">
+      <h4>Aggiungi un intervento</h4>
+      <label htmlFor="pac-search">Cerca nel catalogo (codice o nome)</label>
+      <input
+        id="pac-search"
+        maxLength={100}
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      <label htmlFor="pac-choice">Intervento</label>
+      <select id="pac-choice" value={chosen} onChange={(e) => setChosen(e.target.value)}>
+        <option value="">Scegli…</option>
+        {list.map((i) => (
+          <option key={i.id} value={i.id}>
+            {i.code} · {i.name} ({i.typeLabel}
+            {i.verified ? '' : ', non verificato'})
+          </option>
+        ))}
+      </select>
+      {choices.isSuccess && list.length === 0 && (
+        <p className="muted">Nessun intervento del catalogo per il {campaign.year}.</p>
+      )}
+      <span className="actions">
+        <button
+          type="button"
+          disabled={!chosen || add.isPending}
+          onClick={() => add.mutate(chosen)}
+        >
+          Aggiungi alla campagna
+        </button>
+        {!own && (
+          <button type="button" className="link" onClick={() => setOwn(true)}>
+            Non c’è: scrivilo tu
+          </button>
+        )}
+      </span>
+      {add.isError && <Problem error={add.error} />}
+      {own && (
+        <>
+          <p className="muted">
+            Un intervento scritto dall’azienda resta «non verificato» e lo vede solo l’azienda.
+          </p>
+          <label htmlFor="pac-own-code">Codice</label>
+          <input
+            id="pac-own-code"
+            maxLength={40}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+          <label htmlFor="pac-own-name">Nome</label>
+          <input
+            id="pac-own-name"
+            maxLength={200}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <label htmlFor="pac-own-type">Tipo</label>
+          <select
+            id="pac-own-type"
+            value={type}
+            onChange={(e) => setType(e.target.value as PacInterventionType)}
+          >
+            {TYPES.map((t) => (
+              <option key={t} value={t}>
+                {PAC_INTERVENTION_TYPE_LABELS[t]}
+              </option>
+            ))}
+          </select>
+          <span className="actions">
+            <button
+              type="button"
+              disabled={!code.trim() || !name.trim() || createOwn.isPending}
+              onClick={() => createOwn.mutate()}
+            >
+              Scrivi e aggiungi
+            </button>
+            <button type="button" className="link" onClick={() => setOwn(false)}>
+              Annulla
+            </button>
+          </span>
+          {createOwn.isError && <Problem error={createOwn.error} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+function StateChange({
+  apiBase,
+  documentsPath,
+  campaign,
+}: {
+  apiBase: string;
+  documentsPath: string | null;
+  campaign: Campaign;
+}) {
+  const { api } = useSession();
+  const refresh = useRefresh(apiBase);
+  const [to, setTo] = useState<PacCampaignState | ''>('');
+  const [reason, setReason] = useState('');
+  const [documentId, setDocumentId] = useState('');
+  const target = campaign.next.find((n) => n.state === to);
+  const documents = useQuery({
+    queryKey: ['pac-documents', documentsPath],
+    queryFn: () => api<{ items: ArchiveDocument[] }>(`${documentsPath}?state=active&limit=100`),
+    enabled: Boolean(target?.document && documentsPath),
+    retry: false,
+  });
+  const move = useMutation({
+    mutationFn: () =>
+      api(`${apiBase}/campaigns/${campaign.id}/state`, {
+        method: 'POST',
+        body: {
+          to,
+          reason: reason.trim() || null,
+          ...(target?.document ? { documentId } : {}),
+        },
+      }),
+    onSuccess: async () => {
+      setTo('');
+      setReason('');
+      setDocumentId('');
+      await refresh();
+    },
+  });
+  const ready =
+    Boolean(target) && (!target?.reason || reason.trim()) && (!target?.document || documentId);
+  return (
+    <section aria-labelledby="pac-state">
+      <h3 id="pac-state">Stato della campagna</h3>
+      <div className="actions" role="group" aria-label="Prossimo stato">
+        {campaign.next.map((n) => (
+          <button
+            key={n.state}
+            type="button"
+            className={to === n.state ? undefined : 'secondary'}
+            aria-pressed={to === n.state}
+            onClick={() => setTo(n.state)}
+          >
+            {n.label}
+          </button>
+        ))}
+      </div>
+      {target && (
+        <form
+          className="card form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            move.mutate();
+          }}
+        >
+          {target.document &&
+            (documentsPath ? (
+              <>
+                <label htmlFor="pac-delivery">Ricevuta della consegna (dall’archivio)</label>
+                <select
+                  id="pac-delivery"
+                  value={documentId}
+                  onChange={(e) => setDocumentId(e.target.value)}
+                >
+                  <option value="">Scegli…</option>
+                  {(documents.data?.items ?? []).map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.title}
+                    </option>
+                  ))}
+                </select>
+                {documents.isError && <Problem error={documents.error} />}
+              </>
+            ) : (
+              <p className="error" role="alert">
+                Per segnare la consegna serve l’archivio dei documenti, che qui non è raggiungibile.
+              </p>
+            ))}
+          <label htmlFor="pac-reason">
+            {target.reason ? 'Motivo (obbligatorio)' : 'Motivo (facoltativo)'}
+          </label>
+          <textarea
+            id="pac-reason"
+            rows={2}
+            maxLength={1000}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <span className="actions">
+            <button type="submit" disabled={!ready || move.isPending}>
+              Passa a «{target.label}»
+            </button>
+          </span>
+          {move.isError && <Problem error={move.error} />}
+        </form>
+      )}
+    </section>
+  );
+}
+
+function History({ campaign }: { campaign: Campaign }) {
+  return (
+    <section aria-labelledby="pac-history">
+      <h3 id="pac-history">Storico degli stati</h3>
+      <ul className="plain">
+        {campaign.events.map((e) => (
+          <li key={e.id}>
+            {italianDate(e.createdAt.slice(0, 10))}:{' '}
+            {e.fromState ? `${PAC_STATE_LABELS[e.fromState]} → ` : 'creata, '}
+            {PAC_STATE_LABELS[e.toState]}
+            {e.changedBy ? ` · ${e.changedBy}` : ''}
+            {e.byDelegation ? ' (tramite delega)' : ''}
+            {e.reason ? ` · «${e.reason}»` : ''}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// --- the console ---------------------------------------------------------------------------------
+
+const EMPTY_INTERVENTION = {
+  code: '',
+  name: '',
+  type: 'DIRECT_PAYMENT' as PacInterventionType,
+  fromYear: '',
+  toYear: '',
+  sourceUrl: '',
+  notes: '',
+};
+
+const yearOrNull = (v: string) => (v.trim() ? Number(v.trim()) : null);
+
+/** Fase 5A: the catalog of the interventions of the CAP, kept by the platform. */
+export function PlatformPacInterventionsPage() {
+  const { api } = useSession();
+  const queryClient = useQueryClient();
+  const [archived, setArchived] = useState(false);
+  const [form, setForm] = useState(EMPTY_INTERVENTION);
+  const [editing, setEditing] = useState<string | null>(null);
+  const list = useQuery({
+    queryKey: ['platform-pac', archived],
+    queryFn: () => api<PacIntervention[]>(`/platform/pac-interventions?archived=${archived}`),
+  });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['platform-pac'] });
+  const save = useMutation({
+    mutationFn: () =>
+      api(editing ? `/platform/pac-interventions/${editing}` : '/platform/pac-interventions', {
+        method: editing ? 'PATCH' : 'POST',
+        body: {
+          code: form.code,
+          name: form.name,
+          type: form.type,
+          fromYear: yearOrNull(form.fromYear),
+          toYear: yearOrNull(form.toYear),
+          sourceUrl: form.sourceUrl.trim() || null,
+          notes: form.notes.trim() || null,
+        },
+      }),
+    onSuccess: async () => {
+      setForm(EMPTY_INTERVENTION);
+      setEditing(null);
+      await refresh();
+    },
+  });
+  const verify = useMutation({
+    mutationFn: (id: string) =>
+      api('/platform/pac-interventions/verify', { method: 'POST', body: { ids: [id] } }),
+    onSuccess: refresh,
+  });
+  const archive = useMutation({
+    mutationFn: (id: string) =>
+      api(`/platform/pac-interventions/${id}/archive`, { method: 'POST' }),
+    onSuccess: refresh,
+  });
+  const set = (key: keyof typeof EMPTY_INTERVENTION, value: string) =>
+    setForm((f) => ({ ...f, [key]: value }));
+  const rows = list.data ?? [];
+  return (
+    <>
+      <h1>Interventi PAC</h1>
+      <p className="muted">
+        Il catalogo degli interventi che le aziende scelgono nelle loro campagne. Ogni voce nasce
+        «non verificata»: verificala dopo averla controllata sulla fonte ufficiale. Ogni modifica la
+        rende di nuovo non verificata.
+      </p>
+      <label className="check">
+        <input type="checkbox" checked={archived} onChange={() => setArchived((a) => !a)} />
+        Mostra gli archiviati
+      </label>
+      {list.isError && <Problem error={list.error} />}
+      {list.isSuccess && rows.length === 0 && <p className="muted">Nessun intervento.</p>}
+      <ul className="list cards">
+        {rows.map((i) => (
+          <li key={i.id} className="card">
+            <p>
+              <strong>
+                {i.code} · {i.name}
+              </strong>{' '}
+              <span className={`badge ${i.verified ? '' : 'warn'}`}>
+                {i.verified ? 'verificato' : 'non verificato'}
+              </span>
+            </p>
+            <p className="muted">
+              {i.typeLabel} · {yearsText(i)}
+              {i.sourceUrl ? (
+                <>
+                  {' · '}
+                  <a href={i.sourceUrl} target="_blank" rel="noreferrer">
+                    fonte
+                  </a>
+                </>
+              ) : (
+                ' · fonte da indicare'
+              )}
+            </p>
+            {!i.archivedAt && (
+              <span className="actions">
+                {!i.verified && (
+                  <button
+                    type="button"
+                    disabled={verify.isPending}
+                    onClick={() => verify.mutate(i.id)}
+                  >
+                    Segna verificato {i.code}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    setEditing(i.id);
+                    setForm({
+                      code: i.code,
+                      name: i.name,
+                      type: i.type,
+                      fromYear: i.fromYear ? String(i.fromYear) : '',
+                      toYear: i.toYear ? String(i.toYear) : '',
+                      sourceUrl: i.sourceUrl ?? '',
+                      notes: i.notes ?? '',
+                    });
+                  }}
+                >
+                  Modifica {i.code}
+                </button>
+                <button
+                  type="button"
+                  className="link"
+                  disabled={archive.isPending}
+                  onClick={() => archive.mutate(i.id)}
+                >
+                  Archivia {i.code}
+                </button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {verify.isError && <Problem error={verify.error} />}
+      {archive.isError && <Problem error={archive.error} />}
+      <form
+        className="card form"
+        aria-labelledby="pac-int-title"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+      >
+        <h2 id="pac-int-title">{editing ? 'Modifica l’intervento' : 'Nuovo intervento'}</h2>
+        <label htmlFor="pac-int-code">Codice</label>
+        <input
+          id="pac-int-code"
+          maxLength={40}
+          value={form.code}
+          onChange={(e) => set('code', e.target.value)}
+        />
+        <label htmlFor="pac-int-name">Nome</label>
+        <input
+          id="pac-int-name"
+          maxLength={200}
+          value={form.name}
+          onChange={(e) => set('name', e.target.value)}
+        />
+        <label htmlFor="pac-int-type">Tipo</label>
+        <select id="pac-int-type" value={form.type} onChange={(e) => set('type', e.target.value)}>
+          {TYPES.map((t) => (
+            <option key={t} value={t}>
+              {PAC_INTERVENTION_TYPE_LABELS[t]}
+            </option>
+          ))}
+        </select>
+        <label htmlFor="pac-int-from">Dalla campagna (facoltativo)</label>
+        <input
+          id="pac-int-from"
+          inputMode="numeric"
+          maxLength={4}
+          value={form.fromYear}
+          onChange={(e) => set('fromYear', e.target.value)}
+        />
+        <label htmlFor="pac-int-to">Alla campagna (facoltativo)</label>
+        <input
+          id="pac-int-to"
+          inputMode="numeric"
+          maxLength={4}
+          value={form.toYear}
+          onChange={(e) => set('toYear', e.target.value)}
+        />
+        <label htmlFor="pac-int-source">Fonte ufficiale (indirizzo web)</label>
+        <input
+          id="pac-int-source"
+          maxLength={500}
+          placeholder="https://"
+          value={form.sourceUrl}
+          onChange={(e) => set('sourceUrl', e.target.value)}
+        />
+        <label htmlFor="pac-int-notes">Note</label>
+        <textarea
+          id="pac-int-notes"
+          rows={2}
+          maxLength={1000}
+          value={form.notes}
+          onChange={(e) => set('notes', e.target.value)}
+        />
+        <span className="actions">
+          <button type="submit" disabled={!form.code.trim() || !form.name.trim() || save.isPending}>
+            {editing ? 'Salva le modifiche' : 'Aggiungi l’intervento'}
+          </button>
+          {editing && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setEditing(null);
+                setForm(EMPTY_INTERVENTION);
+              }}
+            >
+              Annulla
+            </button>
+          )}
+        </span>
+        {save.isError && <Problem error={save.error} />}
+      </form>
+    </>
+  );
+}

@@ -26,6 +26,8 @@ export type IssuedGrant = {
   documents?: boolean;
   /** Fase 3A: the land (parcels and plots) is covered. */
   land?: boolean;
+  /** Fase 5A: the CAP campaigns are covered. */
+  pac?: boolean;
   validFrom: string;
   validUntil: string;
   state: GrantState;
@@ -42,6 +44,7 @@ export type ReceivedGrant = {
   profile?: boolean;
   documents?: boolean;
   land?: boolean;
+  pac?: boolean;
   validUntil: string;
   state: GrantState;
   usable: boolean;

@@ -77,6 +77,8 @@ model Tenant {
   sectorAttachments      SectorRecordAttachment[]
   sectorVersions         SectorRecordVersion[]
   fieldBookProposals     FieldBookProposal[]
+  pacInterventions       PacIntervention[]
+  pacCampaigns           PacCampaign[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
   documents              CompanyDocument[]
@@ -1270,14 +1272,15 @@ model CompanyDocument {
   createdAt       DateTime             @default(now()) @map("created_at")
   updatedAt       DateTime             @updatedAt @map("updated_at")
 
-  org         Tenant                   @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  uploader    User?                    @relation("DocumentUploader", fields: [uploadedBy], references: [id], onDelete: SetNull)
-  practice    Practice?                @relation(fields: [practiceId], references: [id], onDelete: SetNull)
-  versions    CompanyDocumentVersion[]
+  org           Tenant                   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  uploader      User?                    @relation("DocumentUploader", fields: [uploadedBy], references: [id], onDelete: SetNull)
+  practice      Practice?                @relation(fields: [practiceId], references: [id], onDelete: SetNull)
+  versions      CompanyDocumentVersion[]
   /// Fase 2C: the deadline that follows its expiry, if any.
-  deadline    ComplianceDeadline?
+  deadline      ComplianceDeadline?
   /// Fase 3B: the conduct titles this document proves (a lease, a deed…).
-  landTenures LandTenure[]
+  landTenures   LandTenure[]
+  pacDeliveries PacCampaign[]
 
   @@index([orgId, archivedAt, createdAt])
   @@index([orgId, category])
@@ -1471,9 +1474,10 @@ model FieldPlot {
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at")
 
-  org       Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  links     PlotParcelLink[]
-  cropLines CropPlanLine[]
+  org         Tenant               @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  links       PlotParcelLink[]
+  cropLines   CropPlanLine[]
+  pacSurfaces PacCampaignSurface[]
 
   @@index([orgId, archivedAt])
   @@map("field_plot")
@@ -1771,4 +1775,148 @@ model RegisterExport {
   @@index([orgId, feature, createdAt])
   @@index([sha256])
   @@map("register_export")
+}
+
+/// Fase 5A (PAC-02): the kind of an intervention of the CAP.
+enum PacInterventionType {
+  DIRECT_PAYMENT
+  ECOSCHEME
+  RURAL_DEVELOPMENT
+  OTHER
+}
+
+/// Fase 5A: an intervention of the CAP, as data (never in the code): of the platform (orgId null,
+/// verified only by the platform) or written by a company (always unverified).
+model PacIntervention {
+  id           String              @id @default(uuid()) @db.Uuid
+  orgId        String?             @map("org_id") @db.Uuid
+  code         String
+  name         String
+  type         PacInterventionType
+  /// First and last campaign (year) it applies to; null = open.
+  fromYear     Int?                @map("from_year")
+  toYear       Int?                @map("to_year")
+  sourceUrl    String?             @map("source_url")
+  notes        String?
+  verification ProductVerification @default(UNVERIFIED)
+  verifiedAt   DateTime?           @map("verified_at")
+  verifiedBy   String?             @map("verified_by") @db.Uuid
+  createdBy    String?             @map("created_by") @db.Uuid
+  archivedAt   DateTime?           @map("archived_at")
+  createdAt    DateTime            @default(now()) @map("created_at")
+  updatedAt    DateTime            @default(now()) @updatedAt @map("updated_at")
+
+  org       Tenant?                   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  campaigns PacCampaignIntervention[]
+
+  @@index([orgId, archivedAt])
+  @@index([code])
+  @@map("pac_intervention")
+}
+
+/// Fase 5A: where a CAP campaign of a company is.
+enum PacCampaignState {
+  DRAFT
+  COLLECTING
+  CHECKING
+  READY
+  DELIVERED
+  TO_INTEGRATE
+  CLOSED
+}
+
+/// Fase 5A (PAC-02): the CAP campaign of a company for a year: paying agency, interventions,
+/// surfaces from the plots, its state and, once delivered, the proof.
+model PacCampaign {
+  id                 String           @id @default(uuid()) @db.Uuid
+  orgId              String           @map("org_id") @db.Uuid
+  year               Int
+  payingAgency       String?          @map("paying_agency")
+  state              PacCampaignState @default(DRAFT)
+  notes              String?
+  /// The proof of the delivery: a document of the archive of the company.
+  deliveryDocumentId String?          @map("delivery_document_id") @db.Uuid
+  deliveredAt        DateTime?        @map("delivered_at")
+  createdBy          String?          @map("created_by") @db.Uuid
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @default(now()) @updatedAt @map("updated_at")
+
+  org              Tenant                    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  deliveryDocument CompanyDocument?          @relation(fields: [deliveryDocumentId], references: [id], onDelete: SetNull)
+  interventions    PacCampaignIntervention[]
+  events           PacCampaignEvent[]
+
+  @@unique([orgId, year])
+  @@map("pac_campaign")
+}
+
+/// Fase 5A: whether an intervention is asked for in the campaign.
+enum PacRequestStatus {
+  REQUESTED
+  EVALUATING
+  EXCLUDED
+}
+
+/// Fase 5A: an intervention in a campaign, with its code and name as they were when chosen.
+model PacCampaignIntervention {
+  id             String           @id @default(uuid()) @db.Uuid
+  orgId          String           @map("org_id") @db.Uuid
+  campaignId     String           @map("campaign_id") @db.Uuid
+  interventionId String?          @map("intervention_id") @db.Uuid
+  code           String
+  name           String
+  status         PacRequestStatus @default(EVALUATING)
+  notes          String?
+  createdBy      String?          @map("created_by") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at")
+
+  campaign     PacCampaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  intervention PacIntervention?     @relation(fields: [interventionId], references: [id], onDelete: SetNull)
+  surfaces     PacCampaignSurface[]
+
+  @@index([campaignId])
+  @@index([interventionId])
+  @@map("pac_campaign_intervention")
+}
+
+/// Fase 5A: the area of a plot declared for an intervention (square metres), with the name of the
+/// plot and the crop as they were.
+model PacCampaignSurface {
+  id                     String   @id @default(uuid()) @db.Uuid
+  orgId                  String   @map("org_id") @db.Uuid
+  campaignInterventionId String   @map("campaign_intervention_id") @db.Uuid
+  plotId                 String   @map("plot_id") @db.Uuid
+  plotName               String   @map("plot_name")
+  crop                   String?
+  area                   Int
+  createdBy              String?  @map("created_by") @db.Uuid
+  createdAt              DateTime @default(now()) @map("created_at")
+
+  intervention PacCampaignIntervention @relation(fields: [campaignInterventionId], references: [id], onDelete: Cascade)
+  plot         FieldPlot               @relation(fields: [plotId], references: [id], onDelete: Cascade)
+
+  @@index([campaignInterventionId])
+  @@index([plotId])
+  @@map("pac_campaign_surface")
+}
+
+/// Fase 5A: a change of state of a campaign: who, when, why, with the proof of a delivery. Never
+/// changed (trigger, and the application role has SELECT and INSERT only).
+model PacCampaignEvent {
+  id           String            @id @default(uuid()) @db.Uuid
+  orgId        String            @map("org_id") @db.Uuid
+  campaignId   String            @map("campaign_id") @db.Uuid
+  fromState    PacCampaignState? @map("from_state")
+  toState      PacCampaignState  @map("to_state")
+  reason       String?
+  documentId   String?           @map("document_id") @db.Uuid
+  changedBy    String?           @map("changed_by") @db.Uuid
+  byDelegation Boolean           @default(false) @map("by_delegation")
+  createdAt    DateTime          @default(now()) @map("created_at")
+
+  campaign PacCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, createdAt])
+  @@map("pac_campaign_event")
 }

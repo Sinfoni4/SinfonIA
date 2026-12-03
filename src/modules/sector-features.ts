@@ -107,6 +107,15 @@ export const SECTOR_FEATURES = [
     ready: true,
   },
   {
+    // Fase 5A: a page of its own (campaigns of the CAP), not a register.
+    id: 'pac_campaign',
+    label: 'Campagne PAC',
+    description:
+      'La campagna PAC di ogni anno: organismo pagatore, interventi, superfici dagli appezzamenti, stato e prova della consegna.',
+    modules: ['agri'],
+    ready: true,
+  },
+  {
     id: 'grants',
     label: 'Bandi e contributi',
     description: 'Bandi segnalati alle imprese e raccolta delle adesioni.',

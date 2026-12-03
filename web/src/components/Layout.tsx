@@ -18,6 +18,7 @@ import {
   LifeBuoy,
   LogOut,
   Map,
+  Wheat,
   Megaphone,
   Network,
   Settings,
@@ -100,7 +101,14 @@ function sections(me: Me): NavGroup[] {
         // Fase 3A: «Terreni» is a page of its own, not a register.
         to: sectorPath(f.id),
         label: f.label,
-        icon: f.id === 'land' ? <Map aria-hidden /> : <Layers aria-hidden />,
+        icon:
+          f.id === 'land' ? (
+            <Map aria-hidden />
+          ) : f.id === 'pac_campaign' ? (
+            <Wheat aria-hidden />
+          ) : (
+            <Layers aria-hidden />
+          ),
       })),
     },
     {

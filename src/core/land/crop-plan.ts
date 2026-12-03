@@ -181,7 +181,7 @@ function fingerprint(lines: CropLineView[]): string {
   );
 }
 
-function readLines(json: Prisma.JsonValue): CropLineView[] {
+export function readLines(json: Prisma.JsonValue): CropLineView[] {
   return Array.isArray(json) ? (json as unknown as CropLineView[]) : [];
 }
 

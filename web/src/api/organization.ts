@@ -120,7 +120,11 @@ export type AuditEvent = {
       | 'byDelegation'
       // Fase 3C: the campaign of a crop plan, an approved version.
       | 'campaign'
-      | 'version',
+      | 'version'
+      // Fase 5A: the year of a CAP campaign, the code of an intervention, how many surfaces.
+      | 'year'
+      | 'code'
+      | 'count',
       string | number | boolean
     >
   >;
@@ -220,6 +224,21 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'FIELD_OPERATOR_CREATED',
       'FIELD_OPERATOR_UPDATED',
       'FIELD_OPERATOR_ARCHIVED',
+    ],
+  },
+  // Fase 5A: the CAP campaigns.
+  pac: {
+    label: 'Campagne PAC',
+    types: [
+      'PAC_CAMPAIGN_CREATED',
+      'PAC_CAMPAIGN_UPDATED',
+      'PAC_CAMPAIGN_STATE_CHANGED',
+      'PAC_CAMPAIGN_INTERVENTION_ADDED',
+      'PAC_CAMPAIGN_INTERVENTION_UPDATED',
+      'PAC_CAMPAIGN_INTERVENTION_REMOVED',
+      'PAC_CAMPAIGN_SURFACES_ADDED',
+      'PAC_CAMPAIGN_SURFACE_REMOVED',
+      'PAC_INTERVENTION_CREATED',
     ],
   },
   // Fase 2D: communications of networks to their companies.
@@ -418,6 +437,17 @@ export function actorLabel(event: Pick<AuditEvent, 'actor' | 'details'>): string
 }
 
 /** What happened, in one Italian sentence (without who did it). */
+/** Fase 5A: the states of a CAP campaign, as the activity names them. */
+const PAC_STATE_NAMES: Record<string, string> = {
+  DRAFT: 'tornata in bozza',
+  COLLECTING: 'raccolta dati',
+  CHECKING: 'in verifica',
+  READY: 'pronta per la consegna',
+  DELIVERED: 'consegnata',
+  TO_INTEGRATE: 'da integrare',
+  CLOSED: 'chiusa',
+};
+
 export function describeEvent(event: AuditEvent): string {
   const d = event.details;
   const practice = event.practice
@@ -547,6 +577,24 @@ export function describeEvent(event: AuditEvent): string {
       return `Piano colturale ${String(d.campaign ?? '')}: modificata ${String(d.name ?? '')}${via}`;
     case 'CROP_PLAN_LINE_REMOVED':
       return `Piano colturale ${String(d.campaign ?? '')}: tolta ${String(d.name ?? '')}${via}`;
+    case 'PAC_CAMPAIGN_CREATED':
+      return `Campagna PAC ${String(d.year ?? '')} creata${via}`;
+    case 'PAC_CAMPAIGN_UPDATED':
+      return `Campagna PAC ${String(d.year ?? '')} modificata${via}`;
+    case 'PAC_CAMPAIGN_STATE_CHANGED':
+      return `Campagna PAC ${String(d.year ?? '')}: ${PAC_STATE_NAMES[String(d.to)] ?? String(d.to ?? '')}${via}`;
+    case 'PAC_CAMPAIGN_INTERVENTION_ADDED':
+      return `Campagna PAC ${String(d.year ?? '')}: aggiunto l’intervento ${String(d.code ?? '')}${via}`;
+    case 'PAC_CAMPAIGN_INTERVENTION_UPDATED':
+      return `Campagna PAC: intervento modificato${via}`;
+    case 'PAC_CAMPAIGN_INTERVENTION_REMOVED':
+      return `Campagna PAC: tolto l’intervento ${String(d.code ?? '')}${via}`;
+    case 'PAC_CAMPAIGN_SURFACES_ADDED':
+      return `Campagna PAC: aggiunte ${String(d.count ?? '')} superfici${via}`;
+    case 'PAC_CAMPAIGN_SURFACE_REMOVED':
+      return `Campagna PAC: tolta una superficie${via}`;
+    case 'PAC_INTERVENTION_CREATED':
+      return `Intervento PAC aggiunto dall’azienda: ${String(d.code ?? '')}${via}`;
     case 'CROP_PLAN_APPROVED':
       return `Piano colturale ${String(d.campaign ?? '')}: approvata la versione ${String(d.version ?? '')}`;
     case 'LAND_TENURE_CREATED':
