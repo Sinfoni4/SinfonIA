@@ -61,6 +61,9 @@ import type { Prisma, PrismaClient, RecordReviewState } from '@prisma/client';
  * stays in the register (out of the lists unless asked for) with its files and its history.
  */
 
+/** Fase 4E-1: the chats where an entry may be written. */
+export type ChatChannel = 'telegram' | 'whatsapp' | 'app';
+
 export class SectorRecordError extends Error {
   constructor(
     message: string,
@@ -508,7 +511,8 @@ function versionOf(
   },
   action: 'CREATED' | 'CORRECTED' | 'VOIDED' | 'APPROVED' | 'RETURNED',
   reason: string | null,
-  channel: SectorChannel,
+  /** Where it was written: a channel of the function, or a chat (Fase 4E-1). */
+  channel: SectorChannel | ChatChannel,
   userId: string,
 ): Prisma.SectorRecordVersionUncheckedCreateInput {
   return {
@@ -963,6 +967,11 @@ export class SectorRecordService {
       data: unknown;
       /** Fase 4B: saved as a draft (reviewed registers). */
       draft?: boolean;
+      /**
+       * Fase 4E-1: written in a chat, with the switches of `channel` (the Mini App for Telegram):
+       * the history and the activity log say the chat.
+       */
+      via?: ChatChannel;
     },
   ): Promise<SectorRecordView> {
     const access = await authorizeSector(
@@ -1003,14 +1012,19 @@ export class SectorRecordService {
         },
       });
       await tx.sectorRecordVersion.create({
-        data: versionOf(row, 'CREATED', null, input.channel, principal.userId),
+        data: versionOf(row, 'CREATED', null, input.via ?? input.channel, principal.userId),
       });
       const deadline = await this.syncDeadline(tx, access, kind, row);
       await new AuditService(tx).logEvent({
         tenantId: principal.tenantId,
         userId: principal.userId,
         eventType: 'SECTOR_RECORD_CREATED',
-        payload: { recordId: row.id, feature: row.feature, kind: row.kind, channel: input.channel },
+        payload: {
+          recordId: row.id,
+          feature: row.feature,
+          kind: row.kind,
+          channel: input.via ?? input.channel,
+        },
       });
       return { id: row.id, deadlineId: deadline };
     });

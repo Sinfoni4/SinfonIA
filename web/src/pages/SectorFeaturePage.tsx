@@ -921,7 +921,14 @@ const dateTime = (iso: string) =>
     minute: '2-digit',
   });
 
-const CHANNELS: Record<string, string> = { dashboard: 'dashboard', miniapp: 'Mini App' };
+const CHANNELS: Record<string, string> = {
+  dashboard: 'dashboard',
+  miniapp: 'Mini App',
+  // Fase 4E-1: written step by step in chat.
+  telegram: 'chat Telegram',
+  whatsapp: 'chat WhatsApp',
+  app: 'assistente della Mini App',
+};
 
 /** The history of an entry: every version, who and why, and what each correction changed. */
 function EntryHistory({
