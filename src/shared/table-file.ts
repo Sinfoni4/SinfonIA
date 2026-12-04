@@ -165,6 +165,16 @@ export function wrapCell(
   return kept;
 }
 
+/** Columns as wide as their content asks (40 to 220 pt), scaled to fill the usable width. */
+function columnWidths(font: PDFFont, rows: Cell[][], size: number, usable: number): number[] {
+  const columns = Math.max(1, ...rows.map((r) => r.length));
+  const wants = Array.from({ length: columns }, (_, i) =>
+    Math.min(220, Math.max(40, ...rows.map((r) => font.widthOfTextAtSize(r[i] ?? '', size) + 8))),
+  );
+  const scale = usable / wants.reduce((a, b) => a + b, 0);
+  return wants.map((w) => w * scale);
+}
+
 async function toPdf(title: string, rows: Cell[][]): Promise<Buffer> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(title);
@@ -178,16 +188,7 @@ async function toPdf(title: string, rows: Cell[][]): Promise<Buffer> {
   const size = 8;
   const lineHeight = 14;
   const usable = pageSize[0] - 2 * margin;
-  const columns = Math.max(1, header.length);
-  // Columns as wide as their content asks, within the page.
-  const wants = Array.from({ length: columns }, (_, i) =>
-    Math.min(
-      220,
-      Math.max(40, ...[header, ...data].map((r) => font.widthOfTextAtSize(r[i] ?? '', size) + 8)),
-    ),
-  );
-  const scale = usable / wants.reduce((a, b) => a + b, 0);
-  const widths = wants.map((w) => w * scale);
+  const widths = columnWidths(font, [header, ...data], size, usable);
 
   let page: PDFPage = pdf.addPage(pageSize);
   let y = 0;
@@ -288,4 +289,142 @@ export async function tableFileFromRows(input: {
         mimeType: 'application/pdf',
         content: await toPdf(input.title, rows),
       };
+}
+
+// --- Fase 5D-2B: a PDF of several sections (the dossier of a CAP campaign) ----------------------
+
+/** A part of a PDF of sections: a heading, an optional note, and a table (header row first). */
+export type PdfSection = {
+  heading: string;
+  note?: string;
+  /** The header row and the data rows; a section without data rows says «Nessun dato.». */
+  rows: string[][];
+};
+
+/**
+ * A PDF of sections on A4 landscape pages: a cover (title and lines of text), then each section
+ * with its table; a table that goes on the next page repeats its heading («segue») and its
+ * header row. Every page has the footer and «Pagina X di Y».
+ */
+export async function sectionsPdf(input: {
+  title: string;
+  /** The lines of the cover, under the title. */
+  cover: string[];
+  /** On every page, at the bottom left. */
+  footer: string;
+  sections: PdfSection[];
+}): Promise<Buffer> {
+  const pdf = await PDFDocument.create();
+  pdf.setTitle(input.title);
+  pdf.setCreator('SinfonIA');
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const pageSize: [number, number] = [842, 595];
+  const margin = 36;
+  const size = 8;
+  const lineStep = size + 3;
+  const usable = pageSize[0] - 2 * margin;
+  const bottom = margin + 14;
+
+  let page: PDFPage = pdf.addPage(pageSize);
+  let y = pageSize[1] - margin;
+  const newPage = () => {
+    page = pdf.addPage(pageSize);
+    y = pageSize[1] - margin;
+  };
+  /** Paragraph text, broken into lines across the whole width. */
+  const paragraph = (text: string, f: PDFFont, textSize: number) => {
+    const lines = wrapCell(f, drawable(f, text), textSize, usable, 40);
+    for (const l of lines) {
+      if (y - textSize < bottom) newPage();
+      page.drawText(l, { x: margin, y, size: textSize, font: f });
+      y -= textSize + 4;
+    }
+  };
+
+  paragraph(input.title, bold, 15);
+  y -= 6;
+  for (const line of input.cover) paragraph(line, font, 10);
+
+  for (const section of input.sections) {
+    const [header = [], ...data] = section.rows.map((r) => r.map((c) => drawable(font, c)));
+    const widths = columnWidths(font, [header, ...data], size, usable);
+    const wrapRow = (cells: string[], f: PDFFont) =>
+      widths.map((w, i) => wrapCell(f, cells[i] ?? '', size, w - 6));
+    const rowHeight = (lines: string[][]) =>
+      Math.max(1, ...lines.map((l) => l.length)) * lineStep + 3;
+    const drawRow = (lines: string[][], f: PDFFont) => {
+      let x = margin;
+      lines.forEach((cellLines, i) => {
+        cellLines.forEach((text, n) => {
+          page.drawText(text, { x: x + 3, y: y - n * lineStep, size, font: f });
+        });
+        x += widths[i];
+      });
+      y -= rowHeight(lines);
+    };
+    const headerLines = wrapRow(header, bold);
+    const top = (continued: boolean) => {
+      page.drawText(
+        fit(bold, drawable(bold, `${section.heading}${continued ? ' (segue)' : ''}`), 12, usable),
+        { x: margin, y, size: 12, font: bold },
+      );
+      y -= 18;
+      if (!continued && section.note) paragraph(section.note, font, 9);
+      if (data.length > 0) {
+        drawRow(headerLines, bold);
+        page.drawLine({
+          start: { x: margin, y: y + lineStep - 2 },
+          end: { x: pageSize[0] - margin, y: y + lineStep - 2 },
+          thickness: 0.5,
+          color: rgb(0.6, 0.6, 0.6),
+        });
+        y -= 2;
+      }
+    };
+    // A heading never stays alone at the bottom of a page.
+    y -= 10;
+    if (y - 18 - rowHeight(headerLines) - lineStep * 2 < bottom) newPage();
+    top(false);
+    if (data.length === 0) {
+      page.drawText('Nessun dato.', { x: margin, y, size, font });
+      y -= lineStep + 3;
+    }
+    for (const r of data) {
+      const lines = wrapRow(r, font);
+      if (y - rowHeight(lines) < bottom) {
+        newPage();
+        top(true);
+      }
+      drawRow(lines, font);
+      page.drawLine({
+        start: { x: margin, y: y + lineStep - 2 },
+        end: { x: pageSize[0] - margin, y: y + lineStep - 2 },
+        thickness: 0.25,
+        color: rgb(0.85, 0.85, 0.85),
+      });
+    }
+  }
+
+  const pages = pdf.getPages();
+  const footer = drawable(font, input.footer);
+  pages.forEach((p, n) => {
+    const number = `Pagina ${n + 1} di ${pages.length}`;
+    const grey = rgb(0.4, 0.4, 0.4);
+    p.drawText(fit(font, footer, 7, usable - 90), {
+      x: margin,
+      y: margin / 2,
+      size: 7,
+      font,
+      color: grey,
+    });
+    p.drawText(number, {
+      x: pageSize[0] - margin - font.widthOfTextAtSize(number, 8),
+      y: margin / 2,
+      size: 8,
+      font,
+      color: grey,
+    });
+  });
+  return Buffer.from(await pdf.save());
 }

@@ -235,7 +235,10 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
     void app.register(networkRoutes, { prisma: deps.prisma });
     void app.register(communicationRoutes, { prisma: deps.prisma });
     void app.register(landRoutes, { prisma: deps.prisma });
-    void app.register(pacRoutes, { prisma: deps.prisma });
+    void app.register(pacRoutes, {
+      prisma: deps.prisma,
+      maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
+    });
     void app.register(productRoutes, { prisma: deps.prisma });
     void app.register(equipmentRoutes, { prisma: deps.prisma });
     void app.register(sectorRoutes, {

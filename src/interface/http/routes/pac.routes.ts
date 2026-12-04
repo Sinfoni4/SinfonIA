@@ -59,6 +59,11 @@ import {
   updateInspection,
 } from '../../../core/pac/pac-controls.service.js';
 import {
+  createDossier,
+  listDossiers,
+  verifyDossier,
+} from '../../../core/pac/pac-dossier.service.js';
+import {
   archivePlatformIntervention,
   createCompanyIntervention,
   createPlatformIntervention,
@@ -73,6 +78,8 @@ import { requirePermission, requirePlatform } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
 
+import { attachmentBodyLimit, readAttachmentUpload } from './attachment-upload.js';
+
 import type {
   GrantOperation,
   PacCampaignState,
@@ -86,7 +93,10 @@ import type {
 } from '@prisma/client';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
-export type PacRoutesDeps = { prisma: PrismaClient };
+export type PacRoutesDeps = { prisma: PrismaClient; maxAttachmentBytes?: number };
+
+/** The largest file to check against the dossiers, when the server does not say (as for registers). */
+const DEFAULT_MAX_BYTES = 10 * 1024 * 1024;
 
 const IdParams = z.object({ id: z.string().uuid() });
 const GrantParams = z.object({ grantId: z.string().uuid() });
@@ -282,10 +292,15 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
       reach: reachOf(grant.principal),
     };
   };
-  const delegated = async (req: FastifyRequest, write: boolean): Promise<Context> => {
+  const delegated = async (
+    req: FastifyRequest,
+    write: boolean,
+    exporting = false,
+  ): Promise<Context> => {
     const { grantId } = GrantParams.parse(req.params);
     const grant = requirePermission(req, 'grant.use');
-    const operation: GrantOperation = write ? 'UPDATE' : 'READ';
+    // Fase 5D-2B: a dossier leaves SinfonIA, so a delegation needs EXPORT for it.
+    const operation: GrantOperation = exporting ? 'EXPORT' : write ? 'UPDATE' : 'READ';
     const access = await resolveDelegatedAccess(deps.prisma, {
       grantId,
       userId: grant.principal.userId,
@@ -304,7 +319,7 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
       deps.prisma,
       access,
       grant.principal.userId,
-      write ? 'pac.update' : 'pac',
+      exporting ? 'pac.export' : write ? 'pac.update' : 'pac',
     );
     return {
       orgId: access.grantorOrgId,
@@ -323,7 +338,7 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
     prefix: string;
     config: { permission: 'pac_campaign.read' | 'grant.use' };
     configWrite: { permission: 'pac_campaign.manage' | 'grant.use' };
-    ctx: (req: FastifyRequest, write: boolean) => Promise<Context>;
+    ctx: (req: FastifyRequest, write: boolean, exporting?: boolean) => Promise<Context>;
     idOf: (req: FastifyRequest) => string;
   }> = [
     {
@@ -576,6 +591,55 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
     );
 
     // --- Fase 5D-2A: verifications, controls, non-conformities, corrective actions ---------------
+
+    // Fase 5D-2B: the dossier of a campaign, its recorded copies and the check of a file.
+    app.get(`${r.prefix}/campaigns/:id/dossier`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false, true);
+        const id = r.idOf(req);
+        await syncCampaignChecklist(deps.prisma, c.orgId, id);
+        const file = await createDossier(deps.prisma, c, id);
+        return reply
+          .header('cache-control', 'no-store')
+          .header('x-content-type-options', 'nosniff')
+          .header('x-sha256', file.sha256)
+          .header('content-disposition', `attachment; filename="${file.fileName}"`)
+          .type(file.mimeType)
+          .send(file.content);
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/campaigns/:id/dossiers`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        return reply.send(
+          ok(await listDossiers(deps.prisma, c.orgId, r.idOf(req), { people: !c.actorOrgId })),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(
+      `${r.prefix}/campaigns/:id/dossiers/verify`,
+      {
+        config: r.config,
+        bodyLimit: attachmentBodyLimit(deps.maxAttachmentBytes ?? DEFAULT_MAX_BYTES),
+      },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, false, true);
+          const upload = await readAttachmentUpload(req);
+          return reply.send(
+            ok(await verifyDossier(deps.prisma, c.orgId, r.idOf(req), upload.content)),
+          );
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
 
     app.get(`${r.prefix}/campaigns/:id/controls`, { config: r.config }, async (req, reply) => {
       try {

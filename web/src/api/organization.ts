@@ -259,6 +259,7 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'PAC_ACTION_DONE',
       'PAC_RECORD_DOCUMENT_LINKED',
       'PAC_RECORD_DOCUMENT_UNLINKED',
+      'PAC_DOSSIER_EXPORTED',
     ],
   },
   // Fase 2D: communications of networks to their companies.
@@ -632,6 +633,8 @@ export function describeEvent(event: AuditEvent): string {
       return `Checklist PAC, ${String(d.rule ?? '')}: tolto un documento${via}`;
     case 'PAC_CHECKLIST_ANSWERED':
       return `Checklist PAC, ${String(d.rule ?? '')}: risposta alle domande${via}`;
+    case 'PAC_DOSSIER_EXPORTED':
+      return `Campagna PAC ${String(d.year ?? '')}: scaricato il dossier${via}`;
     case 'PAC_CHECK_RECORDED':
       return `Campagna PAC: registrata una verifica${via}`;
     case 'PAC_CHECK_CANCELLED':
