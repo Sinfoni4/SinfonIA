@@ -183,6 +183,8 @@ model User {
   assistanceRequests  AssistanceRequest[]
   assignedPractices   Practice[]               @relation("PracticeAssignee")
   heldPractices       Practice[]               @relation("PracticeHolder")
+  /// Fase 5D-2A: the CAP corrective actions this person is responsible for.
+  pacActions          PacCorrectiveAction[]    @relation("PacActionResponsible")
 
   @@map("user")
 }
@@ -448,11 +450,18 @@ model ComplianceDeadline {
   equipmentId        String? @unique @map("equipment_id") @db.Uuid
   /// Fase 5C: the item of the CAP checklist of a campaign whose rule has this deadline, if any.
   pacChecklistItemId String? @unique @map("pac_checklist_item_id") @db.Uuid
+  /// Fase 5D-2A: the item of a CAP checklist whose next periodic verification it is (internal to
+  /// the company, not a deadline of law), if any.
+  pacReviewItemId    String? @unique @map("pac_review_item_id") @db.Uuid
+  /// Fase 5D-2A: the corrective action of a non-conformity it follows, if any.
+  pacActionId        String? @unique @map("pac_action_id") @db.Uuid
 
   tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   landTenure       LandTenure?          @relation(fields: [landTenureId], references: [id], onDelete: Cascade)
   equipment        FieldEquipment?      @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
-  pacChecklistItem PacChecklistItem?    @relation(fields: [pacChecklistItemId], references: [id], onDelete: Cascade)
+  pacChecklistItem PacChecklistItem?    @relation("PacItemDeadline", fields: [pacChecklistItemId], references: [id], onDelete: Cascade)
+  pacReviewItem    PacChecklistItem?    @relation("PacReviewDeadline", fields: [pacReviewItemId], references: [id], onDelete: Cascade)
+  pacAction        PacCorrectiveAction? @relation(fields: [pacActionId], references: [id], onDelete: Cascade)
   user             User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   sectorRecord     SectorRecord?        @relation(fields: [sectorRecordId], references: [id], onDelete: Cascade)
   companyDocument  CompanyDocument?     @relation(fields: [companyDocumentId], references: [id], onDelete: Cascade)
@@ -1288,6 +1297,8 @@ model CompanyDocument {
   pacDeliveries PacCampaign[]
   /// Fase 5C: the evidence of CAP checklists this document gives.
   pacEvidence   PacChecklistEvidence[]
+  /// Fase 5D-2A: the documents of verifications, controls and corrective actions.
+  pacRecords    PacRecordDocument[]
 
   @@index([orgId, archivedAt, createdAt])
   @@index([orgId, category])
@@ -1854,6 +1865,9 @@ model PacCampaign {
   events           PacCampaignEvent[]
   checklist        PacChecklistItem[]
   checklistEvents  PacChecklistEvent[]
+  checks           PacCheck[]
+  inspections      PacInspection[]
+  nonconformities  PacNonconformity[]
 
   @@unique([orgId, year])
   @@map("pac_campaign")
@@ -2007,6 +2021,9 @@ model PacRuleVersion {
   /// Fase 5D-1: `[{ id, text, type, unit, options, showIf }]`: the questions the company answers;
   /// the conditions read them as `answer.<id>`.
   questions         Json             @default("[]")
+  /// Fase 5D-2A: a verification of the company every N months (1–12) while the rule applies;
+  /// null = none.
+  reviewEveryMonths Int?             @map("review_every_months")
   /// Fase 5C: the deadline of the rule, if any: a label and a day of the year, in the year of the
   /// campaign or the one before or after (-1, 0, 1). Never a fixed date: a postponement is a new
   /// version.
@@ -2103,6 +2120,8 @@ model PacChecklistItem {
   /// Fase 5D-1: the answers of the company to the questions of the rule, `{ <id>: value }`: a
   /// declaration of the company, never a proof.
   answers        Json               @default("{}")
+  /// Fase 5D-2A: since when it applies (the first periodic verification counts from here).
+  appliesSince   DateTime?          @map("applies_since") @db.Date
   /// When «da verificare»: what a person decided, with the reason.
   decision       PacOutcome?
   decisionReason String?            @map("decision_reason")
@@ -2125,7 +2144,12 @@ model PacChecklistItem {
   rule        PacRule                @relation(fields: [ruleId], references: [id], onDelete: Cascade)
   ruleVersion PacRuleVersion         @relation(fields: [ruleVersionId], references: [id], onDelete: Restrict)
   evidence    PacChecklistEvidence[]
-  deadline    ComplianceDeadline?
+  deadline    ComplianceDeadline?    @relation("PacItemDeadline")
+  /// Fase 5D-2A: the next periodic verification, in «Scadenze».
+  review      ComplianceDeadline?    @relation("PacReviewDeadline")
+  checks      PacCheck[]
+  inspections PacInspectionItem[]
+  findings    PacNonconformity[]
 
   @@unique([campaignId, ruleId])
   @@index([orgId])
@@ -2175,4 +2199,191 @@ model PacChecklistEvent {
 
   @@index([campaignId, createdAt])
   @@map("pac_checklist_event")
+}
+
+/// Fase 5D-2A: how a verification of an item of the checklist went.
+enum PacCheckOutcome {
+  NO_FINDINGS
+  NON_CONFORMITY
+  NOT_VERIFIABLE
+}
+
+/// Fase 5D-2A (PAC-09): a verification of an item made by the company (or its delegate). Never
+/// changed or deleted: only cancelled once, with the reason (trigger; the application role has no
+/// DELETE). The next periodic verification counts from the last one not cancelled.
+model PacCheck {
+  id           String          @id @default(uuid()) @db.Uuid
+  orgId        String          @map("org_id") @db.Uuid
+  campaignId   String          @map("campaign_id") @db.Uuid
+  itemId       String          @map("item_id") @db.Uuid
+  checkedOn    DateTime        @map("checked_on") @db.Date
+  outcome      PacCheckOutcome
+  notes        String?
+  checkedBy    String?         @map("checked_by") @db.Uuid
+  byDelegation Boolean         @default(false) @map("by_delegation")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  cancelledAt  DateTime?       @map("cancelled_at")
+  cancelledBy  String?         @map("cancelled_by") @db.Uuid
+  cancelReason String?         @map("cancel_reason")
+
+  campaign      PacCampaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  item          PacChecklistItem    @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  documents     PacRecordDocument[]
+  nonconformity PacNonconformity?
+
+  @@index([itemId, checkedOn])
+  @@index([campaignId])
+  @@map("pac_check")
+}
+
+/// Fase 5D-2A: the kind of an external control.
+enum PacInspectionKind {
+  ON_SITE
+  DOCUMENTARY
+  REMOTE
+  OTHER
+}
+
+/// Fase 5D-2A: how an external control went.
+enum PacInspectionOutcome {
+  PENDING
+  NO_FINDINGS
+  FINDINGS
+}
+
+/// Fase 5D-2A (PAC-09): a control of the paying agency or of another body on a campaign, with the
+/// items it touched and its report (documents of the archive). Recorded even after the delivery
+/// and the closing: controls come late.
+model PacInspection {
+  id          String               @id @default(uuid()) @db.Uuid
+  orgId       String               @map("org_id") @db.Uuid
+  campaignId  String               @map("campaign_id") @db.Uuid
+  inspectedOn DateTime             @map("inspected_on") @db.Date
+  body        String
+  kind        PacInspectionKind
+  outcome     PacInspectionOutcome @default(PENDING)
+  notes       String?
+  createdBy   String?              @map("created_by") @db.Uuid
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @default(now()) @updatedAt @map("updated_at")
+
+  campaign        PacCampaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  items           PacInspectionItem[]
+  documents       PacRecordDocument[]
+  nonconformities PacNonconformity[]
+
+  @@index([campaignId, inspectedOn])
+  @@map("pac_inspection")
+}
+
+/// Fase 5D-2A: an item of the checklist touched by a control.
+model PacInspectionItem {
+  inspectionId String @map("inspection_id") @db.Uuid
+  itemId       String @map("item_id") @db.Uuid
+
+  inspection PacInspection    @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  item       PacChecklistItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@id([inspectionId, itemId])
+  @@index([itemId])
+  @@map("pac_inspection_item")
+}
+
+/// Fase 5D-2A: where a non-conformity is.
+enum PacNonconformityState {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+/// Fase 5D-2A (PAC-09): something not in order, from a verification, a control or written by
+/// hand, on an item or on the whole campaign. Resolved only when its actions are done and a named
+/// person verified it (the same person who did every action: «autoverifica»); closed without
+/// action only with a reason. Never blocking.
+model PacNonconformity {
+  id             String                @id @default(uuid()) @db.Uuid
+  orgId          String                @map("org_id") @db.Uuid
+  campaignId     String                @map("campaign_id") @db.Uuid
+  itemId         String?               @map("item_id") @db.Uuid
+  checkId        String?               @unique @map("check_id") @db.Uuid
+  inspectionId   String?               @map("inspection_id") @db.Uuid
+  description    String
+  state          PacNonconformityState @default(OPEN)
+  openedBy       String?               @map("opened_by") @db.Uuid
+  openedAt       DateTime              @default(now()) @map("opened_at")
+  resolvedBy     String?               @map("resolved_by") @db.Uuid
+  resolvedAt     DateTime?             @map("resolved_at")
+  resolutionNote String?               @map("resolution_note")
+  selfVerified   Boolean               @default(false) @map("self_verified")
+  closedReason   String?               @map("closed_reason")
+  updatedAt      DateTime              @default(now()) @updatedAt @map("updated_at")
+
+  campaign   PacCampaign           @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  item       PacChecklistItem?     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  check      PacCheck?             @relation(fields: [checkId], references: [id], onDelete: Cascade)
+  inspection PacInspection?        @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  actions    PacCorrectiveAction[]
+
+  @@index([campaignId, state])
+  @@index([itemId])
+  @@map("pac_nonconformity")
+}
+
+/// Fase 5D-2A: whether a corrective action is done.
+enum PacActionStatus {
+  TO_DO
+  DONE
+}
+
+/// Fase 5D-2A (PAC-09): what is to be done about a non-conformity, by whom and by when (a deadline
+/// with the usual reminders), and the evidence once done.
+model PacCorrectiveAction {
+  id                String          @id @default(uuid()) @db.Uuid
+  orgId             String          @map("org_id") @db.Uuid
+  nonconformityId   String          @map("nonconformity_id") @db.Uuid
+  description       String
+  /// A person of the company (reminded too), or a name written by hand.
+  responsibleUserId String?         @map("responsible_user_id") @db.Uuid
+  responsibleName   String?         @map("responsible_name")
+  dueDate           DateTime        @map("due_date") @db.Date
+  status            PacActionStatus @default(TO_DO)
+  doneOn            DateTime?       @map("done_on") @db.Date
+  doneBy            String?         @map("done_by") @db.Uuid
+  doneNote          String?         @map("done_note")
+  createdBy         String?         @map("created_by") @db.Uuid
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at")
+
+  nonconformity PacNonconformity    @relation(fields: [nonconformityId], references: [id], onDelete: Cascade)
+  responsible   User?               @relation("PacActionResponsible", fields: [responsibleUserId], references: [id], onDelete: SetNull)
+  documents     PacRecordDocument[]
+  deadline      ComplianceDeadline?
+
+  @@index([nonconformityId])
+  @@map("pac_corrective_action")
+}
+
+/// Fase 5D-2A: a document of the archive given for a verification, a control (its report) or a
+/// corrective action: exactly one of the three.
+model PacRecordDocument {
+  id           String   @id @default(uuid()) @db.Uuid
+  orgId        String   @map("org_id") @db.Uuid
+  documentId   String   @map("document_id") @db.Uuid
+  checkId      String?  @map("check_id") @db.Uuid
+  inspectionId String?  @map("inspection_id") @db.Uuid
+  actionId     String?  @map("action_id") @db.Uuid
+  linkedBy     String?  @map("linked_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  document   CompanyDocument      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  check      PacCheck?            @relation(fields: [checkId], references: [id], onDelete: Cascade)
+  inspection PacInspection?       @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  action     PacCorrectiveAction? @relation(fields: [actionId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+  @@index([checkId])
+  @@index([inspectionId])
+  @@index([actionId])
+  @@map("pac_record_document")
 }

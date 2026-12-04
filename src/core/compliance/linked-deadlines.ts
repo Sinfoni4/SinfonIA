@@ -50,7 +50,9 @@ type Link =
   | { practiceId: string }
   | { landTenureId: string }
   | { equipmentId: string }
-  | { pacChecklistItemId: string };
+  | { pacChecklistItemId: string }
+  | { pacReviewItemId: string }
+  | { pacActionId: string };
 
 export type SyncOutcome = 'created' | 'updated' | 'closed' | 'unchanged';
 
@@ -71,7 +73,9 @@ async function syncLinked(
   const existing = await db.complianceDeadline.findUnique({
     where: link as { companyDocumentId: string } & { practiceId: string } & {
       landTenureId: string;
-    } & { equipmentId: string } & { pacChecklistItemId: string },
+    } & { equipmentId: string } & { pacChecklistItemId: string } & {
+      pacReviewItemId: string;
+    } & { pacActionId: string },
     select: {
       id: true,
       tenantId: true,
@@ -93,7 +97,11 @@ async function syncLinked(
           ? 'tenure'
           : 'equipmentId' in link
             ? 'equipment'
-            : 'pac';
+            : 'pacReviewItemId' in link
+              ? 'pac_review'
+              : 'pacActionId' in link
+                ? 'pac_action'
+                : 'pac';
 
   if (!desired) {
     if (!existing || existing.status !== 'OPEN') return 'unchanged';
@@ -359,6 +367,44 @@ export async function syncPacDeadline(
           dueDate: input.desired.dueDate,
           certainty: input.desired.certainty,
           userId: null,
+          verifiedBy: null,
+        }
+      : null,
+    input.now ?? new Date(),
+    input.actorUserId ?? null,
+    input.reopen ?? false,
+  );
+}
+
+/**
+ * Fase 5D-2A: an internal deadline of a CAP campaign (the next periodic verification of an item,
+ * or a corrective action), computed by src/core/pac/pac-controls.service.ts. A date the company
+ * set itself: confirmed, so the usual reminders go out, and written as internal in its title.
+ */
+export async function syncPacInternalDeadline(
+  db: PrismaLike,
+  input: {
+    orgId: string;
+    link: { pacReviewItemId: string } | { pacActionId: string };
+    desired: { title: string; dueDate: Date; userId?: string | null } | null;
+    now?: Date;
+    actorUserId?: string | null;
+    /** Taken up again (a non-conformity reopened…): a deadline closed opens again. */
+    reopen?: boolean;
+  },
+): Promise<SyncOutcome> {
+  return syncLinked(
+    db,
+    input.link,
+    input.orgId,
+    input.desired
+      ? {
+          tenantId: input.orgId,
+          title: clip(input.desired.title),
+          category: 'PAC',
+          dueDate: input.desired.dueDate,
+          certainty: 'CONFIRMED',
+          userId: input.desired.userId ?? null,
           verifiedBy: null,
         }
       : null,

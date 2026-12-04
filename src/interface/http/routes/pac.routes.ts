@@ -40,6 +40,25 @@ import {
   unlinkEvidence,
 } from '../../../core/pac/pac-checklist.service.js';
 import {
+  addAction,
+  cancelCheck,
+  closeNonconformity,
+  completeAction,
+  createInspection,
+  getControls,
+  linkRecordDocument,
+  openNonconformity,
+  PAC_CHECK_OUTCOMES,
+  PAC_INSPECTION_KINDS,
+  PAC_INSPECTION_OUTCOMES,
+  recordCheck,
+  reopenNonconformity,
+  resolveNonconformity,
+  unlinkRecordDocument,
+  updateAction,
+  updateInspection,
+} from '../../../core/pac/pac-controls.service.js';
+import {
   archivePlatformIntervention,
   createCompanyIntervention,
   createPlatformIntervention,
@@ -57,7 +76,10 @@ import { fail, ok } from '../errors/http.errors.js';
 import type {
   GrantOperation,
   PacCampaignState,
+  PacCheckOutcome,
   PacChecklistStatus,
+  PacInspectionKind,
+  PacInspectionOutcome,
   PacInterventionType,
   PacRequestStatus,
   PrismaClient,
@@ -164,6 +186,50 @@ const AnswersBody = z
 const EvidenceBody = z
   .object({ evidence: z.string().min(1).max(300), documentId: z.string().uuid() })
   .strict();
+
+// Fase 5D-2A: verifications, controls, non-conformities and corrective actions.
+const Day = z.string().max(10);
+const Text = z.string().max(2000).nullable().optional();
+const DocumentIds = z.array(z.string().uuid()).max(10).optional();
+const CheckBody = z
+  .object({
+    checkedOn: Day,
+    outcome: z.enum(PAC_CHECK_OUTCOMES as [PacCheckOutcome, ...PacCheckOutcome[]]),
+    notes: Text,
+    documentIds: DocumentIds,
+  })
+  .strict();
+const ReasonBody = z.object({ reason: Text }).strict();
+const NoteBody = z.object({ note: Text }).strict();
+const InspectionFields = {
+  inspectedOn: Day.optional(),
+  body: z.string().max(200).optional(),
+  kind: z.enum(PAC_INSPECTION_KINDS as [PacInspectionKind, ...PacInspectionKind[]]).optional(),
+  outcome: z
+    .enum(PAC_INSPECTION_OUTCOMES as [PacInspectionOutcome, ...PacInspectionOutcome[]])
+    .optional(),
+  notes: Text,
+  itemIds: z.array(z.string().uuid()).max(200).optional(),
+};
+const InspectionBody = z.object({ ...InspectionFields, documentIds: DocumentIds }).strict();
+const InspectionPatch = z.object(InspectionFields).strict();
+const NonconformityBody = z
+  .object({
+    description: Text,
+    itemId: z.string().uuid().nullable().optional(),
+    inspectionId: z.string().uuid().nullable().optional(),
+  })
+  .strict();
+const ActionBody = z
+  .object({
+    description: Text,
+    responsibleUserId: z.string().uuid().nullable().optional(),
+    responsibleName: z.string().max(200).nullable().optional(),
+    dueDate: Day.optional(),
+  })
+  .strict();
+const DoneBody = z.object({ doneOn: Day, note: Text, documentIds: DocumentIds }).strict();
+const DocumentBody = z.object({ documentId: z.string().uuid() }).strict();
 
 function sendError(reply: FastifyReply, err: unknown) {
   const mapped = mapErrorToHttp(err);
@@ -507,6 +573,110 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
           return sendError(reply, err);
         }
       },
+    );
+
+    // --- Fase 5D-2A: verifications, controls, non-conformities, corrective actions ---------------
+
+    app.get(`${r.prefix}/campaigns/:id/controls`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        return reply.send(
+          ok(
+            await getControls(deps.prisma, c.orgId, r.idOf(req), c.reach, {
+              people: !c.actorOrgId,
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    const write = <B>(
+      method: 'post' | 'patch' | 'delete',
+      path: string,
+      schema: z.ZodType<B> | null,
+      run: (c: Context, id: string, body: B) => Promise<unknown>,
+      status = 200,
+    ) => {
+      app[method](`${r.prefix}${path}`, { config: r.configWrite }, async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          const body = schema ? schema.parse(req.body) : (undefined as B);
+          return reply.status(status).send(ok(await run(c, r.idOf(req), body)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      });
+    };
+
+    write(
+      'post',
+      '/checklist-items/:id/checks',
+      CheckBody,
+      (c, id, body) => recordCheck(deps.prisma, c, id, body, c.reach),
+      201,
+    );
+    write('post', '/checks/:id/cancel', ReasonBody, (c, id, body) =>
+      cancelCheck(deps.prisma, c, id, body),
+    );
+    write(
+      'post',
+      '/campaigns/:id/inspections',
+      InspectionBody,
+      (c, id, body) => createInspection(deps.prisma, c, id, body, c.reach),
+      201,
+    );
+    write('patch', '/inspections/:id', InspectionPatch, (c, id, body) =>
+      updateInspection(deps.prisma, c, id, body),
+    );
+    write(
+      'post',
+      '/inspections/:id/documents',
+      DocumentBody,
+      (c, id, body) =>
+        linkRecordDocument(deps.prisma, c, { inspectionId: id }, body.documentId, c.reach),
+      201,
+    );
+    write(
+      'post',
+      '/campaigns/:id/nonconformities',
+      NonconformityBody,
+      (c, id, body) => openNonconformity(deps.prisma, c, id, body),
+      201,
+    );
+    write('post', '/nonconformities/:id/resolve', NoteBody, (c, id, body) =>
+      resolveNonconformity(deps.prisma, c, id, body),
+    );
+    write('post', '/nonconformities/:id/close', ReasonBody, (c, id, body) =>
+      closeNonconformity(deps.prisma, c, id, body),
+    );
+    write('post', '/nonconformities/:id/reopen', ReasonBody, (c, id, body) =>
+      reopenNonconformity(deps.prisma, c, id, body),
+    );
+    write(
+      'post',
+      '/nonconformities/:id/actions',
+      ActionBody,
+      (c, id, body) => addAction(deps.prisma, c, id, body),
+      201,
+    );
+    write('patch', '/corrective-actions/:id', ActionBody, (c, id, body) =>
+      updateAction(deps.prisma, c, id, body),
+    );
+    write('post', '/corrective-actions/:id/done', DoneBody, (c, id, body) =>
+      completeAction(deps.prisma, c, id, body, c.reach),
+    );
+    write(
+      'post',
+      '/corrective-actions/:id/documents',
+      DocumentBody,
+      (c, id, body) =>
+        linkRecordDocument(deps.prisma, c, { actionId: id }, body.documentId, c.reach),
+      201,
+    );
+    write('delete', '/record-documents/:id', null, (c, id) =>
+      unlinkRecordDocument(deps.prisma, c, id),
     );
 
     // The plots in use, to choose the surfaces from (a delegate may not have the land).

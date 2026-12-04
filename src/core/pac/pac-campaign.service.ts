@@ -135,7 +135,11 @@ export type PacCheck =
   /** Fase 5C: items of the checklist that apply and are not done yet. */
   | { code: 'CHECKLIST_OPEN'; count: number }
   /** Fase 5C: items of the checklist still to be checked by a person. */
-  | { code: 'CHECKLIST_TO_VERIFY'; count: number };
+  | { code: 'CHECKLIST_TO_VERIFY'; count: number }
+  /** Fase 5D-2A: non-conformities not resolved nor closed (never blocking). */
+  | { code: 'NONCONFORMITY_OPEN'; count: number }
+  /** Fase 5D-2A: corrective actions not done after their date. */
+  | { code: 'ACTION_LATE'; count: number };
 
 export type CampaignSummary = {
   id: string;
@@ -544,7 +548,7 @@ export async function getCampaign(
   });
   if (!c) throw new NotFoundError('Campaign not found');
 
-  const [checks, practices, people, checklist] = await Promise.all([
+  const [checks, practices, people, checklist, findings, lateActions] = await Promise.all([
     campaignChecks(db, orgId, c, c.interventions),
     reach.practices ? practicesOf(db, orgId, c.year) : Promise.resolve(null),
     (async () => {
@@ -558,6 +562,17 @@ export async function getCampaign(
       where: { campaignId: c.id, orgId, removedAt: null },
       select: { outcome: true, decision: true, status: true },
     }),
+    db.pacNonconformity.count({
+      where: { campaignId: c.id, orgId, state: { in: ['OPEN', 'IN_PROGRESS'] } },
+    }),
+    db.pacCorrectiveAction.count({
+      where: {
+        orgId,
+        status: 'TO_DO',
+        dueDate: { lt: today() },
+        nonconformity: { campaignId: c.id, state: { in: ['OPEN', 'IN_PROGRESS'] } },
+      },
+    }),
   ]);
   // Fase 5C: what the checklist still asks, never blocking.
   const effective = checklist.map((i) => ({ ...i, outcome: i.decision ?? i.outcome }));
@@ -567,6 +582,9 @@ export async function getCampaign(
   ).length;
   if (open > 0) checks.push({ code: 'CHECKLIST_OPEN', count: open });
   if (toVerify > 0) checks.push({ code: 'CHECKLIST_TO_VERIFY', count: toVerify });
+  // Fase 5D-2A: what is not in order yet, never blocking.
+  if (findings > 0) checks.push({ code: 'NONCONFORMITY_OPEN', count: findings });
+  if (lateActions > 0) checks.push({ code: 'ACTION_LATE', count: lateActions });
 
   // The proof of the delivery is shown only to who may see that document in the archive.
   const doc = c.deliveryDocument;

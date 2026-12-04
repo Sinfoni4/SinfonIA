@@ -82,7 +82,9 @@ export type PacCheck =
   | { code: 'PLOT_ARCHIVED'; plotId: string; plotName: string }
   | { code: 'PLOT_WITHOUT_TENURE'; plotId: string; plotName: string; parcels: string[] }
   | { code: 'CHECKLIST_OPEN'; count: number }
-  | { code: 'CHECKLIST_TO_VERIFY'; count: number };
+  | { code: 'CHECKLIST_TO_VERIFY'; count: number }
+  | { code: 'NONCONFORMITY_OPEN'; count: number }
+  | { code: 'ACTION_LATE'; count: number };
 
 export type CampaignEvent = {
   id: string;
@@ -152,6 +154,14 @@ export function describePacCheck(c: PacCheck): string {
       return c.count === 1
         ? 'Un adempimento è da verificare'
         : `${c.count} adempimenti sono da verificare`;
+    case 'NONCONFORMITY_OPEN':
+      return c.count === 1
+        ? 'Una non conformità è ancora aperta'
+        : `${c.count} non conformità sono ancora aperte`;
+    case 'ACTION_LATE':
+      return c.count === 1
+        ? 'Un’azione correttiva è in ritardo'
+        : `${c.count} azioni correttive sono in ritardo`;
   }
 }
 
@@ -258,6 +268,12 @@ export type ChecklistItem = {
   statusBy: string | null;
   statusAt: string | null;
   deadline: { text: string; date: string; certainty: 'CONFIRMED' | 'TO_VERIFY' } | null;
+  /** Fase 5D-2A: the periodic verification the rule asks for (missing on an older backend). */
+  review?: {
+    everyMonths: number;
+    last: { date: string; outcome: PacCheckOutcome } | null;
+    next: string | null;
+  } | null;
   evidence: ChecklistEvidence[];
   change: { kind: 'RULE' | 'DATA'; at: string } | null;
   removed: boolean;
@@ -279,6 +295,7 @@ export type ChecklistEvent = {
 export type Checklist = {
   campaignId: string;
   year: number;
+  state?: PacCampaignState;
   frozen: boolean;
   editable: boolean;
   evaluatedOn: string;
@@ -288,9 +305,122 @@ export type Checklist = {
   events: ChecklistEvent[];
 };
 
+// --- Fase 5D-2A: verifications, controls, non-conformities, corrective actions ----------------------
+
+export type PacCheckOutcome = 'NO_FINDINGS' | 'NON_CONFORMITY' | 'NOT_VERIFIABLE';
+export type PacInspectionKind = 'ON_SITE' | 'DOCUMENTARY' | 'REMOTE' | 'OTHER';
+export type PacInspectionOutcome = 'PENDING' | 'NO_FINDINGS' | 'FINDINGS';
+export type PacNonconformityState = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+
+export const PAC_CHECK_OUTCOME_LABELS: Record<PacCheckOutcome, string> = {
+  NO_FINDINGS: 'Senza rilievi',
+  NON_CONFORMITY: 'Non conformità',
+  NOT_VERIFIABLE: 'Non verificabile',
+};
+export const PAC_INSPECTION_KIND_LABELS: Record<PacInspectionKind, string> = {
+  ON_SITE: 'In azienda',
+  DOCUMENTARY: 'Documentale',
+  REMOTE: 'Da telerilevamento',
+  OTHER: 'Altro',
+};
+export const PAC_INSPECTION_OUTCOME_LABELS: Record<PacInspectionOutcome, string> = {
+  PENDING: 'In attesa del verbale',
+  NO_FINDINGS: 'Senza rilievi',
+  FINDINGS: 'Con rilievi',
+};
+export const PAC_NONCONFORMITY_STATE_LABELS: Record<PacNonconformityState, string> = {
+  OPEN: 'Aperta',
+  IN_PROGRESS: 'Azione in corso',
+  RESOLVED: 'Risolta',
+  CLOSED: 'Chiusa senza azione',
+};
+
+export type PacRecordDocument = {
+  linkId: string;
+  documentId: string;
+  title: string | null;
+  verification: 'TO_REVIEW' | 'VERIFIED' | 'REJECTED';
+  archived: boolean;
+};
+
+export type PacVerification = {
+  id: string;
+  itemId: string;
+  ruleCode: string;
+  checkedOn: string;
+  outcome: PacCheckOutcome;
+  outcomeLabel: string;
+  notes: string | null;
+  by: string | null;
+  byDelegation: boolean;
+  createdAt: string;
+  cancelled: { at: string; by: string | null; reason: string } | null;
+  documents: PacRecordDocument[];
+  nonconformityId: string | null;
+};
+
+export type PacInspection = {
+  id: string;
+  inspectedOn: string;
+  body: string;
+  kind: PacInspectionKind;
+  kindLabel: string;
+  outcome: PacInspectionOutcome;
+  outcomeLabel: string;
+  notes: string | null;
+  items: Array<{ id: string; ruleCode: string; title: string }>;
+  documents: PacRecordDocument[];
+  createdBy: string | null;
+};
+
+export type PacAction = {
+  id: string;
+  description: string;
+  responsible: { userId: string | null; label: string } | null;
+  dueDate: string;
+  status: 'TO_DO' | 'DONE';
+  statusLabel: string;
+  late: boolean;
+  doneOn: string | null;
+  doneBy: string | null;
+  doneNote: string | null;
+  documents: PacRecordDocument[];
+};
+
+export type PacNonconformity = {
+  id: string;
+  itemId: string | null;
+  ruleCode: string | null;
+  source: 'CHECK' | 'INSPECTION' | 'MANUAL';
+  sourceLabel: string;
+  checkId: string | null;
+  inspectionId: string | null;
+  description: string;
+  state: PacNonconformityState;
+  stateLabel: string;
+  openedBy: string | null;
+  openedAt: string;
+  resolved: { by: string | null; at: string; note: string; selfVerified: boolean } | null;
+  closedReason: string | null;
+  actions: PacAction[];
+};
+
+export type PacControls = {
+  campaignId: string;
+  state: PacCampaignState;
+  stateLabel: string;
+  canCheck: boolean;
+  checks: PacVerification[];
+  inspections: PacInspection[];
+  nonconformities: PacNonconformity[];
+  people: Array<{ id: string; label: string }>;
+};
+
 const VALUE_LABELS: Record<string, string> = {
   ...PAC_OUTCOME_LABELS,
   ...PAC_CHECKLIST_STATUS_LABELS,
+  ...PAC_CHECK_OUTCOME_LABELS,
+  ...PAC_NONCONFORMITY_STATE_LABELS,
 };
 
 /** One line of the history of a checklist, in Italian. */
@@ -319,9 +449,41 @@ export function describeChecklistEvent(e: ChecklistEvent): string {
       return `${rule}: risposta a «${e.reason ?? ''}» ${e.toValue ? `«${e.toValue}»` : 'tolta'}${
         e.fromValue ? ` (prima «${e.fromValue}»)` : ''
       }`;
+    case 'CHECKED':
+      return `${rule}: verifica del ${italianDay(e.reason)}, «${value(e.toValue)}»`;
+    case 'CHECK_CANCELLED':
+      return `${rule}: annullata una verifica${why}`;
+    case 'INSPECTION_ADDED':
+      return `Registrato un controllo${why} (${PAC_INSPECTION_OUTCOME_LABELS[e.toValue as PacInspectionOutcome] ?? ''})`;
+    case 'INSPECTION_CHANGED':
+      return `Corretto un controllo${why}`;
+    case 'NC_OPENED':
+      return `${rule ? `${rule}: ` : ''}aperta una non conformità${why}`;
+    case 'NC_RESOLVED':
+      return `${rule ? `${rule}: ` : ''}non conformità risolta${why}`;
+    case 'NC_CLOSED':
+      return `${rule ? `${rule}: ` : ''}non conformità chiusa senza azione${why}`;
+    case 'NC_REOPENED':
+      return `${rule ? `${rule}: ` : ''}non conformità riaperta${why}`;
+    case 'ACTION_ADDED':
+      return `${rule ? `${rule}: ` : ''}azione correttiva entro il ${italianDay(e.toValue)}${why}`;
+    case 'ACTION_CHANGED':
+      return `${rule ? `${rule}: ` : ''}cambiata un’azione correttiva${why}`;
+    case 'ACTION_DONE':
+      return `${rule ? `${rule}: ` : ''}azione correttiva fatta il ${italianDay(e.toValue)}${why}`;
+    case 'RECORD_DOCUMENT_LINKED':
+      return `Collegato un documento a un ${e.toValue ?? 'elemento'}`;
+    case 'RECORD_DOCUMENT_UNLINKED':
+      return `Tolto un documento da un ${e.fromValue ?? 'elemento'}`;
     default:
       return `${rule} ${e.kind}`;
   }
+}
+
+/** «2027-05-15» as «15/05/2027» (the history keeps ISO days). */
+function italianDay(iso: string | null): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : (iso ?? '');
 }
 
 /** «2020–2027», «dal 2023», «fino al 2027», or «tutte». */

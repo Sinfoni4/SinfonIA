@@ -359,6 +359,12 @@ function VersionView({ version: v }: { version: RuleVersion }) {
         </dd>
         <dt>Scadenza</dt>
         <dd>{v.deadline ? v.deadline.text : 'nessuna'}</dd>
+        <dt>Verifica periodica</dt>
+        <dd>
+          {v.reviewEveryMonths
+            ? `ogni ${v.reviewEveryMonths} ${v.reviewEveryMonths === 1 ? 'mese' : 'mesi'}, mentre la regola si applica`
+            : 'nessuna'}
+        </dd>
         <dt>Certezza</dt>
         <dd>
           {PAC_CERTAINTY_LABELS[v.certainty]}
@@ -390,6 +396,7 @@ type Draft = {
   deadlineDay: string;
   deadlineMonth: string;
   deadlineShift: string;
+  reviewEvery: string;
   certainty: PacRuleCertainty;
   reviewedOn: string;
 };
@@ -416,6 +423,7 @@ function draftOf(v: RuleVersion): Draft {
     deadlineDay: v.deadline ? String(v.deadline.day) : '',
     deadlineMonth: v.deadline ? String(v.deadline.month) : '',
     deadlineShift: v.deadline ? String(v.deadline.yearShift) : '0',
+    reviewEvery: v.reviewEveryMonths ? String(v.reviewEveryMonths) : '',
     certainty: v.certainty,
     reviewedOn: v.reviewedOn ?? '',
   };
@@ -542,6 +550,7 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
           scope: d.scope,
           reference: d.reference.trim() || null,
           questions: questionsOf(d.questions),
+          reviewEveryMonths: d.reviewEvery ? Number(d.reviewEvery) : null,
           deadline: d.deadlineLabel.trim()
             ? {
                 label: d.deadlineLabel.trim(),
@@ -1035,6 +1044,23 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
           </>
         )}
       </fieldset>
+      <label htmlFor="pr-review">Verifica periodica dell’azienda (facoltativa)</label>
+      <select
+        id="pr-review"
+        value={d.reviewEvery}
+        onChange={(e) => set('reviewEvery', e.target.value)}
+      >
+        <option value="">Nessuna</option>
+        {Array.from({ length: 12 }, (_, n) => n + 1).map((m) => (
+          <option key={m} value={String(m)}>
+            ogni {m} {m === 1 ? 'mese' : 'mesi'}
+          </option>
+        ))}
+      </select>
+      <p className="muted">
+        Mentre la regola si applica, l’azienda registra una verifica con questa frequenza: è una
+        scadenza interna, non di legge.
+      </p>
       <label htmlFor="pr-certainty">Certezza</label>
       <select
         id="pr-certainty"

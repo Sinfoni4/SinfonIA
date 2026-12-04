@@ -246,6 +246,19 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'PAC_CHECKLIST_EVIDENCE_LINKED',
       'PAC_CHECKLIST_EVIDENCE_UNLINKED',
       'PAC_CHECKLIST_ANSWERED',
+      'PAC_CHECK_RECORDED',
+      'PAC_CHECK_CANCELLED',
+      'PAC_INSPECTION_RECORDED',
+      'PAC_INSPECTION_CHANGED',
+      'PAC_NONCONFORMITY_OPENED',
+      'PAC_NONCONFORMITY_RESOLVED',
+      'PAC_NONCONFORMITY_CLOSED',
+      'PAC_NONCONFORMITY_REOPENED',
+      'PAC_ACTION_ADDED',
+      'PAC_ACTION_CHANGED',
+      'PAC_ACTION_DONE',
+      'PAC_RECORD_DOCUMENT_LINKED',
+      'PAC_RECORD_DOCUMENT_UNLINKED',
     ],
   },
   // Fase 2D: communications of networks to their companies.
@@ -619,6 +632,32 @@ export function describeEvent(event: AuditEvent): string {
       return `Checklist PAC, ${String(d.rule ?? '')}: tolto un documento${via}`;
     case 'PAC_CHECKLIST_ANSWERED':
       return `Checklist PAC, ${String(d.rule ?? '')}: risposta alle domande${via}`;
+    case 'PAC_CHECK_RECORDED':
+      return `Campagna PAC: registrata una verifica${via}`;
+    case 'PAC_CHECK_CANCELLED':
+      return `Campagna PAC: annullata una verifica${via}`;
+    case 'PAC_INSPECTION_RECORDED':
+      return `Campagna PAC: registrato un controllo${via}`;
+    case 'PAC_INSPECTION_CHANGED':
+      return `Campagna PAC: corretto un controllo${via}`;
+    case 'PAC_NONCONFORMITY_OPENED':
+      return `Campagna PAC: aperta una non conformità${via}`;
+    case 'PAC_NONCONFORMITY_RESOLVED':
+      return `Campagna PAC: risolta una non conformità${via}`;
+    case 'PAC_NONCONFORMITY_CLOSED':
+      return `Campagna PAC: chiusa senza azione una non conformità${via}`;
+    case 'PAC_NONCONFORMITY_REOPENED':
+      return `Campagna PAC: riaperta una non conformità${via}`;
+    case 'PAC_ACTION_ADDED':
+      return `Campagna PAC: aggiunta un’azione correttiva${via}`;
+    case 'PAC_ACTION_CHANGED':
+      return `Campagna PAC: cambiata un’azione correttiva${via}`;
+    case 'PAC_ACTION_DONE':
+      return `Campagna PAC: azione correttiva fatta${via}`;
+    case 'PAC_RECORD_DOCUMENT_LINKED':
+      return `Campagna PAC: collegato un documento a un controllo o a un’azione${via}`;
+    case 'PAC_RECORD_DOCUMENT_UNLINKED':
+      return `Campagna PAC: tolto un documento da un controllo o da un’azione${via}`;
     case 'CROP_PLAN_APPROVED':
       return `Piano colturale ${String(d.campaign ?? '')}: approvata la versione ${String(d.version ?? '')}`;
     case 'LAND_TENURE_CREATED':

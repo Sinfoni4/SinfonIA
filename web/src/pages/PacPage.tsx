@@ -19,6 +19,7 @@ import {
   type Checklist as ChecklistData,
   type ChecklistItem,
   type ChecklistQuestion,
+  type PacVerification,
   type PacAnswer,
   type PacChecklistStatus,
   type CampaignSummary,
@@ -30,6 +31,8 @@ import {
   type PacRequestStatus,
 } from '../api/pac';
 import { useSession } from '../session/session';
+
+import { CampaignControls, ItemReview, useArchive, useControls } from './PacControls';
 
 import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
@@ -247,6 +250,12 @@ function CampaignDetail({
             canManage={canManage}
             campaignId={c.id}
           />
+          <ControlsOf
+            apiBase={apiBase}
+            documentsPath={documentsPath}
+            canManage={canManage}
+            campaignId={c.id}
+          />
           {c.practices && (
             <section aria-labelledby="pac-practices">
               <h3 id="pac-practices">Pratiche della domanda PAC {c.year}</h3>
@@ -280,6 +289,35 @@ function CampaignDetail({
         </>
       )}
     </>
+  );
+}
+
+/** Fase 5D-2A: the controls of the campaign, with the items of its checklist to choose from. */
+function ControlsOf({
+  apiBase,
+  documentsPath,
+  canManage,
+  campaignId,
+}: {
+  apiBase: string;
+  documentsPath: string | null;
+  canManage: boolean;
+  campaignId: string;
+}) {
+  const { api } = useSession();
+  const list = useQuery({
+    queryKey: ['pac', apiBase, 'checklist', campaignId],
+    queryFn: () => api<ChecklistData>(`${apiBase}/campaigns/${campaignId}/checklist`),
+  });
+  const archive = useArchive(documentsPath, canManage);
+  return (
+    <CampaignControls
+      apiBase={apiBase}
+      campaignId={campaignId}
+      canManage={canManage}
+      archive={archive}
+      items={list.data?.items ?? []}
+    />
   );
 }
 
@@ -330,6 +368,12 @@ function Checklist({
   });
   const data = list.data;
   const canWork = canManage && Boolean(data?.editable);
+  // Fase 5D-2A: verifications go on until the campaign is closed, after the delivery too.
+  const canCheck = canManage && Boolean(data) && data?.state !== 'CLOSED';
+  const controls = useControls(apiBase, campaignId);
+  const archive = useArchive(documentsPath, canCheck);
+  const checksOf = (itemId: string) =>
+    (controls.data?.checks ?? []).filter((c) => c.itemId === itemId);
   const live = (data?.items ?? []).filter((i) => !i.removed);
   const shown = live.filter((i) => i.effective !== 'NOT_APPLICABLE');
   const notApplicable = live.filter((i) => i.effective === 'NOT_APPLICABLE');
@@ -389,6 +433,9 @@ function Checklist({
                     item={i}
                     canWork={canWork}
                     documents={documentsPath ? (documents.data?.items ?? []) : null}
+                    checks={checksOf(i.id)}
+                    canCheck={canCheck}
+                    archive={archive}
                   />
                 ))}
               </section>
@@ -404,6 +451,9 @@ function Checklist({
                   item={i}
                   canWork={canWork}
                   documents={null}
+                  checks={checksOf(i.id)}
+                  canCheck={false}
+                  archive={null}
                 />
               ))}
             </details>
@@ -578,12 +628,19 @@ function ChecklistCard({
   item,
   canWork,
   documents,
+  checks,
+  canCheck,
+  archive,
 }: {
   apiBase: string;
   item: ChecklistItem;
   canWork: boolean;
   /** The archive to choose evidence from; null when not reachable. */
   documents: ArchiveDocument[] | null;
+  /** Fase 5D-2A: the verifications of the item, and whether one may be recorded now. */
+  checks: PacVerification[];
+  canCheck: boolean;
+  archive: ArchiveDocument[] | null;
 }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
@@ -679,6 +736,15 @@ function ChecklistCard({
           Scadenza: {item.deadline.text} – <strong>{italianDate(item.deadline.date)}</strong>
           {item.deadline.certainty === 'TO_VERIFY' ? ' (da verificare)' : ''}
         </p>
+      )}
+      {item.effective !== 'NOT_APPLICABLE' && (
+        <ItemReview
+          apiBase={apiBase}
+          item={item}
+          checks={checks}
+          canCheck={canCheck}
+          archive={archive}
+        />
       )}
       {item.status !== 'TO_DO' && item.statusReason && (
         <p className="muted">

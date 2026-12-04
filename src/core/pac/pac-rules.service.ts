@@ -128,6 +128,7 @@ export const RuleContentInput = z
     scope: z.enum(PAC_RULE_SCOPES as [PacRuleScope, ...PacRuleScope[]]).optional(),
     reference: z.string().trim().max(40).nullable().optional(),
     questions: z.unknown().optional(),
+    reviewEveryMonths: z.number().int().nullable().optional(),
     deadline: z
       .object({
         label: z.string().max(300),
@@ -184,6 +185,10 @@ async function cleanContent(tx: Tx, input: RuleContentInput) {
     throw fail('Un’evidenza critica deve essere tra le evidenze richieste');
   }
   const deadline = cleanDeadline(input.deadline);
+  const reviewEveryMonths = input.reviewEveryMonths ?? null;
+  if (reviewEveryMonths !== null && (reviewEveryMonths < 1 || reviewEveryMonths > 12)) {
+    throw fail('La verifica periodica va da 1 a 12 mesi');
+  }
   const sources: Source[] = (input.sources ?? []).map((s) => ({
     url: s.url ?? null,
     reference: s.reference ?? null,
@@ -206,6 +211,7 @@ async function cleanContent(tx: Tx, input: RuleContentInput) {
     scope: input.scope ?? 'APPLICATION',
     reference: input.reference?.trim() || null,
     questions: questions as unknown as Prisma.InputJsonValue,
+    reviewEveryMonths,
     deadlineLabel: deadline?.label ?? null,
     deadlineDay: deadline?.day ?? null,
     deadlineMonth: deadline?.month ?? null,
@@ -262,6 +268,8 @@ export type RuleVersionView = {
   scopeLabel: string;
   reference: string | null;
   questions: PacQuestion[];
+  /** Fase 5D-2A: a verification of the company every N months while the rule applies. */
+  reviewEveryMonths: number | null;
   /** Fase 5C: the deadline of the rule, with its text. */
   deadline: (RuleDeadline & { text: string }) | null;
   certainty: PacRuleCertainty;
@@ -354,6 +362,7 @@ function versionView(
     scopeLabel: PAC_RULE_SCOPE_LABELS[v.scope],
     reference: v.reference,
     questions: [...(content.questions ?? [])],
+    reviewEveryMonths: v.reviewEveryMonths,
     deadline: deadlineWithText(v),
     certainty: v.certainty,
     reviewedOn: v.reviewedOn ? toIsoDate(v.reviewedOn) : null,
@@ -592,6 +601,7 @@ export async function newVersion(
         scope: from.scope,
         reference: from.reference,
         questions: from.questions as Prisma.InputJsonValue,
+        reviewEveryMonths: from.reviewEveryMonths,
         deadlineLabel: from.deadlineLabel,
         deadlineDay: from.deadlineDay,
         deadlineMonth: from.deadlineMonth,

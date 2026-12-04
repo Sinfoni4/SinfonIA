@@ -19,6 +19,7 @@ import {
 } from './pac-campaign.service.js';
 import { deadlineDate, deadlineOf, describeDeadline } from './pac-deadline.js';
 import { PAC_FEATURE, PacError } from './pac-interventions.js';
+import { nextReview, syncReview } from './pac-review.js';
 import {
   answerFacts,
   answerText,
@@ -206,9 +207,12 @@ async function syncItemDeadline(
     actorUserId,
     reopen,
   });
+  // Fase 5D-2A: the next periodic verification follows the item too.
+  await syncReview(tx, orgId, itemId, campaign, actorUserId, new Date(), reopen);
 }
 
-async function lockCampaign(tx: PrismaTx, orgId: string, campaignId: string) {
+/** The campaign of a company, locked for the change: its state and year. */
+export async function lockCampaign(tx: PrismaTx, orgId: string, campaignId: string) {
   const rows = await tx.$queryRaw<Array<{ state: PacCampaignState; year: number }>>`
     SELECT "state", "year" FROM "pac_campaign"
     WHERE "id" = ${campaignId}::uuid AND "org_id" = ${orgId}::uuid FOR UPDATE`;
@@ -250,6 +254,7 @@ export async function syncCampaignChecklist(
       if (campaign.state === 'CLOSED') {
         for (const item of existing) {
           await syncPacDeadline(tx, { orgId, itemId: item.id, desired: null, now });
+          await syncReview(tx, orgId, item.id, campaign, null, now);
         }
       }
       return { relevant: 0, frozen: true };
@@ -536,6 +541,15 @@ export type ChecklistItemView = {
   statusBy: string | null;
   statusAt: string | null;
   deadline: { text: string; date: string; certainty: 'CONFIRMED' | 'TO_VERIFY' } | null;
+  /**
+   * Fase 5D-2A: the periodic verification the rule asks for: every how many months, the last one
+   * (not cancelled) and when the next is due (null when none is asked now).
+   */
+  review: {
+    everyMonths: number;
+    last: { date: string; outcome: string } | null;
+    next: string | null;
+  } | null;
   evidence: EvidenceView[];
   change: { kind: 'RULE' | 'DATA'; at: string } | null;
   removed: boolean;
@@ -584,7 +598,7 @@ export async function getChecklist(
     select: { id: true, year: true, state: true },
   });
   if (!campaign) throw new NotFoundError('Campaign not found');
-  const [items, events] = await Promise.all([
+  const [items, events, checks] = await Promise.all([
     db.pacChecklistItem.findMany({
       where: { campaignId, orgId },
       include: {
@@ -611,7 +625,14 @@ export async function getChecklist(
       orderBy: { createdAt: 'desc' },
       take: 100,
     }),
+    db.pacCheck.findMany({
+      where: { campaignId, orgId, cancelledAt: null },
+      orderBy: [{ checkedOn: 'desc' }, { createdAt: 'desc' }],
+      select: { itemId: true, checkedOn: true, outcome: true },
+    }),
   ]);
+  const lastCheck = new Map<string, { checkedOn: Date; outcome: string }>();
+  for (const c of checks) if (!lastCheck.has(c.itemId)) lastCheck.set(c.itemId, c);
   const ids = [
     ...items.flatMap((i) => [i.decidedBy, i.statusBy]),
     ...events.map((e) => e.changedBy),
@@ -711,6 +732,22 @@ export async function getChecklist(
                 v.certainty === 'CONFIRMED' && effective === 'APPLIES' ? 'CONFIRMED' : 'TO_VERIFY',
             }
           : null,
+      review: v.reviewEveryMonths
+        ? (() => {
+            const last = lastCheck.get(i.id) ?? null;
+            const next = nextReview(
+              i,
+              v.reviewEveryMonths,
+              campaign.state,
+              last?.checkedOn ?? null,
+            );
+            return {
+              everyMonths: v.reviewEveryMonths,
+              last: last ? { date: toIsoDate(last.checkedOn), outcome: last.outcome } : null,
+              next: next ? toIsoDate(next) : null,
+            };
+          })()
+        : null,
       evidence,
       change:
         i.changeKind === 'RULE' || i.changeKind === 'DATA'
