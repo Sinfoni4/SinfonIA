@@ -616,7 +616,7 @@ describe.runIf(Boolean(DATABASE_URL))(
       expect(view.inspections[0]).toMatchObject({
         outcome: 'FINDINGS',
         items: [{ ruleCode: CODE }],
-        documents: [{ title: expect.stringContaining('Verbale') }],
+        documents: [{ title: expect.stringContaining('Verbale') as unknown }],
       });
       // The documents of a verification stay with it.
       const checkLink = await prisma.pacRecordDocument.findFirstOrThrow({
