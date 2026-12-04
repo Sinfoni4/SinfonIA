@@ -126,6 +126,8 @@ export type RuleVersion = {
   reference?: string | null;
   criticalEvidence?: string[];
   questions?: PacQuestion[];
+  /** Fase 5D-2A: a verification of the company every N months while the rule applies. */
+  reviewEveryMonths?: number | null;
   certainty: PacRuleCertainty;
   reviewedOn: string | null;
   copiedFrom: number | null;

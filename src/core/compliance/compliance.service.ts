@@ -101,7 +101,15 @@ export type ComplianceDeadlineView = {
 };
 
 export type DeadlineSource = {
-  kind: 'document' | 'practice' | 'register' | 'tenure' | 'equipment' | 'pac';
+  kind:
+    | 'document'
+    | 'practice'
+    | 'register'
+    | 'tenure'
+    | 'equipment'
+    | 'pac'
+    | 'pac_review'
+    | 'pac_action';
   id: string;
 };
 
@@ -112,6 +120,8 @@ function sourceOf(row: ComplianceDeadlineDTO): DeadlineSource | null {
   if (row.landTenureId) return { kind: 'tenure', id: row.landTenureId };
   if (row.equipmentId) return { kind: 'equipment', id: row.equipmentId };
   if (row.pacChecklistItemId) return { kind: 'pac', id: row.pacChecklistItemId };
+  if (row.pacReviewItemId) return { kind: 'pac_review', id: row.pacReviewItemId };
+  if (row.pacActionId) return { kind: 'pac_action', id: row.pacActionId };
   return null;
 }
 

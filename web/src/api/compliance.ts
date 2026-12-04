@@ -30,7 +30,15 @@ export type Deadline = {
 };
 
 export type DeadlineSource = {
-  kind: 'document' | 'practice' | 'register' | 'tenure' | 'equipment' | 'pac';
+  kind:
+    | 'document'
+    | 'practice'
+    | 'register'
+    | 'tenure'
+    | 'equipment'
+    | 'pac'
+    | 'pac_review'
+    | 'pac_action';
   id: string;
 };
 
@@ -49,6 +57,10 @@ export function sourceLink(source: DeadlineSource): { label: string; to: string 
       return { label: 'Dalle attrezzature', to: '/attrezzature' };
     case 'pac':
       return { label: 'Da una regola PAC della campagna', to: '/campagne-pac' };
+    case 'pac_review':
+      return { label: 'Verifica periodica di una campagna PAC (interna)', to: '/campagne-pac' };
+    case 'pac_action':
+      return { label: 'Azione correttiva di una campagna PAC (interna)', to: '/campagne-pac' };
   }
 }
 
