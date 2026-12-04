@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
-import { describeError } from '../api/client';
 import { italianDate } from '../api/land';
 import {
+  describePacError,
   PAC_QUESTION_TYPE_LABELS,
   PAC_RULE_SCOPE_LABELS,
   PAC_RULE_SCOPES,
@@ -50,7 +50,7 @@ import { useSession } from '../session/session';
 function Problem({ error }: { error: unknown }) {
   return (
     <p className="error" role="alert">
-      {describeError(error)}
+      {describePacError(error)}
     </p>
   );
 }

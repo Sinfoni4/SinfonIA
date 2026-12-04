@@ -2,11 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { type Me } from '../api/client';
 import { hectares, italianDate, toSquareMetres, type AreaUnit } from '../api/land';
 import {
   describeChecklistEvent,
   describePacCheck,
+  describePacError,
   PAC_INTERVENTION_TYPE_LABELS,
   PAC_REQUEST_STATUS_LABELS,
   PAC_RULE_SCOPES,
@@ -75,7 +76,7 @@ export function DelegatedPacPage() {
 function Problem({ error }: { error: unknown }) {
   return (
     <p className="error" role="alert">
-      {describeError(error)}
+      {describePacError(error)}
     </p>
   );
 }

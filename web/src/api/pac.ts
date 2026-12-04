@@ -1,3 +1,4 @@
+import { ApiError, describeError } from './client';
 import { hectares } from './land';
 
 /** Fase 5A: the CAP campaigns of a company, as the API returns them. */
@@ -346,4 +347,14 @@ export function shownQuestionIds(
     }
   }
   return shown;
+}
+
+/**
+ * The errors of the CAP pages: the server explains its own refusals in Italian (a campaign that
+ * cannot be «pronta», a version that cannot be published…), so they are shown as they are.
+ */
+export function describePacError(err: unknown): string {
+  return err instanceof ApiError && err.code.startsWith('PAC_') && err.message
+    ? err.message
+    : describeError(err);
 }

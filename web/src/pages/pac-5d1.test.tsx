@@ -10,7 +10,13 @@ import userEvent from '@testing-library/user-event';
 import { BrowserRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { describeChecklistEvent, shownQuestionIds, type PacQuestion } from '../api/pac';
+import { ApiError } from '../api/client';
+import {
+  describeChecklistEvent,
+  describePacError,
+  shownQuestionIds,
+  type PacQuestion,
+} from '../api/pac';
 import { App } from '../App';
 import { SessionProvider } from '../session/session';
 
@@ -222,6 +228,14 @@ describe('conditionality and eco-schemes in the checklist (Fase 5D-1)', () => {
     expect([...shownQuestionIds(QUESTIONS, {})]).toEqual(['q1']);
     expect([...shownQuestionIds(QUESTIONS, { q1: false })]).toEqual(['q1']);
     expect([...shownQuestionIds(QUESTIONS, { q1: true })]).toEqual(['q1', 'q2']);
+  });
+
+  it('shows why the server refuses a step of a campaign, in its own words', () => {
+    const blocked = new ApiError(409, 'PAC_CRITICAL_EVIDENCE', 'Mancano evidenze critiche: ECO-2');
+    expect(describePacError(blocked)).toBe('Mancano evidenze critiche: ECO-2');
+    expect(describePacError(new ApiError(409, 'CONFLICT', 'conflict'))).toBe(
+      'Operazione non consentita nello stato attuale.',
+    );
   });
 
   it('writes an answer in the history in Italian', () => {
