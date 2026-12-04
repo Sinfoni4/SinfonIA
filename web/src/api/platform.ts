@@ -17,6 +17,7 @@ export const TYPES: OrganizationType[] = [
   'TRADE_ASSOCIATION',
   'ASSOCIATION',
   'PROFESSIONAL_FIRM',
+  'CAA',
   'OTHER',
 ];
 

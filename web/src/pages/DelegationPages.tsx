@@ -7,12 +7,14 @@ import {
   BENEFICIARY_NAMES,
   DURATIONS,
   endDateIn,
+  FIELD_BOOK,
   maxMonths,
   OFFERED_OPERATIONS,
   OPERATION_LABELS,
   STATE_NAMES,
   type DelegatedPage,
   type DelegatedPracticeDetail,
+  type GranteeOrganization,
   type GrantOperation,
   type IssuedGrant,
   type ReceivedGrant,
@@ -20,6 +22,7 @@ import {
 import { FORMAT_LABELS, saveExport, type ExportFormat } from '../api/exports';
 import { type Member } from '../api/members';
 import { fieldValues, shownFields, type CurrentModule } from '../api/modules';
+import { ORGANIZATION_TYPE_LABELS } from '../api/organization';
 import {
   formatDate,
   kindLabel,
@@ -38,6 +41,9 @@ import { missingRequired, PracticeFieldInputs } from '../components/PracticeFiel
 import { useSession } from '../session/session';
 
 import { AttachmentItem, UploadForm } from './PracticeDetailPage';
+
+/** The code of an organization (its id). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const opsText = (ops: GrantOperation[]) => ops.map((o) => OPERATION_LABELS[o]).join(', ');
 
@@ -261,6 +267,28 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
   const [months, setMonths] = useState<number>(12);
   const limit = maxMonths(operations);
   const chosenMonths = Math.min(months, limit);
+  // Fase 6A-1: the organization behind the code, shown before granting.
+  const code = target.trim();
+  const grantee = useQuery({
+    queryKey: ['grantee', code],
+    queryFn: () => api<GranteeOrganization>(`/grants/grantee/${code}`),
+    enabled: kind === 'org' && UUID.test(code),
+    retry: false,
+  });
+  const found = kind === 'org' && UUID.test(code) ? grantee.data : undefined;
+  // For a CAA the form proposes its scopes once; the company can take any of them away.
+  const [proposedFor, setProposedFor] = useState<string | null>(null);
+  const offersFieldBook = offeredRegisters.some((f) => f.id === FIELD_BOOK);
+  if (found?.type === 'CAA' && proposedFor !== found.orgId) {
+    setProposedFor(found.orgId);
+    setPac(offersPac);
+    setDocuments(true);
+    setLand(offersLand);
+    setProfile(offersProfile);
+    if (offersFieldBook) setRegisters((r) => (r.includes(FIELD_BOOK) ? r : [...r, FIELD_BOOK]));
+    setOperations(['READ', 'UPDATE', 'EXPORT']);
+    setMonths(3);
+  }
   const create = useMutation({
     mutationFn: () =>
       api('/grants', {
@@ -315,6 +343,24 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           create.reset();
         }}
       />
+      {found && (
+        <p role="status">
+          {found.name} · {ORGANIZATION_TYPE_LABELS[found.type]}
+        </p>
+      )}
+      {kind === 'org' && UUID.test(code) && grantee.isError && (
+        <p className="error" role="alert">
+          Nessuna organizzazione attiva con questo codice.
+        </p>
+      )}
+      {found?.type === 'CAA' && (
+        <p className="muted">
+          È un CAA: sono già scelti gli ambiti che servono per la campagna PAC (campagne, documenti,
+          terreni, profilo aziendale e quaderno di campagna, dove li hai) con vedere, aggiornare ed
+          esportare. Con l’esportazione la delega dura al massimo 3 mesi: prima della scadenza
+          arriva il promemoria per rinnovarla. Puoi togliere quello che vuoi.
+        </p>
+      )}
       <fieldset className="plain-fieldset">
         <legend>Che cosa può fare</legend>
         {OFFERED_OPERATIONS.filter((op) => op !== 'DELETE' || registers.length > 0).map((op) => (

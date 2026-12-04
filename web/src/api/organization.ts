@@ -975,6 +975,7 @@ export type OrganizationType =
   | 'TRADE_ASSOCIATION'
   | 'ASSOCIATION'
   | 'PROFESSIONAL_FIRM'
+  | 'CAA'
   | 'OTHER';
 
 export const ORGANIZATION_TYPE_LABELS: Record<OrganizationType, string> = {
@@ -985,6 +986,7 @@ export const ORGANIZATION_TYPE_LABELS: Record<OrganizationType, string> = {
   TRADE_ASSOCIATION: 'Associazione di categoria',
   ASSOCIATION: 'Associazione',
   PROFESSIONAL_FIRM: 'Studio professionale',
+  CAA: 'CAA (centro di assistenza agricola)',
   OTHER: 'Altro',
 };
 

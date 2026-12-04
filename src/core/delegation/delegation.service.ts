@@ -269,6 +269,28 @@ export async function listIssuedGrants(
   return rows.map((g) => toIssued(g, now));
 }
 
+export type GranteeOrganization = { orgId: string; name: string; type: OrganizationType };
+
+/**
+ * Fase 6A-1: who the code typed in a new delegation belongs to, so the company sees the name
+ * before granting, and the form proposes the scopes for a CAA. Only an active organization other
+ * than the grantor; anything else is «not found», as the delegation itself would refuse it.
+ */
+export async function describeGrantee(
+  db: PrismaLike,
+  input: { orgId: string; grantorOrgId: string },
+): Promise<GranteeOrganization> {
+  const org =
+    input.orgId === input.grantorOrgId
+      ? null
+      : await db.tenant.findFirst({
+          where: { id: input.orgId, status: 'ACTIVE' },
+          select: { id: true, name: true, type: true },
+        });
+  if (!org) throw new NotFoundError('Organization not found');
+  return { orgId: org.id, name: org.name, type: org.type };
+}
+
 export type GranteeInput = { orgId: string } | { email: string };
 
 export async function issueGrant(

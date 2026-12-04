@@ -412,6 +412,7 @@ const TYPE_LABELS: Record<CompanyCard['type'], string> = {
   TRADE_ASSOCIATION: 'Associazione di categoria',
   ASSOCIATION: 'Associazione',
   PROFESSIONAL_FIRM: 'Studio professionale',
+  CAA: 'CAA',
   OTHER: 'Altro',
 };
 

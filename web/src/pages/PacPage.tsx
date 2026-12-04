@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 
 import { type Me } from '../api/client';
 import { hectares, italianDate, toSquareMetres, type AreaUnit } from '../api/land';
@@ -52,6 +52,8 @@ export function PacPage({ me }: { me: Me }) {
 /** Fase 5A: the CAP campaigns of a company through a delegation that covers them. */
 export function DelegatedPacPage() {
   const { grantId = '' } = useParams();
+  // Fase 6A-1: «Aziende assistite» opens a campaign directly.
+  const [search] = useSearchParams();
   const { api } = useSession();
   const grants = useQuery({
     queryKey: ['grants', 'received'],
@@ -71,6 +73,7 @@ export function DelegatedPacPage() {
           documentsPath={grant.documents ? `/grants/${grantId}/documents` : null}
           canManage={grant.operations.includes('UPDATE')}
           owner={grant.grantor.name}
+          initialOpen={search.get('campagna')}
         />
       )}
     </>
@@ -91,16 +94,18 @@ type PacProps = {
   documentsPath: string | null;
   canManage: boolean;
   owner: string | null;
+  /** The campaign to open at once, if any. */
+  initialOpen?: string | null;
 };
 
-function Pac({ apiBase, documentsPath, canManage, owner }: PacProps) {
+function Pac({ apiBase, documentsPath, canManage, owner, initialOpen = null }: PacProps) {
   const { api } = useSession();
   const queryClient = useQueryClient();
   const list = useQuery({
     queryKey: ['pac', apiBase, 'campaigns'],
     queryFn: () => api<CampaignSummary[]>(`${apiBase}/campaigns`),
   });
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(initialOpen);
   const [year, setYear] = useState(String(new Date().getFullYear()));
   const [agency, setAgency] = useState('');
   const create = useMutation({

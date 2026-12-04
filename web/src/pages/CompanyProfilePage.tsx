@@ -4,6 +4,8 @@ import { Link, useParams } from 'react-router';
 
 import { describeError, type Me } from '../api/client';
 import { isoToItalian } from '../api/compliance';
+import { type IssuedGrant } from '../api/delegations';
+import { formatDate } from '../api/practices';
 import {
   formToProfile,
   OUTCOME_LABELS,
@@ -28,7 +30,41 @@ import { NativeSelect } from '@/components/ui/native-select';
 
 /** Fase 1C: the profile of the company, written by its administrators. */
 export function CompanyProfilePage({ me }: { me: Me }) {
-  return <ProfileEditor key={me.current.orgId} channel="own" />;
+  return (
+    <div className="flex flex-col gap-3">
+      {!(me.current.disabledFeatures ?? []).includes('delegations') && <DelegatedCaa me={me} />}
+      <ProfileEditor key={me.current.orgId} channel="own" />
+    </div>
+  );
+}
+
+/**
+ * Fase 6A-1: the CAA on SinfonIA the company delegated, next to the free field «CAA di
+ * riferimento» of the profile, which stays a piece of information and gives no access.
+ */
+function DelegatedCaa({ me }: { me: Me }) {
+  const { api } = useSession();
+  const issued = useQuery({
+    queryKey: ['grants-issued', me.current.orgId],
+    queryFn: () => api<IssuedGrant[]>('/grants/issued'),
+  });
+  const caa = (issued.data ?? []).filter((g) => g.state === 'ACTIVE' && g.grantee.type === 'CAA');
+  if (caa.length === 0) return null;
+  return (
+    <p className="notice m-0" role="note">
+      {caa.length === 1
+        ? 'CAA su SinfonIA con una delega attiva: '
+        : 'CAA su SinfonIA con delega attiva: '}
+      {caa.map((g, i) => (
+        <span key={g.id}>
+          {i > 0 && '; '}
+          <strong>{g.grantee.name}</strong>, fino al {formatDate(g.validUntil)}
+        </span>
+      ))}
+      . Le deleghe si gestiscono da <Link to="/deleghe">Deleghe</Link>; il campo «CAA di
+      riferimento» qui sotto è solo un’informazione e non dà accesso.
+    </p>
+  );
 }
 
 /** The profile of the company that gave a delegation covering it. */
