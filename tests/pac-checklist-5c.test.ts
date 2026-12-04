@@ -611,9 +611,11 @@ describe.runIf(Boolean(DATABASE_URL))('CAP checklist of Fase 5C with PostgreSQL'
     const event = await prisma.pacChecklistEvent.findFirstOrThrow({
       where: { campaignId: campaign },
     });
+    const [{ app: appRole }] = await prisma.$queryRaw<Array<{ app: boolean }>>`
+      SELECT NOT has_table_privilege(current_user, 'pac_checklist_event', 'UPDATE') AS app`;
     await expect(
       prisma.pacChecklistEvent.update({ where: { id: event.id }, data: { reason: 'cambiato' } }),
-    ).rejects.toThrow(/not allowed/);
+    ).rejects.toThrow(appRole ? /permission denied/ : /updates are not allowed/);
     expect(await syncOrganizationChecklists(prisma, org.off)).toBe(0);
   });
 });
