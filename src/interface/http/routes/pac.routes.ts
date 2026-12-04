@@ -29,6 +29,16 @@ import {
   type PacReach,
 } from '../../../core/pac/pac-campaign.service.js';
 import {
+  decideItem,
+  getChecklist,
+  linkEvidence,
+  markItemSeen,
+  PAC_CHECKLIST_STATUSES,
+  setItemStatus,
+  syncCampaignChecklist,
+  unlinkEvidence,
+} from '../../../core/pac/pac-checklist.service.js';
+import {
   archivePlatformIntervention,
   createCompanyIntervention,
   createPlatformIntervention,
@@ -46,6 +56,7 @@ import { fail, ok } from '../errors/http.errors.js';
 import type {
   GrantOperation,
   PacCampaignState,
+  PacChecklistStatus,
   PacInterventionType,
   PacRequestStatus,
   PrismaClient,
@@ -129,6 +140,21 @@ const PlatformListQuery = z.object({
     .transform((v) => v === 'true'),
 });
 const VerifyBody = z.object({ ids: z.array(z.string().uuid()).min(1).max(500) }).strict();
+const DecisionBody = z
+  .object({
+    decision: z.enum(['APPLIES', 'NOT_APPLICABLE']).nullable(),
+    reason: z.string().max(2000).nullable().optional(),
+  })
+  .strict();
+const ItemStatusBody = z
+  .object({
+    status: z.enum(PAC_CHECKLIST_STATUSES as [PacChecklistStatus, ...PacChecklistStatus[]]),
+    reason: z.string().max(2000).nullable().optional(),
+  })
+  .strict();
+const EvidenceBody = z
+  .object({ evidence: z.string().min(1).max(300), documentId: z.string().uuid() })
+  .strict();
 
 function sendError(reply: FastifyReply, err: unknown) {
   const mapped = mapErrorToHttp(err);
@@ -167,6 +193,7 @@ function reachOf(principal: Principal): PacReach {
  * `pac_campaign.read` or a delegation with READ; changing needs `pac_campaign.manage` for the whole
  * company or UPDATE. «Campagne PAC» must be on for the company.
  * The catalog of the interventions is kept by the platform (`/platform/pac-interventions`).
+ * Fase 5C: the checklist of a campaign from the published rules, brought in step when read.
  */
 export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done) => {
   const own = async (req: FastifyRequest, write: boolean): Promise<Context> => {
@@ -283,7 +310,15 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
       try {
         const c = await r.ctx(req, true);
         const body = StateBody.parse(req.body);
-        return reply.send(ok(await changeState(deps.prisma, c, r.idOf(req), body, c.reach)));
+        const changed = await changeState(deps.prisma, c, r.idOf(req), body, c.reach);
+        // Fase 5C: a closed campaign closes the deadlines of its checklist; one reopened follows
+        // the rules again. The state is saved: what is left behind the daily check catches.
+        try {
+          await syncCampaignChecklist(deps.prisma, c.orgId, changed.id);
+        } catch (err: unknown) {
+          req.log.error({ err }, 'PAC checklist not brought in step after a change of state');
+        }
+        return reply.send(ok(changed));
       } catch (err: unknown) {
         return sendError(reply, err);
       }
@@ -365,6 +400,87 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
         return sendError(reply, err);
       }
     });
+
+    app.get(`${r.prefix}/campaigns/:id/checklist`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        const id = r.idOf(req);
+        await syncCampaignChecklist(deps.prisma, c.orgId, id);
+        return reply.send(ok(await getChecklist(deps.prisma, c.orgId, id, c.reach)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(
+      `${r.prefix}/checklist-items/:id/decision`,
+      { config: r.configWrite },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          const body = DecisionBody.parse(req.body);
+          return reply.send(ok(await decideItem(deps.prisma, c, r.idOf(req), body)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+
+    app.post(
+      `${r.prefix}/checklist-items/:id/status`,
+      { config: r.configWrite },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          const body = ItemStatusBody.parse(req.body);
+          return reply.send(ok(await setItemStatus(deps.prisma, c, r.idOf(req), body)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+
+    app.post(
+      `${r.prefix}/checklist-items/:id/seen`,
+      { config: r.configWrite },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          return reply.send(ok(await markItemSeen(deps.prisma, c, r.idOf(req))));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+
+    app.post(
+      `${r.prefix}/checklist-items/:id/evidence`,
+      { config: r.configWrite },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          const body = EvidenceBody.parse(req.body);
+          return reply
+            .status(201)
+            .send(ok(await linkEvidence(deps.prisma, c, r.idOf(req), body, c.reach)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+
+    app.delete(
+      `${r.prefix}/checklist-evidence/:id`,
+      { config: r.configWrite },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          return reply.send(ok(await unlinkEvidence(deps.prisma, c, r.idOf(req))));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
 
     // The plots in use, to choose the surfaces from (a delegate may not have the land).
     app.get(`${r.prefix}/plots`, { config: r.config }, async (req, reply) => {

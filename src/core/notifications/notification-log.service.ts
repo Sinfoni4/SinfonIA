@@ -188,6 +188,7 @@ export const NOTICE_LABELS: Record<string, string> = {
   COMMUNICATION_SENT: 'Comunicazione di una rete',
   COMMUNICATION_REPLIED: 'Risposta a una comunicazione',
   USAGE_QUOTA_REACHED: 'Quota dei consumi',
+  PAC_CHECKLIST_CHANGED: 'Checklist PAC cambiata',
 };
 
 export const OUTCOME_LABELS: Record<SendOutcome, string> = {

@@ -95,6 +95,8 @@ export function roleStatements(
     `REVOKE UPDATE, DELETE ON public.pac_campaign_event FROM ${ident(app)}`,
     // History of the CAP rules (Fase 5B): written once, never changed or deleted.
     `REVOKE UPDATE, DELETE ON public.pac_rule_event FROM ${ident(app)}`,
+    // History of the CAP checklists (Fase 5C): written once, never changed or deleted.
+    `REVOKE UPDATE, DELETE ON public.pac_checklist_event FROM ${ident(app)}`,
     // Migration history is for the owner only.
     `REVOKE ALL ON public._prisma_migrations FROM ${ident(app)}`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public

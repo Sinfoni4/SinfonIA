@@ -28,6 +28,7 @@ import type {
   PrismaClient,
 } from '@prisma/client';
 
+/** The categories a person may choose; «PAC» (Fase 5C) comes only from the rules of the CAP. */
 export const COMPLIANCE_CATEGORIES = [
   'DURC',
   'SICUREZZA_LAVORO',
@@ -44,6 +45,7 @@ export const COMPLIANCE_CATEGORY_LABELS: Record<ComplianceCategory, string> = {
   VISITA_MEDICA: 'Visita medica',
   PATENTINO: 'Patentino',
   ALTRO: 'Altro',
+  PAC: 'PAC',
 };
 
 export const DEADLINE_CERTAINTIES = [
@@ -99,7 +101,7 @@ export type ComplianceDeadlineView = {
 };
 
 export type DeadlineSource = {
-  kind: 'document' | 'practice' | 'register' | 'tenure' | 'equipment';
+  kind: 'document' | 'practice' | 'register' | 'tenure' | 'equipment' | 'pac';
   id: string;
 };
 
@@ -109,6 +111,7 @@ function sourceOf(row: ComplianceDeadlineDTO): DeadlineSource | null {
   if (row.sectorRecordId) return { kind: 'register', id: row.sectorRecordId };
   if (row.landTenureId) return { kind: 'tenure', id: row.landTenureId };
   if (row.equipmentId) return { kind: 'equipment', id: row.equipmentId };
+  if (row.pacChecklistItemId) return { kind: 'pac', id: row.pacChecklistItemId };
   return null;
 }
 
@@ -171,7 +174,7 @@ export class ComplianceService {
       );
     }
     const category = input.category.toUpperCase() as ComplianceCategory;
-    if (!COMPLIANCE_CATEGORIES.includes(category)) {
+    if (!(COMPLIANCE_CATEGORIES as readonly ComplianceCategory[]).includes(category)) {
       throw new ComplianceValidationError(
         `Unknown category: allowed values are ${COMPLIANCE_CATEGORIES.join(', ')}`,
       );
@@ -298,6 +301,17 @@ export class ComplianceService {
     const existing = await this.repository.getById(input.tenantId, input.id);
     if (existing.certainty === input.certainty) {
       return toDeadlineView(existing, todayInRome(this.clock()));
+    }
+    // Fase 5C: how sure a CAP deadline is comes from its rule, and a doubt is settled in the
+    // checklist of the campaign. By hand it can only become «informativa», or stop being one.
+    if (
+      existing.pacChecklistItemId &&
+      (input.certainty === 'CONFIRMED' ||
+        (input.certainty === 'TO_VERIFY' && existing.certainty !== 'INFORMATIONAL'))
+    ) {
+      throw new ComplianceValidationError(
+        'La certezza di una scadenza PAC viene dalla regola: per chiudere un dubbio decidi l’adempimento nella checklist della campagna',
+      );
     }
     const now = this.clock();
     const changed = await withTransaction(this.prisma, async (tx) => {

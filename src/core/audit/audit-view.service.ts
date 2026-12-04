@@ -79,6 +79,13 @@ const SHOWN_FIELDS = [
   // Fase 3C: the campaign of a crop plan and the number of an approved version.
   'campaign',
   'version',
+  // Fase 5A: the year of a CAP campaign, the code of an intervention, how many surfaces (the web
+  // read them already; Fase 5C adds them here, where they were missing).
+  'year',
+  'code',
+  'count',
+  // Fase 5C: the code of a CAP rule in the checklist of a campaign.
+  'rule',
 ] as const;
 
 type ShownField = (typeof SHOWN_FIELDS)[number];

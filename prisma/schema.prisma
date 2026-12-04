@@ -400,6 +400,8 @@ enum ComplianceCategory {
   VISITA_MEDICA
   PATENTINO
   ALTRO
+  /// Fase 5C: a deadline of a CAP rule, from the checklist of a campaign.
+  PAC
 }
 
 enum ComplianceDeadlineStatus {
@@ -435,24 +437,27 @@ model ComplianceDeadline {
   updatedAt  DateTime                 @updatedAt @map("updated_at")
 
   /// The entry of a sector register this deadline follows (its expiry), if any.
-  sectorRecordId    String? @unique @map("sector_record_id") @db.Uuid
+  sectorRecordId     String? @unique @map("sector_record_id") @db.Uuid
   /// Fase 2C: the archive document whose expiry it follows, if any.
-  companyDocumentId String? @unique @map("company_document_id") @db.Uuid
+  companyDocumentId  String? @unique @map("company_document_id") @db.Uuid
   /// Fase 2C: the practice whose «termine di presentazione» it follows, if any.
-  practiceId        String? @unique @map("practice_id") @db.Uuid
+  practiceId         String? @unique @map("practice_id") @db.Uuid
   /// Fase 3B: the conduct title (lease, loan for use…) whose end it follows, if any.
-  landTenureId      String? @unique @map("land_tenure_id") @db.Uuid
+  landTenureId       String? @unique @map("land_tenure_id") @db.Uuid
   /// Fase 4A-2: the equipment whose functional check it follows, if any.
-  equipmentId       String? @unique @map("equipment_id") @db.Uuid
+  equipmentId        String? @unique @map("equipment_id") @db.Uuid
+  /// Fase 5C: the item of the CAP checklist of a campaign whose rule has this deadline, if any.
+  pacChecklistItemId String? @unique @map("pac_checklist_item_id") @db.Uuid
 
-  tenant          Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  landTenure      LandTenure?          @relation(fields: [landTenureId], references: [id], onDelete: Cascade)
-  equipment       FieldEquipment?      @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
-  user            User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
-  sectorRecord    SectorRecord?        @relation(fields: [sectorRecordId], references: [id], onDelete: Cascade)
-  companyDocument CompanyDocument?     @relation(fields: [companyDocumentId], references: [id], onDelete: Cascade)
-  practice        Practice?            @relation(fields: [practiceId], references: [id], onDelete: Cascade)
-  reminders       ComplianceReminder[]
+  tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  landTenure       LandTenure?          @relation(fields: [landTenureId], references: [id], onDelete: Cascade)
+  equipment        FieldEquipment?      @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  pacChecklistItem PacChecklistItem?    @relation(fields: [pacChecklistItemId], references: [id], onDelete: Cascade)
+  user             User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sectorRecord     SectorRecord?        @relation(fields: [sectorRecordId], references: [id], onDelete: Cascade)
+  companyDocument  CompanyDocument?     @relation(fields: [companyDocumentId], references: [id], onDelete: Cascade)
+  practice         Practice?            @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  reminders        ComplianceReminder[]
 
   @@index([tenantId, status, dueDate])
   @@index([status, dueDate])
@@ -1281,6 +1286,8 @@ model CompanyDocument {
   /// Fase 3B: the conduct titles this document proves (a lease, a deed…).
   landTenures   LandTenure[]
   pacDeliveries PacCampaign[]
+  /// Fase 5C: the evidence of CAP checklists this document gives.
+  pacEvidence   PacChecklistEvidence[]
 
   @@index([orgId, archivedAt, createdAt])
   @@index([orgId, category])
@@ -1845,6 +1852,8 @@ model PacCampaign {
   deliveryDocument CompanyDocument?          @relation(fields: [deliveryDocumentId], references: [id], onDelete: SetNull)
   interventions    PacCampaignIntervention[]
   events           PacCampaignEvent[]
+  checklist        PacChecklistItem[]
+  checklistEvents  PacChecklistEvent[]
 
   @@unique([orgId, year])
   @@map("pac_campaign")
@@ -1947,8 +1956,9 @@ model PacRule {
   createdBy String?  @map("created_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
 
-  versions PacRuleVersion[]
-  events   PacRuleEvent[]
+  versions  PacRuleVersion[]
+  events    PacRuleEvent[]
+  checklist PacChecklistItem[]
 
   @@map("pac_rule")
 }
@@ -1978,6 +1988,13 @@ model PacRuleVersion {
   /// `[{ label, when }]`: when one is true the rule does not apply.
   exceptions        Json             @default("[]")
   evidence          String[]         @default([])
+  /// Fase 5C: the deadline of the rule, if any: a label and a day of the year, in the year of the
+  /// campaign or the one before or after (-1, 0, 1). Never a fixed date: a postponement is a new
+  /// version.
+  deadlineLabel     String?          @map("deadline_label")
+  deadlineDay       Int?             @map("deadline_day")
+  deadlineMonth     Int?             @map("deadline_month")
+  deadlineYearShift Int              @default(0) @map("deadline_year_shift")
   certainty         PacRuleCertainty @default(TO_VERIFY)
   reviewedOn        DateTime?        @map("reviewed_on") @db.Date
   /// The version it was copied from (a new version, or going back to an older one).
@@ -1988,8 +2005,9 @@ model PacRuleVersion {
   createdAt         DateTime         @default(now()) @map("created_at")
   updatedAt         DateTime         @default(now()) @updatedAt @map("updated_at")
 
-  rule   PacRule        @relation(fields: [ruleId], references: [id], onDelete: Cascade)
-  events PacRuleEvent[]
+  rule      PacRule            @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  events    PacRuleEvent[]
+  checklist PacChecklistItem[]
 
   @@unique([ruleId, version])
   @@index([state])
@@ -2031,4 +2049,108 @@ model PacRuleCase {
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
 
   @@map("pac_rule_case")
+}
+
+/// Fase 5C: whether a rule applies to a company (src/core/pac/pac-rule-engine.ts).
+enum PacOutcome {
+  APPLIES
+  NOT_APPLICABLE
+  TO_VERIFY
+}
+
+/// Fase 5C: where the work on an item of the checklist is.
+enum PacChecklistStatus {
+  TO_DO
+  DONE
+  NOT_RELEVANT
+}
+
+/// Fase 5C (PAC-05): one published rule of the CAP evaluated on a campaign of a company, with why,
+/// the decision of a person when it was «da verificare», the work done and its deadline. Kept in
+/// step with the rules and the data while the campaign is open; frozen once delivered.
+model PacChecklistItem {
+  id             String             @id @default(uuid()) @db.Uuid
+  orgId          String             @map("org_id") @db.Uuid
+  campaignId     String             @map("campaign_id") @db.Uuid
+  ruleId         String             @map("rule_id") @db.Uuid
+  /// The published version it was evaluated on.
+  ruleVersionId  String             @map("rule_version_id") @db.Uuid
+  outcome        PacOutcome
+  /// `[{ text, value }]`: why, step by step.
+  reasons        Json               @default("[]")
+  /// The facts that were missing (labels).
+  missing        String[]           @default([])
+  dueDate        DateTime?          @map("due_date") @db.Date
+  /// When «da verificare»: what a person decided, with the reason.
+  decision       PacOutcome?
+  decisionReason String?            @map("decision_reason")
+  decidedBy      String?            @map("decided_by") @db.Uuid
+  decidedAt      DateTime?          @map("decided_at")
+  status         PacChecklistStatus @default(TO_DO)
+  statusReason   String?            @map("status_reason")
+  statusBy       String?            @map("status_by") @db.Uuid
+  statusAt       DateTime?          @map("status_at")
+  /// What changed by itself since a person last looked: RULE or DATA.
+  changeKind     String?            @map("change_kind")
+  changedAt      DateTime?          @map("changed_at")
+  /// The rule is no longer published (retired): kept for the history.
+  removedAt      DateTime?          @map("removed_at")
+  evaluatedAt    DateTime           @default(now()) @map("evaluated_at")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @default(now()) @updatedAt @map("updated_at")
+
+  campaign    PacCampaign            @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  rule        PacRule                @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  ruleVersion PacRuleVersion         @relation(fields: [ruleVersionId], references: [id], onDelete: Restrict)
+  evidence    PacChecklistEvidence[]
+  deadline    ComplianceDeadline?
+
+  @@unique([campaignId, ruleId])
+  @@index([orgId])
+  @@index([ruleId])
+  @@map("pac_checklist_item")
+}
+
+/// Fase 5C: a document of the archive given as one of the evidences an item asks for.
+model PacChecklistEvidence {
+  id         String   @id @default(uuid()) @db.Uuid
+  orgId      String   @map("org_id") @db.Uuid
+  itemId     String   @map("item_id") @db.Uuid
+  /// The evidence of the rule, as written in its version.
+  evidence   String
+  documentId String   @map("document_id") @db.Uuid
+  linkedBy   String?  @map("linked_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  item     PacChecklistItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  document CompanyDocument  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, evidence, documentId])
+  @@index([documentId])
+  @@map("pac_checklist_evidence")
+}
+
+/// Fase 5C: what happened to the checklist of a campaign, by the system or by a person. Never
+/// changed (trigger, and the application role has SELECT and INSERT only).
+model PacChecklistEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  orgId        String   @map("org_id") @db.Uuid
+  campaignId   String   @map("campaign_id") @db.Uuid
+  itemId       String?  @map("item_id") @db.Uuid
+  /// What happened: ADDED, CHANGED, REMOVED, DECIDED, STATUS, EVIDENCE_LINKED, EVIDENCE_UNLINKED, NOTIFIED.
+  kind         String
+  /// The code of the rule and its version, as they were.
+  ruleCode     String?  @map("rule_code")
+  ruleVersion  Int?     @map("rule_version")
+  fromValue    String?  @map("from_value")
+  toValue      String?  @map("to_value")
+  reason       String?
+  changedBy    String?  @map("changed_by") @db.Uuid
+  byDelegation Boolean  @default(false) @map("by_delegation")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  campaign PacCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, createdAt])
+  @@map("pac_checklist_event")
 }

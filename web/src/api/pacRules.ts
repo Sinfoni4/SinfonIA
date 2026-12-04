@@ -73,6 +73,30 @@ export type RuleSource = {
   publishedOn: string | null;
 };
 
+/** Fase 5C: a day of the year, in the year of the campaign or the one before or after. */
+export type RuleDeadline = {
+  label: string;
+  day: number;
+  month: number;
+  yearShift: number;
+  text: string;
+};
+
+export const MONTHS = [
+  'gennaio',
+  'febbraio',
+  'marzo',
+  'aprile',
+  'maggio',
+  'giugno',
+  'luglio',
+  'agosto',
+  'settembre',
+  'ottobre',
+  'novembre',
+  'dicembre',
+];
+
 export type RuleVersion = {
   id: string;
   ruleId: string;
@@ -92,6 +116,8 @@ export type RuleVersion = {
   conditionsText: string | null;
   exceptions: Array<RuleException & { text: string }>;
   evidence: string[];
+  /** Fase 5C: the deadline of the rule, with its text; missing on older APIs. */
+  deadline?: RuleDeadline | null;
   certainty: PacRuleCertainty;
   reviewedOn: string | null;
   copiedFrom: number | null;
@@ -151,6 +177,8 @@ export type Simulation = {
     expected: PacOutcome | null;
     mismatch: boolean;
     changed: boolean;
+    /** Fase 5C: the date the deadline would have, when the case says the campaign year. */
+    dueDate?: string | null;
   }>;
 };
 

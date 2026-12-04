@@ -5,6 +5,13 @@ import { isItalianRegion } from '../../modules/italian-regions.js';
 import { parseIsoDate, todayInRome, toIsoDate } from '../compliance/compliance.dates.js';
 
 import {
+  cleanDeadline,
+  deadlineIso,
+  deadlineOf,
+  describeDeadline,
+  type RuleDeadline,
+} from './pac-deadline.js';
+import {
   describeCondition,
   evaluateRule,
   parseCondition,
@@ -31,7 +38,9 @@ import type { PacRuleCertainty, PacRuleState, PacRuleVersion, PrismaClient } fro
  * - Before publishing, the version is tried on invented companies (the sample cases) and compared
  *   with the published one; when a case expects another outcome, publishing needs a reason.
  * - Going back to an older version is a new version copied from it, reviewed like any other.
- * - Nothing here comes from the AI and nothing is seen by the companies yet (Fase 5C).
+ * - Nothing here comes from the AI. Since Fase 5C the published versions make the checklist of
+ *   the CAP campaigns of the companies (src/core/pac/pac-checklist.service.ts), with the deadline
+ *   of the rule when it has one.
  */
 
 type Db = PrismaClient;
@@ -96,6 +105,16 @@ export const RuleContentInput = z
     conditions: z.unknown().optional(),
     exceptions: z.unknown().optional(),
     evidence: z.array(z.string().trim().min(1).max(300)).max(20).optional(),
+    deadline: z
+      .object({
+        label: z.string().max(300),
+        day: z.number().int(),
+        month: z.number().int(),
+        yearShift: z.number().int().optional(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
     certainty: z.enum(['CONFIRMED', 'PROBABLE', 'TO_VERIFY']).optional(),
     reviewedOn: IsoDate,
   })
@@ -134,6 +153,7 @@ async function cleanContent(tx: Tx, input: RuleContentInput) {
       ? null
       : parseCondition(input.conditions);
   const exceptions = input.exceptions === undefined ? [] : parseExceptions(input.exceptions);
+  const deadline = cleanDeadline(input.deadline);
   const sources: Source[] = (input.sources ?? []).map((s) => ({
     url: s.url ?? null,
     reference: s.reference ?? null,
@@ -152,12 +172,16 @@ async function cleanContent(tx: Tx, input: RuleContentInput) {
     conditions: conditions ? (conditions as Prisma.InputJsonValue) : Prisma.DbNull,
     exceptions: exceptions as unknown as Prisma.InputJsonValue,
     evidence: [...new Set(input.evidence ?? [])],
+    deadlineLabel: deadline?.label ?? null,
+    deadlineDay: deadline?.day ?? null,
+    deadlineMonth: deadline?.month ?? null,
+    deadlineYearShift: deadline?.yearShift ?? 0,
     certainty: input.certainty ?? 'TO_VERIFY',
     reviewedOn: dateOrNull(input.reviewedOn),
   };
 }
 
-function contentOf(v: PacRuleVersion): RuleContent {
+export function contentOf(v: PacRuleVersion): RuleContent {
   return {
     validFrom: v.validFrom ? toIsoDate(v.validFrom) : null,
     validTo: v.validTo ? toIsoDate(v.validTo) : null,
@@ -192,6 +216,8 @@ export type RuleVersionView = {
   conditionsText: string | null;
   exceptions: Array<RuleException & { text: string }>;
   evidence: string[];
+  /** Fase 5C: the deadline of the rule, with its text. */
+  deadline: (RuleDeadline & { text: string }) | null;
   certainty: PacRuleCertainty;
   reviewedOn: string | null;
   copiedFrom: number | null;
@@ -240,6 +266,11 @@ async function emailsOf(db: Db | Tx, ids: Array<string | null>): Promise<Map<str
   return new Map(users.map((u) => [u.id, u.email]));
 }
 
+function deadlineWithText(v: PacRuleVersion): (RuleDeadline & { text: string }) | null {
+  const d = deadlineOf(v);
+  return d ? { ...d, text: describeDeadline(d) } : null;
+}
+
 function versionView(
   v: PacRuleVersion,
   emails: Map<string, string>,
@@ -267,6 +298,7 @@ function versionView(
     conditionsText: content.conditions ? describeCondition(content.conditions) : null,
     exceptions: content.exceptions.map((e) => ({ ...e, text: describeCondition(e.when) })),
     evidence: v.evidence,
+    deadline: deadlineWithText(v),
     certainty: v.certainty,
     reviewedOn: v.reviewedOn ? toIsoDate(v.reviewedOn) : null,
     copiedFrom: v.copiedFromId ? (numbers.get(v.copiedFromId) ?? null) : null,
@@ -500,6 +532,10 @@ export async function newVersion(
           from.conditions === null ? Prisma.DbNull : (from.conditions as Prisma.InputJsonValue),
         exceptions: from.exceptions as Prisma.InputJsonValue,
         evidence: from.evidence,
+        deadlineLabel: from.deadlineLabel,
+        deadlineDay: from.deadlineDay,
+        deadlineMonth: from.deadlineMonth,
+        deadlineYearShift: from.deadlineYearShift,
         certainty: from.certainty,
         reviewedOn: from.reviewedOn,
         copiedFromId: from.id,
@@ -544,7 +580,7 @@ export async function changeRuleState(
   actor: RuleActor,
   versionId: string,
   input: StateChangeInput,
-): Promise<{ id: string; state: PacRuleState }> {
+): Promise<{ id: string; ruleId: string; state: PacRuleState }> {
   const reason = input.reason?.trim() || null;
   return db.$transaction(async (tx) => {
     const before = await versionRow(tx, versionId);
@@ -631,7 +667,7 @@ export async function changeRuleState(
       name: label(code, v),
       reason,
     });
-    return { id: v.id, state: input.to };
+    return { id: v.id, ruleId: v.ruleId, state: input.to };
   });
 }
 
@@ -754,6 +790,8 @@ export type SimulationCase = {
   expected: PacOutcome | null;
   mismatch: boolean;
   changed: boolean;
+  /** Fase 5C: the date the deadline of the rule would have, when the case says the campaign year. */
+  dueDate: string | null;
 };
 
 export type SimulationView = {
@@ -777,6 +815,7 @@ async function simulateWith(
     orderBy: { name: 'asc' },
   });
   const content = contentOf(v);
+  const deadline = deadlineOf(v);
   const before = published ? contentOf(published) : null;
   return {
     onDate: day,
@@ -798,6 +837,10 @@ async function simulateWith(
         expected,
         mismatch: expected !== null && expected !== result.outcome,
         changed: old !== null && old !== result.outcome,
+        dueDate:
+          deadline && typeof facts['campaign.year'] === 'number'
+            ? deadlineIso(deadline, facts['campaign.year'])
+            : null,
       };
     }),
   };
