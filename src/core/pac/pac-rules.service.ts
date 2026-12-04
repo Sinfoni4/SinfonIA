@@ -17,16 +17,24 @@ import {
   parseCondition,
   parseExceptions,
   parseFacts,
+  parseQuestions,
   PacRuleError,
   type ConditionNode,
   type Facts,
   type PacOutcome,
+  type PacQuestion,
   type RuleContent,
   type RuleException,
   type RuleReason,
 } from './pac-rule-engine.js';
 
-import type { PacRuleCertainty, PacRuleState, PacRuleVersion, PrismaClient } from '@prisma/client';
+import type {
+  PacRuleCertainty,
+  PacRuleScope,
+  PacRuleState,
+  PacRuleVersion,
+  PrismaClient,
+} from '@prisma/client';
 
 /**
  * Fase 5B (PAC-05, WF-E): the rules of the CAP, kept by the platform from the console.
@@ -57,6 +65,17 @@ export const PAC_RULE_STATE_LABELS: Record<PacRuleState, string> = {
 };
 
 export const PAC_RULE_STATES = Object.keys(PAC_RULE_STATE_LABELS) as PacRuleState[];
+
+/** Fase 5D-1: what a rule is about; «altro obbligo» is not a requirement of the CAP. */
+export const PAC_RULE_SCOPE_LABELS: Record<PacRuleScope, string> = {
+  CONDITIONALITY: 'Condizionalità (CGO e BCAA)',
+  SOCIAL_CONDITIONALITY: 'Condizionalità sociale',
+  ECOSCHEME: 'Ecoschema',
+  RURAL_COMMITMENT: 'Impegno di sviluppo rurale',
+  APPLICATION: 'Adempimento della domanda',
+  OTHER_OBLIGATION: 'Altro obbligo (non PAC)',
+};
+export const PAC_RULE_SCOPES = Object.keys(PAC_RULE_SCOPE_LABELS) as PacRuleScope[];
 export const PAC_RULE_CERTAINTIES: PacRuleCertainty[] = ['CONFIRMED', 'PROBABLE', 'TO_VERIFY'];
 
 /** Where a version can go, and whether a reason is needed. */
@@ -105,6 +124,10 @@ export const RuleContentInput = z
     conditions: z.unknown().optional(),
     exceptions: z.unknown().optional(),
     evidence: z.array(z.string().trim().min(1).max(300)).max(20).optional(),
+    criticalEvidence: z.array(z.string().trim().min(1).max(300)).max(20).optional(),
+    scope: z.enum(PAC_RULE_SCOPES as [PacRuleScope, ...PacRuleScope[]]).optional(),
+    reference: z.string().trim().max(40).nullable().optional(),
+    questions: z.unknown().optional(),
     deadline: z
       .object({
         label: z.string().max(300),
@@ -148,11 +171,18 @@ async function cleanContent(tx: Tx, input: RuleContentInput) {
       throw fail(`Interventi non presenti nel catalogo: ${missing.join(', ')}`);
     }
   }
+  const questions = parseQuestions(input.questions);
   const conditions =
     input.conditions === undefined || input.conditions === null
       ? null
-      : parseCondition(input.conditions);
-  const exceptions = input.exceptions === undefined ? [] : parseExceptions(input.exceptions);
+      : parseCondition(input.conditions, questions);
+  const exceptions =
+    input.exceptions === undefined ? [] : parseExceptions(input.exceptions, questions);
+  const evidence = [...new Set(input.evidence ?? [])];
+  const criticalEvidence = [...new Set(input.criticalEvidence ?? [])];
+  if (criticalEvidence.some((e) => !evidence.includes(e))) {
+    throw fail('Un’evidenza critica deve essere tra le evidenze richieste');
+  }
   const deadline = cleanDeadline(input.deadline);
   const sources: Source[] = (input.sources ?? []).map((s) => ({
     url: s.url ?? null,
@@ -171,7 +201,11 @@ async function cleanContent(tx: Tx, input: RuleContentInput) {
     interventionCodes: codes,
     conditions: conditions ? (conditions as Prisma.InputJsonValue) : Prisma.DbNull,
     exceptions: exceptions as unknown as Prisma.InputJsonValue,
-    evidence: [...new Set(input.evidence ?? [])],
+    evidence,
+    criticalEvidence,
+    scope: input.scope ?? 'APPLICATION',
+    reference: input.reference?.trim() || null,
+    questions: questions as unknown as Prisma.InputJsonValue,
     deadlineLabel: deadline?.label ?? null,
     deadlineDay: deadline?.day ?? null,
     deadlineMonth: deadline?.month ?? null,
@@ -192,7 +226,13 @@ export function contentOf(v: PacRuleVersion): RuleContent {
     conditions: (v.conditions as ConditionNode | null) ?? null,
     exceptions: (v.exceptions as RuleException[] | null) ?? [],
     certainty: v.certainty,
+    questions: questionsOf(v),
   };
+}
+
+/** Fase 5D-1: the questions of a version, as saved (checked when written). */
+export function questionsOf(v: Pick<PacRuleVersion, 'questions'>): PacQuestion[] {
+  return Array.isArray(v.questions) ? (v.questions as unknown as PacQuestion[]) : [];
 }
 
 // --- views --------------------------------------------------------------------------------------
@@ -216,6 +256,12 @@ export type RuleVersionView = {
   conditionsText: string | null;
   exceptions: Array<RuleException & { text: string }>;
   evidence: string[];
+  /** Fase 5D-1: what it is about, the short reference, the critical evidence, the questions. */
+  criticalEvidence: string[];
+  scope: PacRuleScope;
+  scopeLabel: string;
+  reference: string | null;
+  questions: PacQuestion[];
   /** Fase 5C: the deadline of the rule, with its text. */
   deadline: (RuleDeadline & { text: string }) | null;
   certainty: PacRuleCertainty;
@@ -295,9 +341,19 @@ function versionView(
     territory: v.territory,
     interventionCodes: v.interventionCodes,
     conditions: content.conditions,
-    conditionsText: content.conditions ? describeCondition(content.conditions) : null,
-    exceptions: content.exceptions.map((e) => ({ ...e, text: describeCondition(e.when) })),
+    conditionsText: content.conditions
+      ? describeCondition(content.conditions, content.questions)
+      : null,
+    exceptions: content.exceptions.map((e) => ({
+      ...e,
+      text: describeCondition(e.when, content.questions),
+    })),
     evidence: v.evidence,
+    criticalEvidence: v.criticalEvidence,
+    scope: v.scope,
+    scopeLabel: PAC_RULE_SCOPE_LABELS[v.scope],
+    reference: v.reference,
+    questions: [...(content.questions ?? [])],
     deadline: deadlineWithText(v),
     certainty: v.certainty,
     reviewedOn: v.reviewedOn ? toIsoDate(v.reviewedOn) : null,
@@ -532,6 +588,10 @@ export async function newVersion(
           from.conditions === null ? Prisma.DbNull : (from.conditions as Prisma.InputJsonValue),
         exceptions: from.exceptions as Prisma.InputJsonValue,
         evidence: from.evidence,
+        criticalEvidence: from.criticalEvidence,
+        scope: from.scope,
+        reference: from.reference,
+        questions: from.questions as Prisma.InputJsonValue,
         deadlineLabel: from.deadlineLabel,
         deadlineDay: from.deadlineDay,
         deadlineMonth: from.deadlineMonth,

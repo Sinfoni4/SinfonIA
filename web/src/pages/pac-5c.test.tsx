@@ -55,6 +55,10 @@ const ITEM = {
   evidence: [],
   change: null,
   removed: false,
+  scope: 'APPLICATION',
+  scopeLabel: 'Adempimento della domanda',
+  reference: null,
+  questions: [],
 };
 
 const CHECKLIST = {
@@ -64,6 +68,7 @@ const CHECKLIST = {
   editable: true,
   evaluatedOn: '2026-12-04',
   counts: { applies: 1, toVerify: 1, notApplicable: 1, open: 2 },
+  blocking: [],
   items: [
     {
       ...ITEM,
@@ -80,7 +85,15 @@ const CHECKLIST = {
         date: '2027-05-15',
         certainty: 'CONFIRMED',
       },
-      evidence: [{ label: 'Fascicolo aziendale', required: true, state: 'MISSING', documents: [] }],
+      evidence: [
+        {
+          label: 'Fascicolo aziendale',
+          critical: false,
+          required: true,
+          state: 'MISSING',
+          documents: [],
+        },
+      ],
       change: { kind: 'RULE', at: '2026-12-04T08:00:00.000Z' },
     },
     {

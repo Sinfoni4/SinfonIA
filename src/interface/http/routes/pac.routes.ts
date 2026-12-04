@@ -30,6 +30,7 @@ import {
 } from '../../../core/pac/pac-campaign.service.js';
 import {
   decideItem,
+  answerItem,
   getChecklist,
   linkEvidence,
   markItemSeen,
@@ -150,6 +151,14 @@ const ItemStatusBody = z
   .object({
     status: z.enum(PAC_CHECKLIST_STATUSES as [PacChecklistStatus, ...PacChecklistStatus[]]),
     reason: z.string().max(2000).nullable().optional(),
+  })
+  .strict();
+const AnswersBody = z
+  .object({
+    answers: z.record(
+      z.string().max(10),
+      z.union([z.boolean(), z.number(), z.string().max(60), z.null()]),
+    ),
   })
   .strict();
 const EvidenceBody = z
@@ -310,6 +319,10 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
       try {
         const c = await r.ctx(req, true);
         const body = StateBody.parse(req.body);
+        // Fase 5D-1: the critical evidence is checked on a checklist in step with the rules.
+        if (body.to === 'READY' || body.to === 'DELIVERED') {
+          await syncCampaignChecklist(deps.prisma, c.orgId, r.idOf(req));
+        }
         const changed = await changeState(deps.prisma, c, r.idOf(req), body, c.reach);
         // Fase 5C: a closed campaign closes the deadlines of its checklist; one reopened follows
         // the rules again. The state is saved: what is left behind the daily check catches.
@@ -447,6 +460,20 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
         try {
           const c = await r.ctx(req, true);
           return reply.send(ok(await markItemSeen(deps.prisma, c, r.idOf(req))));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+
+    app.post(
+      `${r.prefix}/checklist-items/:id/answers`,
+      { config: r.configWrite },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          const body = AnswersBody.parse(req.body);
+          return reply.send(ok(await answerItem(deps.prisma, c, r.idOf(req), body.answers)));
         } catch (err: unknown) {
           return sendError(reply, err);
         }

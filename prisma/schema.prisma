@@ -1943,6 +1943,16 @@ enum PacRuleState {
 
 /// Fase 5B: how sure the platform is of a rule. A rule not confirmed never says «si applica»: it
 /// says «da verificare».
+/// Fase 5D-1: what a rule of the CAP is about.
+enum PacRuleScope {
+  CONDITIONALITY
+  SOCIAL_CONDITIONALITY
+  ECOSCHEME
+  RURAL_COMMITMENT
+  APPLICATION
+  OTHER_OBLIGATION
+}
+
 enum PacRuleCertainty {
   CONFIRMED
   PROBABLE
@@ -1988,6 +1998,15 @@ model PacRuleVersion {
   /// `[{ label, when }]`: when one is true the rule does not apply.
   exceptions        Json             @default("[]")
   evidence          String[]         @default([])
+  /// Fase 5D-1: the evidence (among `evidence`) without which the campaign cannot be «pronta».
+  criticalEvidence  String[]         @default([]) @map("critical_evidence")
+  /// Fase 5D-1: what the rule is about (conditionality, eco-scheme…), and a short reference
+  /// such as «BCAA 7».
+  scope             PacRuleScope     @default(APPLICATION)
+  reference         String?
+  /// Fase 5D-1: `[{ id, text, type, unit, options, showIf }]`: the questions the company answers;
+  /// the conditions read them as `answer.<id>`.
+  questions         Json             @default("[]")
   /// Fase 5C: the deadline of the rule, if any: a label and a day of the year, in the year of the
   /// campaign or the one before or after (-1, 0, 1). Never a fixed date: a postponement is a new
   /// version.
@@ -2081,6 +2100,9 @@ model PacChecklistItem {
   /// The facts that were missing (labels).
   missing        String[]           @default([])
   dueDate        DateTime?          @map("due_date") @db.Date
+  /// Fase 5D-1: the answers of the company to the questions of the rule, `{ <id>: value }`: a
+  /// declaration of the company, never a proof.
+  answers        Json               @default("{}")
   /// When «da verificare»: what a person decided, with the reason.
   decision       PacOutcome?
   decisionReason String?            @map("decision_reason")

@@ -9,6 +9,7 @@ import { documentWhere } from '../land/land-tenure.js';
 import { listPlots } from '../land/land.service.js';
 import { personLabel } from '../sector/sector-records.service.js';
 
+import { blockersOf, type PacBlocker } from './pac-blockers.js';
 import {
   campaignRuleData,
   PAC_EDITABLE,
@@ -19,15 +20,21 @@ import {
 import { deadlineDate, deadlineOf, describeDeadline } from './pac-deadline.js';
 import { PAC_FEATURE, PacError } from './pac-interventions.js';
 import {
+  answerFacts,
+  answerText,
+  applyAnswers,
   evaluateRule,
+  shownQuestions,
   PAC_FACTS,
   PAC_OUTCOME_LABELS,
   type Facts,
   type FactValue,
+  type PacAnswers,
   type PacOutcome,
+  type PacQuestion,
   type RuleReason,
 } from './pac-rule-engine.js';
-import { contentOf } from './pac-rules.service.js';
+import { contentOf, PAC_RULE_SCOPE_LABELS, questionsOf } from './pac-rules.service.js';
 
 import type { PrismaLike, PrismaTx } from '../../data/types/prisma.js';
 import type {
@@ -35,6 +42,7 @@ import type {
   PacChecklistStatus,
   PacCampaignState,
   PacRuleCertainty,
+  PacRuleScope,
   PacRuleVersion,
   Prisma,
   PrismaClient,
@@ -228,7 +236,7 @@ export async function syncCampaignChecklist(
   prisma: PrismaClient,
   orgId: string,
   campaignId: string,
-  options: { now?: Date } = {},
+  options: { now?: Date; quiet?: string } = {},
 ): Promise<SyncResult> {
   const now = options.now ?? new Date();
   const day = todayInRome(now);
@@ -248,7 +256,7 @@ export async function syncCampaignChecklist(
     }
 
     const data = await campaignRuleData(tx, orgId, campaignId);
-    const facts = await companyFacts(tx, orgId, data);
+    const companyData = await companyFacts(tx, orgId, data);
     const published: Published[] = await tx.pacRuleVersion.findMany({
       where: { state: 'PUBLISHED' },
       include: { rule: { select: { code: true } } },
@@ -260,10 +268,12 @@ export async function syncCampaignChecklist(
     const touched: string[] = [];
 
     for (const v of published) {
+      const item = byRule.get(v.ruleId);
+      // Fase 5D-1: the answers of the company to the questions of the rule are facts too.
+      const facts: Facts = { ...companyData, ...answerFacts(questionsOf(v), item?.answers) };
       const result = evaluateRule(contentOf(v), facts, day);
       const deadline = deadlineOf(v);
       const dueDate = deadline ? deadlineDate(deadline, campaign.year) : null;
-      const item = byRule.get(v.ruleId);
       if (!item) {
         const created = await tx.pacChecklistItem.create({
           data: {
@@ -306,6 +316,8 @@ export async function syncCampaignChecklist(
         continue;
       }
       const marked = versionChanged || outcomeChanged || dueChanged || restored;
+      // A change made by the answers of a person is not «changed by itself».
+      const byPerson = options.quiet === item.id && !versionChanged && !restored;
       // A decision was taken on a version and an outcome: either changing, it is to be taken again.
       const dropDecision =
         item.decision !== null &&
@@ -324,7 +336,7 @@ export async function syncCampaignChecklist(
           ...(dropDecision
             ? { decision: null, decisionReason: null, decidedBy: null, decidedAt: null }
             : {}),
-          ...(marked
+          ...(marked && !byPerson
             ? { changeKind: versionChanged || restored ? 'RULE' : 'DATA', changedAt: now }
             : {}),
         },
@@ -343,7 +355,11 @@ export async function syncCampaignChecklist(
             reason: [
               versionChanged ? `nuova versione della regola (v${v.version})` : '',
               restored ? 'la regola è di nuovo pubblicata' : '',
-              !versionChanged && outcomeChanged ? 'sono cambiati i dati' : '',
+              !versionChanged && outcomeChanged
+                ? byPerson
+                  ? 'sono cambiate le risposte'
+                  : 'sono cambiati i dati'
+                : '',
               dueChanged ? 'è cambiata la scadenza' : '',
               dropDecision ? 'la decisione presa va rivista' : '',
             ]
@@ -469,6 +485,8 @@ export function formatChecklistNotice(payload: PacChecklistPayload, url?: string
 
 export type EvidenceView = {
   label: string;
+  /** Fase 5D-1: without it (verified) the campaign cannot be «pronta». */
+  critical: boolean;
   /** Asked by the version of the rule now; false for documents linked to an evidence no longer asked. */
   required: boolean;
   state: 'MISSING' | 'TO_VERIFY' | 'PRESENT';
@@ -482,11 +500,24 @@ export type EvidenceView = {
   }>;
 };
 
+export type QuestionView = PacQuestion & {
+  /** Asked now (a question «only if» may not be). */
+  shown: boolean;
+  answer: boolean | number | string | null;
+  answerText: string | null;
+};
+
 export type ChecklistItemView = {
   id: string;
   ruleCode: string;
   ruleVersion: number;
   title: string;
+  /** Fase 5D-1: what it is about, and whether it is a requirement of the CAP. */
+  scope: PacRuleScope;
+  scopeLabel: string;
+  reference: string | null;
+  /** Fase 5D-1: the questions, with the answers of the company (a declaration, not a proof). */
+  questions: QuestionView[];
   summary: string | null;
   sources: Array<{ url: string | null; reference: string | null; publishedOn: string | null }>;
   certainty: PacRuleCertainty;
@@ -535,6 +566,8 @@ export type ChecklistView = {
   evaluatedOn: string;
   items: ChecklistItemView[];
   counts: { applies: number; toVerify: number; notApplicable: number; open: number };
+  /** Fase 5D-1: what keeps the campaign from being «pronta». */
+  blocking: PacBlocker[];
   events: ChecklistEventView[];
 };
 
@@ -609,6 +642,7 @@ export async function getChecklist(
       );
       return {
         label,
+        critical: v.criticalEvidence.includes(label),
         required: v.evidence.includes(label),
         state: live.some((d) => d.document.verification === 'VERIFIED')
           ? 'PRESENT'
@@ -625,11 +659,26 @@ export async function getChecklist(
       };
     });
     const effective = effectiveOf(i);
+    const questions = questionsOf(v);
+    const answers = (i.answers ?? {}) as PacAnswers;
+    const shown = shownQuestions(questions, answers);
     return {
       id: i.id,
       ruleCode: i.rule.code,
       ruleVersion: v.version,
       title: v.title,
+      scope: v.scope,
+      scopeLabel: PAC_RULE_SCOPE_LABELS[v.scope],
+      reference: v.reference,
+      questions: questions.map((q) => {
+        const value = answers[q.id] ?? null;
+        return {
+          ...q,
+          shown: shown.has(q.id),
+          answer: value,
+          answerText: value === null ? null : answerText(q, value),
+        };
+      }),
       summary: v.summary,
       sources: (v.sources as ChecklistItemView['sources'] | null) ?? [],
       certainty: v.certainty,
@@ -691,6 +740,7 @@ export async function getChecklist(
       notApplicable: live.filter((v) => v.effective === 'NOT_APPLICABLE').length,
       open: live.filter((v) => v.effective !== 'NOT_APPLICABLE' && v.status === 'TO_DO').length,
     },
+    blocking: blockersOf(items),
     events: events.map((e) => ({
       id: e.id,
       kind: e.kind,
@@ -964,4 +1014,47 @@ export async function unlinkEvidence(
     );
     return { id: linkId };
   });
+}
+
+/**
+ * Fase 5D-1: the company answers the questions of the rule (null takes an answer back). The
+ * answers are a declaration of the company: they say whether the rule applies, never that the
+ * company complies. The item is evaluated again at once, without the mark «changed by itself».
+ */
+export async function answerItem(
+  prisma: PrismaClient,
+  actor: Actor,
+  itemId: string,
+  input: Record<string, unknown>,
+): Promise<{ id: string }> {
+  const campaignId = await withTransaction(prisma, async (tx) => {
+    const { item } = await workableItem(tx, actor.orgId, itemId);
+    const questions = questionsOf(item.ruleVersion);
+    if (questions.length === 0) {
+      throw new PacError('La regola non fa domande', 409, 'PAC_NO_QUESTIONS');
+    }
+    const before = (item.answers ?? {}) as PacAnswers;
+    const after = applyAnswers(questions, before, input);
+    const changed = questions.filter((q) => before[q.id] !== after[q.id]);
+    if (changed.length === 0) return item.campaignId;
+    await tx.pacChecklistItem.update({
+      where: { id: itemId },
+      data: { answers: after },
+    });
+    for (const q of changed) {
+      const text = (v: boolean | number | string | undefined) =>
+        v === undefined ? null : answerText(q, v);
+      await logItem(
+        tx,
+        actor,
+        item,
+        'ANSWERED',
+        { fromValue: text(before[q.id]), toValue: text(after[q.id]), reason: q.text },
+        'PAC_CHECKLIST_ANSWERED',
+      );
+    }
+    return item.campaignId;
+  });
+  await syncCampaignChecklist(prisma, actor.orgId, campaignId, { quiet: itemId });
+  return { id: itemId };
 }

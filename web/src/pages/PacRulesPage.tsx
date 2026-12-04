@@ -5,6 +5,14 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { describeError } from '../api/client';
 import { italianDate } from '../api/land';
 import {
+  PAC_QUESTION_TYPE_LABELS,
+  PAC_RULE_SCOPE_LABELS,
+  PAC_RULE_SCOPES,
+  type PacQuestion,
+  type PacQuestionType,
+  type PacRuleScope,
+} from '../api/pac';
+import {
   defaultValue,
   factValueText,
   newLeaf,
@@ -13,6 +21,7 @@ import {
   PAC_CERTAINTY_LABELS,
   PAC_OUTCOME_LABELS,
   PAC_RULE_STATE_LABELS,
+  questionFacts,
   type ConditionLeaf,
   type ConditionNode,
   type ConditionOp,
@@ -278,6 +287,11 @@ function VersionView({ version: v }: { version: RuleVersion }) {
       </h2>
       {v.summary && <p>{v.summary}</p>}
       <dl>
+        <dt>Ambito</dt>
+        <dd>
+          {v.scopeLabel ?? PAC_RULE_SCOPE_LABELS.APPLICATION}
+          {v.reference ? ` · ${v.reference}` : ''}
+        </dd>
         <dt>Fonti</dt>
         <dd>
           <ul className="list">
@@ -316,8 +330,33 @@ function VersionView({ version: v }: { version: RuleVersion }) {
             ? 'nessuna'
             : v.exceptions.map((e) => `${e.label}: ${e.text}`).join(' · ')}
         </dd>
+        <dt>Domande all’azienda</dt>
+        <dd>
+          {(v.questions ?? []).length === 0 ? (
+            'nessuna'
+          ) : (
+            <ul className="list">
+              {(v.questions ?? []).map((q) => (
+                <li key={q.id}>
+                  {q.id}: {q.text} ({PAC_QUESTION_TYPE_LABELS[q.type].toLowerCase()}
+                  {q.unit ? `, ${q.unit}` : ''}
+                  {q.type === 'choice' ? `: ${q.options.join(' / ')}` : ''})
+                  {q.showIf
+                    ? ` – solo se ${q.showIf.question} è «${showIfText(q.showIf.equals)}»`
+                    : ''}
+                </li>
+              ))}
+            </ul>
+          )}
+        </dd>
         <dt>Evidenze richieste</dt>
-        <dd>{v.evidence.length ? v.evidence.join(' · ') : 'nessuna'}</dd>
+        <dd>
+          {v.evidence.length
+            ? v.evidence
+                .map((e) => ((v.criticalEvidence ?? []).includes(e) ? `${e} (critica)` : e))
+                .join(' · ')
+            : 'nessuna'}
+        </dd>
         <dt>Scadenza</dt>
         <dd>{v.deadline ? v.deadline.text : 'nessuna'}</dd>
         <dt>Certezza</dt>
@@ -343,6 +382,10 @@ type Draft = {
   conditions: ConditionNode | null;
   exceptions: RuleException[];
   evidence: string;
+  criticalEvidence: string[];
+  scope: PacRuleScope;
+  reference: string;
+  questions: QuestionDraft[];
   deadlineLabel: string;
   deadlineDay: string;
   deadlineMonth: string;
@@ -365,6 +408,10 @@ function draftOf(v: RuleVersion): Draft {
     conditions: v.conditions,
     exceptions: v.exceptions.map(({ label, when }) => ({ label, when })),
     evidence: v.evidence.join('\n'),
+    criticalEvidence: v.criticalEvidence ?? [],
+    scope: v.scope ?? 'APPLICATION',
+    reference: v.reference ?? '',
+    questions: (v.questions ?? []).map(questionDraftOf),
     deadlineLabel: v.deadline ? v.deadline.label : '',
     deadlineDay: v.deadline ? String(v.deadline.day) : '',
     deadlineMonth: v.deadline ? String(v.deadline.month) : '',
@@ -376,6 +423,78 @@ function draftOf(v: RuleVersion): Draft {
 
 const yearOrNull = (v: string) => (v.trim() ? Number(v.trim()) : null);
 
+// --- Fase 5D-1: the questions of a version ---------------------------------------------------------
+
+type QuestionDraft = {
+  id: string;
+  text: string;
+  type: PacQuestionType;
+  unit: string;
+  /** choice: one answer per line. */
+  options: string;
+  /** «solo se»: the question it depends on ('' = always) and the answer, as text. */
+  showIfQuestion: string;
+  showIfValue: string;
+};
+
+function showIfText(v: boolean | number | string): string {
+  return typeof v === 'boolean' ? (v ? 'sì' : 'no') : String(v);
+}
+
+function questionDraftOf(q: PacQuestion): QuestionDraft {
+  return {
+    id: q.id,
+    text: q.text,
+    type: q.type,
+    unit: q.unit ?? '',
+    options: q.options.join('\n'),
+    showIfQuestion: q.showIf?.question ?? '',
+    showIfValue: q.showIf ? String(q.showIf.equals) : '',
+  };
+}
+
+function optionsOf(q: QuestionDraft): string[] {
+  return [
+    ...new Set(
+      q.options
+        .split('\n')
+        .map((o) => o.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+/** The questions as the server wants them (it checks them again). */
+function questionsOf(drafts: QuestionDraft[]): PacQuestion[] {
+  return drafts.map((q) => {
+    const parent = drafts.find((p) => p.id === q.showIfQuestion);
+    let showIf: PacQuestion['showIf'] = null;
+    if (parent && q.showIfValue !== '') {
+      const equals =
+        parent.type === 'boolean'
+          ? q.showIfValue === 'true'
+          : parent.type === 'number'
+            ? Number(q.showIfValue.replace(',', '.'))
+            : q.showIfValue;
+      showIf = { question: parent.id, equals };
+    }
+    return {
+      id: q.id,
+      text: q.text.trim(),
+      type: q.type,
+      unit: q.type === 'number' && q.unit.trim() ? q.unit.trim() : null,
+      options: q.type === 'choice' ? optionsOf(q) : [],
+      showIf,
+    };
+  });
+}
+
+/** The first free code, q1…q10. */
+function freeQuestionId(drafts: QuestionDraft[]): string | null {
+  for (let n = 1; n <= 10; n++) if (!drafts.some((q) => q.id === `q${n}`)) return `q${n}`;
+  return null;
+}
+
 function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: () => unknown }) {
   const { api } = useSession();
   const facts = useFacts();
@@ -385,6 +504,14 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
     setSaved(false);
     setD((x) => ({ ...x, [key]: value }));
   };
+  const evidenceLines = [
+    ...new Set(
+      d.evidence
+        .split('\n')
+        .map((e) => e.trim())
+        .filter(Boolean),
+    ),
+  ];
   const save = useMutation({
     mutationFn: () =>
       api(`/platform/pac-rule-versions/${version.id}`, {
@@ -410,10 +537,11 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
             .filter(Boolean),
           conditions: d.conditions,
           exceptions: d.exceptions,
-          evidence: d.evidence
-            .split('\n')
-            .map((e) => e.trim())
-            .filter(Boolean),
+          evidence: evidenceLines,
+          criticalEvidence: d.criticalEvidence.filter((e) => evidenceLines.includes(e)),
+          scope: d.scope,
+          reference: d.reference.trim() || null,
+          questions: questionsOf(d.questions),
           deadline: d.deadlineLabel.trim()
             ? {
                 label: d.deadlineLabel.trim(),
@@ -431,7 +559,18 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
       await onSaved();
     },
   });
-  const catalog = facts.data;
+  // The answers to the questions can be used in the conditions and the exceptions.
+  const ready = questionsOf(d.questions).filter(
+    (q) => q.text && (q.type !== 'choice' || q.options.length >= 2),
+  );
+  const catalog = facts.data
+    ? { ...facts.data, facts: [...facts.data.facts, ...questionFacts(ready)] }
+    : undefined;
+  const setQuestion = (i: number, patch: Partial<QuestionDraft>) =>
+    set(
+      'questions',
+      d.questions.map((q, j) => (j === i ? { ...q, ...patch } : q)),
+    );
   return (
     <form
       className="card form"
@@ -448,6 +587,25 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
         maxLength={200}
         value={d.title}
         onChange={(e) => set('title', e.target.value)}
+      />
+      <label htmlFor="pr-scope">Ambito</label>
+      <select
+        id="pr-scope"
+        value={d.scope}
+        onChange={(e) => set('scope', e.target.value as PacRuleScope)}
+      >
+        {PAC_RULE_SCOPES.map((s) => (
+          <option key={s} value={s}>
+            {PAC_RULE_SCOPE_LABELS[s]}
+          </option>
+        ))}
+      </select>
+      <label htmlFor="pr-reference">Riferimento breve (facoltativo, es. «BCAA 7»)</label>
+      <input
+        id="pr-reference"
+        maxLength={40}
+        value={d.reference}
+        onChange={(e) => set('reference', e.target.value)}
       />
       <label htmlFor="pr-summary">Testo sintetico</label>
       <textarea
@@ -578,6 +736,156 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
         value={d.interventionCodes}
         onChange={(e) => set('interventionCodes', e.target.value.toUpperCase())}
       />
+      <fieldset>
+        <legend>Domande all’azienda (facoltative, al massimo 10)</legend>
+        <p className="muted">
+          Le risposte sono una dichiarazione dell’azienda: le condizioni le leggono come «Risposta
+          a…». Una domanda senza risposta lascia la regola «da verificare». Una domanda «solo se» va
+          usata insieme a quella da cui dipende.
+        </p>
+        {d.questions.map((q, i) => {
+          const field = `pr-q-${q.id}`;
+          const before = d.questions.slice(0, i);
+          const parent = before.find((p) => p.id === q.showIfQuestion);
+          return (
+            <div key={q.id} className="card">
+              <label htmlFor={`${field}-text`}>Domanda {q.id}</label>
+              <input
+                id={`${field}-text`}
+                maxLength={300}
+                value={q.text}
+                onChange={(e) => setQuestion(i, { text: e.target.value })}
+              />
+              <label htmlFor={`${field}-type`}>Tipo di risposta</label>
+              <select
+                id={`${field}-type`}
+                value={q.type}
+                onChange={(e) => setQuestion(i, { type: e.target.value as PacQuestionType })}
+              >
+                {(Object.keys(PAC_QUESTION_TYPE_LABELS) as PacQuestionType[]).map((t) => (
+                  <option key={t} value={t}>
+                    {PAC_QUESTION_TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+              {q.type === 'number' && (
+                <>
+                  <label htmlFor={`${field}-unit`}>Unità (facoltativa)</label>
+                  <input
+                    id={`${field}-unit`}
+                    maxLength={20}
+                    value={q.unit}
+                    onChange={(e) => setQuestion(i, { unit: e.target.value })}
+                  />
+                </>
+              )}
+              {q.type === 'choice' && (
+                <>
+                  <label htmlFor={`${field}-options`}>Risposte possibili (una per riga)</label>
+                  <textarea
+                    id={`${field}-options`}
+                    rows={3}
+                    value={q.options}
+                    onChange={(e) => setQuestion(i, { options: e.target.value })}
+                  />
+                </>
+              )}
+              {before.length > 0 && (
+                <>
+                  <label htmlFor={`${field}-if`}>Solo se</label>
+                  <select
+                    id={`${field}-if`}
+                    value={q.showIfQuestion}
+                    onChange={(e) =>
+                      setQuestion(i, { showIfQuestion: e.target.value, showIfValue: '' })
+                    }
+                  >
+                    <option value="">Sempre</option>
+                    {before.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.id}: {p.text || 'senza testo'}
+                      </option>
+                    ))}
+                  </select>
+                  {parent && (
+                    <>
+                      <label htmlFor={`${field}-ifv`}>ha la risposta</label>
+                      {parent.type === 'number' ? (
+                        <input
+                          id={`${field}-ifv`}
+                          inputMode="decimal"
+                          value={q.showIfValue}
+                          onChange={(e) => setQuestion(i, { showIfValue: e.target.value })}
+                        />
+                      ) : (
+                        <select
+                          id={`${field}-ifv`}
+                          value={q.showIfValue}
+                          onChange={(e) => setQuestion(i, { showIfValue: e.target.value })}
+                        >
+                          <option value="">Scegli…</option>
+                          {parent.type === 'boolean' ? (
+                            <>
+                              <option value="true">Sì</option>
+                              <option value="false">No</option>
+                            </>
+                          ) : (
+                            optionsOf(parent).map((o) => (
+                              <option key={o} value={o}>
+                                {o}
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+              <button
+                type="button"
+                className="link"
+                onClick={() =>
+                  set(
+                    'questions',
+                    d.questions
+                      .filter((_, j) => j !== i)
+                      .map((x) =>
+                        x.showIfQuestion === q.id
+                          ? { ...x, showIfQuestion: '', showIfValue: '' }
+                          : x,
+                      ),
+                  )
+                }
+              >
+                Togli la domanda {q.id}
+              </button>
+            </div>
+          );
+        })}
+        {freeQuestionId(d.questions) && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() =>
+              set('questions', [
+                ...d.questions,
+                {
+                  id: freeQuestionId(d.questions) ?? 'q1',
+                  text: '',
+                  type: 'boolean',
+                  unit: '',
+                  options: '',
+                  showIfQuestion: '',
+                  showIfValue: '',
+                },
+              ])
+            }
+          >
+            Aggiungi una domanda
+          </button>
+        )}
+      </fieldset>
       {catalog && (
         <>
           <fieldset>
@@ -653,6 +961,30 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
         value={d.evidence}
         onChange={(e) => set('evidence', e.target.value)}
       />
+      {evidenceLines.length > 0 && (
+        <fieldset>
+          <legend>
+            Evidenze critiche (senza un documento verificato la campagna non è «pronta»)
+          </legend>
+          {evidenceLines.map((e) => (
+            <label key={e} className="check">
+              <input
+                type="checkbox"
+                checked={d.criticalEvidence.includes(e)}
+                onChange={() =>
+                  set(
+                    'criticalEvidence',
+                    d.criticalEvidence.includes(e)
+                      ? d.criticalEvidence.filter((x) => x !== e)
+                      : [...d.criticalEvidence, e],
+                  )
+                }
+              />
+              {e}
+            </label>
+          ))}
+        </fieldset>
+      )}
       <fieldset>
         <legend>Scadenza (facoltativa)</legend>
         <p className="muted">
