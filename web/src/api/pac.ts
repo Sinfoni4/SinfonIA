@@ -416,6 +416,25 @@ export type PacControls = {
   people: Array<{ id: string; label: string }>;
 };
 
+// --- Fase 5D-2B: the dossier of a campaign ------------------------------------------------------
+
+/** A dossier made of a campaign, recorded with its SHA-256. */
+export type PacDossier = {
+  id: string;
+  fileName: string;
+  sha256: string;
+  rows: number;
+  createdAt: string;
+  /** Who made it; null through a delegation. */
+  by: string | null;
+};
+
+/** Whether a file is one of the dossiers of the campaign. */
+export type PacDossierCheck = {
+  sha256: string;
+  match: { fileName: string; createdAt: string } | null;
+};
+
 const VALUE_LABELS: Record<string, string> = {
   ...PAC_OUTCOME_LABELS,
   ...PAC_CHECKLIST_STATUS_LABELS,

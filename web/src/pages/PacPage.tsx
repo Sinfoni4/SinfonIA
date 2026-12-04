@@ -33,6 +33,7 @@ import {
 import { useSession } from '../session/session';
 
 import { CampaignControls, ItemReview, useArchive, useControls } from './PacControls';
+import { CampaignDossier } from './PacDossier';
 
 import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
@@ -256,6 +257,7 @@ function CampaignDetail({
             canManage={canManage}
             campaignId={c.id}
           />
+          <CampaignDossier apiBase={apiBase} campaignId={c.id} />
           {c.practices && (
             <section aria-labelledby="pac-practices">
               <h3 id="pac-practices">Pratiche della domanda PAC {c.year}</h3>
