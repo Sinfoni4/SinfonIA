@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router';
 import { describeError, type Me } from '../api/client';
 import { hectares, italianDate, toSquareMetres, type AreaUnit } from '../api/land';
 import {
+  describeChecklistEvent,
   describePacCheck,
   PAC_INTERVENTION_TYPE_LABELS,
   PAC_REQUEST_STATUS_LABELS,
@@ -12,6 +13,9 @@ import {
   yearsText,
   type Campaign,
   type CampaignLine,
+  type Checklist as ChecklistData,
+  type ChecklistItem,
+  type PacChecklistStatus,
   type CampaignSummary,
   type CropPlanProposal,
   type PacCampaignState,
@@ -232,6 +236,12 @@ function CampaignDetail({
             </p>
           )}
           <Checks campaign={c} />
+          <Checklist
+            apiBase={apiBase}
+            documentsPath={documentsPath}
+            canManage={canManage}
+            campaignId={c.id}
+          />
           {c.practices && (
             <section aria-labelledby="pac-practices">
               <h3 id="pac-practices">Pratiche della domanda PAC {c.year}</h3>
@@ -286,6 +296,434 @@ function Checks({ campaign }: { campaign: Campaign }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+// --- Fase 5C: the checklist of the campaign ---------------------------------------------------------
+
+function Checklist({
+  apiBase,
+  documentsPath,
+  canManage,
+  campaignId,
+}: {
+  apiBase: string;
+  documentsPath: string | null;
+  canManage: boolean;
+  campaignId: string;
+}) {
+  const { api } = useSession();
+  const list = useQuery({
+    queryKey: ['pac', apiBase, 'checklist', campaignId],
+    queryFn: () => api<ChecklistData>(`${apiBase}/campaigns/${campaignId}/checklist`),
+  });
+  const documents = useQuery({
+    queryKey: ['pac-documents', documentsPath],
+    queryFn: () => api<{ items: ArchiveDocument[] }>(`${documentsPath}?state=active&limit=100`),
+    enabled: Boolean(canManage && documentsPath && list.data?.editable),
+    retry: false,
+  });
+  const data = list.data;
+  const canWork = canManage && Boolean(data?.editable);
+  const live = (data?.items ?? []).filter((i) => !i.removed);
+  const shown = live.filter((i) => i.effective !== 'NOT_APPLICABLE');
+  const notApplicable = live.filter((i) => i.effective === 'NOT_APPLICABLE');
+  const removed = (data?.items ?? []).filter((i) => i.removed);
+  return (
+    <section aria-labelledby="pac-checklist">
+      <h3 id="pac-checklist">Adempimenti</h3>
+      {list.isError && <Problem error={list.error} />}
+      {data && (
+        <>
+          <p className="muted">
+            Dalle regole PAC pubblicate, valutate il {italianDate(data.evaluatedOn)} sui dati
+            dell’azienda: {data.counts.applies}{' '}
+            {data.counts.applies === 1 ? 'si applica' : 'si applicano'}, {data.counts.toVerify} da
+            verificare, {data.counts.notApplicable} non si{' '}
+            {data.counts.notApplicable === 1 ? 'applica' : 'applicano'}. Quello che è incerto resta
+            «da verificare» finché una persona non decide.
+          </p>
+          {data.frozen && (
+            <p className="muted">
+              La campagna è consegnata o chiusa: la checklist resta com’era allora.
+            </p>
+          )}
+          {live.length === 0 && <p className="muted">Nessuna regola PAC pubblicata per ora.</p>}
+          {shown.map((i) => (
+            <ChecklistCard
+              key={i.id}
+              apiBase={apiBase}
+              item={i}
+              canWork={canWork}
+              documents={documentsPath ? (documents.data?.items ?? []) : null}
+            />
+          ))}
+          {notApplicable.length > 0 && (
+            <details>
+              <summary>Non si applicano ({notApplicable.length})</summary>
+              {notApplicable.map((i) => (
+                <ChecklistCard
+                  key={i.id}
+                  apiBase={apiBase}
+                  item={i}
+                  canWork={canWork}
+                  documents={null}
+                />
+              ))}
+            </details>
+          )}
+          {removed.length > 0 && (
+            <details>
+              <summary>Regole non più pubblicate ({removed.length})</summary>
+              <ul className="plain">
+                {removed.map((i) => (
+                  <li key={i.id}>
+                    {i.ruleCode} v{i.ruleVersion} · {i.title}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {data.events.length > 0 && (
+            <details>
+              <summary>Storico della checklist</summary>
+              <ul className="plain">
+                {data.events.map((e) => (
+                  <li key={e.id}>
+                    <span className="muted">{new Date(e.createdAt).toLocaleString('it-IT')}</span>{' '}
+                    {describeChecklistEvent(e)}
+                    {e.changedBy ? ` · ${e.changedBy}` : ' · SinfonIA'}
+                    {e.byDelegation ? ' (tramite delega)' : ''}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+const MARK = (v: boolean | null) => (v === true ? '✓' : v === false ? '✗' : '?');
+
+function ChecklistCard({
+  apiBase,
+  item,
+  canWork,
+  documents,
+}: {
+  apiBase: string;
+  item: ChecklistItem;
+  canWork: boolean;
+  /** The archive to choose evidence from; null when not reachable. */
+  documents: ArchiveDocument[] | null;
+}) {
+  const { api } = useSession();
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['pac', apiBase] });
+  const [deciding, setDeciding] = useState<'APPLIES' | 'NOT_APPLICABLE' | ''>('');
+  const [why, setWhy] = useState('');
+  const [statusTo, setStatusTo] = useState<PacChecklistStatus | ''>('');
+  const [statusWhy, setStatusWhy] = useState('');
+  const [evidence, setEvidence] = useState('');
+  const [documentId, setDocumentId] = useState('');
+  const post = useMutation({
+    mutationFn: (x: { path: string; body?: unknown; method?: 'POST' | 'DELETE' }) =>
+      api(`${apiBase}${x.path}`, { method: x.method ?? 'POST', body: x.body }),
+    onSuccess: async () => {
+      setDeciding('');
+      setWhy('');
+      setStatusTo('');
+      setStatusWhy('');
+      setEvidence('');
+      setDocumentId('');
+      await refresh();
+    },
+  });
+  const id = `pac-item-${item.id}`;
+  const badge =
+    item.effective === 'TO_VERIFY' ? 'warn' : item.effective === 'NOT_APPLICABLE' ? 'muted' : '';
+  return (
+    <article className="card" aria-labelledby={id}>
+      <h4 id={id}>
+        {item.ruleCode} · {item.title}{' '}
+        <span className={`badge ${badge}`}>{item.effectiveLabel}</span>{' '}
+        {item.effective !== 'NOT_APPLICABLE' && (
+          <span className={`badge ${item.status === 'TO_DO' ? '' : 'ok'}`}>{item.statusLabel}</span>
+        )}
+      </h4>
+      {item.change && (
+        <p role="status">
+          ⚠️{' '}
+          {item.change.kind === 'RULE'
+            ? 'La regola è cambiata'
+            : 'I dati della campagna o dell’azienda sono cambiati'}{' '}
+          il {new Date(item.change.at).toLocaleDateString('it-IT')}.{' '}
+          {canWork && (
+            <button
+              type="button"
+              className="link"
+              disabled={post.isPending}
+              onClick={() => post.mutate({ path: `/checklist-items/${item.id}/seen` })}
+            >
+              Ho visto
+            </button>
+          )}
+        </p>
+      )}
+      {item.summary && <p>{item.summary}</p>}
+      <p className="muted">
+        Versione {item.ruleVersion} · certezza della regola: {item.certaintyLabel}
+        {item.sources.length > 0 && ' · fonti: '}
+        {item.sources.map((src, n) => (
+          <span key={n}>
+            {n > 0 ? '; ' : ''}
+            {src.url ? (
+              <a href={src.url} target="_blank" rel="noreferrer">
+                {src.reference ?? src.url}
+              </a>
+            ) : (
+              src.reference
+            )}
+          </span>
+        ))}
+      </p>
+      <details>
+        <summary>Perché: {item.outcomeLabel.toLowerCase()}</summary>
+        <ul className="plain">
+          {item.reasons.map((r, n) => (
+            <li key={n}>
+              {MARK(r.value)} {r.text}
+            </li>
+          ))}
+        </ul>
+        {item.missing.length > 0 && <p>Dati mancanti: {item.missing.join(', ')}</p>}
+      </details>
+      {item.decision && (
+        <p>
+          Decisione: «{item.effectiveLabel}» – {item.decision.reason}
+          {item.decision.by ? ` (${item.decision.by})` : ''}
+        </p>
+      )}
+      {item.deadline && item.effective !== 'NOT_APPLICABLE' && (
+        <p>
+          Scadenza: {item.deadline.text} – <strong>{italianDate(item.deadline.date)}</strong>
+          {item.deadline.certainty === 'TO_VERIFY' ? ' (da verificare)' : ''}
+        </p>
+      )}
+      {item.status !== 'TO_DO' && item.statusReason && (
+        <p className="muted">
+          {item.statusLabel}: {item.statusReason}
+        </p>
+      )}
+      {item.evidence.length > 0 && item.effective !== 'NOT_APPLICABLE' && (
+        <>
+          <p>Evidenze richieste:</p>
+          <ul className="plain">
+            {item.evidence.map((e) => (
+              <li key={e.label}>
+                {e.state === 'PRESENT' ? '✅' : e.state === 'TO_VERIFY' ? '🕓' : '⬜'} {e.label}
+                {!e.required && ' (non più richiesta)'}
+                {e.state === 'TO_VERIFY' && ' – documento ancora da verificare'}
+                {e.documents.map((d) => (
+                  <span key={d.linkId}>
+                    {' · '}
+                    {d.title ?? 'documento riservato'}
+                    {d.archived ? ' (archiviato)' : ''}
+                    {canWork && (
+                      <button
+                        type="button"
+                        className="link"
+                        aria-label={`Togli ${d.title ?? 'il documento'} da «${e.label}»`}
+                        disabled={post.isPending}
+                        onClick={() =>
+                          post.mutate({ path: `/checklist-evidence/${d.linkId}`, method: 'DELETE' })
+                        }
+                      >
+                        togli
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+          {canWork && documents && (
+            <span className="actions">
+              <label htmlFor={`${id}-ev`}>Evidenza</label>
+              <select
+                id={`${id}-ev`}
+                value={evidence}
+                onChange={(e) => setEvidence(e.target.value)}
+              >
+                <option value="">Scegli…</option>
+                {item.evidence
+                  .filter((e) => e.required)
+                  .map((e) => (
+                    <option key={e.label} value={e.label}>
+                      {e.label}
+                    </option>
+                  ))}
+              </select>
+              <label htmlFor={`${id}-doc`}>Documento dell’archivio</label>
+              <select
+                id={`${id}-doc`}
+                value={documentId}
+                onChange={(e) => setDocumentId(e.target.value)}
+              >
+                <option value="">Scegli…</option>
+                {documents.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.title}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="secondary"
+                disabled={!evidence || !documentId || post.isPending}
+                onClick={() =>
+                  post.mutate({
+                    path: `/checklist-items/${item.id}/evidence`,
+                    body: { evidence, documentId },
+                  })
+                }
+              >
+                Collega
+              </button>
+            </span>
+          )}
+        </>
+      )}
+      {canWork && item.outcome === 'TO_VERIFY' && (
+        <form
+          className="form"
+          aria-label={`Decisione su ${item.ruleCode}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            post.mutate({
+              path: `/checklist-items/${item.id}/decision`,
+              body: { decision: deciding, reason: why.trim() },
+            });
+          }}
+        >
+          <label htmlFor={`${id}-decision`}>Decisione dopo la verifica</label>
+          <select
+            id={`${id}-decision`}
+            value={deciding}
+            onChange={(e) => setDeciding(e.target.value as 'APPLIES' | 'NOT_APPLICABLE' | '')}
+          >
+            <option value="">Scegli…</option>
+            <option value="APPLIES">Si applica</option>
+            <option value="NOT_APPLICABLE">Non si applica</option>
+          </select>
+          {deciding && (
+            <>
+              <label htmlFor={`${id}-why`}>Motivo (obbligatorio)</label>
+              <textarea
+                id={`${id}-why`}
+                rows={2}
+                maxLength={1000}
+                value={why}
+                onChange={(e) => setWhy(e.target.value)}
+              />
+            </>
+          )}
+          <span className="actions">
+            <button type="submit" disabled={!deciding || !why.trim() || post.isPending}>
+              Salva la decisione
+            </button>
+            {item.decision && (
+              <button
+                type="button"
+                className="link"
+                disabled={post.isPending}
+                onClick={() =>
+                  post.mutate({
+                    path: `/checklist-items/${item.id}/decision`,
+                    body: { decision: null },
+                  })
+                }
+              >
+                Annulla la decisione
+              </button>
+            )}
+          </span>
+        </form>
+      )}
+      {canWork && item.effective !== 'NOT_APPLICABLE' && (
+        <div className="actions" role="group" aria-label={`Lavoro su ${item.ruleCode}`}>
+          {item.status !== 'DONE' && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={post.isPending}
+              onClick={() =>
+                post.mutate({
+                  path: `/checklist-items/${item.id}/status`,
+                  body: { status: 'DONE' },
+                })
+              }
+            >
+              Segna come fatto
+            </button>
+          )}
+          {item.status !== 'NOT_RELEVANT' && (
+            <button
+              type="button"
+              className="secondary"
+              aria-pressed={statusTo === 'NOT_RELEVANT'}
+              onClick={() => setStatusTo(statusTo === 'NOT_RELEVANT' ? '' : 'NOT_RELEVANT')}
+            >
+              Non pertinente…
+            </button>
+          )}
+          {item.status !== 'TO_DO' && (
+            <button
+              type="button"
+              className="link"
+              disabled={post.isPending}
+              onClick={() =>
+                post.mutate({
+                  path: `/checklist-items/${item.id}/status`,
+                  body: { status: 'TO_DO' },
+                })
+              }
+            >
+              Riapri
+            </button>
+          )}
+        </div>
+      )}
+      {statusTo === 'NOT_RELEVANT' && (
+        <form
+          className="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            post.mutate({
+              path: `/checklist-items/${item.id}/status`,
+              body: { status: 'NOT_RELEVANT', reason: statusWhy.trim() },
+            });
+          }}
+        >
+          <label htmlFor={`${id}-nr`}>Perché non è pertinente (obbligatorio)</label>
+          <textarea
+            id={`${id}-nr`}
+            rows={2}
+            maxLength={1000}
+            value={statusWhy}
+            onChange={(e) => setStatusWhy(e.target.value)}
+          />
+          <span className="actions">
+            <button type="submit" disabled={!statusWhy.trim() || post.isPending}>
+              Segna come non pertinente
+            </button>
+          </span>
+        </form>
+      )}
+      {post.isError && <Problem error={post.error} />}
+    </article>
   );
 }
 

@@ -49,7 +49,8 @@ type Link =
   | { companyDocumentId: string }
   | { practiceId: string }
   | { landTenureId: string }
-  | { equipmentId: string };
+  | { equipmentId: string }
+  | { pacChecklistItemId: string };
 
 export type SyncOutcome = 'created' | 'updated' | 'closed' | 'unchanged';
 
@@ -64,11 +65,13 @@ async function syncLinked(
   desired: Desired | null,
   now: Date,
   actorUserId: string | null,
+  /** Fase 5C: the source was taken up again by a person (an item back to «da fare»). */
+  reopen = false,
 ): Promise<SyncOutcome> {
   const existing = await db.complianceDeadline.findUnique({
     where: link as { companyDocumentId: string } & { practiceId: string } & {
       landTenureId: string;
-    } & { equipmentId: string },
+    } & { equipmentId: string } & { pacChecklistItemId: string },
     select: {
       id: true,
       tenantId: true,
@@ -88,7 +91,9 @@ async function syncLinked(
         ? 'practice'
         : 'landTenureId' in link
           ? 'tenure'
-          : 'equipment';
+          : 'equipmentId' in link
+            ? 'equipment'
+            : 'pac';
 
   if (!desired) {
     if (!existing || existing.status !== 'OPEN') return 'unchanged';
@@ -150,11 +155,15 @@ async function syncLinked(
     data.dueDate = desired.dueDate;
     data.status = 'OPEN';
     data.closedAt = null;
+  } else if (reopen && existing.status !== 'OPEN') {
+    data.status = 'OPEN';
+    data.closedAt = null;
   }
   // How sure: never over an «informativa» chosen by a person. A new date takes the certainty of
-  // its source; a verified document confirms a deadline that was to be checked.
+  // its source; a verified document confirms a deadline that was to be checked. A CAP rule
+  // (Fase 5C) always says how sure it is: a rule no longer confirmed makes it «da verificare».
   if (existing.certainty !== 'INFORMATIONAL' && existing.certainty !== desired.certainty) {
-    if (dateChanged || desired.certainty === 'CONFIRMED') {
+    if (dateChanged || desired.certainty === 'CONFIRMED' || source === 'pac') {
       data.certainty = desired.certainty;
       data.verifiedAt = desired.certainty === 'CONFIRMED' ? now : null;
       data.verifiedBy = desired.certainty === 'CONFIRMED' ? desired.verifiedBy : null;
@@ -319,6 +328,43 @@ export async function syncEquipmentDeadline(
     desired,
     input.now ?? new Date(),
     input.actorUserId ?? null,
+  );
+}
+
+/**
+ * Fase 5C: brings the deadline of an item of a CAP checklist in step with it (the item computes
+ * what it wants: src/core/pac/pac-checklist.service.ts).
+ */
+export async function syncPacDeadline(
+  db: PrismaLike,
+  input: {
+    orgId: string;
+    itemId: string;
+    desired: { title: string; dueDate: Date; certainty: 'CONFIRMED' | 'TO_VERIFY' } | null;
+    now?: Date;
+    actorUserId?: string | null;
+    /** A person took the item up again: a deadline closed (by hand too) opens again. */
+    reopen?: boolean;
+  },
+): Promise<SyncOutcome> {
+  return syncLinked(
+    db,
+    { pacChecklistItemId: input.itemId },
+    input.orgId,
+    input.desired
+      ? {
+          tenantId: input.orgId,
+          title: clip(input.desired.title),
+          category: 'PAC',
+          dueDate: input.desired.dueDate,
+          certainty: input.desired.certainty,
+          userId: null,
+          verifiedBy: null,
+        }
+      : null,
+    input.now ?? new Date(),
+    input.actorUserId ?? null,
+    input.reopen ?? false,
   );
 }
 

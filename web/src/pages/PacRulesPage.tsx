@@ -8,6 +8,7 @@ import {
   defaultValue,
   factValueText,
   newLeaf,
+  MONTHS,
   OP_LABELS,
   PAC_CERTAINTY_LABELS,
   PAC_OUTCOME_LABELS,
@@ -317,6 +318,8 @@ function VersionView({ version: v }: { version: RuleVersion }) {
         </dd>
         <dt>Evidenze richieste</dt>
         <dd>{v.evidence.length ? v.evidence.join(' · ') : 'nessuna'}</dd>
+        <dt>Scadenza</dt>
+        <dd>{v.deadline ? v.deadline.text : 'nessuna'}</dd>
         <dt>Certezza</dt>
         <dd>
           {PAC_CERTAINTY_LABELS[v.certainty]}
@@ -340,6 +343,10 @@ type Draft = {
   conditions: ConditionNode | null;
   exceptions: RuleException[];
   evidence: string;
+  deadlineLabel: string;
+  deadlineDay: string;
+  deadlineMonth: string;
+  deadlineShift: string;
   certainty: PacRuleCertainty;
   reviewedOn: string;
 };
@@ -358,6 +365,10 @@ function draftOf(v: RuleVersion): Draft {
     conditions: v.conditions,
     exceptions: v.exceptions.map(({ label, when }) => ({ label, when })),
     evidence: v.evidence.join('\n'),
+    deadlineLabel: v.deadline ? v.deadline.label : '',
+    deadlineDay: v.deadline ? String(v.deadline.day) : '',
+    deadlineMonth: v.deadline ? String(v.deadline.month) : '',
+    deadlineShift: v.deadline ? String(v.deadline.yearShift) : '0',
     certainty: v.certainty,
     reviewedOn: v.reviewedOn ?? '',
   };
@@ -403,6 +414,14 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
             .split('\n')
             .map((e) => e.trim())
             .filter(Boolean),
+          deadline: d.deadlineLabel.trim()
+            ? {
+                label: d.deadlineLabel.trim(),
+                day: Number(d.deadlineDay),
+                month: Number(d.deadlineMonth),
+                yearShift: Number(d.deadlineShift),
+              }
+            : null,
           certainty: d.certainty,
           reviewedOn: d.reviewedOn || null,
         },
@@ -634,6 +653,56 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
         value={d.evidence}
         onChange={(e) => set('evidence', e.target.value)}
       />
+      <fieldset>
+        <legend>Scadenza (facoltativa)</legend>
+        <p className="muted">
+          Un giorno dell’anno, non una data fissa: vale per ogni campagna della regola. Una proroga
+          è una nuova versione.
+        </p>
+        <label htmlFor="pr-deadline-label">Nome della scadenza</label>
+        <input
+          id="pr-deadline-label"
+          maxLength={200}
+          placeholder="es. Presentazione della domanda unica"
+          value={d.deadlineLabel}
+          onChange={(e) => set('deadlineLabel', e.target.value)}
+        />
+        {d.deadlineLabel.trim() && (
+          <>
+            <label htmlFor="pr-deadline-day">Giorno</label>
+            <input
+              id="pr-deadline-day"
+              inputMode="numeric"
+              maxLength={2}
+              value={d.deadlineDay}
+              onChange={(e) => set('deadlineDay', e.target.value)}
+            />
+            <label htmlFor="pr-deadline-month">Mese</label>
+            <select
+              id="pr-deadline-month"
+              value={d.deadlineMonth}
+              onChange={(e) => set('deadlineMonth', e.target.value)}
+            >
+              <option value="">Scegli…</option>
+              {MONTHS.map((m, i) => (
+                <option key={m} value={String(i + 1)}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            <label htmlFor="pr-deadline-shift">Anno</label>
+            <select
+              id="pr-deadline-shift"
+              value={d.deadlineShift}
+              onChange={(e) => set('deadlineShift', e.target.value)}
+            >
+              <option value="-1">l’anno prima della campagna</option>
+              <option value="0">l’anno della campagna</option>
+              <option value="1">l’anno dopo la campagna</option>
+            </select>
+          </>
+        )}
+      </fieldset>
       <label htmlFor="pr-certainty">Certezza</label>
       <select
         id="pr-certainty"
@@ -1107,6 +1176,7 @@ function SimulationView({ version }: { version: RuleVersion }) {
                   : 'Versione pubblicata'}
               </th>
               <th>Atteso</th>
+              {version.deadline && <th>Scadenza</th>}
             </tr>
           </thead>
           <tbody>
@@ -1138,6 +1208,9 @@ function SimulationView({ version }: { version: RuleVersion }) {
                   {c.expected ? PAC_OUTCOME_LABELS[c.expected] : '—'}
                   {c.mismatch && <span className="badge warn">diverso</span>}
                 </td>
+                {version.deadline && (
+                  <td data-label="Scadenza">{c.dueDate ? italianDate(c.dueDate) : '—'}</td>
+                )}
               </tr>
             ))}
           </tbody>

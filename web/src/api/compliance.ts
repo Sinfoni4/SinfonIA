@@ -1,7 +1,14 @@
 /** Compliance deadlines and practice exports, as the API returns them. */
 
 export type DeadlineCategory =
-  'DURC' | 'SICUREZZA_LAVORO' | 'CERTIFICAZIONE_BIO' | 'VISITA_MEDICA' | 'PATENTINO' | 'ALTRO';
+  | 'DURC'
+  | 'SICUREZZA_LAVORO'
+  | 'CERTIFICAZIONE_BIO'
+  | 'VISITA_MEDICA'
+  | 'PATENTINO'
+  | 'ALTRO'
+  /** Fase 5C: from a rule of the CAP; never chosen by hand. */
+  | 'PAC';
 
 export type Deadline = {
   id: string;
@@ -23,7 +30,7 @@ export type Deadline = {
 };
 
 export type DeadlineSource = {
-  kind: 'document' | 'practice' | 'register' | 'tenure' | 'equipment';
+  kind: 'document' | 'practice' | 'register' | 'tenure' | 'equipment' | 'pac';
   id: string;
 };
 
@@ -40,6 +47,8 @@ export function sourceLink(source: DeadlineSource): { label: string; to: string 
       return { label: 'Dai terreni', to: '/terreni' };
     case 'equipment':
       return { label: 'Dalle attrezzature', to: '/attrezzature' };
+    case 'pac':
+      return { label: 'Da una regola PAC della campagna', to: '/campagne-pac' };
   }
 }
 
@@ -78,6 +87,7 @@ export const CATEGORY_LABELS: Record<DeadlineCategory, string> = {
   VISITA_MEDICA: 'Visita medica',
   PATENTINO: 'Patentino',
   ALTRO: 'Altro',
+  PAC: 'PAC',
 };
 
 /**

@@ -58,6 +58,7 @@ import {
 import { ComplianceReminderHandler } from './core/outbox/compliance-reminder.handler.js';
 import { DocumentOcrHandler } from './core/outbox/document-ocr.handler.js';
 import { OutboxDispatcher } from './core/outbox/outbox.dispatcher.js';
+import { PacChecklistChangedHandler } from './core/outbox/pac-checklist.handler.js';
 import { PracticeExportHandler } from './core/outbox/practice-export.handler.js';
 import {
   AttachmentRejectedHandler,
@@ -557,6 +558,12 @@ async function main() {
         prisma,
         outboxChannels,
         config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app/attivita/consumi` : undefined,
+      ),
+      // Fase 5C: the checklist of a CAP campaign changed with the rules.
+      new PacChecklistChangedHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app/campagne-pac` : undefined,
       ),
       // Fase 2D: communications of networks to their companies, and the answers.
       new CommunicationSentHandler(

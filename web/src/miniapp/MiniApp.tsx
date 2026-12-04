@@ -223,6 +223,8 @@ function MiniAppHome({ me }: { me: Me }) {
 }
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as DeadlineCategory[];
+/** Fase 5C: «PAC» comes only from the rules of the CAP, never chosen by hand. */
+const CHOOSABLE = CATEGORIES.filter((c) => c !== 'PAC');
 
 /** The «+» sheet: the actions of the bot, as buttons and short forms. */
 function Sheet({
@@ -649,7 +651,7 @@ function DeadlineForm({
       <label>
         Tipo
         <select value={category} onChange={(e) => setCategory(e.target.value as DeadlineCategory)}>
-          {CATEGORIES.map((c) => (
+          {CHOOSABLE.map((c) => (
             <option key={c} value={c}>
               {CATEGORY_LABELS[c]}
             </option>

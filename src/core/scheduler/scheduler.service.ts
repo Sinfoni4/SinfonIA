@@ -6,6 +6,7 @@ import { reconcileLinkedDeadlines } from '../compliance/linked-deadlines.js';
 import { GrantExpiryTask } from '../delegation/grant-reminders.js';
 import { featureEnabled, type Feature } from '../features/features.js';
 import { DAILY_CHECK_HOUR, romeClock } from '../notifications/quiet-hours.js';
+import { syncOrganizationChecklists } from '../pac/pac-checklist.service.js';
 import { DocumentRequestDueTask } from '../practice/request-reminders.js';
 import { defaultSchedulerTasks, getAllTenants } from '../tenant/tenant.store.js';
 import { UsageQuotasTask } from '../usage/usage-quota.task.js';
@@ -156,7 +157,16 @@ export class SchedulerService {
       new ComplianceDeadlinesTask(
         options.complianceService ?? new ComplianceService(prisma),
         // Fase 2C: the deadlines that follow documents and practices are brought up to date first.
-        (tenantId, now) => reconcileLinkedDeadlines(prisma, tenantId, now),
+        // Fase 5C: and the checklists of the open CAP campaigns, whose data may change anywhere.
+        async (tenantId, now) => {
+          let pacCampaigns = 0;
+          try {
+            pacCampaigns = await syncOrganizationChecklists(prisma, tenantId, now);
+          } catch (err: unknown) {
+            log.error({ tenantId, error: errorLabel(err) }, 'Scheduler: PAC checklist sync failed');
+          }
+          return { ...(await reconcileLinkedDeadlines(prisma, tenantId, now)), pacCampaigns };
+        },
       ),
       new GrantExpiryTask(prisma),
       new DocumentRequestDueTask(prisma),

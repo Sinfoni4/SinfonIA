@@ -24,7 +24,22 @@ import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as DeadlineCategory[];
+/** Fase 5C: «PAC» comes only from the rules of the CAP, never chosen by hand. */
+const CHOOSABLE = CATEGORIES.filter((c) => c !== 'PAC');
 const CERTAINTIES = Object.keys(CERTAINTY_LABELS) as DeadlineCertainty[];
+
+/**
+ * Fase 5C: how sure a CAP deadline is comes from its rule (a doubt is settled in the checklist of
+ * the campaign); by hand it only becomes «informativa», or stops being one.
+ */
+function certaintiesFor(d: {
+  certainty?: DeadlineCertainty | null;
+  source?: { kind: string } | null;
+}): DeadlineCertainty[] {
+  if (d.source?.kind !== 'pac') return CERTAINTIES;
+  const now = d.certainty ?? 'CONFIRMED';
+  return now === 'INFORMATIONAL' ? ['TO_VERIFY', 'INFORMATIONAL'] : [now, 'INFORMATIONAL'];
+}
 
 /** P6: compliance deadlines; ADMIN and OPERATOR add and close them, a MEMBER sees their own. */
 export function DeadlinesPage({ me }: { me: Me }) {
@@ -167,7 +182,7 @@ export function DeadlinesPage({ me }: { me: Me }) {
                         })
                       }
                     >
-                      {CERTAINTIES.map((c) => (
+                      {certaintiesFor(d).map((c) => (
                         <option key={c} value={c}>
                           {CERTAINTY_LABELS[c]}
                         </option>
@@ -181,16 +196,18 @@ export function DeadlinesPage({ me }: { me: Me }) {
                 </td>
                 {canManage && (
                   <td>
-                    {d.status === 'OPEN' && d.certainty === 'TO_VERIFY' && (
-                      <button
-                        type="button"
-                        aria-label={`Conferma ${d.title}`}
-                        disabled={certainty.isPending}
-                        onClick={() => certainty.mutate({ id: d.id, certainty: 'CONFIRMED' })}
-                      >
-                        Conferma
-                      </button>
-                    )}{' '}
+                    {d.status === 'OPEN' &&
+                      d.certainty === 'TO_VERIFY' &&
+                      d.source?.kind !== 'pac' && (
+                        <button
+                          type="button"
+                          aria-label={`Conferma ${d.title}`}
+                          disabled={certainty.isPending}
+                          onClick={() => certainty.mutate({ id: d.id, certainty: 'CONFIRMED' })}
+                        >
+                          Conferma
+                        </button>
+                      )}{' '}
                     {d.status === 'OPEN' &&
                       (closing === d.id ? (
                         <span className="actions">
@@ -382,7 +399,7 @@ function NewDeadlineForm() {
         value={category}
         onChange={(e) => setCategory(e.target.value as DeadlineCategory)}
       >
-        {CATEGORIES.map((c) => (
+        {CHOOSABLE.map((c) => (
           <option key={c} value={c}>
             {CATEGORY_LABELS[c]}
           </option>

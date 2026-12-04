@@ -130,7 +130,11 @@ export type PacCheck =
       plotArea: number;
     }
   | { code: 'PLOT_ARCHIVED'; plotId: string; plotName: string }
-  | { code: 'PLOT_WITHOUT_TENURE'; plotId: string; plotName: string; parcels: string[] };
+  | { code: 'PLOT_WITHOUT_TENURE'; plotId: string; plotName: string; parcels: string[] }
+  /** Fase 5C: items of the checklist that apply and are not done yet. */
+  | { code: 'CHECKLIST_OPEN'; count: number }
+  /** Fase 5C: items of the checklist still to be checked by a person. */
+  | { code: 'CHECKLIST_TO_VERIFY'; count: number };
 
 export type CampaignSummary = {
   id: string;
@@ -426,6 +430,54 @@ async function campaignChecks(
   return checks;
 }
 
+/**
+ * Fase 5C: what the rules of the CAP read of a campaign: its year and state, the codes and the
+ * area of the interventions not excluded, and whether a plot of its surfaces has no conduct title
+ * in the year (null when it has no surfaces).
+ */
+export async function campaignRuleData(
+  db: PrismaLike,
+  orgId: string,
+  id: string,
+): Promise<{
+  year: number;
+  state: PacCampaignState;
+  codes: string[];
+  area: number;
+  tenureMissing: boolean | null;
+}> {
+  const c = await db.pacCampaign.findFirst({
+    where: { id, orgId },
+    include: {
+      interventions: {
+        include: {
+          surfaces: true,
+          intervention: {
+            select: {
+              orgId: true,
+              verification: true,
+              fromYear: true,
+              toYear: true,
+              archivedAt: true,
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!c) throw new NotFoundError('Campaign not found');
+  const lines = c.interventions.filter(counted);
+  const hasSurfaces = lines.some((l) => l.surfaces.length > 0);
+  const checks = hasSurfaces ? await campaignChecks(db, orgId, c, lines) : [];
+  return {
+    year: c.year,
+    state: c.state,
+    codes: [...new Set(lines.map((l) => l.code.trim().toUpperCase()))],
+    area: lines.reduce((n, l) => n + areaOfLine(l), 0),
+    tenureMissing: hasSurfaces ? checks.some((ch) => ch.code === 'PLOT_WITHOUT_TENURE') : null,
+  };
+}
+
 /** The CAP practices of a year, not cancelled: the link is by the year, read when shown. */
 async function practicesOf(db: PrismaLike, orgId: string, year: number) {
   const rows = await db.practice.findMany({
@@ -491,7 +543,7 @@ export async function getCampaign(
   });
   if (!c) throw new NotFoundError('Campaign not found');
 
-  const [checks, practices, people] = await Promise.all([
+  const [checks, practices, people, checklist] = await Promise.all([
     campaignChecks(db, orgId, c, c.interventions),
     reach.practices ? practicesOf(db, orgId, c.year) : Promise.resolve(null),
     (async () => {
@@ -501,7 +553,19 @@ export async function getCampaign(
         : [];
       return new Map(users.map((u) => [u.id, personLabel(u)]));
     })(),
+    db.pacChecklistItem.findMany({
+      where: { campaignId: c.id, orgId, removedAt: null },
+      select: { outcome: true, decision: true, status: true },
+    }),
   ]);
+  // Fase 5C: what the checklist still asks, never blocking.
+  const effective = checklist.map((i) => ({ ...i, outcome: i.decision ?? i.outcome }));
+  const open = effective.filter((i) => i.outcome === 'APPLIES' && i.status === 'TO_DO').length;
+  const toVerify = effective.filter(
+    (i) => i.outcome === 'TO_VERIFY' && i.status === 'TO_DO',
+  ).length;
+  if (open > 0) checks.push({ code: 'CHECKLIST_OPEN', count: open });
+  if (toVerify > 0) checks.push({ code: 'CHECKLIST_TO_VERIFY', count: toVerify });
 
   // The proof of the delivery is shown only to who may see that document in the archive.
   const doc = c.deliveryDocument;

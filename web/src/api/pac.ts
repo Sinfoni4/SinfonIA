@@ -79,7 +79,9 @@ export type PacCheck =
       plotArea: number;
     }
   | { code: 'PLOT_ARCHIVED'; plotId: string; plotName: string }
-  | { code: 'PLOT_WITHOUT_TENURE'; plotId: string; plotName: string; parcels: string[] };
+  | { code: 'PLOT_WITHOUT_TENURE'; plotId: string; plotName: string; parcels: string[] }
+  | { code: 'CHECKLIST_OPEN'; count: number }
+  | { code: 'CHECKLIST_TO_VERIFY'; count: number };
 
 export type CampaignEvent = {
   id: string;
@@ -141,6 +143,127 @@ export function describePacCheck(c: PacCheck): string {
       return `${c.plotName}: appezzamento archiviato`;
     case 'PLOT_WITHOUT_TENURE':
       return `${c.plotName}: nessun titolo di conduzione nell’anno per ${c.parcels.join(', ')}`;
+    case 'CHECKLIST_OPEN':
+      return c.count === 1
+        ? 'Un adempimento che si applica non è ancora fatto'
+        : `${c.count} adempimenti che si applicano non sono ancora fatti`;
+    case 'CHECKLIST_TO_VERIFY':
+      return c.count === 1
+        ? 'Un adempimento è da verificare'
+        : `${c.count} adempimenti sono da verificare`;
+  }
+}
+
+// --- Fase 5C: the checklist of a campaign ---------------------------------------------------------
+
+export type PacOutcome = 'APPLIES' | 'NOT_APPLICABLE' | 'TO_VERIFY';
+export type PacChecklistStatus = 'TO_DO' | 'DONE' | 'NOT_RELEVANT';
+
+export const PAC_OUTCOME_LABELS: Record<PacOutcome, string> = {
+  APPLIES: 'Si applica',
+  TO_VERIFY: 'Da verificare',
+  NOT_APPLICABLE: 'Non si applica',
+};
+
+export const PAC_CHECKLIST_STATUS_LABELS: Record<PacChecklistStatus, string> = {
+  TO_DO: 'Da fare',
+  DONE: 'Fatto',
+  NOT_RELEVANT: 'Non pertinente',
+};
+
+export type ChecklistEvidence = {
+  label: string;
+  required: boolean;
+  state: 'MISSING' | 'TO_VERIFY' | 'PRESENT';
+  documents: Array<{
+    linkId: string;
+    documentId: string;
+    title: string | null;
+    verification: 'TO_REVIEW' | 'VERIFIED' | 'REJECTED';
+    archived: boolean;
+  }>;
+};
+
+export type ChecklistItem = {
+  id: string;
+  ruleCode: string;
+  ruleVersion: number;
+  title: string;
+  summary: string | null;
+  sources: Array<{ url: string | null; reference: string | null; publishedOn: string | null }>;
+  certainty: 'CONFIRMED' | 'PROBABLE' | 'TO_VERIFY';
+  certaintyLabel: string;
+  outcome: PacOutcome;
+  outcomeLabel: string;
+  effective: PacOutcome;
+  effectiveLabel: string;
+  reasons: Array<{ text: string; value: boolean | null }>;
+  missing: string[];
+  decision: { outcome: PacOutcome; reason: string | null; by: string | null; at: string } | null;
+  status: PacChecklistStatus;
+  statusLabel: string;
+  statusReason: string | null;
+  statusBy: string | null;
+  statusAt: string | null;
+  deadline: { text: string; date: string; certainty: 'CONFIRMED' | 'TO_VERIFY' } | null;
+  evidence: ChecklistEvidence[];
+  change: { kind: 'RULE' | 'DATA'; at: string } | null;
+  removed: boolean;
+};
+
+export type ChecklistEvent = {
+  id: string;
+  kind: string;
+  ruleCode: string | null;
+  ruleVersion: number | null;
+  fromValue: string | null;
+  toValue: string | null;
+  reason: string | null;
+  changedBy: string | null;
+  byDelegation: boolean;
+  createdAt: string;
+};
+
+export type Checklist = {
+  campaignId: string;
+  year: number;
+  frozen: boolean;
+  editable: boolean;
+  evaluatedOn: string;
+  items: ChecklistItem[];
+  counts: { applies: number; toVerify: number; notApplicable: number; open: number };
+  events: ChecklistEvent[];
+};
+
+const VALUE_LABELS: Record<string, string> = {
+  ...PAC_OUTCOME_LABELS,
+  ...PAC_CHECKLIST_STATUS_LABELS,
+};
+
+/** One line of the history of a checklist, in Italian. */
+export function describeChecklistEvent(e: ChecklistEvent): string {
+  const rule = e.ruleCode ? `${e.ruleCode}${e.ruleVersion ? ` v${e.ruleVersion}` : ''}` : '';
+  const value = (v: string | null) => (v ? (VALUE_LABELS[v] ?? v) : '');
+  const why = e.reason ? `: ${e.reason}` : '';
+  switch (e.kind) {
+    case 'ADDED':
+      return `${rule} entra nella checklist (${value(e.toValue)})`;
+    case 'CHANGED':
+      return `${rule}: ${value(e.fromValue)} → ${value(e.toValue)}${why}`;
+    case 'REMOVED':
+      return `${rule} esce dalla checklist${why}`;
+    case 'DECIDED':
+      return `${rule}: decisione «${value(e.toValue)}»${why}`;
+    case 'STATUS':
+      return `${rule}: ${value(e.fromValue)} → ${value(e.toValue)}${why}`;
+    case 'EVIDENCE_LINKED':
+      return `${rule}: collegato un documento a «${e.toValue ?? ''}»`;
+    case 'EVIDENCE_UNLINKED':
+      return `${rule}: tolto un documento da «${e.fromValue ?? ''}»`;
+    case 'NOTIFIED':
+      return 'Avvisati gli amministratori del cambio delle regole';
+    default:
+      return `${rule} ${e.kind}`;
   }
 }
 

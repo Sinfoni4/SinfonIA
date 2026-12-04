@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { syncAllChecklists } from '../../../core/pac/pac-checklist.service.js';
 import { PAC_FACTS, PAC_OPS_BY_TYPE } from '../../../core/pac/pac-rule-engine.js';
 import {
   archiveCase,
@@ -28,7 +29,8 @@ import type { FastifyPluginCallback, FastifyReply } from 'fastify';
 
 /**
  * Fase 5B: the rules of the CAP in the platform console (src/core/pac/pac-rules.service.ts).
- * Platform administrators only; the companies see nothing of them yet.
+ * Platform administrators only. Fase 5C: publishing or retiring a version brings the checklists of
+ * the open CAP campaigns in step, and tells the companies whose checklist changed.
  */
 
 export type PacRuleRoutesDeps = { prisma: PrismaClient };
@@ -138,7 +140,16 @@ export const platformPacRuleRoutes: FastifyPluginCallback<PacRuleRoutesDeps> = (
       const { userId } = requirePlatform(req);
       const { id } = IdParams.parse(req.params);
       const body = StateBody.parse(req.body);
-      return reply.send(ok(await changeRuleState(db, { userId }, id, body)));
+      const changed = await changeRuleState(db, { userId }, id, body);
+      if (changed.state === 'PUBLISHED' || changed.state === 'RETIRED') {
+        // The state is saved: a checklist left behind is caught by the daily check.
+        try {
+          await syncAllChecklists(db, { notify: true });
+        } catch (err: unknown) {
+          req.log.error({ err }, 'PAC checklists not brought in step after a rule change');
+        }
+      }
+      return reply.send(ok(changed));
     } catch (err: unknown) {
       return sendError(reply, err);
     }

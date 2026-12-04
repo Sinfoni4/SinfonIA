@@ -124,7 +124,9 @@ export type AuditEvent = {
       // Fase 5A: the year of a CAP campaign, the code of an intervention, how many surfaces.
       | 'year'
       | 'code'
-      | 'count',
+      | 'count'
+      // Fase 5C: the code of a CAP rule in the checklist of a campaign.
+      | 'rule',
       string | number | boolean
     >
   >;
@@ -239,6 +241,10 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'PAC_CAMPAIGN_SURFACES_ADDED',
       'PAC_CAMPAIGN_SURFACE_REMOVED',
       'PAC_INTERVENTION_CREATED',
+      'PAC_CHECKLIST_DECIDED',
+      'PAC_CHECKLIST_STATUS_CHANGED',
+      'PAC_CHECKLIST_EVIDENCE_LINKED',
+      'PAC_CHECKLIST_EVIDENCE_UNLINKED',
     ],
   },
   // Fase 2D: communications of networks to their companies.
@@ -438,6 +444,13 @@ export function actorLabel(event: Pick<AuditEvent, 'actor' | 'details'>): string
 
 /** What happened, in one Italian sentence (without who did it). */
 /** Fase 5A: the states of a CAP campaign, as the activity names them. */
+/** Fase 5C: the states of an item of a CAP checklist. */
+const PAC_CHECKLIST_NAMES: Record<string, string> = {
+  TO_DO: 'da fare',
+  DONE: 'fatto',
+  NOT_RELEVANT: 'non pertinente',
+};
+
 const PAC_STATE_NAMES: Record<string, string> = {
   DRAFT: 'tornata in bozza',
   COLLECTING: 'raccolta dati',
@@ -595,6 +608,14 @@ export function describeEvent(event: AuditEvent): string {
       return `Campagna PAC: tolta una superficie${via}`;
     case 'PAC_INTERVENTION_CREATED':
       return `Intervento PAC aggiunto dall’azienda: ${String(d.code ?? '')}${via}`;
+    case 'PAC_CHECKLIST_DECIDED':
+      return `Checklist PAC, ${String(d.rule ?? '')}: decisione dopo la verifica${via}`;
+    case 'PAC_CHECKLIST_STATUS_CHANGED':
+      return `Checklist PAC, ${String(d.rule ?? '')}: ${PAC_CHECKLIST_NAMES[String(d.to)] ?? String(d.to ?? '')}${via}`;
+    case 'PAC_CHECKLIST_EVIDENCE_LINKED':
+      return `Checklist PAC, ${String(d.rule ?? '')}: collegato un documento${via}`;
+    case 'PAC_CHECKLIST_EVIDENCE_UNLINKED':
+      return `Checklist PAC, ${String(d.rule ?? '')}: tolto un documento${via}`;
     case 'CROP_PLAN_APPROVED':
       return `Piano colturale ${String(d.campaign ?? '')}: approvata la versione ${String(d.version ?? '')}`;
     case 'LAND_TENURE_CREATED':
