@@ -9,6 +9,7 @@ import { MAX_AREA_M2 } from '../land/land-units.js';
 import { today } from '../land/land.service.js';
 import { personLabel } from '../sector/sector-records.service.js';
 
+import { criticalBlockers, describeBlockers } from './pac-blockers.js';
 import { appliesTo, companyInterventionsWhere, PacError } from './pac-interventions.js';
 
 import type { PrismaLike } from '../../data/types/prisma.js';
@@ -688,6 +689,13 @@ export async function changeState(
     }
     if (reasonRequired(before.state, input.to) && !reason) {
       throw new PacError('Scrivi il motivo del cambio di stato');
+    }
+    // Fase 5D-1: not «pronta», nor delivered, while a critical evidence is missing.
+    if (input.to === 'READY' || input.to === 'DELIVERED') {
+      const blockers = await criticalBlockers(tx, actor.orgId, id);
+      if (blockers.length > 0) {
+        throw new PacError(describeBlockers(blockers), 409, 'PAC_CRITICAL_EVIDENCE');
+      }
     }
     let documentId: string | null = null;
     const data: Prisma.PacCampaignUpdateInput = { state: input.to };

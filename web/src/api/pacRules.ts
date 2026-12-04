@@ -1,5 +1,7 @@
 /** Fase 5B: the rules of the CAP in the platform console, as the API returns them. */
 
+import type { PacQuestion, PacRuleScope } from './pac';
+
 export type PacRuleState =
   'DRAFT' | 'IN_REVIEW' | 'PUBLISHED' | 'SUPERSEDED' | 'RETIRED' | 'REJECTED';
 
@@ -118,6 +120,12 @@ export type RuleVersion = {
   evidence: string[];
   /** Fase 5C: the deadline of the rule, with its text; missing on older APIs. */
   deadline?: RuleDeadline | null;
+  /** Fase 5D-1: what it is about, the short reference, the critical evidence, the questions. */
+  scope?: PacRuleScope;
+  scopeLabel?: string;
+  reference?: string | null;
+  criticalEvidence?: string[];
+  questions?: PacQuestion[];
   certainty: PacRuleCertainty;
   reviewedOn: string | null;
   copiedFrom: number | null;
@@ -205,4 +213,16 @@ export function factValueText(fact: FactDefinition | undefined, value: FactValue
     return `${value.toLocaleString('it-IT')}${fact?.unit ? ` ${fact.unit}` : ''}`;
   }
   return value === null ? 'non indicato' : label(value);
+}
+
+/** Fase 5D-1: the facts of the questions of a version, for the condition editor. */
+export function questionFacts(questions: readonly PacQuestion[]): FactDefinition[] {
+  return questions.map((q) => ({
+    id: `answer.${q.id}`,
+    label: `Risposta a «${q.text}»`,
+    group: 'Domande della regola',
+    type: q.type,
+    ...(q.unit ? { unit: q.unit } : {}),
+    ...(q.type === 'choice' ? { options: q.options.map((o) => ({ value: o, label: o })) } : {}),
+  }));
 }

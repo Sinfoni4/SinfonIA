@@ -160,6 +160,207 @@ function checkValue(def: FactDefinition, value: unknown, what: string): FactValu
   }
 }
 
+// --- the questions of a rule (Fase 5D-1) ---------------------------------------------------------
+
+/**
+ * A question a version of a rule asks the company: yes/no, a number (with its unit) or one choice
+ * of a list. It may be asked only when an earlier question has a given answer. The answer is a
+ * declaration of the company: it says whether the rule applies, never that the company complies.
+ */
+export type PacQuestionType = 'boolean' | 'number' | 'choice';
+
+export type PacQuestion = {
+  /** q1…q10: stable from one version to the next, so the answers carry over. */
+  id: string;
+  text: string;
+  type: PacQuestionType;
+  unit: string | null;
+  /** choice: the answers allowed. */
+  options: string[];
+  /** Asked only when an earlier question has this answer. */
+  showIf: { question: string; equals: boolean | number | string } | null;
+};
+
+export type PacAnswers = Record<string, boolean | number | string>;
+
+export const PAC_QUESTION_TYPE_LABELS: Record<PacQuestionType, string> = {
+  boolean: 'Sì / no',
+  number: 'Numero',
+  choice: 'Scelta da un elenco',
+};
+
+export const MAX_QUESTIONS = 10;
+const QUESTION_ID = /^q([1-9]|10)$/;
+
+/** The fact a condition uses for the answer to a question. */
+export function answerFactId(questionId: string): string {
+  return `answer.${questionId}`;
+}
+
+function questionFact(q: PacQuestion): FactDefinition {
+  return {
+    id: answerFactId(q.id),
+    label: `Risposta a «${q.text}»`,
+    group: 'Domande della regola',
+    type: q.type,
+    ...(q.unit ? { unit: q.unit } : {}),
+    ...(q.type === 'choice' ? { options: q.options.map((o) => ({ value: o, label: o })) } : {}),
+  };
+}
+
+/** The facts of the questions, for the console. */
+export function questionFacts(questions: readonly PacQuestion[]): FactDefinition[] {
+  return questions.map(questionFact);
+}
+
+function factLookup(questions: readonly PacQuestion[]): (id: string) => FactDefinition | undefined {
+  if (questions.length === 0) return (id) => FACTS.get(id);
+  const own = new Map(questions.map((q) => [answerFactId(q.id), questionFact(q)]));
+  return (id) => own.get(id) ?? FACTS.get(id);
+}
+
+/** The questions sent by a person, checked: ids, kinds, options, and «only if» on an earlier one. */
+export function parseQuestions(input: unknown): PacQuestion[] {
+  const fail = (message: string) => new PacRuleError(message, 400, 'PAC_RULE_QUESTION');
+  if (input === undefined || input === null) return [];
+  if (!Array.isArray(input)) throw fail('Domande non valide');
+  if (input.length > MAX_QUESTIONS) throw fail(`Al massimo ${MAX_QUESTIONS} domande per versione`);
+  const out: PacQuestion[] = [];
+  for (const raw of input as unknown[]) {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw))
+      throw fail('Domanda non valida');
+    const x = raw as Record<string, unknown>;
+    const allowed = ['id', 'text', 'type', 'unit', 'options', 'showIf'];
+    if (Object.keys(x).some((k) => !allowed.includes(k))) throw fail('Domanda non valida');
+    const id = typeof x.id === 'string' ? x.id : '';
+    if (!QUESTION_ID.test(id)) throw fail('Ogni domanda ha un codice da q1 a q10');
+    if (out.some((q) => q.id === id)) throw fail(`Due domande con lo stesso codice: ${id}`);
+    const text = typeof x.text === 'string' ? x.text.trim() : '';
+    if (!text || text.length > 300)
+      throw fail('Scrivi il testo di ogni domanda (al massimo 300 caratteri)');
+    const type = x.type as PacQuestionType;
+    if (!['boolean', 'number', 'choice'].includes(type))
+      throw fail(`Tipo non valido per «${text}»`);
+    const unitRaw = typeof x.unit === 'string' ? x.unit.trim() : '';
+    if (unitRaw.length > 20) throw fail(`Unità troppo lunga per «${text}»`);
+    const unit = type === 'number' && unitRaw ? unitRaw : null;
+    let options: string[] = [];
+    if (type === 'choice') {
+      if (!Array.isArray(x.options)) throw fail(`Scrivi le risposte possibili per «${text}»`);
+      options = [
+        ...new Set(
+          (x.options as unknown[])
+            .map((o) => (typeof o === 'string' ? o.trim() : ''))
+            .filter(Boolean),
+        ),
+      ];
+      if (options.length < 2 || options.length > 20 || options.some((o) => o.length > 60)) {
+        throw fail(
+          `Per «${text}» servono da 2 a 20 risposte possibili, di al massimo 60 caratteri`,
+        );
+      }
+    }
+    let showIf: PacQuestion['showIf'] = null;
+    if (x.showIf !== undefined && x.showIf !== null) {
+      const s = x.showIf as { question?: unknown; equals?: unknown };
+      const parent = out.find((q) => q.id === s.question);
+      if (!parent) throw fail(`«${text}» può dipendere solo da una domanda che viene prima`);
+      showIf = { question: parent.id, equals: checkAnswer(parent, s.equals) };
+    }
+    out.push({ id, text, type, unit, options, showIf });
+  }
+  return out;
+}
+
+function checkAnswer(q: PacQuestion, value: unknown): boolean | number | string {
+  const bad = () =>
+    new PacRuleError(`Risposta non valida a «${q.text}»`, 400, 'PAC_ANSWER_INVALID');
+  switch (q.type) {
+    case 'boolean':
+      if (typeof value !== 'boolean') throw bad();
+      return value;
+    case 'number':
+      if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > 1e9)
+        throw bad();
+      return value;
+    case 'choice':
+      if (typeof value !== 'string' || !q.options.includes(value)) throw bad();
+      return value;
+  }
+}
+
+/**
+ * The questions asked, given the answers: a question «only if» is asked when the question it
+ * depends on is asked and has that answer.
+ */
+export function shownQuestions(
+  questions: readonly PacQuestion[],
+  answers: PacAnswers,
+): Set<string> {
+  const shown = new Set<string>();
+  for (const q of questions) {
+    if (
+      !q.showIf ||
+      (shown.has(q.showIf.question) && answers[q.showIf.question] === q.showIf.equals)
+    ) {
+      shown.add(q.id);
+    }
+  }
+  return shown;
+}
+
+/**
+ * Answers sent by a person: each known question is checked; null takes an answer back. Returns the
+ * whole set of answers after the change.
+ */
+export function applyAnswers(
+  questions: readonly PacQuestion[],
+  before: PacAnswers,
+  input: Record<string, unknown>,
+): PacAnswers {
+  const out: PacAnswers = { ...before };
+  for (const [id, value] of Object.entries(input)) {
+    const q = questions.find((x) => x.id === id);
+    if (!q) throw new PacRuleError(`Domanda sconosciuta: ${id}`, 400, 'PAC_ANSWER_INVALID');
+    if (value === null || value === undefined) delete out[id];
+    else out[id] = checkAnswer(q, value);
+  }
+  return out;
+}
+
+/**
+ * The answers that count, as facts: only the questions of the version, only those asked (an
+ * answer kept for a question no longer asked is set aside), only valid values.
+ */
+export function answerFacts(questions: readonly PacQuestion[], answers: unknown): Facts {
+  const given = (
+    answers && typeof answers === 'object' && !Array.isArray(answers) ? answers : {}
+  ) as Record<string, unknown>;
+  const valid: PacAnswers = {};
+  for (const q of questions) {
+    try {
+      if (given[q.id] !== undefined && given[q.id] !== null)
+        valid[q.id] = checkAnswer(q, given[q.id]);
+    } catch {
+      // An answer that no longer fits the question (the question changed): not counted.
+    }
+  }
+  const shown = shownQuestions(questions, valid);
+  const facts: Facts = {};
+  for (const q of questions) {
+    if (valid[q.id] !== undefined && shown.has(q.id)) facts[answerFactId(q.id)] = valid[q.id];
+  }
+  return facts;
+}
+
+/** An answer in words. */
+export function answerText(q: PacQuestion, value: boolean | number | string): string {
+  if (typeof value === 'boolean') return value ? 'sì' : 'no';
+  if (typeof value === 'number')
+    return `${value.toLocaleString('it-IT')}${q.unit ? ` ${q.unit}` : ''}`;
+  return value;
+}
+
 // --- the conditions -----------------------------------------------------------------------------
 
 export type ConditionOp =
@@ -199,7 +400,11 @@ const MAX_DEPTH = 6;
 const MAX_LEAVES = 40;
 
 /** A condition tree sent by a person, checked: known facts, allowed operations, right values. */
-export function parseCondition(input: unknown): ConditionNode {
+export function parseCondition(
+  input: unknown,
+  questions: readonly PacQuestion[] = [],
+): ConditionNode {
+  const lookup = factLookup(questions);
   let leaves = 0;
   const fail = (message: string) => new PacRuleError(message, 400, 'PAC_RULE_CONDITION');
   const walk = (node: unknown, depth: number): ConditionNode => {
@@ -224,7 +429,7 @@ export function parseCondition(input: unknown): ConditionNode {
     if (keys.some((k) => !['fact', 'op', 'value'].includes(k))) throw fail('Condizione non valida');
     leaves += 1;
     if (leaves > MAX_LEAVES) throw fail('Troppe condizioni in una regola');
-    const def = typeof n.fact === 'string' ? FACTS.get(n.fact) : undefined;
+    const def = typeof n.fact === 'string' ? lookup(n.fact) : undefined;
     if (!def) throw fail(`Dato sconosciuto: ${String(n.fact)}`);
     const op = n.op as ConditionOp;
     if (!OPS[def.type].includes(op)) {
@@ -247,7 +452,10 @@ export function parseCondition(input: unknown): ConditionNode {
   return walk(input, 1);
 }
 
-export function parseExceptions(input: unknown): RuleException[] {
+export function parseExceptions(
+  input: unknown,
+  questions: readonly PacQuestion[] = [],
+): RuleException[] {
   if (!Array.isArray(input) || input.length > 20) {
     throw new PacRuleError('Eccezioni non valide', 400, 'PAC_RULE_CONDITION');
   }
@@ -257,7 +465,7 @@ export function parseExceptions(input: unknown): RuleException[] {
     if (!label || label.length > 300) {
       throw new PacRuleError('Ogni eccezione ha un nome', 400, 'PAC_RULE_CONDITION');
     }
-    return { label, when: parseCondition(x.when) };
+    return { label, when: parseCondition(x.when, questions) };
   });
 }
 
@@ -335,19 +543,30 @@ function valueText(def: FactDefinition | undefined, value: FactValue | undefined
 }
 
 /** A condition in one Italian sentence. */
-export function describeCondition(node: ConditionNode): string {
+export function describeCondition(
+  node: ConditionNode,
+  questions: readonly PacQuestion[] = [],
+): string {
+  const lookup = factLookup(questions);
+  const walk = (n: ConditionNode): string => describeWith(n, lookup);
+  return walk(node);
+}
+
+function describeWith(
+  node: ConditionNode,
+  lookup: (id: string) => FactDefinition | undefined,
+): string {
+  const each = (n: ConditionNode) => describeWith(n, lookup);
   if ('all' in node) {
-    return node.all.length === 1
-      ? describeCondition(node.all[0])
-      : `tutte: (${node.all.map(describeCondition).join('; ')})`;
+    return node.all.length === 1 ? each(node.all[0]) : `tutte: (${node.all.map(each).join('; ')})`;
   }
   if ('any' in node) {
     return node.any.length === 1
-      ? describeCondition(node.any[0])
-      : `almeno una: (${node.any.map(describeCondition).join('; ')})`;
+      ? each(node.any[0])
+      : `almeno una: (${node.any.map(each).join('; ')})`;
   }
-  if ('not' in node) return `non (${describeCondition(node.not)})`;
-  const def = FACTS.get(node.fact);
+  if ('not' in node) return `non (${each(node.not)})`;
+  const def = lookup(node.fact);
   const label = def?.label ?? node.fact;
   if (node.op === 'known') return `${label} è indicato`;
   return `${label} ${OP_LABELS[node.op]} ${valueText(def, node.value)}`;
@@ -363,6 +582,8 @@ export type RuleContent = {
   conditions: ConditionNode | null;
   exceptions: RuleException[];
   certainty: PacRuleCertainty;
+  /** Fase 5D-1: the questions of the version (the conditions read them as `answer.<id>`). */
+  questions?: readonly PacQuestion[];
 };
 
 export type PacOutcome = 'APPLIES' | 'NOT_APPLICABLE' | 'TO_VERIFY';
@@ -399,6 +620,8 @@ export function evaluateRule(rule: RuleContent, facts: Facts, onDate: string): R
   const reasons: RuleReason[] = [];
   const missing = new Set<string>();
   const day = onDate.slice(0, 10);
+  const questions = rule.questions ?? [];
+  const lookup = factLookup(questions);
 
   if (rule.validFrom || rule.validTo) {
     const inForce =
@@ -457,7 +680,7 @@ export function evaluateRule(rule: RuleContent, facts: Facts, onDate: string): R
 
   if (rule.conditions) {
     reasons.push({
-      text: `Condizioni: ${describeCondition(rule.conditions)}`,
+      text: `Condizioni: ${describeCondition(rule.conditions, questions)}`,
       value: evalCondition(rule.conditions, facts, missing),
     });
   }
@@ -466,7 +689,7 @@ export function evaluateRule(rule: RuleContent, facts: Facts, onDate: string): R
     const hit = evalCondition(e.when, facts, missing);
     // An exception that is true makes the rule not apply: the step is false.
     reasons.push({
-      text: `Eccezione «${e.label}»: ${describeCondition(e.when)}`,
+      text: `Eccezione «${e.label}»: ${describeCondition(e.when, questions)}`,
       value: hit === null ? null : !hit,
     });
   }
@@ -484,6 +707,6 @@ export function evaluateRule(rule: RuleContent, facts: Facts, onDate: string): R
   return {
     outcome,
     reasons,
-    missing: [...missing].map((id) => FACTS.get(id)?.label ?? id),
+    missing: [...missing].map((id) => lookup(id)?.label ?? id),
   };
 }

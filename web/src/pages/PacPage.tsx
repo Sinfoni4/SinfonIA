@@ -2,19 +2,24 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { type Me } from '../api/client';
 import { hectares, italianDate, toSquareMetres, type AreaUnit } from '../api/land';
 import {
   describeChecklistEvent,
   describePacCheck,
+  describePacError,
   PAC_INTERVENTION_TYPE_LABELS,
   PAC_REQUEST_STATUS_LABELS,
+  PAC_RULE_SCOPES,
   PAC_STATE_LABELS,
+  shownQuestionIds,
   yearsText,
   type Campaign,
   type CampaignLine,
   type Checklist as ChecklistData,
   type ChecklistItem,
+  type ChecklistQuestion,
+  type PacAnswer,
   type PacChecklistStatus,
   type CampaignSummary,
   type CropPlanProposal,
@@ -71,7 +76,7 @@ export function DelegatedPacPage() {
 function Problem({ error }: { error: unknown }) {
   return (
     <p className="error" role="alert">
-      {describeError(error)}
+      {describePacError(error)}
     </p>
   );
 }
@@ -349,15 +354,46 @@ function Checklist({
             </p>
           )}
           {live.length === 0 && <p className="muted">Nessuna regola PAC pubblicata per ora.</p>}
-          {shown.map((i) => (
-            <ChecklistCard
-              key={i.id}
-              apiBase={apiBase}
-              item={i}
-              canWork={canWork}
-              documents={documentsPath ? (documents.data?.items ?? []) : null}
-            />
-          ))}
+          {data.editable && data.blocking.length > 0 && (
+            <div className="card" role="note" aria-label="Cosa blocca «pronta»">
+              <p>
+                <strong>La campagna non può diventare «pronta»</strong> finché queste evidenze
+                critiche non hanno un documento verificato (oppure la voce non è segnata «non
+                pertinente» con il motivo):
+              </p>
+              <ul className="plain">
+                {data.blocking.map((b) => (
+                  <li key={b.itemId}>
+                    ⛔ {b.ruleCode} · {b.title}: {b.evidence.map((e) => `«${e}»`).join(', ')}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {PAC_RULE_SCOPES.map((scope) => {
+            const group = shown.filter((i) => i.scope === scope);
+            if (group.length === 0) return null;
+            return (
+              <section key={scope} aria-labelledby={`pac-scope-${scope}`}>
+                <h4 id={`pac-scope-${scope}`}>{group[0].scopeLabel}</h4>
+                {scope === 'OTHER_OBLIGATION' && (
+                  <p className="muted">
+                    Non sono requisiti della PAC: altri obblighi dell’azienda, tenuti qui per
+                    comodità.
+                  </p>
+                )}
+                {group.map((i) => (
+                  <ChecklistCard
+                    key={i.id}
+                    apiBase={apiBase}
+                    item={i}
+                    canWork={canWork}
+                    documents={documentsPath ? (documents.data?.items ?? []) : null}
+                  />
+                ))}
+              </section>
+            );
+          })}
           {notApplicable.length > 0 && (
             <details>
               <summary>Non si applicano ({notApplicable.length})</summary>
@@ -405,6 +441,136 @@ function Checklist({
   );
 }
 
+// --- Fase 5D-1: the questions of a rule --------------------------------------------------------------
+
+/** The value of a field of the form, as the server wants it; undefined when not valid. */
+function answerOf(q: ChecklistQuestion, raw: string): PacAnswer | null | undefined {
+  if (raw.trim() === '') return null;
+  if (q.type === 'boolean') return raw === 'true';
+  if (q.type === 'number') {
+    const n = Number(raw.replace(',', '.'));
+    return Number.isFinite(n) ? n : undefined;
+  }
+  return raw;
+}
+
+function rawOf(value: PacAnswer | null): string {
+  return value === null ? '' : String(value);
+}
+
+function Questions({
+  apiBase,
+  item,
+  canWork,
+}: {
+  apiBase: string;
+  item: ChecklistItem;
+  canWork: boolean;
+}) {
+  const { api } = useSession();
+  const refresh = useRefresh(apiBase);
+  const start = () => Object.fromEntries(item.questions.map((q) => [q.id, rawOf(q.answer)]));
+  const [draft, setDraft] = useState<Record<string, string>>(start);
+  const save = useMutation({
+    mutationFn: (answers: Record<string, PacAnswer | null>) =>
+      api(`${apiBase}/checklist-items/${item.id}/answers`, { method: 'POST', body: { answers } }),
+    onSuccess: refresh,
+  });
+  const values = Object.fromEntries(
+    item.questions.map((q) => [q.id, answerOf(q, draft[q.id] ?? '') ?? null]),
+  );
+  const shown = shownQuestionIds(item.questions, values);
+  const changed = item.questions.filter((q) => (draft[q.id] ?? '') !== rawOf(q.answer));
+  const invalid = changed.some((q) => answerOf(q, draft[q.id] ?? '') === undefined);
+  const id = `pac-q-${item.id}`;
+  return (
+    <section aria-labelledby={id}>
+      <p id={id}>
+        <strong>Domande</strong>{' '}
+        <span className="muted">
+          (le risposte sono una dichiarazione dell’azienda: dicono se la regola si applica, non che
+          l’azienda è in regola)
+        </span>
+      </p>
+      {!canWork ? (
+        <ul className="plain">
+          {item.questions
+            .filter((q) => q.shown)
+            .map((q) => (
+              <li key={q.id}>
+                {q.text}: <strong>{q.answerText ?? 'senza risposta'}</strong>
+              </li>
+            ))}
+        </ul>
+      ) : (
+        <form
+          className="form"
+          aria-label={`Domande di ${item.ruleCode}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const answers: Record<string, PacAnswer | null> = {};
+            for (const q of changed) answers[q.id] = answerOf(q, draft[q.id] ?? '') ?? null;
+            save.mutate(answers);
+          }}
+        >
+          {item.questions
+            .filter((q) => shown.has(q.id))
+            .map((q) => {
+              const field = `${id}-${q.id}`;
+              const set = (v: string) => setDraft((d) => ({ ...d, [q.id]: v }));
+              return (
+                <div key={q.id}>
+                  <label htmlFor={field}>
+                    {q.text}
+                    {q.type === 'number' && q.unit ? ` (${q.unit})` : ''}
+                  </label>
+                  {q.type === 'number' ? (
+                    <input
+                      id={field}
+                      inputMode="decimal"
+                      value={draft[q.id] ?? ''}
+                      onChange={(e) => set(e.target.value)}
+                    />
+                  ) : (
+                    <select
+                      id={field}
+                      value={draft[q.id] ?? ''}
+                      onChange={(e) => set(e.target.value)}
+                    >
+                      <option value="">Senza risposta</option>
+                      {q.type === 'boolean' ? (
+                        <>
+                          <option value="true">Sì</option>
+                          <option value="false">No</option>
+                        </>
+                      ) : (
+                        q.options.map((o) => (
+                          <option key={o} value={o}>
+                            {o}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  )}
+                </div>
+              );
+            })}
+          {invalid && <p role="alert">Scrivi un numero valido.</p>}
+          <span className="actions">
+            <button
+              type="submit"
+              className="secondary"
+              disabled={changed.length === 0 || invalid || save.isPending}
+            >
+              Salva le risposte
+            </button>
+          </span>
+          {save.isError && <Problem error={save.error} />}
+        </form>
+      )}
+    </section>
+  );
+}
 const MARK = (v: boolean | null) => (v === true ? '✓' : v === false ? '✗' : '?');
 
 function ChecklistCard({
@@ -446,13 +612,14 @@ function ChecklistCard({
     item.effective === 'TO_VERIFY' ? 'warn' : item.effective === 'NOT_APPLICABLE' ? 'muted' : '';
   return (
     <article className="card" aria-labelledby={id}>
-      <h4 id={id}>
-        {item.ruleCode} · {item.title}{' '}
+      <h5 id={id}>
+        {item.ruleCode} · {item.title}
+        {item.reference ? ` (${item.reference})` : ''}{' '}
         <span className={`badge ${badge}`}>{item.effectiveLabel}</span>{' '}
         {item.effective !== 'NOT_APPLICABLE' && (
           <span className={`badge ${item.status === 'TO_DO' ? '' : 'ok'}`}>{item.statusLabel}</span>
         )}
-      </h4>
+      </h5>
       {item.change && (
         <p role="status">
           ⚠️{' '}
@@ -500,6 +667,7 @@ function ChecklistCard({
         </ul>
         {item.missing.length > 0 && <p>Dati mancanti: {item.missing.join(', ')}</p>}
       </details>
+      {item.questions.length > 0 && <Questions apiBase={apiBase} item={item} canWork={canWork} />}
       {item.decision && (
         <p>
           Decisione: «{item.effectiveLabel}» – {item.decision.reason}
@@ -524,6 +692,12 @@ function ChecklistCard({
             {item.evidence.map((e) => (
               <li key={e.label}>
                 {e.state === 'PRESENT' ? '✅' : e.state === 'TO_VERIFY' ? '🕓' : '⬜'} {e.label}
+                {e.critical && (
+                  <>
+                    {' '}
+                    <span className="badge warn">critica</span>
+                  </>
+                )}
                 {!e.required && ' (non più richiesta)'}
                 {e.state === 'TO_VERIFY' && ' – documento ancora da verificare'}
                 {e.documents.map((d) => (

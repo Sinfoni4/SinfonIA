@@ -1,3 +1,4 @@
+import { ApiError, describeError } from './client';
 import { hectares } from './land';
 
 /** Fase 5A: the CAP campaigns of a company, as the API returns them. */
@@ -173,6 +174,8 @@ export const PAC_CHECKLIST_STATUS_LABELS: Record<PacChecklistStatus, string> = {
 
 export type ChecklistEvidence = {
   label: string;
+  /** Fase 5D-1: without it (verified) the campaign cannot be «pronta». */
+  critical: boolean;
   required: boolean;
   state: 'MISSING' | 'TO_VERIFY' | 'PRESENT';
   documents: Array<{
@@ -184,11 +187,60 @@ export type ChecklistEvidence = {
   }>;
 };
 
+/** Fase 5D-1: what a rule is about. */
+export type PacRuleScope =
+  | 'CONDITIONALITY'
+  | 'SOCIAL_CONDITIONALITY'
+  | 'ECOSCHEME'
+  | 'RURAL_COMMITMENT'
+  | 'APPLICATION'
+  | 'OTHER_OBLIGATION';
+
+export const PAC_RULE_SCOPE_LABELS: Record<PacRuleScope, string> = {
+  CONDITIONALITY: 'Condizionalità (CGO e BCAA)',
+  SOCIAL_CONDITIONALITY: 'Condizionalità sociale',
+  ECOSCHEME: 'Ecoschema',
+  RURAL_COMMITMENT: 'Impegno di sviluppo rurale',
+  APPLICATION: 'Adempimento della domanda',
+  OTHER_OBLIGATION: 'Altro obbligo (non PAC)',
+};
+export const PAC_RULE_SCOPES = Object.keys(PAC_RULE_SCOPE_LABELS) as PacRuleScope[];
+
+export type PacQuestionType = 'boolean' | 'number' | 'choice';
+export type PacAnswer = boolean | number | string;
+
+export const PAC_QUESTION_TYPE_LABELS: Record<PacQuestionType, string> = {
+  boolean: 'Sì / no',
+  number: 'Numero',
+  choice: 'Scelta da un elenco',
+};
+
+export type PacQuestion = {
+  id: string;
+  text: string;
+  type: PacQuestionType;
+  unit: string | null;
+  options: string[];
+  showIf: { question: string; equals: PacAnswer } | null;
+};
+
+export type ChecklistQuestion = PacQuestion & {
+  shown: boolean;
+  answer: PacAnswer | null;
+  answerText: string | null;
+};
+
+export type PacBlocker = { itemId: string; ruleCode: string; title: string; evidence: string[] };
+
 export type ChecklistItem = {
   id: string;
   ruleCode: string;
   ruleVersion: number;
   title: string;
+  scope: PacRuleScope;
+  scopeLabel: string;
+  reference: string | null;
+  questions: ChecklistQuestion[];
   summary: string | null;
   sources: Array<{ url: string | null; reference: string | null; publishedOn: string | null }>;
   certainty: 'CONFIRMED' | 'PROBABLE' | 'TO_VERIFY';
@@ -232,6 +284,7 @@ export type Checklist = {
   evaluatedOn: string;
   items: ChecklistItem[];
   counts: { applies: number; toVerify: number; notApplicable: number; open: number };
+  blocking: PacBlocker[];
   events: ChecklistEvent[];
 };
 
@@ -262,6 +315,10 @@ export function describeChecklistEvent(e: ChecklistEvent): string {
       return `${rule}: tolto un documento da «${e.fromValue ?? ''}»`;
     case 'NOTIFIED':
       return 'Avvisati gli amministratori del cambio delle regole';
+    case 'ANSWERED':
+      return `${rule}: risposta a «${e.reason ?? ''}» ${e.toValue ? `«${e.toValue}»` : 'tolta'}${
+        e.fromValue ? ` (prima «${e.fromValue}»)` : ''
+      }`;
     default:
       return `${rule} ${e.kind}`;
   }
@@ -273,4 +330,31 @@ export function yearsText(i: { fromYear: number | null; toYear: number | null })
   if (i.fromYear) return `dal ${i.fromYear}`;
   if (i.toYear) return `fino al ${i.toYear}`;
   return 'tutte le campagne';
+}
+
+/** Fase 5D-1: the questions asked, given the answers (as the server decides it). */
+export function shownQuestionIds(
+  questions: readonly PacQuestion[],
+  answers: Record<string, PacAnswer | null | undefined>,
+): Set<string> {
+  const shown = new Set<string>();
+  for (const q of questions) {
+    if (
+      !q.showIf ||
+      (shown.has(q.showIf.question) && answers[q.showIf.question] === q.showIf.equals)
+    ) {
+      shown.add(q.id);
+    }
+  }
+  return shown;
+}
+
+/**
+ * The errors of the CAP pages: the server explains its own refusals in Italian (a campaign that
+ * cannot be «pronta», a version that cannot be published…), so they are shown as they are.
+ */
+export function describePacError(err: unknown): string {
+  return err instanceof ApiError && err.code.startsWith('PAC_') && err.message
+    ? err.message
+    : describeError(err);
 }

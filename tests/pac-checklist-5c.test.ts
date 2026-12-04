@@ -325,7 +325,13 @@ describe.runIf(Boolean(DATABASE_URL))('CAP checklist of Fase 5C with PostgreSQL'
       change: null,
     });
     expect(vine.evidence).toEqual([
-      { label: 'Fascicolo aziendale aggiornato', required: true, state: 'MISSING', documents: [] },
+      {
+        label: 'Fascicolo aziendale aggiornato',
+        critical: false,
+        required: true,
+        state: 'MISSING',
+        documents: [],
+      },
     ]);
     // No plots: the area is not known, so «da verificare», never «non si applica».
     expect(land).toMatchObject({

@@ -245,6 +245,7 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'PAC_CHECKLIST_STATUS_CHANGED',
       'PAC_CHECKLIST_EVIDENCE_LINKED',
       'PAC_CHECKLIST_EVIDENCE_UNLINKED',
+      'PAC_CHECKLIST_ANSWERED',
     ],
   },
   // Fase 2D: communications of networks to their companies.
@@ -616,6 +617,8 @@ export function describeEvent(event: AuditEvent): string {
       return `Checklist PAC, ${String(d.rule ?? '')}: collegato un documento${via}`;
     case 'PAC_CHECKLIST_EVIDENCE_UNLINKED':
       return `Checklist PAC, ${String(d.rule ?? '')}: tolto un documento${via}`;
+    case 'PAC_CHECKLIST_ANSWERED':
+      return `Checklist PAC, ${String(d.rule ?? '')}: risposta alle domande${via}`;
     case 'CROP_PLAN_APPROVED':
       return `Piano colturale ${String(d.campaign ?? '')}: approvata la versione ${String(d.version ?? '')}`;
     case 'LAND_TENURE_CREATED':
