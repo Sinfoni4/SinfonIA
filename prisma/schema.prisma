@@ -566,6 +566,8 @@ enum OrganizationType {
   OTHER
   /// G6: behaves like a company until it gets functions of its own.
   COOPERATIVE
+  /// Fase 6A-1: a centro di assistenza agricola; it works on companies only through their delegations.
+  CAA
 }
 
 enum OrganizationStatus {

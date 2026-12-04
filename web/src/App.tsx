@@ -5,6 +5,7 @@ import { MiniApp } from './miniapp/MiniApp';
 import { ActivityPage, AssistantUsagePage } from './pages/ActivityPage';
 import { ArchivePage, DelegatedArchivePage } from './pages/ArchivePage';
 import { AssistancePage } from './pages/AssistancePage';
+import { AssistedPage } from './pages/AssistedPage';
 import { BoardPage } from './pages/BoardPage';
 import { ChooseOrganizationPage } from './pages/ChooseOrganizationPage';
 import {
@@ -82,6 +83,7 @@ export function App() {
         <Route path="comunicazioni/inviate/:id" element={<SentCommunicationPage me={me} />} />
         <Route path="comunicazioni/:id" element={<ReceivedCommunicationPage me={me} />} />
         <Route path="deleghe" element={<DelegationsPage me={me} />} />
+        <Route path="aziende-assistite" element={<AssistedPage />} />
         <Route path="deleghe/:grantId" element={<DelegatedPracticesPage />} />
         <Route path="deleghe/:grantId/profilo" element={<DelegatedProfilePage />} />
         <Route path="deleghe/:grantId/moduli" element={<DelegatedModuleCatalogPage />} />

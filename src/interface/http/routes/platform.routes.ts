@@ -81,6 +81,7 @@ const TYPES = [
   'TRADE_ASSOCIATION',
   'ASSOCIATION',
   'PROFESSIONAL_FIRM',
+  'CAA',
   'OTHER',
 ] as const;
 const STATUSES = ['ACTIVE', 'SUSPENDED', 'DEACTIVATED', 'PENDING_DELETION'] as const;

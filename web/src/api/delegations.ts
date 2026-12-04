@@ -125,3 +125,35 @@ export function endDateIn(months: number, today = new Date()): string {
 }
 
 export const DURATIONS = [1, 3, 6, 12] as const;
+
+/** Fase 6A-1: the organization behind a code, before delegating it. */
+export type GranteeOrganization = { orgId: string; name: string; type: OrganizationType };
+
+/** Fase 6A-1: a company the organization assists, with its CAP campaign of the year. */
+export type AssistedCompany = {
+  grantId: string;
+  orgId: string;
+  name: string;
+  validUntil: string;
+  daysLeft: number;
+  operations: GrantOperation[];
+  pac: boolean;
+  documents: boolean;
+  land: boolean;
+  profile: boolean;
+  registers: GrantRegister[];
+  /** The delegation covers the campaigns but the company has not turned them on. */
+  pacOff: boolean;
+  campaign: {
+    id: string;
+    year: number;
+    state: string;
+    stateLabel: string;
+    interventions: number;
+    area: number;
+    blockers: number;
+  } | null;
+};
+
+/** The register of the field book, proposed in a delegation to a CAA. */
+export const FIELD_BOOK = 'field_book';

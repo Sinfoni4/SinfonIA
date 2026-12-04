@@ -6,6 +6,7 @@ import {
   ChartColumn,
   CirclePlus,
   ClipboardList,
+  Contact,
   Download,
   FileSearch,
   FolderOpen,
@@ -119,6 +120,12 @@ function sections(me: Me): NavGroup[] {
           to: '/deleghe',
           label: 'Deleghe',
           icon: <Handshake aria-hidden />,
+        }),
+        // Fase 6A-1: a CAA works on the companies that delegated it.
+        ...item(current?.type === 'CAA' && on('delegations'), {
+          to: '/aziende-assistite',
+          label: 'Aziende assistite',
+          icon: <Contact aria-hidden />,
         }),
         ...item(isNetwork && staff && on('network_stats'), {
           to: '/rete/statistiche',

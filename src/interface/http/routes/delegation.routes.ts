@@ -4,6 +4,7 @@ import {
   auditDelegatedUse,
   DelegationError,
   delegatedPracticeOwner,
+  describeGrantee,
   issueGrant,
   listIssuedGrants,
   listReceivedGrants,
@@ -20,6 +21,7 @@ import {
   saveCompanyProfile,
 } from '../../../core/organization/company-profile.service.js';
 import { getModuleCatalog } from '../../../core/organization/module-catalog.service.js';
+import { listAssistedCompanies } from '../../../core/pac/pac-assisted.service.js';
 import { validateAttachment } from '../../../core/practice/attachment-validation.js';
 import {
   practiceChecklist,
@@ -75,6 +77,8 @@ const DateSchema = z
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   // The delegation lasts until the end of the chosen day, Italian time.
   .transform((d) => new Date(`${d}T23:59:59+01:00`));
+
+const GranteeParamsSchema = z.object({ orgId: z.string().uuid() });
 
 const IssueBodySchema = z
   .object({
@@ -159,6 +163,28 @@ export const delegationRoutes: FastifyPluginCallback<DelegationRoutesDeps> = (ap
       return sendError(reply, err);
     }
   });
+
+  // Fase 6A-1: the organization behind a code, before delegating it (name and type).
+  app.get(
+    '/grants/grantee/:orgId',
+    { config: { permission: 'grant.issue' } },
+    async (req, reply) => {
+      try {
+        const grant = requirePermission(req, 'grant.issue');
+        const { orgId } = GranteeParamsSchema.parse(req.params);
+        return reply.send(
+          ok(
+            await describeGrantee(deps.prisma, {
+              orgId,
+              grantorOrgId: grant.principal.tenantId,
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
 
   app.post('/grants', { config: { permission: 'grant.issue' } }, async (req, reply) => {
     try {
@@ -251,6 +277,23 @@ export const delegationRoutes: FastifyPluginCallback<DelegationRoutesDeps> = (ap
       return reply.send(
         ok(
           await listReceivedGrants(deps.prisma, {
+            userId: grant.principal.userId,
+            orgId: grant.principal.tenantId,
+          }),
+        ),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // Fase 6A-1: the companies the organization assists, with their CAP campaign of the year.
+  app.get('/grants/assisted', { config: { permission: 'grant.use' } }, async (req, reply) => {
+    try {
+      const grant = requirePermission(req, 'grant.use');
+      return reply.send(
+        ok(
+          await listAssistedCompanies(deps.prisma, {
             userId: grant.principal.userId,
             orgId: grant.principal.tenantId,
           }),
