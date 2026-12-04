@@ -84,6 +84,33 @@ describe('a PDF of sections (Fase 5D-2B)', () => {
     expect(text).toContain('piè di pagina');
     expect(text).toContain('V79');
   });
+
+  it('keeps a date, a code and an e-mail whole in a narrow column', async () => {
+    const long = 'testo lungo che va a capo '.repeat(12);
+    const content = await sectionsPdf({
+      title: 'Colonne',
+      cover: [],
+      footer: 'x',
+      sections: [
+        {
+          heading: 'Verifiche',
+          rows: [
+            ['Data', 'Voce', 'Versione', 'Note', 'Chi', 'Altro'],
+            ['21/11/2026', 'CGO2-497D49', '1', long, 'titolare-497d49@esempio.local', long],
+          ],
+        },
+      ],
+    });
+    const lines = (await pdfText(content)).split('\n');
+    for (const whole of [
+      '21/11/2026',
+      'CGO2-497D49',
+      'Versione',
+      'titolare-497d49@esempio.local',
+    ]) {
+      expect(lines).toContain(whole);
+    }
+  });
 });
 
 describe.runIf(Boolean(DATABASE_URL))(

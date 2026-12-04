@@ -293,6 +293,56 @@ export async function tableFileFromRows(input: {
 
 // --- Fase 5D-2B: a PDF of several sections (the dossier of a CAP campaign) ----------------------
 
+/** The widest word a column must hold whole (a date, a code, an e-mail), at most 150 pt. */
+const MAX_WORD_WIDTH = 150;
+
+/**
+ * Columns of a section: each at least as wide as its longest word (the header in bold too), so a
+ * date or a code is never broken; the room left goes to the columns with longer text, as wide as
+ * their content asks (up to 220 pt). Only when even the words do not fit are all scaled down.
+ */
+function sectionColumnWidths(
+  font: PDFFont,
+  bold: PDFFont,
+  header: Cell[],
+  data: Cell[][],
+  size: number,
+  usable: number,
+): number[] {
+  const columns = Math.max(1, header.length, ...data.map((r) => r.length));
+  const wordWidth = (f: PDFFont, text: string) =>
+    Math.max(0, ...text.split(/\s+/).map((w) => f.widthOfTextAtSize(w, size)));
+  const mins = Array.from({ length: columns }, (_, i) =>
+    Math.min(
+      MAX_WORD_WIDTH,
+      Math.max(
+        24,
+        wordWidth(bold, header[i] ?? '') + 8,
+        ...data.map((r) => wordWidth(font, r[i] ?? '') + 8),
+      ),
+    ),
+  );
+  const wants = mins.map((min, i) =>
+    Math.max(
+      min,
+      Math.min(
+        220,
+        Math.max(
+          font.widthOfTextAtSize(header[i] ?? '', size),
+          ...data.map((r) => font.widthOfTextAtSize(r[i] ?? '', size)),
+        ) + 8,
+      ),
+    ),
+  );
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const minSum = sum(mins);
+  const wantSum = sum(wants);
+  if (minSum >= usable) return mins.map((w) => (w * usable) / minSum);
+  if (wantSum <= usable) return wants.map((w) => (w * usable) / wantSum);
+  const share = (usable - minSum) / (wantSum - minSum);
+  return mins.map((min, i) => min + (wants[i] - min) * share);
+}
+
 /** A part of a PDF of sections: a heading, an optional note, and a table (header row first). */
 export type PdfSection = {
   heading: string;
@@ -348,7 +398,7 @@ export async function sectionsPdf(input: {
 
   for (const section of input.sections) {
     const [header = [], ...data] = section.rows.map((r) => r.map((c) => drawable(font, c)));
-    const widths = columnWidths(font, [header, ...data], size, usable);
+    const widths = sectionColumnWidths(font, bold, header, data, size, usable);
     const wrapRow = (cells: string[], f: PDFFont) =>
       widths.map((w, i) => wrapCell(f, cells[i] ?? '', size, w - 6));
     const rowHeight = (lines: string[][]) =>

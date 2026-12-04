@@ -17,6 +17,7 @@ import { getChecklist, PAC_CHECKLIST_STATUS_LABELS } from './pac-checklist.servi
 import {
   getControls,
   PAC_CHECK_OUTCOME_LABELS,
+  PAC_INSPECTION_OUTCOME_LABELS,
   PAC_NONCONFORMITY_STATE_LABELS,
 } from './pac-controls.service.js';
 import { PacError } from './pac-interventions.js';
@@ -108,11 +109,14 @@ const EVENT_LABELS: Record<string, string> = {
 const VALUE_LABELS: Record<string, string> = {
   ...PAC_OUTCOME_LABELS,
   ...PAC_CHECKLIST_STATUS_LABELS,
+  ...PAC_INSPECTION_OUTCOME_LABELS,
   ...PAC_CHECK_OUTCOME_LABELS,
   ...PAC_NONCONFORMITY_STATE_LABELS,
 };
-const valueOf = (v: string | null) =>
-  !v ? '' : (VALUE_LABELS[v] ?? (/^\d{4}-\d{2}-\d{2}$/.test(v) ? italianDate(v) : v));
+/** A text with its ISO dates (2026-11-28) written as in Italy (28/11/2026). */
+const withItalianDates = (text: string | null) =>
+  (text ?? '').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3/$2/$1');
+const valueOf = (v: string | null) => (v ? (VALUE_LABELS[v] ?? withItalianDates(v)) : '');
 
 type CitedDocument = {
   documentId: string;
@@ -380,7 +384,7 @@ export async function createDossier(
           EVENT_LABELS[e.kind] ?? e.kind,
           valueOf(e.fromValue),
           valueOf(e.toValue),
-          e.reason ?? '',
+          withItalianDates(e.reason),
         ]),
     ],
   });
