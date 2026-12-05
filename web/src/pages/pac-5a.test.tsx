@@ -196,7 +196,7 @@ describe('CAP campaigns (Fase 5A)', () => {
     const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Passa a «Consegnata»' });
     expect(save.disabled).toBe(true);
     await user.selectOptions(
-      await screen.findByLabelText('Ricevuta della consegna (dall’archivio)'),
+      await screen.findByLabelText('Ricevuta della consegna'),
       await screen.findByRole('option', { name: 'Ricevuta domanda PAC' }),
     );
     await user.click(save);

@@ -79,6 +79,7 @@ model Tenant {
   fieldBookProposals     FieldBookProposal[]
   pacInterventions       PacIntervention[]
   pacCampaigns           PacCampaign[]
+  pacPackages            PacPackage[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
   documents              CompanyDocument[]
@@ -833,6 +834,7 @@ model AccessGrant {
   granteeUser   User?                    @relation("GrantGranteeUser", fields: [granteeUserId], references: [id], onDelete: Cascade)
   granteeOrg    Tenant?                  @relation("GrantGranteeOrg", fields: [granteeOrgId], references: [id], onDelete: Cascade)
   beneficiaries AccessGrantBeneficiary[]
+  pacPackages   PacPackage[]
 
   @@index([grantorOrgId, status])
   @@index([status, validUntil])
@@ -1880,12 +1882,16 @@ model PacCampaign {
   /// The proof of the delivery: a document of the archive of the company.
   deliveryDocumentId String?          @map("delivery_document_id") @db.Uuid
   deliveredAt        DateTime?        @map("delivered_at")
+  /// Fase 5E-1: or the receipt of a delivery package.
+  deliveryPackageId  String?          @map("delivery_package_id") @db.Uuid
   createdBy          String?          @map("created_by") @db.Uuid
   createdAt          DateTime         @default(now()) @map("created_at")
   updatedAt          DateTime         @default(now()) @updatedAt @map("updated_at")
 
   org              Tenant                    @relation(fields: [orgId], references: [id], onDelete: Cascade)
   deliveryDocument CompanyDocument?          @relation(fields: [deliveryDocumentId], references: [id], onDelete: SetNull)
+  deliveryPackage  PacPackage?               @relation("PacCampaignDeliveryPackage", fields: [deliveryPackageId], references: [id], onDelete: SetNull)
+  packages         PacPackage[]              @relation("PacCampaignPackages")
   interventions    PacCampaignIntervention[]
   events           PacCampaignEvent[]
   checklist        PacChecklistItem[]
@@ -1896,6 +1902,54 @@ model PacCampaign {
 
   @@unique([orgId, year])
   @@map("pac_campaign")
+}
+
+/// Fase 5E-1: where a delivery package is: prepared, approved by an administrator of the company,
+/// received by the delegate (downloaded by an approved person), or withdrawn before that.
+enum PacPackageState {
+  PREPARED
+  APPROVED
+  RECEIVED
+  WITHDRAWN
+}
+
+/// Fase 5E-1: what a company delivers to whom it delegated its CAP campaign: the dossier and the
+/// files of the documents it cites, in a ZIP with a manifest, kept with its SHA-256.
+model PacPackage {
+  id             String          @id @default(uuid()) @db.Uuid
+  orgId          String          @map("org_id") @db.Uuid
+  campaignId     String          @map("campaign_id") @db.Uuid
+  /// The delegation it is for: who receives it.
+  grantId        String          @map("grant_id") @db.Uuid
+  recipientName  String          @map("recipient_name")
+  state          PacPackageState @default(PREPARED)
+  fileName       String          @map("file_name")
+  storagePath    String          @map("storage_path")
+  sha256         String
+  fileSize       Int             @map("file_size")
+  /// How many files of documents are in it, besides the dossier and the manifest.
+  files          Int
+  manifest       Json
+  preparedBy     String?         @map("prepared_by") @db.Uuid
+  byDelegation   Boolean         @default(false) @map("by_delegation")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  approvedBy     String?         @map("approved_by") @db.Uuid
+  approvedAt     DateTime?       @map("approved_at")
+  receivedBy     String?         @map("received_by") @db.Uuid
+  receivedAt     DateTime?       @map("received_at")
+  withdrawnBy    String?         @map("withdrawn_by") @db.Uuid
+  withdrawnAt    DateTime?       @map("withdrawn_at")
+  withdrawReason String?         @map("withdraw_reason")
+
+  org        Tenant        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  campaign   PacCampaign   @relation("PacCampaignPackages", fields: [campaignId], references: [id], onDelete: Cascade)
+  grant      AccessGrant   @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  deliveries PacCampaign[] @relation("PacCampaignDeliveryPackage")
+
+  @@index([campaignId, createdAt])
+  @@index([grantId, state])
+  @@index([orgId, sha256])
+  @@map("pac_package")
 }
 
 /// Fase 5A: whether an intervention is asked for in the campaign.
@@ -1959,6 +2013,8 @@ model PacCampaignEvent {
   toState      PacCampaignState  @map("to_state")
   reason       String?
   documentId   String?           @map("document_id") @db.Uuid
+  /// Fase 5E-1: the package whose receipt proves the delivery.
+  packageId    String?           @map("package_id") @db.Uuid
   changedBy    String?           @map("changed_by") @db.Uuid
   byDelegation Boolean           @default(false) @map("by_delegation")
   createdAt    DateTime          @default(now()) @map("created_at")

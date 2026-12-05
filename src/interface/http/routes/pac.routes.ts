@@ -70,16 +70,28 @@ import {
   interventionChoices,
   listPlatformInterventions,
   PAC_INTERVENTION_TYPES,
+  PacError,
   requirePac,
   updatePlatformIntervention,
   verifyPlatformInterventions,
 } from '../../../core/pac/pac-interventions.js';
+import {
+  approvePackage,
+  downloadPackage,
+  listPackages,
+  packageRecipients,
+  preparePackage,
+  withdrawPackage,
+} from '../../../core/pac/pac-package.service.js';
+import { NotFoundError } from '../../../data/errors/errors.js';
+import { defaultStorageService } from '../../../data/storage/storage.service.js';
 import { requirePermission, requirePlatform } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
 
 import { attachmentBodyLimit, readAttachmentUpload } from './attachment-upload.js';
 
+import type { StorageService } from '../../../data/storage/storage.service.js';
 import type {
   GrantOperation,
   PacCampaignState,
@@ -93,7 +105,12 @@ import type {
 } from '@prisma/client';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
-export type PacRoutesDeps = { prisma: PrismaClient; maxAttachmentBytes?: number };
+export type PacRoutesDeps = {
+  prisma: PrismaClient;
+  maxAttachmentBytes?: number;
+  /** Fase 5E-1: where the delivery packages are kept, with the files of the archive. */
+  storage?: StorageService;
+};
 
 /** The largest file to check against the dossiers, when the server does not say (as for registers). */
 const DEFAULT_MAX_BYTES = 10 * 1024 * 1024;
@@ -119,8 +136,11 @@ const StateBody = z
     to: z.enum(PAC_STATES as [PacCampaignState, ...PacCampaignState[]]),
     reason: z.string().max(2000).nullable().optional(),
     documentId: z.string().uuid().nullable().optional(),
+    packageId: z.string().uuid().nullable().optional(),
   })
   .strict();
+const PackageBody = z.object({ grantId: z.string().uuid().optional() }).strict();
+const PackageParams = z.object({ id: z.string().uuid(), packageId: z.string().uuid() });
 const RequestStatus = z.enum(PAC_REQUEST_STATUSES as [PacRequestStatus, ...PacRequestStatus[]]);
 const InterventionLineBody = z
   .object({
@@ -281,6 +301,7 @@ function reachOf(principal: Principal): PacReach {
  * Fase 5C: the checklist of a campaign from the published rules, brought in step when read.
  */
 export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done) => {
+  const storage = deps.storage ?? defaultStorageService;
   const own = async (req: FastifyRequest, write: boolean): Promise<Context> => {
     const grant = requirePermission(req, write ? 'pac_campaign.manage' : 'pac_campaign.read');
     // The campaign belongs to the whole company: changing it needs the organization-wide scope.
@@ -641,6 +662,72 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
       },
     );
 
+    // Fase 5E-1: the delivery packages of a campaign, and their file.
+    app.get(`${r.prefix}/campaigns/:id/packages`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        const grantId = c.actorOrgId ? GrantParams.parse(req.params).grantId : undefined;
+        return reply.send(
+          ok(
+            await listPackages(deps.prisma, c.orgId, r.idOf(req), {
+              people: !c.actorOrgId,
+              ...(grantId ? { grantId } : {}),
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/campaigns/:id/packages`, { config: r.config }, async (req, reply) => {
+      try {
+        // Preparing a package is an export: a delegation needs EXPORT, for itself only.
+        const c = await r.ctx(req, false, true);
+        const body = PackageBody.parse(req.body ?? {});
+        const grantId = c.actorOrgId ? GrantParams.parse(req.params).grantId : body.grantId;
+        if (!grantId) throw new PacError('Scegli a chi è destinato il pacchetto');
+        const id = r.idOf(req);
+        await syncCampaignChecklist(deps.prisma, c.orgId, id);
+        return reply
+          .status(201)
+          .send(ok(await preparePackage(deps.prisma, storage, c, id, grantId)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(
+      `${r.prefix}/campaigns/:id/packages/:packageId/download`,
+      { config: r.config },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, false, true);
+          const { packageId } = PackageParams.parse(req.params);
+          const delegation = c.actorOrgId
+            ? { grantId: GrantParams.parse(req.params).grantId }
+            : null;
+          const file = await downloadPackage(
+            deps.prisma,
+            storage,
+            c,
+            r.idOf(req),
+            packageId,
+            delegation,
+          );
+          return reply
+            .header('cache-control', 'no-store')
+            .header('x-content-type-options', 'nosniff')
+            .header('x-sha256', file.sha256)
+            .header('content-disposition', `attachment; filename="${file.fileName}"`)
+            .type('application/zip')
+            .send(file.content);
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+
     app.get(`${r.prefix}/campaigns/:id/controls`, { config: r.config }, async (req, reply) => {
       try {
         const c = await r.ctx(req, false);
@@ -774,6 +861,62 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
       }
     });
   }
+
+  // --- Fase 5E-1: what only the company does with its delivery packages -----------------------
+
+  // The delegations a package can be for.
+  app.get(
+    '/pac/campaigns/:id/package-recipients',
+    { config: { permission: 'pac_campaign.read' } },
+    async (req, reply) => {
+      try {
+        const c = await own(req, false);
+        const { id } = IdParams.parse(req.params);
+        const campaign = await deps.prisma.pacCampaign.findFirst({
+          where: { id, orgId: c.orgId },
+          select: { id: true },
+        });
+        if (!campaign) throw new NotFoundError('Campaign not found');
+        return reply.send(ok(await packageRecipients(deps.prisma, c.orgId)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // Only an administrator of the company approves what leaves it (who issues delegations).
+  app.post(
+    '/pac/campaigns/:id/packages/:packageId/approve',
+    { config: { permission: 'grant.issue' } },
+    async (req, reply) => {
+      try {
+        const grant = requirePermission(req, 'grant.issue');
+        if (grant.scope !== 'tenant') throw new PermissionDeniedError('grant.issue');
+        const c = await own(req, false);
+        const { id, packageId } = PackageParams.parse(req.params);
+        return reply.send(ok(await approvePackage(deps.prisma, c, id, packageId)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.post(
+    '/pac/campaigns/:id/packages/:packageId/withdraw',
+    { config: { permission: 'pac_campaign.manage' } },
+    async (req, reply) => {
+      try {
+        const c = await own(req, true);
+        const { id, packageId } = PackageParams.parse(req.params);
+        const body = ReasonBody.parse(req.body ?? {});
+        return reply.send(
+          ok(await withdrawPackage(deps.prisma, c, id, packageId, body.reason ?? null)),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
 
   done();
 };

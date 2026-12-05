@@ -22,7 +22,8 @@ import type { PacCampaignState, PacRequestStatus, Prisma, PrismaClient } from '@
  *   out) and on which surfaces of the plots, with the crop of each.
  * - Its state follows the work: bozza → raccolta dati → verifica → pronta → consegnata →
  *   da integrare → chiusa. Going back, «da integrare» and closing a draft need a reason; «consegnata»
- *   needs the proof of the delivery, a document of the archive. Every change of state is kept,
+ *   needs the proof of the delivery, a document of the archive or (Fase 5E-1) the receipt of a
+ *   delivery package. Every change of state is kept,
  *   never changed (a trigger and the privileges of the application role in the database too).
  * - The data change only while the campaign is being prepared (bozza, raccolta, verifica, da
  *   integrare): a ready or delivered campaign goes back to «verifica» first.
@@ -182,6 +183,8 @@ export type CampaignEventView = {
   toState: PacCampaignState;
   reason: string | null;
   documentId: string | null;
+  /** Fase 5E-1: the package whose receipt proved the delivery. */
+  packageId: string | null;
   changedBy: string | null;
   byDelegation: boolean;
   createdAt: Date;
@@ -193,6 +196,8 @@ export type CampaignView = CampaignSummary & {
   /** The states it may go to now, with whether a reason or a document is needed. */
   next: Array<{ state: PacCampaignState; label: string; reason: boolean; document: boolean }>;
   delivery: { id: string; title: string } | null;
+  /** Fase 5E-1: the delivery package whose receipt proves the delivery. */
+  deliveryPackage: { id: string; recipientName: string; receivedAt: Date | null } | null;
   /** The interventions of the campaign, with their surfaces. */
   lines: CampaignInterventionView[];
   checks: PacCheck[];
@@ -544,6 +549,7 @@ export async function getCampaign(
       },
       events: { orderBy: { createdAt: 'desc' } },
       deliveryDocument: { select: { id: true, title: true, visibility: true, archivedAt: true } },
+      deliveryPackage: { select: { id: true, recipientName: true, receivedAt: true } },
     },
   });
   if (!c) throw new NotFoundError('Campaign not found');
@@ -612,6 +618,7 @@ export async function getCampaign(
       document: s === 'DELIVERED',
     })),
     delivery,
+    deliveryPackage: c.deliveryPackage,
     lines,
     checks,
     events: c.events.map((e) => ({
@@ -620,6 +627,7 @@ export async function getCampaign(
       toState: e.toState,
       reason: e.reason,
       documentId: e.documentId,
+      packageId: e.packageId,
       changedBy: e.changedBy ? (people.get(e.changedBy) ?? null) : null,
       byDelegation: e.byDelegation,
       createdAt: e.createdAt,
@@ -691,7 +699,13 @@ export async function changeState(
   prisma: PrismaClient,
   actor: Actor,
   id: string,
-  input: { to: PacCampaignState; reason?: string | null; documentId?: string | null },
+  input: {
+    to: PacCampaignState;
+    reason?: string | null;
+    documentId?: string | null;
+    /** Fase 5E-1: or a delivery package of the campaign, received. */
+    packageId?: string | null;
+  },
   reach: PacReach,
 ): Promise<{ id: string; state: PacCampaignState }> {
   if (!PAC_STATES.includes(input.to)) throw new PacError('Stato non valido');
@@ -716,10 +730,24 @@ export async function changeState(
       }
     }
     let documentId: string | null = null;
+    let packageId: string | null = null;
     const data: Prisma.PacCampaignUpdateInput = { state: input.to };
-    if (input.to === 'DELIVERED') {
+    if (input.to === 'DELIVERED' && input.packageId) {
+      // Fase 5E-1: the receipt of a package delivered through SinfonIA.
+      const received = await tx.pacPackage.findFirst({
+        where: { id: input.packageId, orgId: actor.orgId, campaignId: id, state: 'RECEIVED' },
+        select: { id: true, receivedAt: true },
+      });
+      if (!received) throw new PacError('Pacchetto ricevuto non trovato in questa campagna');
+      packageId = received.id;
+      data.deliveryPackage = { connect: { id: received.id } };
+      data.deliveryDocument = { disconnect: true };
+      data.deliveredAt = received.receivedAt ?? new Date();
+    } else if (input.to === 'DELIVERED') {
       if (!input.documentId) {
-        throw new PacError('Per segnare la consegna scegli la ricevuta nell’archivio');
+        throw new PacError(
+          'Per segnare la consegna scegli la ricevuta nell’archivio, o un pacchetto ricevuto',
+        );
       }
       const where = documentWhere(reach.documents);
       const doc = where
@@ -731,6 +759,7 @@ export async function changeState(
       if (!doc) throw new PacError('Documento non trovato nell’archivio');
       documentId = doc.id;
       data.deliveryDocument = { connect: { id: doc.id } };
+      data.deliveryPackage = { disconnect: true };
       data.deliveredAt = new Date();
     }
     await tx.pacCampaign.update({ where: { id }, data });
@@ -742,6 +771,7 @@ export async function changeState(
         toState: input.to,
         reason,
         documentId,
+        packageId,
         changedBy: actor.userId,
         byDelegation: Boolean(actor.actorOrgId),
       },
@@ -752,6 +782,7 @@ export async function changeState(
       from: before.state,
       to: input.to,
       ...(documentId ? { documentId } : {}),
+      ...(packageId ? { packageId } : {}),
     });
     return { id, state: input.to };
   });

@@ -38,12 +38,38 @@ export const PAC_DOSSIER_FEATURE = 'pac_dossier';
 /** Most rows of all the tables of a dossier. */
 export const PAC_DOSSIER_MAX_ROWS = 5000;
 
+/** Fase 5E-1: a document the dossier cites, with the file of its current version. */
+export type DossierDocument = {
+  /** D1, D2… as in the dossier. */
+  ref: string;
+  documentId: string;
+  title: string;
+  verification: 'TO_REVIEW' | 'VERIFIED' | 'REJECTED';
+  archived: boolean;
+  citedIn: string[];
+  file: {
+    version: number;
+    fileName: string;
+    mimeType: string;
+    fileSize: number;
+    sha256: string;
+    storagePath: string;
+    uploadedBy: string | null;
+    uploadedAt: Date;
+  } | null;
+};
+
 export type DossierFile = {
   fileName: string;
   mimeType: string;
   content: Buffer;
   sha256: string;
   rows: number;
+  /** Fase 5E-1: the documents it cites that the person may see, and how many it cites reserved. */
+  documents: DossierDocument[];
+  reserved: number;
+  year: number;
+  companyName: string;
 };
 
 export type DossierRow = {
@@ -414,7 +440,17 @@ export async function createDossier(
   const visible = cited.visible;
   const files = await db.companyDocumentVersion.findMany({
     where: { orgId: actor.orgId, documentId: { in: visible.map((v) => v.doc.documentId) } },
-    select: { documentId: true, version: true, fileName: true, contentHash: true },
+    select: {
+      documentId: true,
+      version: true,
+      fileName: true,
+      mimeType: true,
+      fileSize: true,
+      contentHash: true,
+      storagePath: true,
+      uploadedBy: true,
+      createdAt: true,
+    },
   });
   const current = await db.companyDocument.findMany({
     where: { orgId: actor.orgId, id: { in: visible.map((v) => v.doc.documentId) } },
@@ -478,6 +514,15 @@ export async function createDossier(
           : ''
       }`,
       ...(delivery ? [`Prova della consegna: ${delivery}`] : []),
+      ...(!delivery && campaign.deliveryPackage
+        ? [
+            `Prova della consegna: pacchetto ricevuto da ${campaign.deliveryPackage.recipientName}${
+              campaign.deliveryPackage.receivedAt
+                ? ` il ${italianDateTime(campaign.deliveryPackage.receivedAt)}`
+                : ''
+            }`,
+          ]
+        : []),
       `Regole valutate il ${italianDate(checklist.evaluatedOn)} · Creato il ${createdAt} da ${who}`,
       'Estratto di SinfonIA: riporta quello che è registrato in SinfonIA al momento della creazione. Non è un attestato di conformità e non sostituisce i documenti ufficiali dell’organismo pagatore.',
       'L’impronta SHA-256 di questo file resta registrata in SinfonIA: «Verifica un file» nella pagina della campagna dice se un file è questo dossier, senza modifiche.',
@@ -514,7 +559,40 @@ export async function createDossier(
       ...(actor.actorOrgId ? { byDelegation: true } : {}),
     },
   });
-  return { fileName, mimeType: 'application/pdf', content, sha256, rows };
+  const documents: DossierDocument[] = visible.map(({ n, doc, where }) => {
+    const file = fileOf.get(doc.documentId);
+    return {
+      ref: `D${n}`,
+      documentId: doc.documentId,
+      title: doc.title ?? '',
+      verification: doc.verification,
+      archived: doc.archived,
+      citedIn: [...where],
+      file: file
+        ? {
+            version: file.version,
+            fileName: file.fileName,
+            mimeType: file.mimeType,
+            fileSize: file.fileSize,
+            sha256: file.contentHash,
+            storagePath: file.storagePath,
+            uploadedBy: file.uploadedBy,
+            uploadedAt: file.createdAt,
+          }
+        : null,
+    };
+  });
+  return {
+    fileName,
+    mimeType: 'application/pdf',
+    content,
+    sha256,
+    rows,
+    documents,
+    reserved: cited.reservedCount,
+    year: campaign.year,
+    companyName: tenant.name,
+  };
 }
 
 async function campaignOf(db: PrismaLike, orgId: string, campaignId: string) {
