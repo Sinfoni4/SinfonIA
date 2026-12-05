@@ -36,6 +36,7 @@ import { useSession } from '../session/session';
 import { CampaignControls, ItemReview, useArchive, useControls } from './PacControls';
 import { CampaignDossier } from './PacDossier';
 import { CampaignPackages, packagesKey } from './PacPackages';
+import { CampaignRequests } from './PacRequests';
 
 import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
@@ -294,6 +295,14 @@ function CampaignDetail({
             </p>
           )}
           <Checks campaign={c} />
+          <CampaignRequests
+            apiBase={apiBase}
+            campaignId={c.id}
+            canManage={canManage && c.state !== 'CLOSED'}
+            owner={owner}
+            documentsPath={documentsPath}
+            integrating={c.state === 'TO_INTEGRATE'}
+          />
           <Checklist
             apiBase={apiBase}
             documentsPath={documentsPath}

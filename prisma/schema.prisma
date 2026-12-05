@@ -80,6 +80,8 @@ model Tenant {
   pacInterventions       PacIntervention[]
   pacCampaigns           PacCampaign[]
   pacPackages            PacPackage[]
+  pacRequests            PacCampaignRequest[]
+  pacRequestAnswers      PacCampaignRequestAnswer[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
   documents              CompanyDocument[]
@@ -835,6 +837,7 @@ model AccessGrant {
   granteeOrg    Tenant?                  @relation("GrantGranteeOrg", fields: [granteeOrgId], references: [id], onDelete: Cascade)
   beneficiaries AccessGrantBeneficiary[]
   pacPackages   PacPackage[]
+  pacRequests   PacCampaignRequest[]
 
   @@index([grantorOrgId, status])
   @@index([status, validUntil])
@@ -1308,6 +1311,8 @@ model CompanyDocument {
   pacEvidence   PacChecklistEvidence[]
   /// Fase 5D-2A: the documents of verifications, controls and corrective actions.
   pacRecords    PacRecordDocument[]
+  /// Fase 5E-2: the answers to requests on CAP campaigns that give it.
+  pacRequestAnswers PacCampaignRequestAnswer[]
 
   @@index([orgId, archivedAt, createdAt])
   @@index([orgId, category])
@@ -1899,6 +1904,7 @@ model PacCampaign {
   checks           PacCheck[]
   inspections      PacInspection[]
   nonconformities  PacNonconformity[]
+  requests         PacCampaignRequest[]
 
   @@unique([orgId, year])
   @@map("pac_campaign")
@@ -1950,6 +1956,68 @@ model PacPackage {
   @@index([grantId, state])
   @@index([orgId, sha256])
   @@map("pac_package")
+}
+
+/// Fase 5E-2: where a request on a CAP campaign is: open, answered by the company, or closed by
+/// who opened it.
+enum PacCampaignRequestState {
+  OPEN
+  ANSWERED
+  CLOSED
+}
+
+/// Fase 5E-2: a request on a CAP campaign, from the delegate (a CAA) or from a person of the
+/// company, with a text, an item of the checklist and a date if wanted.
+model PacCampaignRequest {
+  id               String                  @id @default(uuid()) @db.Uuid
+  orgId            String                  @map("org_id") @db.Uuid
+  campaignId       String                  @map("campaign_id") @db.Uuid
+  itemId           String?                 @map("item_id") @db.Uuid
+  message          String
+  dueDate          DateTime?               @map("due_date") @db.Date
+  state            PacCampaignRequestState @default(OPEN)
+  openedBy         String?                 @map("opened_by") @db.Uuid
+  /// Where who opened it works, and hears the answers: the delegate's organization, or the company.
+  openerOrgId      String                  @map("opener_org_id") @db.Uuid
+  grantId          String?                 @map("grant_id") @db.Uuid
+  byDelegation     Boolean                 @default(false) @map("by_delegation")
+  answeredAt       DateTime?               @map("answered_at")
+  closedBy         String?                 @map("closed_by") @db.Uuid
+  closedAt         DateTime?               @map("closed_at")
+  closeNote        String?                 @map("close_note")
+  /// Reminders of the date: the day before, and on the day (one each per request).
+  remindedBeforeAt DateTime?               @map("reminded_before_at") @db.Timestamptz
+  remindedDueAt    DateTime?               @map("reminded_due_at") @db.Timestamptz
+  createdAt        DateTime                @default(now()) @map("created_at")
+  updatedAt        DateTime                @default(now()) @updatedAt @map("updated_at")
+
+  org      Tenant                     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  campaign PacCampaign                @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  item     PacChecklistItem?          @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  grant    AccessGrant?               @relation(fields: [grantId], references: [id], onDelete: SetNull)
+  answers  PacCampaignRequestAnswer[]
+
+  @@index([campaignId, createdAt])
+  @@index([orgId, state, dueDate])
+  @@map("pac_campaign_request")
+}
+
+/// Fase 5E-2: an answer of the company to a request: a document of the archive, a note, or both.
+model PacCampaignRequestAnswer {
+  id         String   @id @default(uuid()) @db.Uuid
+  orgId      String   @map("org_id") @db.Uuid
+  requestId  String   @map("request_id") @db.Uuid
+  documentId String?  @map("document_id") @db.Uuid
+  note       String?
+  answeredBy String?  @map("answered_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  org      Tenant             @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  request  PacCampaignRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  document CompanyDocument?   @relation(fields: [documentId], references: [id], onDelete: SetNull)
+
+  @@index([requestId, createdAt])
+  @@map("pac_campaign_request_answer")
 }
 
 /// Fase 5A: whether an intervention is asked for in the campaign.
@@ -2231,6 +2299,7 @@ model PacChecklistItem {
   checks      PacCheck[]
   inspections PacInspectionItem[]
   findings    PacNonconformity[]
+  requests    PacCampaignRequest[]
 
   @@unique([campaignId, ruleId])
   @@index([orgId])

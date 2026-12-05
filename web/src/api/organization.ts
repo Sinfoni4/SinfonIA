@@ -260,6 +260,13 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'PAC_RECORD_DOCUMENT_LINKED',
       'PAC_RECORD_DOCUMENT_UNLINKED',
       'PAC_DOSSIER_EXPORTED',
+      'PAC_PACKAGE_PREPARED',
+      'PAC_PACKAGE_APPROVED',
+      'PAC_PACKAGE_WITHDRAWN',
+      'PAC_PACKAGE_RECEIVED',
+      'PAC_REQUEST_OPENED',
+      'PAC_REQUEST_ANSWERED',
+      'PAC_REQUEST_CLOSED',
     ],
   },
   // Fase 2D: communications of networks to their companies.
@@ -643,6 +650,20 @@ export function describeEvent(event: AuditEvent): string {
       return `Campagna PAC: registrato un controllo${via}`;
     case 'PAC_INSPECTION_CHANGED':
       return `Campagna PAC: corretto un controllo${via}`;
+    case 'PAC_PACKAGE_PREPARED':
+      return `Campagna PAC: preparato un pacchetto per la consegna${via}`;
+    case 'PAC_PACKAGE_APPROVED':
+      return 'Campagna PAC: approvata la consegna di un pacchetto';
+    case 'PAC_PACKAGE_WITHDRAWN':
+      return 'Campagna PAC: ritirato un pacchetto';
+    case 'PAC_PACKAGE_RECEIVED':
+      return `Campagna PAC: ricevuto un pacchetto${via}`;
+    case 'PAC_REQUEST_OPENED':
+      return `Campagna PAC: aperta una richiesta${via}`;
+    case 'PAC_REQUEST_ANSWERED':
+      return 'Campagna PAC: risposta a una richiesta';
+    case 'PAC_REQUEST_CLOSED':
+      return `Campagna PAC: chiusa una richiesta${via}`;
     case 'PAC_NONCONFORMITY_OPENED':
       return `Campagna PAC: aperta una non conformità${via}`;
     case 'PAC_NONCONFORMITY_RESOLVED':

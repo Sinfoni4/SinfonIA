@@ -140,7 +140,9 @@ export type PacCheck =
   /** Fase 5D-2A: non-conformities not resolved nor closed (never blocking). */
   | { code: 'NONCONFORMITY_OPEN'; count: number }
   /** Fase 5D-2A: corrective actions not done after their date. */
-  | { code: 'ACTION_LATE'; count: number };
+  | { code: 'ACTION_LATE'; count: number }
+  /** Fase 5E-2: requests on the campaign still waiting for the company (never blocking). */
+  | { code: 'REQUEST_OPEN'; count: number };
 
 export type CampaignSummary = {
   id: string;
@@ -554,32 +556,38 @@ export async function getCampaign(
   });
   if (!c) throw new NotFoundError('Campaign not found');
 
-  const [checks, practices, people, checklist, findings, lateActions] = await Promise.all([
-    campaignChecks(db, orgId, c, c.interventions),
-    reach.practices ? practicesOf(db, orgId, c.year) : Promise.resolve(null),
-    (async () => {
-      const ids = [...new Set(c.events.map((e) => e.changedBy).filter((x): x is string => !!x))];
-      const users = ids.length
-        ? await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, email: true } })
-        : [];
-      return new Map(users.map((u) => [u.id, personLabel(u)]));
-    })(),
-    db.pacChecklistItem.findMany({
-      where: { campaignId: c.id, orgId, removedAt: null },
-      select: { outcome: true, decision: true, status: true },
-    }),
-    db.pacNonconformity.count({
-      where: { campaignId: c.id, orgId, state: { in: ['OPEN', 'IN_PROGRESS'] } },
-    }),
-    db.pacCorrectiveAction.count({
-      where: {
-        orgId,
-        status: 'TO_DO',
-        dueDate: { lt: today() },
-        nonconformity: { campaignId: c.id, state: { in: ['OPEN', 'IN_PROGRESS'] } },
-      },
-    }),
-  ]);
+  const [checks, practices, people, checklist, findings, lateActions, requests] = await Promise.all(
+    [
+      campaignChecks(db, orgId, c, c.interventions),
+      reach.practices ? practicesOf(db, orgId, c.year) : Promise.resolve(null),
+      (async () => {
+        const ids = [...new Set(c.events.map((e) => e.changedBy).filter((x): x is string => !!x))];
+        const users = ids.length
+          ? await db.user.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, email: true },
+            })
+          : [];
+        return new Map(users.map((u) => [u.id, personLabel(u)]));
+      })(),
+      db.pacChecklistItem.findMany({
+        where: { campaignId: c.id, orgId, removedAt: null },
+        select: { outcome: true, decision: true, status: true },
+      }),
+      db.pacNonconformity.count({
+        where: { campaignId: c.id, orgId, state: { in: ['OPEN', 'IN_PROGRESS'] } },
+      }),
+      db.pacCorrectiveAction.count({
+        where: {
+          orgId,
+          status: 'TO_DO',
+          dueDate: { lt: today() },
+          nonconformity: { campaignId: c.id, state: { in: ['OPEN', 'IN_PROGRESS'] } },
+        },
+      }),
+      db.pacCampaignRequest.count({ where: { campaignId: c.id, orgId, state: 'OPEN' } }),
+    ],
+  );
   // Fase 5C: what the checklist still asks, never blocking.
   const effective = checklist.map((i) => ({ ...i, outcome: i.decision ?? i.outcome }));
   const open = effective.filter((i) => i.outcome === 'APPLIES' && i.status === 'TO_DO').length;
@@ -591,6 +599,8 @@ export async function getCampaign(
   // Fase 5D-2A: what is not in order yet, never blocking.
   if (findings > 0) checks.push({ code: 'NONCONFORMITY_OPEN', count: findings });
   if (lateActions > 0) checks.push({ code: 'ACTION_LATE', count: lateActions });
+  // Fase 5E-2: what was asked and not answered yet.
+  if (requests > 0) checks.push({ code: 'REQUEST_OPEN', count: requests });
 
   // The proof of the delivery is shown only to who may see that document in the archive.
   const doc = c.deliveryDocument;

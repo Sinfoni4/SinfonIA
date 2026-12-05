@@ -83,6 +83,12 @@ import {
   preparePackage,
   withdrawPackage,
 } from '../../../core/pac/pac-package.service.js';
+import {
+  answerRequest,
+  closeRequest,
+  listRequests,
+  openRequest,
+} from '../../../core/pac/pac-request.service.js';
 import { NotFoundError } from '../../../data/errors/errors.js';
 import { defaultStorageService } from '../../../data/storage/storage.service.js';
 import { requirePermission, requirePlatform } from '../auth/guards.js';
@@ -260,6 +266,18 @@ const ActionBody = z
   .strict();
 const DoneBody = z.object({ doneOn: Day, note: Text, documentIds: DocumentIds }).strict();
 const DocumentBody = z.object({ documentId: z.string().uuid() }).strict();
+
+// Fase 5E-2: requests on a campaign.
+const RequestBody = z
+  .object({
+    message: z.string().max(2000),
+    itemId: z.string().uuid().nullable().optional(),
+    dueDate: Day.nullable().optional(),
+  })
+  .strict();
+const AnswerBody = z
+  .object({ documentId: z.string().uuid().nullable().optional(), note: Text })
+  .strict();
 
 function sendError(reply: FastifyReply, err: unknown) {
   const mapped = mapErrorToHttp(err);
@@ -830,6 +848,55 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
       unlinkRecordDocument(deps.prisma, c, id),
     );
 
+    // Fase 5E-2: the requests on a campaign; only who opened one closes it.
+    app.get(`${r.prefix}/campaigns/:id/requests`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        return reply.send(
+          ok(
+            await listRequests(deps.prisma, c.orgId, r.idOf(req), {
+              userId: c.userId,
+              orgId: c.actorOrgId ?? c.orgId,
+              reach: c.reach,
+              people: !c.actorOrgId,
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(
+      `${r.prefix}/campaigns/:id/requests`,
+      { config: r.configWrite },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          const body = RequestBody.parse(req.body);
+          const grantId = c.actorOrgId ? GrantParams.parse(req.params).grantId : undefined;
+          return reply
+            .status(201)
+            .send(
+              ok(
+                await openRequest(
+                  deps.prisma,
+                  { ...c, ...(grantId ? { grantId } : {}) },
+                  r.idOf(req),
+                  body,
+                ),
+              ),
+            );
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+
+    write('post', '/campaign-requests/:id/close', NoteBody, (c, id, body) =>
+      closeRequest(deps.prisma, c, id, body),
+    );
+
     // The plots in use, to choose the surfaces from (a delegate may not have the land).
     app.get(`${r.prefix}/plots`, { config: r.config }, async (req, reply) => {
       try {
@@ -912,6 +979,23 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
         return reply.send(
           ok(await withdrawPackage(deps.prisma, c, id, packageId, body.reason ?? null)),
         );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // --- Fase 5E-2: the company answers the requests on its campaigns ----------------------------
+
+  app.post(
+    '/pac/campaign-requests/:id/answers',
+    { config: { permission: 'pac_campaign.manage' } },
+    async (req, reply) => {
+      try {
+        const c = await own(req, true);
+        const { id } = IdParams.parse(req.params);
+        const body = AnswerBody.parse(req.body);
+        return reply.status(201).send(ok(await answerRequest(deps.prisma, c, id, body, c.reach)));
       } catch (err: unknown) {
         return sendError(reply, err);
       }

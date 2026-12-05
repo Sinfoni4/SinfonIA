@@ -59,6 +59,11 @@ import { ComplianceReminderHandler } from './core/outbox/compliance-reminder.han
 import { DocumentOcrHandler } from './core/outbox/document-ocr.handler.js';
 import { OutboxDispatcher } from './core/outbox/outbox.dispatcher.js';
 import { PacChecklistChangedHandler } from './core/outbox/pac-checklist.handler.js';
+import {
+  PacRequestAnsweredHandler,
+  PacRequestDueHandler,
+  PacRequestOpenedHandler,
+} from './core/outbox/pac-request.handler.js';
 import { PracticeExportHandler } from './core/outbox/practice-export.handler.js';
 import {
   AttachmentRejectedHandler,
@@ -564,6 +569,22 @@ async function main() {
         prisma,
         outboxChannels,
         config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app/campagne-pac` : undefined,
+      ),
+      // Fase 5E-2: the requests on a CAP campaign, their dates and the answers.
+      new PacRequestOpenedHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app/campagne-pac` : undefined,
+      ),
+      new PacRequestDueHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app/campagne-pac` : undefined,
+      ),
+      new PacRequestAnsweredHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,
       ),
       // Fase 2D: communications of networks to their companies, and the answers.
       new CommunicationSentHandler(

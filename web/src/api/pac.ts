@@ -84,7 +84,8 @@ export type PacCheck =
   | { code: 'CHECKLIST_OPEN'; count: number }
   | { code: 'CHECKLIST_TO_VERIFY'; count: number }
   | { code: 'NONCONFORMITY_OPEN'; count: number }
-  | { code: 'ACTION_LATE'; count: number };
+  | { code: 'ACTION_LATE'; count: number }
+  | { code: 'REQUEST_OPEN'; count: number };
 
 export type CampaignEvent = {
   id: string;
@@ -166,6 +167,10 @@ export function describePacCheck(c: PacCheck): string {
       return c.count === 1
         ? 'Un’azione correttiva è in ritardo'
         : `${c.count} azioni correttive sono in ritardo`;
+    case 'REQUEST_OPEN':
+      return c.count === 1
+        ? 'Una richiesta aspetta la risposta dell’azienda'
+        : `${c.count} richieste aspettano la risposta dell’azienda`;
   }
 }
 
@@ -465,6 +470,37 @@ export type PacPackage = {
   receivedBy: string | null;
   withdrawnAt: string | null;
   withdrawReason: string | null;
+};
+
+// --- Fase 5E-2: requests on a campaign ------------------------------------------------------------
+
+export type PacRequestState = 'OPEN' | 'ANSWERED' | 'CLOSED';
+
+/** A request on a campaign, from the delegate (a CAA) or from a person of the company. */
+export type PacRequest = {
+  id: string;
+  message: string;
+  item: { id: string; ruleCode: string; title: string } | null;
+  dueDate: string | null;
+  state: PacRequestState;
+  stateLabel: string;
+  /** The delegate's name, or the person of the company (not shown to a delegate). */
+  openedBy: string | null;
+  byDelegation: boolean;
+  openedByUs: boolean;
+  canClose: boolean;
+  createdAt: string;
+  answeredAt: string | null;
+  closedAt: string | null;
+  closeNote: string | null;
+  answers: Array<{
+    id: string;
+    /** title null: a document the person may not see. */
+    document: { id: string; title: string | null } | null;
+    note: string | null;
+    answeredBy: string | null;
+    createdAt: string;
+  }>;
 };
 
 /** A delegation a package can be for. */
