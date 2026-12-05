@@ -36,7 +36,7 @@ export function romeClock(now: Date): { day: string; hour: number; minute: numbe
 }
 
 /** Minutes Rome is ahead of UTC at `instant` (60 in winter, 120 in summer). */
-function romeOffsetMinutes(instant: Date): number {
+export function romeOffsetMinutes(instant: Date): number {
   const { day, hour, minute } = romeClock(instant);
   const [y, m, d] = day.split('-').map(Number);
   const asUtc = Date.UTC(y, m - 1, d, hour, minute);

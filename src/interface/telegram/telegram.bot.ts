@@ -5,6 +5,7 @@ import {
   ConversationService,
   MENU_BUTTONS,
   TELEGRAM_COMPRESSED_PHOTO_TIP,
+  TELEGRAM_PHOTO_METADATA_TIP,
   VOICE_NOT_SUPPORTED,
 } from '../conversation/conversation.service.js';
 
@@ -148,6 +149,7 @@ export function attachMessageHandler(bot: TelegramClient, deps: BotDeps): void {
     identity: deps.identity ?? createTelegramIdentityProvider(deps.prisma),
     maxDownloadBytes: TELEGRAM_DOWNLOAD_LIMIT_BYTES,
     compressedPhotoTip: TELEGRAM_COMPRESSED_PHOTO_TIP,
+    photoMetadataTip: TELEGRAM_PHOTO_METADATA_TIP,
     reviewUrl: deps.reviewUrl,
     miniAppUrl: deps.miniAppUrl,
     downloadRef: download,

@@ -48,6 +48,8 @@ import {
   requireLand,
   updateParcel,
   updatePlot,
+  getPhotoDistance,
+  setPhotoDistance,
 } from '../../../core/land/land.service.js';
 import { PLOT_KEY, SectorRecordService } from '../../../core/sector/sector-records.service.js';
 import { requirePermission, requirePrincipal } from '../auth/guards.js';
@@ -84,8 +86,14 @@ const ParcelBody = z
   })
   .strict();
 const PlotBody = z
-  .object({ name: z.string().max(200), notes: z.string().max(2000).nullable().optional() })
+  .object({
+    name: z.string().max(200),
+    notes: z.string().max(2000).nullable().optional(),
+    // Fase 5F-1: null removes the reference point; left out, it stays as it is.
+    reference: z.object({ lat: z.number(), lon: z.number() }).strict().nullable().optional(),
+  })
   .strict();
+const PhotoDistanceBody = z.object({ metres: z.number().int() }).strict();
 const LinkBody = z
   .object({
     parcelId: z.string().uuid(),
@@ -317,6 +325,25 @@ export const landRoutes: FastifyPluginCallback<LandRoutesDeps> = (app, deps, don
         const c = await r.ctx(req, true);
         const body = PlotBody.parse(req.body);
         return reply.send(ok(await updatePlot(deps.prisma, c, r.idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/photo-distance`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        return reply.send(ok(await getPhotoDistance(deps.prisma, c.orgId)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.put(`${r.prefix}/photo-distance`, { config: r.configWrite }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, true);
+        const body = PhotoDistanceBody.parse(req.body);
+        return reply.send(ok(await setPhotoDistance(deps.prisma, c, body.metres)));
       } catch (err: unknown) {
         return sendError(reply, err);
       }

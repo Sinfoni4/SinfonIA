@@ -30,10 +30,30 @@ export type Plot = {
   id: string;
   name: string;
   notes: string | null;
+  /** Fase 5F-1: the point a photo is measured from (WGS84 degrees). */
+  reference: { lat: number; lon: number } | null;
   area: number;
   links: PlotLink[];
   archivedAt: string | null;
 };
+
+/**
+ * Fase 5F-1: a coordinate as people write it, «45.9505» or «45,9505», within its range; a message
+ * when it is not one.
+ */
+export function parseCoordinate(value: string, max: 90 | 180): number | string {
+  const clean = value.trim().replace(',', '.');
+  const n = Number(clean);
+  if (!clean || !Number.isFinite(n)) return 'Scrivi un numero in gradi, es. 45.9505';
+  if (Math.abs(n) > max) return `Il valore va da -${max} a ${max}`;
+  return n;
+}
+
+/** «45.9505, 13.4705» pasted from a map: the two values, or null. */
+export function splitCoordinates(value: string): { lat: string; lon: string } | null {
+  const m = value.trim().match(/^(-?\d+(?:\.\d+)?)\s*[,;]\s*(-?\d+(?:\.\d+)?)$/);
+  return m ? { lat: m[1], lon: m[2] } : null;
+}
 
 export type LandAnomaly =
   | { kind: 'DUPLICATE_PARCEL'; label: string; parcelIds: string[] }

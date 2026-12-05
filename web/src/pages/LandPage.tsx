@@ -16,6 +16,8 @@ import {
   TENURE_STATE_LABELS,
   tenureSummary,
   toShare,
+  parseCoordinate,
+  splitCoordinates,
   toSquareMetres,
   summarySource,
   type AreaSummary,
@@ -1335,6 +1337,7 @@ function Plots({ apiBase, canManage }: { apiBase: string; canManage: boolean }) 
         Mostra anche i collegamenti chiusi
       </label>
       {plots.isError && <Problem error={plots.error} />}
+      <PhotoDistance apiBase={apiBase} canManage={canManage} />
       {plots.data && rows.length === 0 && <p className="muted">Nessun appezzamento.</p>}
       <ul className="review-list">
         {rows.map((p) => (
@@ -1428,6 +1431,7 @@ function PlotCard({
       <p>
         <strong>{plot.name}</strong> <span className="muted">· {hectares(plot.area)} oggi</span>
       </p>
+      <PlotReference plot={plot} apiBase={apiBase} canManage={canManage} />
       {plot.links.length === 0 ? (
         <p className="muted">Nessuna particella collegata.</p>
       ) : (
@@ -1540,6 +1544,191 @@ function PlotCard({
         </form>
       )}
     </li>
+  );
+}
+
+/**
+ * Fase 5F-1: the distance beyond which a photo of the archive is «lontana dall'appezzamento», for
+ * the whole company.
+ */
+function PhotoDistance({ apiBase, canManage }: { apiBase: string; canManage: boolean }) {
+  const { api } = useSession();
+  const queryClient = useQueryClient();
+  const current = useLand<{ metres: number }>(apiBase, '/photo-distance');
+  const [value, setValue] = useState('');
+  const save = useMutation({
+    mutationFn: () =>
+      api(`${apiBase}/photo-distance`, { method: 'PUT', body: { metres: Number(value) } }),
+    onSuccess: async () => {
+      setValue('');
+      await queryClient.invalidateQueries({ queryKey: ['land', apiBase, '/photo-distance'] });
+    },
+  });
+  if (!current.data) return current.isError ? <Problem error={current.error} /> : null;
+  const metres = Number(value);
+  return (
+    <section className="card form" aria-labelledby="photo-distance-title">
+      <h2 id="photo-distance-title">Foto e appezzamenti</h2>
+      <p className="muted">
+        Una foto dell&apos;archivio con la posizione è segnalata «lontana dall&apos;appezzamento»
+        quando è a più di <strong>{current.data.metres} m</strong> da ogni appezzamento con un punto
+        di riferimento.
+      </p>
+      {canManage && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate();
+          }}
+        >
+          <label htmlFor="photo-distance">Nuova distanza in metri (da 20 a 20000)</label>
+          <span className="actions">
+            <input
+              id="photo-distance"
+              inputMode="numeric"
+              value={value}
+              onChange={(e) => {
+                setValue(e.target.value.replace(/\D/g, ''));
+                save.reset();
+              }}
+            />
+            <button
+              type="submit"
+              disabled={!value || metres < 20 || metres > 20000 || save.isPending}
+            >
+              Salva la distanza
+            </button>
+          </span>
+          {save.isError && <Problem error={save.error} />}
+        </form>
+      )}
+    </section>
+  );
+}
+
+/** Fase 5F-1: the reference point of a plot, to tell the photos taken far from it. */
+function PlotReference({
+  plot,
+  apiBase,
+  canManage,
+}: {
+  plot: Plot;
+  apiBase: string;
+  canManage: boolean;
+}) {
+  const { api } = useSession();
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [lat, setLat] = useState('');
+  const [lon, setLon] = useState('');
+  const latValue = lat.trim() ? parseCoordinate(lat, 90) : null;
+  const lonValue = lon.trim() ? parseCoordinate(lon, 180) : null;
+  const save = useMutation({
+    mutationFn: (reference: { lat: number; lon: number } | null) =>
+      api(`${apiBase}/plots/${plot.id}`, {
+        method: 'PATCH',
+        body: { name: plot.name, notes: plot.notes, reference },
+      }),
+    onSuccess: async () => {
+      setEditing(false);
+      setLat('');
+      setLon('');
+      await queryClient.invalidateQueries({ queryKey: ['land', apiBase] });
+    },
+  });
+  const point = plot.reference
+    ? `${plot.reference.lat.toLocaleString('it-IT', { maximumFractionDigits: 6 })}; ${plot.reference.lon.toLocaleString('it-IT', { maximumFractionDigits: 6 })}`
+    : null;
+  return (
+    <div>
+      <p className="muted">
+        Punto di riferimento per le foto: {point ?? 'nessuno'}
+        {canManage && !editing && (
+          <>
+            {' '}
+            <button type="button" className="link" onClick={() => setEditing(true)}>
+              {point ? 'Cambia' : 'Aggiungi'}
+            </button>
+            {point && (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  className="link"
+                  disabled={save.isPending}
+                  onClick={() => save.mutate(null)}
+                >
+                  Togli
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </p>
+      {editing && (
+        <form
+          className="form"
+          aria-label={`Punto di riferimento di ${plot.name}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (typeof latValue === 'number' && typeof lonValue === 'number') {
+              save.mutate({ lat: latValue, lon: lonValue });
+            }
+          }}
+        >
+          <p className="muted">
+            Puoi copiare le coordinate da una mappa, es. «45.9505, 13.4705», e incollarle nella
+            latitudine.
+          </p>
+          <label htmlFor={`ref-lat-${plot.id}`}>Latitudine</label>
+          <input
+            id={`ref-lat-${plot.id}`}
+            inputMode="decimal"
+            value={lat}
+            onChange={(e) => {
+              const both = splitCoordinates(e.target.value);
+              setLat(both ? both.lat : e.target.value);
+              if (both) setLon(both.lon);
+              save.reset();
+            }}
+          />
+          {typeof latValue === 'string' && (
+            <p className="error" role="alert">
+              {latValue}
+            </p>
+          )}
+          <label htmlFor={`ref-lon-${plot.id}`}>Longitudine</label>
+          <input
+            id={`ref-lon-${plot.id}`}
+            inputMode="decimal"
+            value={lon}
+            onChange={(e) => {
+              setLon(e.target.value);
+              save.reset();
+            }}
+          />
+          {typeof lonValue === 'string' && (
+            <p className="error" role="alert">
+              {lonValue}
+            </p>
+          )}
+          <span className="actions">
+            <button
+              type="submit"
+              disabled={
+                typeof latValue !== 'number' || typeof lonValue !== 'number' || save.isPending
+              }
+            >
+              Salva il punto
+            </button>
+            <button type="button" className="link" onClick={() => setEditing(false)}>
+              Annulla
+            </button>
+          </span>
+        </form>
+      )}
+      {save.isError && <Problem error={save.error} />}
+    </div>
   );
 }
 

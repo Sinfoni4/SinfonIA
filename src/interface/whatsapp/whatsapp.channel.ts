@@ -18,6 +18,11 @@ export const WHATSAPP_COMPRESSED_PHOTO_TIP =
   '\n\n💡 Per una lettura migliore invia il documento come Documento (📎 → Documento) invece ' +
   'che come foto: WhatsApp comprime le foto.';
 
+// Fase 5F-1: WhatsApp too removes the date and position from the photos it sends.
+export const WHATSAPP_PHOTO_METADATA_TIP =
+  '\n\n📍 WhatsApp toglie dalle foto la data e la posizione dello scatto. Se la foto serve come ' +
+  'prova, inviala come Documento (📎 → Documento): così le conservo.';
+
 const UNSUPPORTED_MESSAGE =
   'ℹ️ Posso leggere messaggi di testo, foto e documenti (PDF o immagini). Gli altri tipi di messaggio non sono supportati.';
 
@@ -135,6 +140,7 @@ export class WhatsAppChannel {
       identity,
       normalizeSender: normalizePhoneNumber,
       compressedPhotoTip: WHATSAPP_COMPRESSED_PHOTO_TIP,
+      photoMetadataTip: WHATSAPP_PHOTO_METADATA_TIP,
       // AGX-01: a file waiting for an answer is downloaded again from its media id.
       downloadRef: (mediaId) => this.downloadMedia(mediaId),
     });
