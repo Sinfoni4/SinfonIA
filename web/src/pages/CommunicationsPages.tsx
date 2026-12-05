@@ -6,8 +6,8 @@ import { describeError, type Me } from '../api/client';
 import {
   choicesOf,
   filterTargets,
-  KIND_HINTS,
   KIND_LABELS,
+  kindHint,
   MAX_BODY,
   MAX_REPLY,
   MAX_TITLE,
@@ -387,7 +387,8 @@ function Compose({ me }: { me: Me }) {
                 send.reset();
               }}
             />
-            {KIND_LABELS[k]} <span className="muted">— {KIND_HINTS[k]}</span>
+            {KIND_LABELS[k]}{' '}
+            <span className="muted">— {kindHint(k, isCaa(me) ? 'CAA' : 'rete')}</span>
           </label>
         ))}
       </fieldset>
