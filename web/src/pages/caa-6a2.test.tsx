@@ -157,6 +157,8 @@ describe('the CAA (Fase 6A-2)', () => {
     );
     openAt('/comunicazioni/inviate');
     expect(await screen.findByText(/Tutte le aziende assistite \(1\)/)).toBeTruthy();
+    expect(screen.getByText(/rinunciato alle informative del CAA/)).toBeTruthy();
+    expect(screen.queryByText(/informative della rete/)).toBeNull();
   });
 
   it('goes back to «Aziende assistite» from a campaign opened there', async () => {

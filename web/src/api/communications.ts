@@ -7,10 +7,12 @@ export const KIND_LABELS: Record<CommunicationKind, string> = {
   INFO: 'Informativa',
 };
 
-export const KIND_HINTS: Record<CommunicationKind, string> = {
-  SERVICE: 'arriva a tutte le aziende scelte, anche a chi ha rinunciato alle informative',
-  INFO: 'non arriva alle aziende che hanno rinunciato alle informative della rete',
-};
+/** What each kind means for the companies; `sender` is who writes: the network or (Fase 6A-2) the CAA. */
+export function kindHint(kind: CommunicationKind, sender: 'rete' | 'CAA'): string {
+  return kind === 'SERVICE'
+    ? 'arriva a tutte le aziende scelte, anche a chi ha rinunciato alle informative'
+    : `non arriva alle aziende che hanno rinunciato alle informative ${sender === 'CAA' ? 'del CAA' : 'della rete'}`;
+}
 
 export const MAX_TITLE = 120;
 export const MAX_BODY = 4000;
