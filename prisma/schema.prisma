@@ -113,6 +113,9 @@ model Tenant {
   registerCloses         RegisterPeriodClose[]
   registerExports        RegisterExport[]
 
+  communicationPreferences      CommunicationPreference[] @relation("CommunicationPreferenceOrg")
+  communicationPreferencesAbout CommunicationPreference[] @relation("CommunicationPreferenceSender")
+
   @@map("tenant")
 }
 
@@ -823,6 +826,8 @@ model AccessGrant {
   /// D3: the reminders to the grantor 30 and 7 days before the end, sent once per validity.
   reminded30At     DateTime?        @map("reminded_30_at")
   reminded7At      DateTime?        @map("reminded_7_at")
+  /// Fase 6A-2: overdue CAP deadlines are reminded to the delegate too (chosen by the grantor).
+  remindOverdue    Boolean          @default(false) @map("remind_overdue")
 
   grantor       Tenant                   @relation("GrantGrantor", fields: [grantorOrgId], references: [id], onDelete: Cascade)
   granteeUser   User?                    @relation("GrantGranteeUser", fields: [granteeUserId], references: [id], onDelete: Cascade)
@@ -1433,6 +1438,24 @@ model CommunicationRecipient {
   @@unique([communicationId, orgId])
   @@index([orgId, createdAt])
   @@map("communication_recipient")
+}
+
+/// Fase 6A-2: whether a company receives the informative communications of a sender it is not a
+/// member of (a CAA it delegated). No row: it receives them; the service ones always arrive.
+model CommunicationPreference {
+  id                 String   @id @default(uuid()) @db.Uuid
+  orgId              String   @map("org_id") @db.Uuid
+  senderOrgId        String   @map("sender_org_id") @db.Uuid
+  infoCommunications Boolean  @default(true) @map("info_communications")
+  updatedBy          String?  @map("updated_by") @db.Uuid
+  updatedAt          DateTime @default(now()) @updatedAt @map("updated_at")
+
+  org    Tenant @relation("CommunicationPreferenceOrg", fields: [orgId], references: [id], onDelete: Cascade)
+  sender Tenant @relation("CommunicationPreferenceSender", fields: [senderOrgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, senderOrgId])
+  @@index([senderOrgId])
+  @@map("communication_preference")
 }
 
 /// Fase 2D: the answer of a company; only the network that wrote sees it.

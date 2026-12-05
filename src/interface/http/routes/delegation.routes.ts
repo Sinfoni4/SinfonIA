@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { setCaaInfoCommunications } from '../../../core/communications/communication.service.js';
 import {
   auditDelegatedUse,
   DelegationError,
@@ -13,6 +14,7 @@ import {
   resolveDelegatedAccess,
   revokeGrant,
   setBeneficiary,
+  setGrantOverdueReminders,
 } from '../../../core/delegation/delegation.service.js';
 import {
   getCompanyProfile,
@@ -100,8 +102,11 @@ const IssueBodySchema = z
     land: z.boolean().optional(),
     /** Fase 5A: the CAP campaigns of the grantor too. */
     pac: z.boolean().optional(),
+    /** Fase 6A-2: overdue CAP deadlines reminded to the delegate too. */
+    remindOverdue: z.boolean().optional(),
   })
   .strict();
+const EnabledBodySchema = z.object({ enabled: z.boolean() }).strict();
 const ReviewBodySchema = z
   .object({
     outcome: z.enum(['VERIFIED', 'NEEDS_INFO']),
@@ -201,6 +206,7 @@ export const delegationRoutes: FastifyPluginCallback<DelegationRoutesDeps> = (ap
         documents: body.documents,
         land: body.land,
         pac: body.pac,
+        remindOverdue: body.remindOverdue,
       });
       return reply.status(201).send(ok(created));
     } catch (err: unknown) {
@@ -224,6 +230,56 @@ export const delegationRoutes: FastifyPluginCallback<DelegationRoutesDeps> = (ap
       return sendError(reply, err);
     }
   });
+
+  // Fase 6A-2: the overdue CAP deadlines reminded to the delegate, on or off.
+  app.post(
+    '/grants/:id/overdue-reminders',
+    { config: { permission: 'grant.issue' } },
+    async (req, reply) => {
+      try {
+        const grant = requirePermission(req, 'grant.issue');
+        const { id } = IdSchema.parse(req.params);
+        const body = EnabledBodySchema.parse(req.body);
+        return reply.send(
+          ok(
+            await setGrantOverdueReminders(deps.prisma, {
+              grantId: id,
+              grantorOrgId: grant.principal.tenantId,
+              actorUserId: grant.principal.userId,
+              enabled: body.enabled,
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // Fase 6A-2: the informative communications of the CAA delegated, received or refused.
+  app.post(
+    '/grants/:id/info-communications',
+    { config: { permission: 'grant.issue' } },
+    async (req, reply) => {
+      try {
+        const grant = requirePermission(req, 'grant.issue');
+        const { id } = IdSchema.parse(req.params);
+        const body = EnabledBodySchema.parse(req.body);
+        return reply.send(
+          ok(
+            await setCaaInfoCommunications(deps.prisma, {
+              grantId: id,
+              orgId: grant.principal.tenantId,
+              actorUserId: grant.principal.userId,
+              enabled: body.enabled,
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
 
   app.post('/grants/:id/revoke', { config: { permission: 'grant.issue' } }, async (req, reply) => {
     try {

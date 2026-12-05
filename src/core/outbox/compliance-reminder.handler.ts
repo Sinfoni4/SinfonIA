@@ -1,7 +1,11 @@
-import { formatReminderMessage } from '../compliance/compliance.messages.js';
+import {
+  formatDelegateReminderMessage,
+  formatReminderMessage,
+} from '../compliance/compliance.messages.js';
 import { COMPLIANCE_DEADLINE_REMINDER } from '../compliance/compliance.service.js';
+import { overdueReminderDelegates } from '../delegation/delegation.service.js';
 
-import { chatDeliveriesTo, webhookDeliveries } from './outbox.recipients.js';
+import { chatDeliveriesTo, peopleChatDeliveries, webhookDeliveries } from './outbox.recipients.js';
 
 import type { OutboxChannels, OutboxDelivery, OutboxEventHandler } from './outbox.delivery.js';
 import type { ClaimedOutboxMessage } from '../../data/repositories/outbox.repository.js';
@@ -11,7 +15,9 @@ import type { ComplianceReminderPayload } from '../compliance/compliance.service
 /**
  * Deadline reminders go on Telegram to the tenant ADMINs and to the member the deadline refers
  * to, and to the tenant webhook if one is configured. Fase 2C-2: a «sollecito» also goes to the
- * OPERATORs when the organization chose so (read at delivery time).
+ * OPERATORs when the organization chose so (read at delivery time). Fase 6A-2: a «sollecito» of a
+ * CAP deadline also goes to the delegates the company chose in its delegations (a CAA), with the
+ * name of the company; a person who gets it as a member of the company gets it once.
  */
 export class ComplianceReminderHandler implements OutboxEventHandler {
   readonly eventType = COMPLIANCE_DEADLINE_REMINDER;
@@ -34,18 +40,41 @@ export class ComplianceReminderHandler implements OutboxEventHandler {
         })
       )?.remindOperators === true;
 
+    const own = await chatDeliveriesTo(
+      this.prisma,
+      message.tenantId,
+      this.channels,
+      (telegram, chatId) => telegram.sendMessage(chatId, text),
+      {
+        roles: operatorsToo ? ['ADMIN', 'OPERATOR'] : ['ADMIN'],
+        userIds: payload.userId ? [payload.userId] : [],
+      },
+    );
+    const delegated =
+      payload.thresholdDays < 0 && payload.category === 'PAC'
+        ? await this.delegateDeliveries(message, payload)
+        : [];
+    const taken = new Set(own.map((d) => d.target));
     return [
-      ...(await chatDeliveriesTo(
-        this.prisma,
-        message.tenantId,
-        this.channels,
-        (telegram, chatId) => telegram.sendMessage(chatId, text),
-        {
-          roles: operatorsToo ? ['ADMIN', 'OPERATOR'] : ['ADMIN'],
-          userIds: payload.userId ? [payload.userId] : [],
-        },
-      )),
+      ...own,
+      ...delegated.filter((d) => !taken.has(d.target)),
       ...(await webhookDeliveries(this.prisma, message, this.channels.webhook, payload)),
     ];
+  }
+
+  private async delegateDeliveries(
+    message: ClaimedOutboxMessage,
+    payload: ComplianceReminderPayload,
+  ): Promise<OutboxDelivery[]> {
+    const { grantorName, userIds } = await overdueReminderDelegates(this.prisma, message.tenantId);
+    if (userIds.length === 0) return [];
+    const text = formatDelegateReminderMessage(payload, grantorName);
+    return peopleChatDeliveries(
+      this.prisma,
+      message.tenantId,
+      userIds,
+      this.channels,
+      (n, chatId) => n.sendMessage(chatId, text),
+    );
   }
 }

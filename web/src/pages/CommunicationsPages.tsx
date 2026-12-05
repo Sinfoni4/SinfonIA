@@ -22,14 +22,19 @@ import {
 import { formatDateTime, NETWORK_TYPES } from '../api/organization';
 import { useSession } from '../session/session';
 
-/** Fase 2D: whether the current organization is a network whose staff may write. */
+/** Fase 2D: whether the current organization is a network (Fase 6A-2: or a CAA) whose staff may write. */
 function canSend(me: Me): boolean {
   const current = me.organizations.find((o) => o.orgId === me.current.orgId);
   return (
     me.current.role !== 'MEMBER' &&
     current?.type !== undefined &&
-    NETWORK_TYPES.includes(current.type)
+    (NETWORK_TYPES.includes(current.type) || current.type === 'CAA')
   );
+}
+
+/** Fase 6A-2: a CAA writes to the companies that delegated it, not to members. */
+function isCaa(me: Me): boolean {
+  return me.organizations.find((o) => o.orgId === me.current.orgId)?.type === 'CAA';
 }
 
 function KindBadge({ kind, confidential }: { kind: CommunicationKind; confidential: boolean }) {
@@ -58,11 +63,15 @@ export function CommunicationsInboxPage({ me }: { me: Me }) {
       <h1>Comunicazioni</h1>
       <p className="muted">
         Avvisi e comunicazioni delle reti, dei consorzi e delle associazioni a cui l&apos;azienda
-        aderisce. Quando qualcuno dell&apos;azienda ne apre una, la rete la vede come letta.
+        aderisce, e dei CAA a cui ha dato una delega. Quando qualcuno dell&apos;azienda ne apre una,
+        chi l&apos;ha scritta la vede come letta.
         {canSend(me) && (
           <>
             {' '}
-            <Link to="/comunicazioni/inviate">Scrivi alle aziende della rete</Link>.
+            <Link to="/comunicazioni/inviate">
+              {isCaa(me) ? 'Scrivi alle aziende assistite' : 'Scrivi alle aziende della rete'}
+            </Link>
+            .
           </>
         )}
       </p>
@@ -111,7 +120,7 @@ export function CommunicationsInboxPage({ me }: { me: Me }) {
                 </td>
                 <td data-label="Stato">
                   {c.withdrawn
-                    ? 'ritirata dalla rete'
+                    ? 'ritirata da chi l’ha scritta'
                     : c.readAt
                       ? `letta il ${formatDateTime(c.readAt)}`
                       : 'da leggere'}
@@ -182,7 +191,7 @@ export function ReceivedCommunicationPage({ me }: { me: Me }) {
           </p>
           {c.withdrawn && (
             <p className="notice" role="status">
-              La rete ha ritirato questa comunicazione.
+              Chi l&apos;ha scritta ha ritirato questa comunicazione.
             </p>
           )}
           <section className="card">
@@ -190,7 +199,7 @@ export function ReceivedCommunicationPage({ me }: { me: Me }) {
           </section>
           {(c.answers.length > 0 || (staff && c.canReply)) && (
             <section className="card form" aria-labelledby="answers-title">
-              <h2 id="answers-title">Risposte alla rete</h2>
+              <h2 id="answers-title">Risposte a {c.network}</h2>
               {c.answers.length > 0 && (
                 <ul className="plain">
                   {c.answers.map((a) => (
@@ -252,7 +261,8 @@ export function SentCommunicationsPage({ me }: { me: Me }) {
         <h1>Comunicazioni inviate</h1>
         <p className="muted">
           Scrivono alle aziende aderenti gli amministratori e gli operatori di una rete, di un
-          consorzio o di un&apos;associazione.
+          consorzio o di un&apos;associazione, e quelli di un CAA alle aziende che gli hanno dato
+          una delega.
         </p>
       </>
     );
@@ -419,7 +429,7 @@ function Compose({ me }: { me: Me }) {
         <legend>Destinatari</legend>
         <label className="check">
           <input type="radio" name="to" checked={all} onChange={() => setAll(true)} />
-          Tutte le aziende aderenti ({list.length})
+          {isCaa(me) ? 'Tutte le aziende assistite' : 'Tutte le aziende aderenti'} ({list.length})
         </label>
         <label className="check">
           <input type="radio" name="to" checked={!all} onChange={() => setAll(false)} />
@@ -505,7 +515,7 @@ function Compose({ me }: { me: Me }) {
           Comunicazione inviata a {send.data.recipients}{' '}
           {send.data.recipients === 1 ? 'azienda' : 'aziende'}
           {send.data.skipped > 0
-            ? `; ${send.data.skipped} non ricevono le informative della rete.`
+            ? `; ${send.data.skipped} non ricevono le informative ${isCaa(me) ? 'del CAA' : 'della rete'}.`
             : '.'}
         </p>
       )}

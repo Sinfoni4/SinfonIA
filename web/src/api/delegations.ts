@@ -28,6 +28,10 @@ export type IssuedGrant = {
   land?: boolean;
   /** Fase 5A: the CAP campaigns are covered. */
   pac?: boolean;
+  /** Fase 6A-2: overdue CAP deadlines are reminded to the delegate too. */
+  remindOverdue?: boolean;
+  /** Fase 6A-2: for a CAA, whether its informative communications arrive; else null. */
+  infoCommunications?: boolean | null;
   validFrom: string;
   validUntil: string;
   state: GrantState;

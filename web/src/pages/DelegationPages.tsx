@@ -153,6 +153,45 @@ function IssuedTab({ me }: { me: Me }) {
             {g.documents && <p className="muted">Comprende l'archivio dei documenti</p>}
             {g.land && <p className="muted">Comprende i terreni</p>}
             {g.pac && <p className="muted">Comprende le campagne PAC</p>}
+            {/* Fase 6A-2: two choices the company can change while the delegation lasts. */}
+            {g.pac && g.state !== 'REVOKED' && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={g.remindOverdue === true}
+                  disabled={act.isPending}
+                  onChange={() =>
+                    act.mutate({
+                      url: `/grants/${g.id}/overdue-reminders`,
+                      body: { enabled: !g.remindOverdue },
+                      done: g.remindOverdue
+                        ? 'Il delegato non riceverà più i solleciti delle scadenze PAC.'
+                        : 'Il delegato riceverà anche i solleciti delle scadenze PAC scadute.',
+                    })
+                  }
+                />
+                Avvisa il delegato delle scadenze PAC scadute
+              </label>
+            )}
+            {g.infoCommunications !== null && g.infoCommunications !== undefined && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={g.infoCommunications}
+                  disabled={act.isPending}
+                  onChange={() =>
+                    act.mutate({
+                      url: `/grants/${g.id}/info-communications`,
+                      body: { enabled: !g.infoCommunications },
+                      done: g.infoCommunications
+                        ? 'Non riceverai più le comunicazioni informative del CAA; quelle di servizio arrivano sempre.'
+                        : 'Riceverai di nuovo le comunicazioni informative del CAA.',
+                    })
+                  }
+                />
+                Ricevi le comunicazioni informative del CAA (quelle di servizio arrivano sempre)
+              </label>
+            )}
             {g.granteeType === 'ORGANIZATION' && (
               <div>
                 <strong>Persone che possono usarla</strong>
@@ -253,6 +292,8 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
   const [land, setLand] = useState(false);
   const offersPac = dashboardSectorFeatures(me).some((f) => f.id === 'pac_campaign');
   const [pac, setPac] = useState(false);
+  // Fase 6A-2: off until the company turns it on, also for a CAA.
+  const [remindOverdue, setRemindOverdue] = useState(false);
   const [registers, setRegisters] = useState<string[]>([]);
   // Fase 1C: the company profile, for the organizations that have one.
   const offersProfile = hasCompanyProfile(
@@ -302,6 +343,7 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           ...(documents ? { documents: true } : {}),
           ...(land ? { land: true } : {}),
           ...(pac ? { pac: true } : {}),
+          ...(pac && remindOverdue ? { remindOverdue: true } : {}),
         },
       }),
     onSuccess: async () => {
@@ -417,6 +459,16 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
         <label className="check">
           <input type="checkbox" checked={pac} onChange={() => setPac((p) => !p)} />
           Comprende le campagne PAC (con «aggiornare» può anche prepararle)
+        </label>
+      )}
+      {offersPac && pac && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={remindOverdue}
+            onChange={() => setRemindOverdue((r) => !r)}
+          />
+          Avvisa il delegato delle scadenze PAC scadute (riceve anche lui i solleciti)
         </label>
       )}
       <label htmlFor="grant-months">Durata</label>

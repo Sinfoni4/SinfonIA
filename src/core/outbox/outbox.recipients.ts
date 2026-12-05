@@ -1,5 +1,9 @@
 import { AuditService } from '../../data/services/audit.service.js';
-import { chatRecipientsOf, scheduledExportRecipients } from '../identity/membership.service.js';
+import {
+  chatRecipientsOf,
+  peopleChatIds,
+  scheduledExportRecipients,
+} from '../identity/membership.service.js';
 
 import { DeliveryError } from './outbox.delivery.js';
 
@@ -79,6 +83,39 @@ export async function whatsappDeliveries(
     send,
     'WhatsApp non configurato (WHATSAPP_ACCESS_TOKEN)',
   );
+}
+
+/**
+ * Fase 6A-2: Telegram and WhatsApp deliveries to the given people, who need not be members of the
+ * organization the message belongs to (its delegates). Held like the others while that
+ * organization is not active.
+ */
+export async function peopleChatDeliveries(
+  prisma: PrismaLike,
+  tenantId: string,
+  userIds: readonly string[],
+  channels: OutboxChannels,
+  send: (notifier: ChatNotifier, chatId: string) => Promise<void>,
+): Promise<OutboxDelivery[]> {
+  if (userIds.length === 0) return [];
+  const held = await heldForInactiveOrganization(prisma, tenantId);
+  if (held) return held;
+  return [
+    ...chatTargets(
+      'telegram',
+      await peopleChatIds(prisma, userIds, 'TELEGRAM'),
+      channels.telegram,
+      send,
+      'Bot Telegram non configurato (TELEGRAM_BOT_TOKEN)',
+    ),
+    ...chatTargets(
+      'whatsapp',
+      await peopleChatIds(prisma, userIds, 'WHATSAPP'),
+      channels.whatsapp,
+      send,
+      'WhatsApp non configurato (WHATSAPP_ACCESS_TOKEN)',
+    ),
+  ];
 }
 
 /** Telegram and WhatsApp deliveries of the same content to the same recipients. */
