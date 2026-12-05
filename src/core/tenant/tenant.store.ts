@@ -18,6 +18,8 @@ export const SCHEDULER_TASK_TYPES = [
   'CHECK_DOCUMENT_REQUESTS_DUE',
   // Fase 2E-2: the monthly quotas of usage (80% and 100%).
   'CHECK_USAGE_QUOTAS',
+  // Fase 5E-2: the dates of the requests on CAP campaigns (the day before, and on the day).
+  'CHECK_PAC_REQUESTS_DUE',
 ] as const;
 export type SchedulerTaskType = (typeof SCHEDULER_TASK_TYPES)[number];
 

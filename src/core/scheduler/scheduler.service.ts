@@ -6,6 +6,7 @@ import { reconcileLinkedDeadlines } from '../compliance/linked-deadlines.js';
 import { GrantExpiryTask } from '../delegation/grant-reminders.js';
 import { featureEnabled, type Feature } from '../features/features.js';
 import { DAILY_CHECK_HOUR, romeClock } from '../notifications/quiet-hours.js';
+import { PacRequestDueTask } from '../outbox/pac-request.handler.js';
 import { syncOrganizationChecklists } from '../pac/pac-checklist.service.js';
 import { DocumentRequestDueTask } from '../practice/request-reminders.js';
 import { defaultSchedulerTasks, getAllTenants } from '../tenant/tenant.store.js';
@@ -125,6 +126,8 @@ const SYSTEM_TASKS: Array<{ task: SchedulerTask; frequency: SchedulerFrequency }
   { task: { type: 'CHECK_DOCUMENT_REQUESTS_DUE' }, frequency: 'daily' },
   // Fase 2E-2: the administrators hear when a monthly quota is at 80% or 100%.
   { task: { type: 'CHECK_USAGE_QUOTAS' }, frequency: 'daily' },
+  // Fase 5E-2: the dates of the requests on CAP campaigns (the day before, and on the day).
+  { task: { type: 'CHECK_PAC_REQUESTS_DUE' }, frequency: 'daily' },
 ];
 const SYSTEM_TASK_TYPES = new Set<SchedulerTaskType>(SYSTEM_TASKS.map((s) => s.task.type));
 
@@ -136,6 +139,8 @@ const TASK_FEATURES: Record<SchedulerTaskType, Feature | null> = {
   CHECK_DOCUMENT_REQUESTS_DUE: 'documents',
   // Not a function the platform turns off.
   CHECK_USAGE_QUOTAS: null,
+  // «Campagne PAC» is a function of the sector: without it there are no requests.
+  CHECK_PAC_REQUESTS_DUE: null,
 };
 
 export class SchedulerService {
@@ -171,6 +176,7 @@ export class SchedulerService {
       new GrantExpiryTask(prisma),
       new DocumentRequestDueTask(prisma),
       new UsageQuotasTask(prisma),
+      new PacRequestDueTask(prisma),
     ];
     this.handlers = new Map(handlers.map((h) => [h.type, h]));
   }
