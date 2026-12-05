@@ -18,6 +18,7 @@ import {
   suggestDocumentCategory,
   type DocumentCategory,
 } from '../../modules/registry.js';
+import { readImageMeta, type ImageMeta } from '../../shared/exif.js';
 import {
   authorize,
   PermissionDeniedError,
@@ -37,6 +38,8 @@ import { escapeCsvField } from '../practice/practice.export.js';
 import { readPracticePayload } from '../practice/practice.payload.js';
 import { personLabel } from '../sector/sector-records.service.js';
 import { attachmentUsage, recordUsage } from '../usage/usage.service.js';
+
+import { photoView, type PhotoPlaces, type PhotoView } from './photo-check.js';
 
 import type { DocumentOcrService } from '../../ai/ocr/document-ocr.service.js';
 import type { DocumentOcrResult } from '../../ai/ocr/ocr.types.js';
@@ -128,6 +131,8 @@ export type DocumentFileView = {
   /** Mean confidence of the OCR, 0-100; null when not read with OCR. */
   confidence: number | null;
   createdAt: string;
+  /** Fase 5F-1: what the metadata of a photo tell; null for other files. */
+  photo: PhotoView | null;
 };
 
 export type DocumentView = {
@@ -327,7 +332,7 @@ function parseOptionalDate(value: string | null | undefined, name: string): Date
   return date;
 }
 
-function fileView(v: VersionRow): DocumentFileView {
+function fileView(v: VersionRow, places: PhotoPlaces | null): DocumentFileView {
   return {
     version: v.version,
     fileName: v.fileName,
@@ -336,7 +341,13 @@ function fileView(v: VersionRow): DocumentFileView {
     ocrStatus: v.ocrStatus,
     confidence: v.ocrConfidence,
     createdAt: v.createdAt.toISOString(),
+    photo: photoView(v.imageMeta, v.createdAt, places),
   };
+}
+
+/** Whether some version of the rows is a photo whose metadata were read. */
+function hasPhotos(rows: readonly DocumentRow[]): boolean {
+  return rows.some((r) => r.versions.some((v) => v.imageMeta !== null));
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -345,7 +356,12 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
-function toView(row: DocumentRow, reach: Reach, today: string): DocumentView {
+function toView(
+  row: DocumentRow,
+  reach: Reach,
+  today: string,
+  places: PhotoPlaces | null = null,
+): DocumentView {
   const current = row.versions.find((v) => v.version === row.currentVersion) ?? row.versions[0];
   const mine = row.uploadedBy === reach.userId;
   return {
@@ -377,14 +393,19 @@ function toView(row: DocumentRow, reach: Reach, today: string): DocumentView {
     archived: row.archivedAt
       ? { at: row.archivedAt.toISOString(), reason: row.archiveReason }
       : null,
-    file: current ? fileView(current) : null,
+    file: current ? fileView(current, places) : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
 
-function toDetail(row: DocumentRow, reach: Reach, today: string): DocumentDetail {
-  const view = toView(row, reach, today);
+function toDetail(
+  row: DocumentRow,
+  reach: Reach,
+  today: string,
+  places: PhotoPlaces | null,
+): DocumentDetail {
+  const view = toView(row, reach, today, places);
   const current = row.versions.find((v) => v.version === row.currentVersion);
   const result = record(current?.ocrResult);
   const read =
@@ -410,7 +431,7 @@ function toDetail(row: DocumentRow, reach: Reach, today: string): DocumentDetail
           at: current.validatedAt.toISOString(),
         }
       : null;
-  return { ...view, versions: row.versions.map(fileView), read, validated };
+  return { ...view, versions: row.versions.map((v) => fileView(v, places)), read, validated };
 }
 
 /** The title, dates and category the reader proposes for a new document. */
@@ -520,11 +541,12 @@ export class CompanyDocumentService {
       }),
     ]);
     const today = todayInRome(this.now());
+    const places = await this.placesFor(reach.orgId, rows);
     const principal = who.kind === 'member' ? who.principal : null;
     const can = (permission: Permission) =>
       principal ? canUse(principal, permission) !== null : false;
     return {
-      items: rows.map((r) => toView(r, reach, today)),
+      items: rows.map((r) => toView(r, reach, today, places)),
       page,
       limit,
       total,
@@ -577,10 +599,32 @@ export class CompanyDocumentService {
     return { AND: and };
   }
 
+  /**
+   * Fase 5F-1: the plots with a reference point and the distance of the company, read only when
+   * some of the rows is a photo.
+   */
+  private async placesFor(
+    orgId: string,
+    rows: readonly DocumentRow[],
+  ): Promise<PhotoPlaces | null> {
+    if (!hasPhotos(rows)) return null;
+    const [tenant, plots] = await Promise.all([
+      this.prisma.tenant.findUnique({ where: { id: orgId }, select: { photoDistanceM: true } }),
+      this.prisma.fieldPlot.findMany({
+        where: { orgId, archivedAt: null, refLat: { not: null }, refLon: { not: null } },
+        select: { name: true, refLat: true, refLon: true },
+      }),
+    ]);
+    return {
+      distance: tenant?.photoDistanceM ?? 300,
+      plots: plots.map((p) => ({ name: p.name, lat: p.refLat ?? 0, lon: p.refLon ?? 0 })),
+    };
+  }
+
   async get(who: DocumentActor, id: string): Promise<DocumentDetail> {
     const reach = reachOf(who, 'document.read');
     const row = await this.load(this.prisma, reach, id);
-    return toDetail(row, reach, todayInRome(this.now()));
+    return toDetail(row, reach, todayInRome(this.now()), await this.placesFor(reach.orgId, [row]));
   }
 
   async download(
@@ -753,6 +797,7 @@ export class CompanyDocumentService {
         contentHash: string;
         ocrStatus: OcrStatus;
         ocrResult: DocumentOcrResult | undefined;
+        imageMeta: ImageMeta | null;
       },
     ) => Promise<{ documentId: string; versionId: string }>,
   ): Promise<{ documentId: string; ocr: DocumentOcrResult | undefined }> {
@@ -765,6 +810,8 @@ export class CompanyDocumentService {
     }
     const fileName = (upload.fileName.trim() || 'documento').slice(0, 255);
     const read = await this.read(upload.content, mimeType, fileName, upload.hint);
+    // Fase 5F-1: the metadata of a photo, read from the bytes as they arrived (never changed).
+    const imageMeta = readImageMeta(upload.content, mimeType);
     const saved = await this.storage.save(reach.orgId, fileName, upload.content, mimeType);
     try {
       const ids = await withTransaction(this.prisma, async (tx) => {
@@ -776,6 +823,7 @@ export class CompanyDocumentService {
           contentHash,
           ocrStatus: read.status,
           ocrResult: read.result,
+          imageMeta,
         });
         await recordUsage(
           tx,
@@ -825,6 +873,7 @@ export class CompanyDocumentService {
       ocrStatus: file.ocrStatus,
       ocrResult: file.ocrResult,
       ocrConfidence: file.ocrResult?.extraction?.confidence ?? null,
+      imageMeta: file.imageMeta ?? undefined,
       uploadedBy: reach.userId,
     };
   }
@@ -883,7 +932,7 @@ export class CompanyDocumentService {
     // Read with the reach of the upload: the uploader always sees what they just sent, even
     // with a custom role that does not read the archive.
     const row = await this.load(this.prisma, { ...reach, onlyOwn: true }, documentId);
-    return toDetail(row, reach, todayInRome(this.now()));
+    return toDetail(row, reach, todayInRome(this.now()), await this.placesFor(reach.orgId, [row]));
   }
 
   /** A new file for a document: a new version, and the document goes back to be checked. */

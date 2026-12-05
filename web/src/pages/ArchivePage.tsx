@@ -8,9 +8,11 @@ import {
   archivePath,
   archiveQuery,
   confirmedFields,
+  distanceLabel,
   expiryText,
   FIELD_LABELS,
   OCR_LABELS,
+  PHOTO_FLAG_LABELS,
   SOURCE_LABELS,
   VERIFICATION_LABELS,
   type ArchiveDocument,
@@ -18,7 +20,9 @@ import {
   type ArchiveFilter,
   type ArchivePage as ArchiveList,
   type DocumentCategory,
+  type DocumentPhoto,
   type OverviewPage,
+  takenLabel,
 } from '../api/documents';
 import { fileSizeLabel, saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
@@ -384,6 +388,11 @@ function StatusBadges({ doc }: { doc: ArchiveDocument }) {
       {doc.file && doc.file.ocrStatus !== 'COMPLETED' && (
         <Badge variant="outline">{OCR_LABELS[doc.file.ocrStatus]}</Badge>
       )}
+      {doc.file?.photo?.flags.map((flag) => (
+        <Badge key={flag} variant="warning">
+          {PHOTO_FLAG_LABELS[flag]}
+        </Badge>
+      ))}
     </span>
   );
 }
@@ -571,6 +580,7 @@ function DocumentDetail({
         </p>
       </section>
 
+      {doc.file?.photo && <PhotoMetadata photo={doc.file.photo} />}
       <Versions doc={doc} onSave={save} />
       {error && (
         <p className="error m-0" role="alert">
@@ -593,6 +603,65 @@ function DocumentDetail({
         <ArchiveForm doc={doc} path={path} onDone={refresh} />
       )}
     </div>
+  );
+}
+
+/** Fase 5F-1: what the metadata of the photo tell, read when it arrived; the file stays as it was. */
+function PhotoMetadata({ photo }: { photo: DocumentPhoto }) {
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby="doc-photo">
+      <h3 id="doc-photo" className="m-0 text-base font-semibold">
+        Dati della foto
+      </h3>
+      {photo.flags.length > 0 && (
+        <span className="flex flex-wrap gap-2">
+          {photo.flags.map((flag) => (
+            <Badge key={flag} variant="warning">
+              {PHOTO_FLAG_LABELS[flag]}
+            </Badge>
+          ))}
+        </span>
+      )}
+      {photo.flags.includes('NO_METADATA') ? (
+        <p className="m-0 text-sm">
+          La foto non ha i dati dello scatto (data, posizione, dispositivo): può essere stata
+          inviata compressa da una chat o salvata da un programma.
+        </p>
+      ) : (
+        <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+          <dt className="font-medium">Scattata il</dt>
+          <dd className="m-0">{photo.takenAt ? takenLabel(photo.takenAt) : 'non indicato'}</dd>
+          <dt className="font-medium">Posizione</dt>
+          <dd className="m-0">
+            {photo.hasPosition
+              ? `presente${photo.accuracy !== null ? ` (precisione circa ${Math.round(photo.accuracy)} m)` : ''}`
+              : 'assente'}
+          </dd>
+          {photo.hasPosition && (
+            <>
+              <dt className="font-medium">Appezzamento più vicino</dt>
+              <dd className="m-0">
+                {photo.nearestPlot
+                  ? `${photo.nearestPlot.name}, a circa ${distanceLabel(photo.nearestPlot.distance)}`
+                  : 'nessun appezzamento ha un punto di riferimento'}
+              </dd>
+            </>
+          )}
+          <dt className="font-medium">Dispositivo</dt>
+          <dd className="m-0">{photo.device ?? 'non indicato'}</dd>
+          {photo.software && (
+            <>
+              <dt className="font-medium">Programma</dt>
+              <dd className="m-0">{photo.software}</dd>
+            </>
+          )}
+        </dl>
+      )}
+      <p className="m-0 text-xs text-muted-foreground">
+        I dati sono letti dal file all’arrivo, senza modificarlo. Le coordinate si vedono solo
+        quando la foto è usata come prova.
+      </p>
+    </section>
   );
 }
 

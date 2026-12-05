@@ -67,6 +67,25 @@ function optional(value: string | null | undefined, label: string, max = MAX_TEX
   return clean || null;
 }
 
+/** Fase 5F-1: a point in WGS84 degrees, e.g. read from a map (45.95, 13.47). */
+export type PlotReference = { lat: number; lon: number };
+
+/** The columns of a reference point: undefined leaves it as it is, null removes it. */
+function referenceOf(
+  value: PlotReference | null | undefined,
+): { refLat: number | null; refLon: number | null } | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return { refLat: null, refLon: null };
+  const { lat, lon } = value;
+  if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) {
+    throw new LandError(
+      'Punto di riferimento: latitudine tra -90 e 90, longitudine tra -180 e 180',
+    );
+  }
+  if (lat === 0 && lon === 0) throw new LandError('Punto di riferimento: coordinate non valide');
+  return { refLat: Math.round(lat * 1e7) / 1e7, refLon: Math.round(lon * 1e7) / 1e7 };
+}
+
 function notesOf(value: string | null | undefined): string | null {
   const clean = (value ?? '').trim();
   if (clean.length > MAX_NOTES) throw new LandError(`Note: al massimo ${MAX_NOTES} caratteri`);
@@ -157,6 +176,8 @@ export type PlotView = {
   id: string;
   name: string;
   notes: string | null;
+  /** Fase 5F-1: the reference point that tells photos taken far from the plot. */
+  reference: PlotReference | null;
   /** Square metres today: the sum of its open links. */
   area: number;
   links: LinkView[];
@@ -239,6 +260,7 @@ export async function listPlots(
     id: p.id,
     name: p.name,
     notes: p.notes,
+    reference: p.refLat !== null && p.refLon !== null ? { lat: p.refLat, lon: p.refLon } : null,
     area: p.links
       .filter((l) => l.validFrom <= day && (!l.validTo || l.validTo > day))
       .reduce((n, l) => n + l.area, 0),
@@ -354,9 +376,10 @@ export async function archiveParcel(
 export async function createPlot(
   prisma: PrismaClient,
   actor: Actor,
-  input: { name: string; notes?: string | null },
+  input: { name: string; notes?: string | null; reference?: PlotReference | null },
 ): Promise<{ id: string }> {
   const name = text(input.name, 'Nome');
+  const reference = referenceOf(input.reference);
   return withTransaction(prisma, async (tx) => {
     const same = await tx.fieldPlot.findFirst({
       where: { orgId: actor.orgId, archivedAt: null, name: { equals: name, mode: 'insensitive' } },
@@ -364,10 +387,20 @@ export async function createPlot(
     });
     if (same) throw new LandError(`C'è già un appezzamento «${name}»`, 409, 'PLOT_EXISTS');
     const created = await tx.fieldPlot.create({
-      data: { orgId: actor.orgId, name, notes: notesOf(input.notes), createdBy: actor.userId },
+      data: {
+        orgId: actor.orgId,
+        name,
+        notes: notesOf(input.notes),
+        ...reference,
+        createdBy: actor.userId,
+      },
       select: { id: true },
     });
-    await log(tx, actor, 'FIELD_PLOT_CREATED', { plotId: created.id, name });
+    await log(tx, actor, 'FIELD_PLOT_CREATED', {
+      plotId: created.id,
+      name,
+      ...(reference?.refLat != null ? { reference: true } : {}),
+    });
     return created;
   });
 }
@@ -376,9 +409,10 @@ export async function updatePlot(
   prisma: PrismaClient,
   actor: Actor,
   id: string,
-  input: { name: string; notes?: string | null },
+  input: { name: string; notes?: string | null; reference?: PlotReference | null },
 ): Promise<{ id: string }> {
   const name = text(input.name, 'Nome');
+  const reference = referenceOf(input.reference);
   return withTransaction(prisma, async (tx) => {
     const same = await tx.fieldPlot.findFirst({
       where: {
@@ -392,11 +426,47 @@ export async function updatePlot(
     if (same) throw new LandError(`C'è già un appezzamento «${name}»`, 409, 'PLOT_EXISTS');
     const updated = await tx.fieldPlot.updateMany({
       where: { id, orgId: actor.orgId, archivedAt: null },
-      data: { name, notes: notesOf(input.notes) },
+      data: { name, notes: notesOf(input.notes), ...reference },
     });
     if (updated.count === 0) throw new NotFoundError('Plot not found');
-    await log(tx, actor, 'FIELD_PLOT_UPDATED', { plotId: id, name });
+    // The point itself stays out of the log: only whether it was set or removed.
+    await log(tx, actor, 'FIELD_PLOT_UPDATED', {
+      plotId: id,
+      name,
+      ...(reference ? { reference: reference.refLat !== null } : {}),
+    });
     return { id };
+  });
+}
+
+/** Fase 5F-1: the distance (metres) beyond which a photo is «lontana dall'appezzamento». */
+export const PHOTO_DISTANCE_MIN = 20;
+export const PHOTO_DISTANCE_MAX = 20_000;
+
+export async function getPhotoDistance(db: PrismaLike, orgId: string): Promise<{ metres: number }> {
+  const tenant = await db.tenant.findUnique({
+    where: { id: orgId },
+    select: { photoDistanceM: true },
+  });
+  if (!tenant) throw new NotFoundError('Organization not found');
+  return { metres: tenant.photoDistanceM };
+}
+
+export async function setPhotoDistance(
+  prisma: PrismaClient,
+  actor: Actor,
+  metres: number,
+): Promise<{ metres: number }> {
+  if (!Number.isInteger(metres) || metres < PHOTO_DISTANCE_MIN || metres > PHOTO_DISTANCE_MAX) {
+    throw new LandError(
+      `Distanza: un numero intero di metri tra ${PHOTO_DISTANCE_MIN} e ${PHOTO_DISTANCE_MAX}`,
+    );
+  }
+  return withTransaction(prisma, async (tx) => {
+    const before = await getPhotoDistance(tx, actor.orgId);
+    await tx.tenant.update({ where: { id: actor.orgId }, data: { photoDistanceM: metres } });
+    await log(tx, actor, 'PHOTO_DISTANCE_UPDATED', { from: before.metres, to: metres });
+    return { metres };
   });
 }
 

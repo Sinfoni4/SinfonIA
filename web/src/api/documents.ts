@@ -4,6 +4,20 @@ export type DocumentVerification = 'TO_REVIEW' | 'VERIFIED' | 'REJECTED';
 export type DocumentVisibility = 'ORGANIZATION' | 'ADMINS';
 export type OcrStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
 
+/** Fase 5F-1: what the metadata of a photo tell; the coordinates are never sent here. */
+export type PhotoFlag =
+  'NO_METADATA' | 'NO_POSITION' | 'EDITED' | 'TAKEN_AFTER_UPLOAD' | 'FAR_FROM_PLOT';
+
+export type DocumentPhoto = {
+  flags: PhotoFlag[];
+  takenAt: string | null;
+  hasPosition: boolean;
+  accuracy: number | null;
+  device: string | null;
+  software: string | null;
+  nearestPlot: { name: string; distance: number } | null;
+};
+
 export type DocumentFile = {
   version: number;
   fileName: string;
@@ -12,6 +26,7 @@ export type DocumentFile = {
   ocrStatus: OcrStatus;
   confidence: number | null;
   createdAt: string;
+  photo: DocumentPhoto | null;
 };
 
 export type ArchiveDocument = {
@@ -114,6 +129,33 @@ export const SOURCE_LABELS: Record<string, string> = {
   whatsapp: 'WhatsApp',
   delegate: 'delega',
 };
+
+export const PHOTO_FLAG_LABELS: Record<PhotoFlag, string> = {
+  NO_METADATA: 'foto senza metadati',
+  NO_POSITION: 'foto senza posizione',
+  EDITED: 'modificata con un programma',
+  TAKEN_AFTER_UPLOAD: 'data di scatto dopo il caricamento',
+  FAR_FROM_PLOT: 'lontana dall’appezzamento',
+};
+
+/** «1,2 km» or «70 m». */
+export function distanceLabel(metres: number): string {
+  return metres >= 1000
+    ? `${(metres / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 })} km`
+    : `${metres} m`;
+}
+
+/** Date and time in Italy, «03/12/2026 10:15». */
+export function takenLabel(iso: string): string {
+  return new Date(iso).toLocaleString('it-IT', {
+    timeZone: 'Europe/Rome',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 export const OCR_LABELS: Record<OcrStatus, string> = {
   PENDING: 'lettura in corso',

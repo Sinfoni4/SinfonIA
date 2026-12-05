@@ -233,6 +233,11 @@ export type ChannelOptions = {
   maxDownloadBytes?: number;
   /** Added to the reply when a compressed photo gives a read that needs review. */
   compressedPhotoTip?: string;
+  /**
+   * Fase 5F-1: added when a compressed photo enters the archive, since the channel removed the
+   * date and position it was taken at.
+   */
+  photoMetadataTip?: string;
   /** Address of the dashboard page of the documents to verify, for «Modifica» (A2). */
   reviewUrl?: string;
   /** The Telegram Mini App (https), offered by «/app» and after «/start». */
@@ -391,6 +396,11 @@ type PendingTransition = {
 export const TELEGRAM_COMPRESSED_PHOTO_TIP =
   '\n\n💡 Per una lettura migliore invia il documento come File (📎 → File) invece che come ' +
   'Foto: Telegram comprime le foto.';
+
+// Fase 5F-1: a Telegram photo loses its metadata (date taken, position); a file keeps them.
+export const TELEGRAM_PHOTO_METADATA_TIP =
+  '\n\n📍 Telegram toglie dalle foto la data e la posizione dello scatto. Se la foto serve come ' +
+  'prova, inviala come File (📎 → File): così le conservo.';
 
 /** Voice messages are not transcribed yet (speech-to-text provider still to be chosen). */
 export const VOICE_NOT_SUPPORTED =
@@ -963,7 +973,8 @@ export class ConversationService {
                 ? '\n⚠️ Non sono riuscito a leggerlo: i dati li inserirà una persona.'
                 : '') +
             '\nÈ da verificare: categoria, date e dati li conferma una persona nella dashboard ' +
-            '(«Archivio»).',
+            '(«Archivio»).' +
+            (file.compressedPhoto ? (this.channel.photoMetadataTip ?? '') : ''),
         );
       } catch (err) {
         if (err instanceof AttachmentRejectedError) {

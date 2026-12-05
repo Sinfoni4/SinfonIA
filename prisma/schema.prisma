@@ -58,6 +58,9 @@ model Tenant {
   remindOperators      Boolean            @default(false) @map("remind_operators")
   /// Fase 2C-2: only deadlines due on or after this day get a «sollecito» (none for old ones).
   overdueRemindersFrom DateTime           @default(now()) @map("overdue_reminders_from") @db.Date
+  /// Fase 5F-1: a photo taken farther than this (metres) from every plot with a reference point is
+  /// «lontana dall'appezzamento».
+  photoDistanceM       Int                @default(300) @map("photo_distance_m")
   deactivatedAt        DateTime?          @map("deactivated_at")
   deletionScheduledAt  DateTime?          @map("deletion_scheduled_at")
   createdAt            DateTime           @default(now()) @map("created_at")
@@ -1342,6 +1345,9 @@ model CompanyDocumentVersion {
   validatedAt   DateTime? @map("validated_at")
   validatedBy   String?   @map("validated_by") @db.Uuid
   uploadedBy    String?   @map("uploaded_by") @db.Uuid
+  /// Fase 5F-1: the metadata read from a photo (src/shared/exif.ts); null for other files and for
+  /// photos not read yet.
+  imageMeta     Json?     @map("image_meta")
   createdAt     DateTime  @default(now()) @map("created_at")
 
   org      Tenant          @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -1518,6 +1524,9 @@ model FieldPlot {
   orgId      String    @map("org_id") @db.Uuid
   name       String
   notes      String?
+  /// Fase 5F-1: an optional reference point (WGS84 degrees), to tell photos taken far from it.
+  refLat     Float?    @map("ref_lat")
+  refLon     Float?    @map("ref_lon")
   createdBy  String?   @map("created_by") @db.Uuid
   archivedAt DateTime? @map("archived_at")
   archivedBy String?   @map("archived_by") @db.Uuid
