@@ -29,11 +29,13 @@ import {
   type PacInterventionType,
   type PacPlot,
   type PacRequestStatus,
+  type PacPackage,
 } from '../api/pac';
 import { useSession } from '../session/session';
 
 import { CampaignControls, ItemReview, useArchive, useControls } from './PacControls';
 import { CampaignDossier } from './PacDossier';
+import { CampaignPackages, packagesKey } from './PacPackages';
 
 import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
@@ -44,7 +46,14 @@ export function PacPage({ me }: { me: Me }) {
   return (
     <>
       <h1>Campagne PAC</h1>
-      <Pac apiBase="/pac" documentsPath="/documents" canManage={staff} owner={null} />
+      <Pac
+        apiBase="/pac"
+        documentsPath="/documents"
+        canManage={staff}
+        owner={null}
+        canPrepare
+        canApprove={me.current.role === 'ADMIN'}
+      />
     </>
   );
 }
@@ -78,6 +87,8 @@ export function DelegatedPacPage() {
           documentsPath={grant.documents ? `/grants/${grantId}/documents` : null}
           canManage={grant.operations.includes('UPDATE')}
           owner={grant.grantor.name}
+          canPrepare={grant.operations.includes('EXPORT')}
+          canApprove={false}
           initialOpen={search.get('campagna')}
         />
       )}
@@ -99,11 +110,22 @@ type PacProps = {
   documentsPath: string | null;
   canManage: boolean;
   owner: string | null;
+  /** Fase 5E-1: who may prepare a delivery package, and who may approve it. */
+  canPrepare: boolean;
+  canApprove: boolean;
   /** The campaign to open at once, if any. */
   initialOpen?: string | null;
 };
 
-function Pac({ apiBase, documentsPath, canManage, owner, initialOpen = null }: PacProps) {
+function Pac({
+  apiBase,
+  documentsPath,
+  canManage,
+  owner,
+  canPrepare,
+  canApprove,
+  initialOpen = null,
+}: PacProps) {
   const { api } = useSession();
   const queryClient = useQueryClient();
   const list = useQuery({
@@ -137,6 +159,9 @@ function Pac({ apiBase, documentsPath, canManage, owner, initialOpen = null }: P
         apiBase={apiBase}
         documentsPath={documentsPath}
         canManage={canManage}
+        owner={owner}
+        canPrepare={canPrepare}
+        canApprove={canApprove}
         id={open}
         onClose={() => setOpen(null)}
       />
@@ -210,12 +235,18 @@ function CampaignDetail({
   apiBase,
   documentsPath,
   canManage,
+  owner,
+  canPrepare,
+  canApprove,
   id,
   onClose,
 }: {
   apiBase: string;
   documentsPath: string | null;
   canManage: boolean;
+  owner: string | null;
+  canPrepare: boolean;
+  canApprove: boolean;
   id: string;
   onClose: () => void;
 }) {
@@ -249,6 +280,14 @@ function CampaignDetail({
             {c.deliveredAt ? ` · consegnata il ${italianDate(c.deliveredAt.slice(0, 10))}` : ''}
           </p>
           {c.delivery && <p>Prova della consegna: {c.delivery.title}</p>}
+          {!c.delivery && c.deliveryPackage && (
+            <p>
+              Prova della consegna: pacchetto ricevuto da {c.deliveryPackage.recipientName}
+              {c.deliveryPackage.receivedAt
+                ? ` il ${italianDate(c.deliveryPackage.receivedAt.slice(0, 10))}`
+                : ''}
+            </p>
+          )}
           {!c.editable && canManage && c.state !== 'CLOSED' && (
             <p className="muted">
               La campagna è «{c.stateLabel}»: per cambiarne i dati riportala in verifica.
@@ -268,6 +307,14 @@ function CampaignDetail({
             campaignId={c.id}
           />
           <CampaignDossier apiBase={apiBase} campaignId={c.id} />
+          <CampaignPackages
+            apiBase={apiBase}
+            campaignId={c.id}
+            canPrepare={canPrepare}
+            canManage={canManage}
+            canApprove={canApprove}
+            owner={owner}
+          />
           {c.practices && (
             <section aria-labelledby="pac-practices">
               <h3 id="pac-practices">Pratiche della domanda PAC {c.year}</h3>
@@ -1500,6 +1547,13 @@ function StateChange({
   const [reason, setReason] = useState('');
   const [documentId, setDocumentId] = useState('');
   const target = campaign.next.find((n) => n.state === to);
+  // Fase 5E-1: the receipt of a package received by the delegate is a proof too.
+  const packages = useQuery({
+    queryKey: packagesKey(apiBase, campaign.id),
+    queryFn: () => api<PacPackage[]>(`${apiBase}/campaigns/${campaign.id}/packages`),
+    enabled: Boolean(target?.document),
+  });
+  const received = (packages.data ?? []).filter((p) => p.state === 'RECEIVED');
   const documents = useQuery({
     queryKey: ['pac-documents', documentsPath],
     queryFn: () => api<{ items: ArchiveDocument[] }>(`${documentsPath}?state=active&limit=100`),
@@ -1513,7 +1567,11 @@ function StateChange({
         body: {
           to,
           reason: reason.trim() || null,
-          ...(target?.document ? { documentId } : {}),
+          ...(target?.document
+            ? documentId.startsWith('pkg:')
+              ? { packageId: documentId.slice(4) }
+              : { documentId }
+            : {}),
         },
       }),
     onSuccess: async () => {
@@ -1550,20 +1608,34 @@ function StateChange({
           }}
         >
           {target.document &&
-            (documentsPath ? (
+            (documentsPath || received.length > 0 ? (
               <>
-                <label htmlFor="pac-delivery">Ricevuta della consegna (dall’archivio)</label>
+                <label htmlFor="pac-delivery">Ricevuta della consegna</label>
                 <select
                   id="pac-delivery"
                   value={documentId}
                   onChange={(e) => setDocumentId(e.target.value)}
                 >
                   <option value="">Scegli…</option>
-                  {(documents.data?.items ?? []).map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.title}
-                    </option>
-                  ))}
+                  {received.length > 0 && (
+                    <optgroup label="Pacchetti ricevuti in SinfonIA">
+                      {received.map((p) => (
+                        <option key={p.id} value={`pkg:${p.id}`}>
+                          Ricevuto da {p.recipient}
+                          {p.receivedAt ? ` il ${italianDate(p.receivedAt.slice(0, 10))}` : ''}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {(documents.data?.items ?? []).length > 0 && (
+                    <optgroup label="Documenti dell’archivio">
+                      {(documents.data?.items ?? []).map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
                 {documents.isError && <Problem error={documents.error} />}
               </>

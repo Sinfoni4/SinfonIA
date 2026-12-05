@@ -92,6 +92,8 @@ export type CampaignEvent = {
   toState: PacCampaignState;
   reason: string | null;
   documentId: string | null;
+  /** Fase 5E-1: the package whose receipt proved the delivery (missing on older APIs). */
+  packageId?: string | null;
   changedBy: string | null;
   byDelegation: boolean;
   createdAt: string;
@@ -102,6 +104,8 @@ export type Campaign = CampaignSummary & {
   editable: boolean;
   next: Array<{ state: PacCampaignState; label: string; reason: boolean; document: boolean }>;
   delivery: { id: string; title: string } | null;
+  /** Fase 5E-1: the receipt of a delivery package as the proof (missing on older APIs). */
+  deliveryPackage?: { id: string; recipientName: string; receivedAt: string | null } | null;
   lines: CampaignLine[];
   checks: PacCheck[];
   events: CampaignEvent[];
@@ -434,6 +438,37 @@ export type PacDossierCheck = {
   sha256: string;
   match: { fileName: string; createdAt: string } | null;
 };
+
+// --- Fase 5E-1: the delivery packages of a campaign -----------------------------------------------
+
+export type PacPackageState = 'PREPARED' | 'APPROVED' | 'RECEIVED' | 'WITHDRAWN';
+
+/** A package delivered to a delegate: the dossier and the files of its documents, in a ZIP. */
+export type PacPackage = {
+  id: string;
+  state: PacPackageState;
+  stateLabel: string;
+  recipient: string;
+  grantId: string;
+  fileName: string;
+  sha256: string;
+  fileSize: number;
+  files: number;
+  reserved: number;
+  createdAt: string;
+  /** Who did what; null through a delegation. */
+  preparedBy: string | null;
+  byDelegation: boolean;
+  approvedAt: string | null;
+  approvedBy: string | null;
+  receivedAt: string | null;
+  receivedBy: string | null;
+  withdrawnAt: string | null;
+  withdrawReason: string | null;
+};
+
+/** A delegation a package can be for. */
+export type PacPackageRecipient = { grantId: string; name: string; validUntil: string };
 
 const VALUE_LABELS: Record<string, string> = {
   ...PAC_OUTCOME_LABELS,
