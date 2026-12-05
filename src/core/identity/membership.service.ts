@@ -128,6 +128,29 @@ export function prefersChannel(channel: ChannelType) {
 }
 
 /**
+ * Fase 6A-2: external ids of the given active people through their active links, each once, with
+ * no membership of the organization the message is about (a delegate). Who may receive it is
+ * decided by the caller; the chat they prefer is respected.
+ */
+export async function peopleChatIds(
+  prisma: PrismaLike,
+  userIds: readonly string[],
+  channel: ChannelType,
+): Promise<string[]> {
+  if (userIds.length === 0) return [];
+  const rows = await prisma.channelIdentity.findMany({
+    where: {
+      channel,
+      revokedAt: null,
+      user: { id: { in: [...userIds] }, status: 'ACTIVE', ...prefersChannel(channel) },
+    },
+    orderBy: { createdAt: 'asc' },
+    select: { externalId: true },
+  });
+  return [...new Set(rows.map((r) => r.externalId))];
+}
+
+/**
  * External ids of the chosen active members of an organization, through their active links, each
  * once. Checked at delivery time: a lost role, membership or link stops the message.
  */

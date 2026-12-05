@@ -58,7 +58,7 @@ function Campaign({ company }: { company: AssistedCompany }) {
           ? '1 adempimento blocca «pronta»'
           : `${c.blockers} adempimenti bloccano «pronta»`}
       <br />
-      <Link to={`/deleghe/${company.grantId}/campagne-pac?campagna=${c.id}`}>
+      <Link to={`/deleghe/${company.grantId}/campagne-pac?campagna=${c.id}&da=assistite`}>
         Apri la campagna {c.year}
       </Link>
     </p>

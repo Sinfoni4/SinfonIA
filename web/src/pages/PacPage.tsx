@@ -63,7 +63,12 @@ export function DelegatedPacPage() {
   return (
     <>
       <p>
-        <Link to="/deleghe">← Deleghe</Link>
+        {/* Fase 6A-2: back where the CAA came from. */}
+        {search.get('da') === 'assistite' ? (
+          <Link to="/aziende-assistite">← Aziende assistite</Link>
+        ) : (
+          <Link to="/deleghe">← Deleghe</Link>
+        )}
       </p>
       <h1>Campagne PAC{grant ? ` di ${grant.grantor.name}` : ''}</h1>
       {grants.isError && <Problem error={grants.error} />}

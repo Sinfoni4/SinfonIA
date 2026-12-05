@@ -205,7 +205,7 @@ describe('the CAA (Fase 6A-1)', () => {
     ).toBeTruthy();
     expect(screen.getByText(/1 adempimento blocca «pronta»/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Apri la campagna 2026' }).getAttribute('href')).toBe(
-      '/app/deleghe/g-1/campagne-pac?campagna=c-1',
+      '/app/deleghe/g-1/campagne-pac?campagna=c-1&da=assistite',
     );
     expect(
       screen.getByText('Delega: campagne PAC, pratiche · scade il 20/12/2026, tra 16 giorni'),

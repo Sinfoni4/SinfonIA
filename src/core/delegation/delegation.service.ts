@@ -7,6 +7,7 @@ import {
   sectorFeature,
   sectorFeatureApplies,
 } from '../../modules/registry.js';
+import { caaInfoRefusals } from '../communications/communication.service.js';
 import { profileApplies } from '../organization/company-profile.service.js';
 
 import type { PrismaLike } from '../../data/types/prisma.js';
@@ -200,6 +201,10 @@ export type IssuedGrant = {
   land: boolean;
   /** Whether the CAP campaigns of the grantor are covered (Fase 5A). */
   pac: boolean;
+  /** Fase 6A-2: overdue CAP deadlines are reminded to the delegate too. */
+  remindOverdue: boolean;
+  /** Fase 6A-2: for a CAA, whether its informative communications arrive; else null. */
+  infoCommunications: boolean | null;
   validFrom: Date;
   validUntil: Date;
   state: GrantState;
@@ -215,6 +220,7 @@ const GRANT_SELECT = {
   granteeUserId: true,
   operations: true,
   scope: true,
+  remindOverdue: true,
   validFrom: true,
   validUntil: true,
   status: true,
@@ -243,6 +249,8 @@ function toIssued(g: GrantRow, now: Date): IssuedGrant {
     documents: coversDocuments(g.scope),
     land: coversLand(g.scope),
     pac: coversPac(g.scope),
+    remindOverdue: g.remindOverdue,
+    infoCommunications: g.granteeOrg?.type === 'CAA' ? true : null,
     validFrom: g.validFrom,
     validUntil: g.validUntil,
     state: grantState(g, now),
@@ -266,7 +274,15 @@ export async function listIssuedGrants(
     orderBy: { createdAt: 'desc' },
     select: GRANT_SELECT,
   });
-  return rows.map((g) => toIssued(g, now));
+  const refused = await caaInfoRefusals(prisma, grantorOrgId, [
+    ...new Set(rows.filter((g) => g.granteeOrg?.type === 'CAA').map((g) => g.granteeOrg!.id)),
+  ]);
+  return rows.map((g) => {
+    const issued = toIssued(g, now);
+    return issued.infoCommunications === null
+      ? issued
+      : { ...issued, infoCommunications: !refused.has(g.granteeOrg!.id) };
+  });
 }
 
 export type GranteeOrganization = { orgId: string; name: string; type: OrganizationType };
@@ -311,9 +327,16 @@ export async function issueGrant(
     land?: boolean;
     /** Whether the CAP campaigns of the grantor are covered too (Fase 5A). */
     pac?: boolean;
+    /** Fase 6A-2: remind the overdue CAP deadlines to the delegate too (needs `pac`). */
+    remindOverdue?: boolean;
   },
 ): Promise<{ id: string }> {
   const operations = checkDelegation(input.operations, input.validUntil);
+  if (input.remindOverdue && !input.pac) {
+    throw new DelegationError(
+      'I solleciti delle scadenze PAC vanno al delegato solo se la delega comprende le campagne PAC',
+    );
+  }
   const registers = [...new Set(input.registers ?? [])];
   if (operations.includes('DELETE') && registers.length === 0) {
     throw new DelegationError(
@@ -382,6 +405,7 @@ export async function issueGrant(
           ],
         },
         operations,
+        remindOverdue: input.remindOverdue === true,
         validUntil: input.validUntil,
         createdBy: input.actorUserId,
       },
@@ -456,6 +480,97 @@ export async function renewGrant(
       payload: { grantId: grant.id, dueDate: input.validUntil.toISOString().slice(0, 10) },
     });
   });
+}
+
+/**
+ * Fase 6A-2: the grantor turns on or off the reminders of its overdue CAP deadlines to the
+ * delegate. Only for a delegation that covers the CAP campaigns and is not revoked.
+ */
+export async function setGrantOverdueReminders(
+  prisma: PrismaClient,
+  input: { grantId: string; grantorOrgId: string; actorUserId: string; enabled: boolean },
+): Promise<{ remindOverdue: boolean }> {
+  return withTransaction(prisma, async (tx) => {
+    const grant = await tx.accessGrant.findFirst({
+      where: { id: input.grantId, grantorOrgId: input.grantorOrgId },
+      select: { id: true, status: true, scope: true, remindOverdue: true, granteeOrgId: true },
+    });
+    if (!grant) throw new NotFoundError('Delegation not found');
+    if (grant.status === 'REVOKED') throw new DelegationError('La delega è revocata', 409);
+    if (!coversPac(grant.scope)) {
+      throw new DelegationError(
+        'I solleciti delle scadenze PAC vanno al delegato solo se la delega comprende le campagne PAC',
+      );
+    }
+    if (grant.remindOverdue === input.enabled) return { remindOverdue: input.enabled };
+    await tx.accessGrant.update({
+      where: { id: grant.id },
+      data: { remindOverdue: input.enabled },
+    });
+    await new AuditService(tx).logEvent({
+      tenantId: input.grantorOrgId,
+      userId: input.actorUserId,
+      eventType: 'GRANT_OVERDUE_REMINDERS_CHANGED',
+      payload: { grantId: grant.id, enabled: input.enabled },
+    });
+    return { remindOverdue: input.enabled };
+  });
+}
+
+/**
+ * Fase 6A-2: the people a delegation sends the overdue CAP deadlines of the grantor to, checked at
+ * delivery time: delegation active, not expired, with the reminders on and covering the
+ * campaigns, grantor active with delegations on; the person delegate, or the approved people of
+ * the organization delegate who still work there. Each person once, with the grantor's name.
+ */
+export async function overdueReminderDelegates(
+  db: PrismaLike,
+  grantorOrgId: string,
+  now = new Date(),
+): Promise<{ grantorName: string; userIds: string[] }> {
+  const grants = await db.accessGrant.findMany({
+    where: {
+      grantorOrgId,
+      status: 'ACTIVE',
+      remindOverdue: true,
+      validFrom: { lte: now },
+      validUntil: { gt: now },
+      grantor: { status: 'ACTIVE', NOT: { disabledFeatures: { has: 'delegations' } } },
+    },
+    select: {
+      scope: true,
+      granteeType: true,
+      granteeOrgId: true,
+      granteeUser: { select: { id: true, status: true } },
+      grantor: { select: { name: true } },
+      beneficiaries: {
+        where: { status: 'ACTIVE', user: { status: 'ACTIVE' } },
+        select: { userId: true },
+      },
+    },
+  });
+  const userIds = new Set<string>();
+  let grantorName = '';
+  for (const g of grants) {
+    if (!coversPac(g.scope)) continue;
+    grantorName = g.grantor.name;
+    if (g.granteeType === 'USER') {
+      if (g.granteeUser?.status === 'ACTIVE') userIds.add(g.granteeUser.id);
+      continue;
+    }
+    if (!g.granteeOrgId || g.beneficiaries.length === 0) continue;
+    const working = await db.membership.findMany({
+      where: {
+        orgId: g.granteeOrgId,
+        status: 'ACTIVE',
+        userId: { in: g.beneficiaries.map((b) => b.userId) },
+        org: { status: 'ACTIVE' },
+      },
+      select: { userId: true },
+    });
+    for (const m of working) userIds.add(m.userId);
+  }
+  return { grantorName, userIds: [...userIds] };
 }
 
 /** D3.6: revocation at once, recorded on both sides. */
@@ -555,6 +670,8 @@ export type ReceivedGrant = {
   land: boolean;
   /** Whether the CAP campaigns of the grantor are covered (Fase 5A). */
   pac: boolean;
+  /** Fase 6A-2: overdue CAP deadlines of the grantor are reminded to its people. */
+  remindOverdue: boolean;
   validUntil: Date;
   state: GrantState;
   /** Whether the person asking can use it now. */
@@ -594,6 +711,7 @@ export async function listReceivedGrants(
       documents: coversDocuments(g.scope),
       land: coversLand(g.scope),
       pac: coversPac(g.scope),
+      remindOverdue: g.remindOverdue,
       validUntil: g.validUntil,
       state,
       usable,
