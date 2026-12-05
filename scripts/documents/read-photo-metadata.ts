@@ -5,13 +5,15 @@
  *
  * Usage:
  *   npx tsx scripts/documents/read-photo-metadata.ts [--org <uuid>] [--dry-run]
- * Env: DATABASE_URL and the storage settings of the application (as the server reads them).
+ * Env: the configuration of the server (DATABASE_URL, STORAGE_DRIVER, STORAGE_LOCAL_DIR or S3_*):
+ * the files are read from the same storage the server uses.
  */
 import 'dotenv/config';
 
+import { loadConfig } from '../../src/config/config.js';
 import { backfillPhotoMetadata } from '../../src/core/documents/photo-backfill.js';
 import { createPrismaClient } from '../../src/data/db/prisma.js';
-import { defaultStorageService } from '../../src/data/storage/storage.service.js';
+import { createStorageService } from '../../src/data/storage/storage.factory.js';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -22,11 +24,12 @@ async function main(): Promise<void> {
   const orgId = arg('org');
   if (orgId && !/^[0-9a-f-]{36}$/i.test(orgId)) throw new Error('--org: an organization id');
   const dryRun = process.argv.includes('--dry-run');
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error('DATABASE_URL missing');
-  const prisma = createPrismaClient(url);
+  // The same configuration and storage as the server: never a default folder of its own.
+  const config = loadConfig();
+  const storage = createStorageService(config);
+  const prisma = createPrismaClient(config.DATABASE_URL);
   try {
-    const report = await backfillPhotoMetadata(prisma, defaultStorageService, { orgId, dryRun });
+    const report = await backfillPhotoMetadata(prisma, storage, { orgId, dryRun });
     console.log(
       `${dryRun ? '[prova] ' : ''}foto senza metadati letti: ${report.found}; ` +
         `scritte: ${report.written}; con EXIF: ${report.withExif}; ` +
