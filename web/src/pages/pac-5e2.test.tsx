@@ -12,6 +12,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { SessionProvider } from '../session/session';
 
+import { toName } from './PacRequests';
+
 type Call = { method: string; path: string; body: unknown };
 type Answer = { status: number; body?: unknown };
 
@@ -188,6 +190,9 @@ describe('requests on CAP campaigns (Fase 5E-2)', () => {
     });
     openAt('/deleghe/g-1/campagne-pac?campagna=c1');
     const section = await screen.findByRole('region', { name: 'Richieste' });
+    expect(
+      within(section).getByText(/^Chiedi ad Azienda Carso \(dato dimostrativo\) un documento/),
+    ).toBeTruthy();
     expect(within(section).getByText(/gli amministratori lo sanno in chat/)).toBeTruthy();
     await within(section).findByText('Nessuna richiesta sulla campagna.');
     const user = userEvent.setup();
@@ -315,5 +320,13 @@ describe('requests on CAP campaigns (Fase 5E-2)', () => {
     expect(calls.findIndex((c) => c.method === 'POST' && c.path === '/documents')).toBeLessThan(
       calls.findIndex((c) => c.path === '/pac/campaign-requests/r1/answers'),
     );
+  });
+});
+
+describe('the preposition before a name', () => {
+  it('writes «ad» before a vowel and «a» otherwise', () => {
+    expect(toName('Azienda Carso')).toBe('ad Azienda Carso');
+    expect(toName('Erbe del Collio')).toBe('ad Erbe del Collio');
+    expect(toName('Cantina Rossi')).toBe('a Cantina Rossi');
   });
 });

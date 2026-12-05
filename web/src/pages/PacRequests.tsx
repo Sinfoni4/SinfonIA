@@ -20,6 +20,11 @@ const when = (iso: string) =>
   new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
 const day = (iso: string) => iso.split('-').reverse().join('/');
 
+/** «a Rossi», «ad Azienda Carso»: the preposition before a name, as written in Italian. */
+export function toName(name: string): string {
+  return `${/^[aeiouàèéìíòóù]/i.test(name.trim()) ? 'ad' : 'a'} ${name}`;
+}
+
 export function requestsKey(apiBase: string, campaignId: string) {
   return ['pac', apiBase, 'requests', campaignId];
 }
@@ -95,7 +100,7 @@ export function CampaignRequests({
       <h3 id="pac-requests">Richieste</h3>
       <p className="muted">
         {delegated
-          ? `Chiedi a ${owner} un documento o un chiarimento sulla campagna, se vuoi per un adempimento e con una data: gli amministratori lo sanno in chat e il giorno prima della data ricevono un promemoria. Quando risponde lo sai in chat; la richiesta la chiudi tu.`
+          ? `Chiedi ${toName(owner)} un documento o un chiarimento sulla campagna, se vuoi per un adempimento e con una data: gli amministratori lo sanno in chat e il giorno prima della data ricevono un promemoria. Quando risponde lo sai in chat; la richiesta la chiudi tu.`
           : 'Quello che il CAA (o chi ha la delega) o una persona dell’azienda chiede sulla campagna. Si risponde con un documento dell’archivio, un file nuovo o una nota; chiude la richiesta chi l’ha aperta.'}
       </p>
       {integrating && waiting > 0 && (
