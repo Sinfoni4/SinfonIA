@@ -142,7 +142,9 @@ export type PacCheck =
   /** Fase 5D-2A: corrective actions not done after their date. */
   | { code: 'ACTION_LATE'; count: number }
   /** Fase 5E-2: requests on the campaign still waiting for the company (never blocking). */
-  | { code: 'REQUEST_OPEN'; count: number };
+  | { code: 'REQUEST_OPEN'; count: number }
+  /** Fase 5F-2A: anomaly cases not closed, and those past their deadline (never blocking). */
+  | { code: 'ANOMALY_OPEN'; count: number; overdue: number };
 
 export type CampaignSummary = {
   id: string;
@@ -556,8 +558,8 @@ export async function getCampaign(
   });
   if (!c) throw new NotFoundError('Campaign not found');
 
-  const [checks, practices, people, checklist, findings, lateActions, requests] = await Promise.all(
-    [
+  const [checks, practices, people, checklist, findings, lateActions, requests, anomalies] =
+    await Promise.all([
       campaignChecks(db, orgId, c, c.interventions),
       reach.practices ? practicesOf(db, orgId, c.year) : Promise.resolve(null),
       (async () => {
@@ -586,8 +588,11 @@ export async function getCampaign(
         },
       }),
       db.pacCampaignRequest.count({ where: { campaignId: c.id, orgId, state: 'OPEN' } }),
-    ],
-  );
+      db.pacAnomalyCase.findMany({
+        where: { campaignId: c.id, orgId, state: { not: 'CLOSED' } },
+        select: { dueDate: true },
+      }),
+    ]);
   // Fase 5C: what the checklist still asks, never blocking.
   const effective = checklist.map((i) => ({ ...i, outcome: i.decision ?? i.outcome }));
   const open = effective.filter((i) => i.outcome === 'APPLIES' && i.status === 'TO_DO').length;
@@ -601,6 +606,15 @@ export async function getCampaign(
   if (lateActions > 0) checks.push({ code: 'ACTION_LATE', count: lateActions });
   // Fase 5E-2: what was asked and not answered yet.
   if (requests > 0) checks.push({ code: 'REQUEST_OPEN', count: requests });
+  // Fase 5F-2A: anomalies still open; the ones past the deadline a person wrote stand out.
+  if (anomalies.length > 0) {
+    const day = today();
+    checks.push({
+      code: 'ANOMALY_OPEN',
+      count: anomalies.length,
+      overdue: anomalies.filter((a) => a.dueDate !== null && a.dueDate < day).length,
+    });
+  }
 
   // The proof of the delivery is shown only to who may see that document in the archive.
   const doc = c.deliveryDocument;

@@ -1,6 +1,8 @@
 import { ApiError, describeError } from './client';
 import { hectares } from './land';
 
+import type { DocumentPhoto } from './documents';
+
 /** Fase 5A: the CAP campaigns of a company, as the API returns them. */
 
 export type PacCampaignState =
@@ -85,7 +87,8 @@ export type PacCheck =
   | { code: 'CHECKLIST_TO_VERIFY'; count: number }
   | { code: 'NONCONFORMITY_OPEN'; count: number }
   | { code: 'ACTION_LATE'; count: number }
-  | { code: 'REQUEST_OPEN'; count: number };
+  | { code: 'REQUEST_OPEN'; count: number }
+  | { code: 'ANOMALY_OPEN'; count: number; overdue: number };
 
 export type CampaignEvent = {
   id: string;
@@ -171,6 +174,12 @@ export function describePacCheck(c: PacCheck): string {
       return c.count === 1
         ? 'Una richiesta aspetta la risposta dell’azienda'
         : `${c.count} richieste aspettano la risposta dell’azienda`;
+    case 'ANOMALY_OPEN': {
+      const open =
+        c.count === 1 ? 'Un’anomalia è ancora aperta' : `${c.count} anomalie sono ancora aperte`;
+      if (c.overdue === 0) return open;
+      return `${open} (${c.overdue === 1 ? 'una scaduta' : `${c.overdue} scadute`})`;
+    }
   }
 }
 
@@ -502,6 +511,151 @@ export type PacRequest = {
     createdAt: string;
   }>;
 };
+
+// --- Fase 5F-2A: anomaly cases of a campaign -----------------------------------------------------
+
+export type PacAnomalyKind = 'AMS_SIGNAL' | 'CHECK' | 'OTHER';
+export type PacAnomalySeverity = 'LOW' | 'MEDIUM' | 'HIGH';
+export type PacAnomalyState = 'OPEN' | 'EVIDENCE_REQUESTED' | 'IN_REVIEW' | 'CLOSED';
+export type PacEvidenceQuality = 'TO_ASSESS' | 'GOOD' | 'INSUFFICIENT';
+
+export const PAC_ANOMALY_KIND_LABELS: Record<PacAnomalyKind, string> = {
+  AMS_SIGNAL: 'Segnalazione AMS',
+  CHECK: 'Controllo',
+  OTHER: 'Altro',
+};
+export const PAC_ANOMALY_SEVERITY_LABELS: Record<PacAnomalySeverity, string> = {
+  LOW: 'Bassa',
+  MEDIUM: 'Media',
+  HIGH: 'Alta',
+};
+export const PAC_EVIDENCE_QUALITY_LABELS: Record<PacEvidenceQuality, string> = {
+  TO_ASSESS: 'Da valutare',
+  GOOD: 'Adeguata',
+  INSUFFICIENT: 'Non sufficiente',
+};
+
+/** A document given as evidence of a case. */
+export type PacCaseEvidence = {
+  id: string;
+  /** title null: a document the person may not see. */
+  document: { id: string; title: string | null; fileName: string | null };
+  quality: PacEvidenceQuality;
+  qualityLabel: string;
+  qualityNote: string | null;
+  assessedAt: string | null;
+  fromAnswer: boolean;
+  photo: DocumentPhoto | null;
+  /** Only once confirmed as evidence, and only to who sees the document. */
+  position: {
+    lat: number;
+    lon: number;
+    accuracy: number | null;
+    altitude: number | null;
+    confirmedAt: string;
+    confirmedBy: string | null;
+    version: number;
+  } | null;
+  positionToConfirm: boolean;
+  createdAt: string;
+};
+
+export type PacCaseEvent = {
+  kind: string;
+  from: string | null;
+  to: string | null;
+  note: string | null;
+  by: string | null;
+  byDelegation: boolean;
+  at: string;
+};
+
+/** A case: a signal of the Area Monitoring System, a check, or another anomaly. */
+export type PacCase = {
+  id: string;
+  kind: PacAnomalyKind;
+  kindLabel: string;
+  source: string;
+  receivedOn: string;
+  description: string;
+  severity: PacAnomalySeverity;
+  severityLabel: string;
+  state: PacAnomalyState;
+  stateLabel: string;
+  plots: Array<{ id: string; name: string }>;
+  parcels: Array<{ id: string; label: string }>;
+  assignee: { id: string; label: string } | null;
+  due: {
+    date: string;
+    source: string | null;
+    document: { id: string; title: string | null } | null;
+    certainty: 'CONFIRMED' | 'TO_VERIFY';
+  } | null;
+  overdue: boolean;
+  outcome: string | null;
+  outcomeDocument: { id: string; title: string | null } | null;
+  closedAt: string | null;
+  openedBy: string | null;
+  byDelegation: boolean;
+  evidence: PacCaseEvidence[];
+  requests: Array<{ id: string; message: string; state: PacRequestState; createdAt: string }>;
+  history: PacCaseEvent[];
+  createdAt: string;
+};
+
+export type PacCases = {
+  cases: PacCase[];
+  people: Array<{ id: string; label: string }>;
+  plots: Array<{ id: string; name: string }>;
+  parcels: Array<{ id: string; label: string }>;
+  can: { close: boolean };
+};
+
+const CASE_VALUE_LABELS: Record<string, string> = {
+  ...PAC_ANOMALY_KIND_LABELS,
+  ...PAC_ANOMALY_SEVERITY_LABELS,
+  ...PAC_EVIDENCE_QUALITY_LABELS,
+  OPEN: 'Aperta',
+  EVIDENCE_REQUESTED: 'Prove richieste',
+  IN_REVIEW: 'In revisione',
+  CLOSED: 'Chiusa',
+};
+
+/** One line of the history of a case, in Italian. */
+export function describeCaseEvent(e: PacCaseEvent): string {
+  const value = (v: string | null) => (v ? (CASE_VALUE_LABELS[v] ?? v) : '');
+  const why = e.note ? `: ${e.note}` : '';
+  switch (e.kind) {
+    case 'OPENED':
+      return `Aperta (${value(e.to)})`;
+    case 'DEADLINE':
+      return e.to ? `Scadenza ${e.to.split('-').reverse().join('/')}${why}` : 'Scadenza tolta';
+    case 'SEVERITY':
+      return `Gravità da ${value(e.from).toLowerCase()} a ${value(e.to).toLowerCase()}`;
+    case 'CHANGED':
+      return 'Dati del caso cambiati';
+    case 'STATE':
+      return `Stato da «${value(e.from)}» a «${value(e.to)}»`;
+    case 'REQUESTED':
+      return `Prove richieste${why}`;
+    case 'EVIDENCE_ADDED':
+      return `Prova aggiunta${why}`;
+    case 'EVIDENCE_REMOVED':
+      return `Prova tolta${why}`;
+    case 'ASSESSED':
+      return `Prova valutata «${value(e.to)}»${why}`;
+    case 'POSITION_CONFIRMED':
+      return `Posizione della foto usata come prova${why}`;
+    case 'POSITION_WITHDRAWN':
+      return `Posizione della foto non più usata come prova${why}`;
+    case 'CLOSED':
+      return `Chiusa${why}`;
+    case 'REOPENED':
+      return `Riaperta${why}`;
+    default:
+      return e.kind;
+  }
+}
 
 /** A delegation a package can be for. */
 export type PacPackageRecipient = { grantId: string; name: string; validUntil: string };

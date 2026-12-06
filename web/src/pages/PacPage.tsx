@@ -33,6 +33,7 @@ import {
 } from '../api/pac';
 import { useSession } from '../session/session';
 
+import { CampaignAnomalies } from './PacAnomalies';
 import { CampaignControls, ItemReview, useArchive, useControls } from './PacControls';
 import { CampaignDossier } from './PacDossier';
 import { CampaignPackages, packagesKey } from './PacPackages';
@@ -302,6 +303,13 @@ function CampaignDetail({
             owner={owner}
             documentsPath={documentsPath}
             integrating={c.state === 'TO_INTEGRATE'}
+          />
+          <CampaignAnomalies
+            apiBase={apiBase}
+            campaignId={c.id}
+            canManage={canManage}
+            delegated={owner !== null}
+            documentsPath={documentsPath}
           />
           <Checklist
             apiBase={apiBase}

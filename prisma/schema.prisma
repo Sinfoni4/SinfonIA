@@ -85,6 +85,9 @@ model Tenant {
   pacPackages            PacPackage[]
   pacRequests            PacCampaignRequest[]
   pacRequestAnswers      PacCampaignRequestAnswer[]
+  pacCases               PacAnomalyCase[]
+  pacCaseEvidence        PacAnomalyEvidence[]
+  pacCaseEvents          PacAnomalyEvent[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
   documents              CompanyDocument[]
@@ -194,6 +197,8 @@ model User {
   heldPractices       Practice[]               @relation("PracticeHolder")
   /// Fase 5D-2A: the CAP corrective actions this person is responsible for.
   pacActions          PacCorrectiveAction[]    @relation("PacActionResponsible")
+  /// Fase 5F-2A: the anomaly cases of CAP campaigns assigned to the person.
+  pacCases            PacAnomalyCase[]         @relation("PacCaseAssignee")
 
   @@map("user")
 }
@@ -464,6 +469,8 @@ model ComplianceDeadline {
   pacReviewItemId    String? @unique @map("pac_review_item_id") @db.Uuid
   /// Fase 5D-2A: the corrective action of a non-conformity it follows, if any.
   pacActionId        String? @unique @map("pac_action_id") @db.Uuid
+  /// Fase 5F-2A: the anomaly case of a CAP campaign whose written deadline it is, if any.
+  pacCaseId          String? @unique @map("pac_case_id") @db.Uuid
 
   tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   landTenure       LandTenure?          @relation(fields: [landTenureId], references: [id], onDelete: Cascade)
@@ -471,6 +478,7 @@ model ComplianceDeadline {
   pacChecklistItem PacChecklistItem?    @relation("PacItemDeadline", fields: [pacChecklistItemId], references: [id], onDelete: Cascade)
   pacReviewItem    PacChecklistItem?    @relation("PacReviewDeadline", fields: [pacReviewItemId], references: [id], onDelete: Cascade)
   pacAction        PacCorrectiveAction? @relation(fields: [pacActionId], references: [id], onDelete: Cascade)
+  pacCase          PacAnomalyCase?      @relation(fields: [pacCaseId], references: [id], onDelete: Cascade)
   user             User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   sectorRecord     SectorRecord?        @relation(fields: [sectorRecordId], references: [id], onDelete: Cascade)
   companyDocument  CompanyDocument?     @relation(fields: [companyDocumentId], references: [id], onDelete: Cascade)
@@ -841,6 +849,7 @@ model AccessGrant {
   beneficiaries AccessGrantBeneficiary[]
   pacPackages   PacPackage[]
   pacRequests   PacCampaignRequest[]
+  pacCases      PacAnomalyCase[]
 
   @@index([grantorOrgId, status])
   @@index([status, validUntil])
@@ -1316,6 +1325,10 @@ model CompanyDocument {
   pacRecords    PacRecordDocument[]
   /// Fase 5E-2: the answers to requests on CAP campaigns that give it.
   pacRequestAnswers PacCampaignRequestAnswer[]
+  /// Fase 5F-2A: anomaly cases it is the evidence, the source of the deadline or the outcome of.
+  pacCaseEvidence   PacAnomalyEvidence[]
+  pacCaseDueSources PacAnomalyCase[]         @relation("PacCaseDueDocument")
+  pacCaseOutcomes   PacAnomalyCase[]         @relation("PacCaseOutcomeDocument")
 
   @@index([orgId, archivedAt, createdAt])
   @@index([orgId, category])
@@ -1512,6 +1525,8 @@ model LandParcel {
   org     Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
   links   PlotParcelLink[]
   tenures LandTenure[]
+  /// Fase 5F-2A: the anomaly cases of CAP campaigns on this parcel.
+  pacCases PacAnomalyCaseParcel[]
 
   @@index([orgId, archivedAt])
   @@index([orgId, municipality, sheet, number])
@@ -1537,6 +1552,7 @@ model FieldPlot {
   links       PlotParcelLink[]
   cropLines   CropPlanLine[]
   pacSurfaces PacCampaignSurface[]
+  pacCases    PacAnomalyCasePlot[]
 
   @@index([orgId, archivedAt])
   @@map("field_plot")
@@ -1914,6 +1930,7 @@ model PacCampaign {
   inspections      PacInspection[]
   nonconformities  PacNonconformity[]
   requests         PacCampaignRequest[]
+  anomalyCases     PacAnomalyCase[]
 
   @@unique([orgId, year])
   @@map("pac_campaign")
@@ -1982,6 +1999,7 @@ model PacCampaignRequest {
   orgId            String                  @map("org_id") @db.Uuid
   campaignId       String                  @map("campaign_id") @db.Uuid
   itemId           String?                 @map("item_id") @db.Uuid
+  caseId           String?                 @map("case_id") @db.Uuid
   message          String
   dueDate          DateTime?               @map("due_date") @db.Date
   state            PacCampaignRequestState @default(OPEN)
@@ -2004,10 +2022,13 @@ model PacCampaignRequest {
   campaign PacCampaign                @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   item     PacChecklistItem?          @relation(fields: [itemId], references: [id], onDelete: SetNull)
   grant    AccessGrant?               @relation(fields: [grantId], references: [id], onDelete: SetNull)
+  /// Fase 5F-2A: the anomaly case this request asks evidence for, if any.
+  anomalyCase PacAnomalyCase?         @relation(fields: [caseId], references: [id], onDelete: SetNull)
   answers  PacCampaignRequestAnswer[]
 
   @@index([campaignId, createdAt])
   @@index([orgId, state, dueDate])
+  @@index([caseId])
   @@map("pac_campaign_request")
 }
 
@@ -2545,4 +2566,164 @@ model PacRecordDocument {
   @@index([inspectionId])
   @@index([actionId])
   @@map("pac_record_document")
+}
+
+/// Fase 5F-2A: what kind of anomaly a case is.
+enum PacAnomalyKind {
+  AMS_SIGNAL
+  CHECK
+  OTHER
+}
+
+/// Fase 5F-2A: how much a case weighs for the work of the company (never a legal judgement).
+enum PacAnomalySeverity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+/// Fase 5F-2A: where a case stands. Closed only with a written outcome.
+enum PacAnomalyState {
+  OPEN
+  EVIDENCE_REQUESTED
+  IN_REVIEW
+  CLOSED
+}
+
+/// Fase 5F-2A: what the person who reviews it says of a piece of evidence.
+enum PacEvidenceQuality {
+  TO_ASSESS
+  GOOD
+  INSUFFICIENT
+}
+
+/// Fase 5F-2A (PAC-08): an anomaly on a CAP campaign — a signal of the Area Monitoring System, a
+/// check, or else — with its plots and parcels, its evidence and its outcome. The deadline is
+/// written by a person with its source and is confirmed only by an official document; the outcome
+/// is always written by a person.
+model PacAnomalyCase {
+  id                String             @id @default(uuid()) @db.Uuid
+  orgId             String             @map("org_id") @db.Uuid
+  campaignId        String             @map("campaign_id") @db.Uuid
+  kind              PacAnomalyKind
+  /// Where it comes from, as written (e.g. «app AGEA», «verbale di controllo»).
+  source            String
+  receivedOn        DateTime           @map("received_on") @db.Date
+  description       String
+  severity          PacAnomalySeverity @default(MEDIUM)
+  state             PacAnomalyState    @default(OPEN)
+  assigneeId        String?            @map("assignee_id") @db.Uuid
+  /// The deadline as a person wrote it, and where it is written; never computed.
+  dueDate           DateTime?          @map("due_date") @db.Date
+  dueSource         String?            @map("due_source")
+  /// The official document the deadline is read from: only with it the deadline is confirmed.
+  dueDocumentId     String?            @map("due_document_id") @db.Uuid
+  outcome           String?
+  outcomeDocumentId String?            @map("outcome_document_id") @db.Uuid
+  closedBy          String?            @map("closed_by") @db.Uuid
+  closedAt          DateTime?          @map("closed_at")
+  openedBy          String?            @map("opened_by") @db.Uuid
+  /// The organization of who opened it: the delegate's, or the company.
+  openerOrgId       String             @map("opener_org_id") @db.Uuid
+  grantId           String?            @map("grant_id") @db.Uuid
+  byDelegation      Boolean            @default(false) @map("by_delegation")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at")
+
+  org             Tenant                 @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  campaign        PacCampaign            @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  assignee        User?                  @relation("PacCaseAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  dueDocument     CompanyDocument?       @relation("PacCaseDueDocument", fields: [dueDocumentId], references: [id], onDelete: SetNull)
+  outcomeDocument CompanyDocument?       @relation("PacCaseOutcomeDocument", fields: [outcomeDocumentId], references: [id], onDelete: SetNull)
+  grant           AccessGrant?           @relation(fields: [grantId], references: [id], onDelete: SetNull)
+  plots           PacAnomalyCasePlot[]
+  parcels         PacAnomalyCaseParcel[]
+  evidence        PacAnomalyEvidence[]
+  events          PacAnomalyEvent[]
+  requests        PacCampaignRequest[]
+  deadline        ComplianceDeadline?
+
+  @@index([campaignId, state])
+  @@index([orgId, state, dueDate])
+  @@map("pac_anomaly_case")
+}
+
+/// Fase 5F-2A: a plot an anomaly case is about.
+model PacAnomalyCasePlot {
+  caseId String @map("case_id") @db.Uuid
+  plotId String @map("plot_id") @db.Uuid
+
+  anomalyCase PacAnomalyCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  plot        FieldPlot      @relation(fields: [plotId], references: [id], onDelete: Cascade)
+
+  @@id([caseId, plotId])
+  @@index([plotId])
+  @@map("pac_anomaly_case_plot")
+}
+
+/// Fase 5F-2A: a cadastral parcel an anomaly case is about.
+model PacAnomalyCaseParcel {
+  caseId   String @map("case_id") @db.Uuid
+  parcelId String @map("parcel_id") @db.Uuid
+
+  anomalyCase PacAnomalyCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  parcel      LandParcel     @relation(fields: [parcelId], references: [id], onDelete: Cascade)
+
+  @@id([caseId, parcelId])
+  @@index([parcelId])
+  @@map("pac_anomaly_case_parcel")
+}
+
+/// Fase 5F-2A: a document of the archive (a photo, a report…) given as evidence of a case, with
+/// what the reviewer says of it. The position of a photo is shown only after a person confirmed it
+/// is used as evidence, until they withdraw it.
+model PacAnomalyEvidence {
+  id                  String             @id @default(uuid()) @db.Uuid
+  orgId               String             @map("org_id") @db.Uuid
+  caseId              String             @map("case_id") @db.Uuid
+  documentId          String             @map("document_id") @db.Uuid
+  /// The answer to an evidence request it came with, if any.
+  answerId            String?            @map("answer_id") @db.Uuid
+  quality             PacEvidenceQuality @default(TO_ASSESS)
+  qualityNote         String?            @map("quality_note")
+  assessedBy          String?            @map("assessed_by") @db.Uuid
+  assessedAt          DateTime?          @map("assessed_at")
+  positionConfirmedBy String?            @map("position_confirmed_by") @db.Uuid
+  positionConfirmedAt DateTime?          @map("position_confirmed_at")
+  /// The version of the file whose position was confirmed: a later version needs a new confirmation.
+  positionVersion     Int?               @map("position_version")
+  addedBy             String?            @map("added_by") @db.Uuid
+  byDelegation        Boolean            @default(false) @map("by_delegation")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @default(now()) @updatedAt @map("updated_at")
+
+  org         Tenant          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  anomalyCase PacAnomalyCase  @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  document    CompanyDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([caseId, documentId])
+  @@index([documentId])
+  @@map("pac_anomaly_evidence")
+}
+
+/// Fase 5F-2A: the history of an anomaly case, never changed or deleted.
+model PacAnomalyEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  orgId        String   @map("org_id") @db.Uuid
+  caseId       String   @map("case_id") @db.Uuid
+  /// What happened: OPENED, CHANGED, STATE, DEADLINE, EVIDENCE_ADDED, EVIDENCE_REMOVED, ASSESSED,
+  /// POSITION_CONFIRMED, POSITION_WITHDRAWN, REQUESTED, CLOSED, REOPENED.
+  kind         String
+  fromValue    String?  @map("from_value")
+  toValue      String?  @map("to_value")
+  note         String?
+  changedBy    String?  @map("changed_by") @db.Uuid
+  byDelegation Boolean  @default(false) @map("by_delegation")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  org         Tenant         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  anomalyCase PacAnomalyCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId, createdAt])
+  @@map("pac_anomaly_event")
 }
