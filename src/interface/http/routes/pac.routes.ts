@@ -13,6 +13,21 @@ import {
 } from '../../../core/delegation/delegation.service.js';
 import { listPlots } from '../../../core/land/land.service.js';
 import {
+  addEvidence,
+  assessEvidence,
+  closeCase,
+  confirmPosition,
+  listCases,
+  moveCase,
+  openCase,
+  PAC_ANOMALY_KINDS,
+  PAC_ANOMALY_SEVERITIES,
+  PAC_EVIDENCE_QUALITIES,
+  removeEvidence,
+  reopenCase,
+  updateCase,
+} from '../../../core/pac/pac-anomaly.service.js';
+import {
   addIntervention,
   addSurfaces,
   changeState,
@@ -278,6 +293,42 @@ const RequestBody = z
 const AnswerBody = z
   .object({ documentId: z.string().uuid().nullable().optional(), note: Text })
   .strict();
+
+// Fase 5F-2A: anomaly cases of a campaign.
+const Ids = z.array(z.string().uuid()).max(50);
+const CaseFields = {
+  kind: z.enum(PAC_ANOMALY_KINDS as [string, ...string[]]),
+  source: z.string().max(300),
+  receivedOn: Day,
+  description: z.string().max(2000),
+  severity: z.enum(PAC_ANOMALY_SEVERITIES as [string, ...string[]]).optional(),
+  plotIds: Ids.optional(),
+  parcelIds: Ids.optional(),
+  assigneeId: z.string().uuid().nullable().optional(),
+  dueDate: Day.nullable().optional(),
+  dueSource: z.string().max(300).nullable().optional(),
+  dueDocumentId: z.string().uuid().nullable().optional(),
+};
+const CaseBody = z.object(CaseFields).strict();
+const CasePatch = z.object(CaseFields).partial().strict();
+const CaseStateBody = z.object({ state: z.enum(['OPEN', 'IN_REVIEW']) }).strict();
+const CaseEvidenceBody = z
+  .object({ documentIds: z.array(z.string().uuid()).min(1).max(10) })
+  .strict();
+const EvidenceRequestBody = z
+  .object({ message: z.string().max(2000), dueDate: Day.nullable().optional() })
+  .strict();
+const AssessBody = z
+  .object({ quality: z.enum(PAC_EVIDENCE_QUALITIES as [string, ...string[]]), note: Text })
+  .strict();
+const PositionBody = z.object({ confirm: z.boolean() }).strict();
+const CloseCaseBody = z
+  .object({
+    outcome: z.string().max(2000),
+    outcomeDocumentId: z.string().uuid().nullable().optional(),
+  })
+  .strict();
+const ReopenBody = z.object({ reason: z.string().max(2000) }).strict();
 
 function sendError(reply: FastifyReply, err: unknown) {
   const mapped = mapErrorToHttp(err);
@@ -897,6 +948,106 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
       closeRequest(deps.prisma, c, id, body),
     );
 
+    // Fase 5F-2A: the anomaly cases of a campaign; only the company closes and reopens them.
+    app.get(`${r.prefix}/campaigns/:id/anomalies`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false);
+        return reply.send(
+          ok(
+            await listCases(deps.prisma, c.orgId, r.idOf(req), {
+              userId: c.userId,
+              orgId: c.actorOrgId ?? c.orgId,
+              reach: c.reach,
+              people: !c.actorOrgId,
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(
+      `${r.prefix}/campaigns/:id/anomalies`,
+      { config: r.configWrite },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          const body = CaseBody.parse(req.body) as Parameters<typeof openCase>[3];
+          const grantId = c.actorOrgId ? GrantParams.parse(req.params).grantId : undefined;
+          return reply
+            .status(201)
+            .send(
+              ok(
+                await openCase(
+                  deps.prisma,
+                  { ...c, ...(grantId ? { grantId } : {}) },
+                  r.idOf(req),
+                  body,
+                  c.reach,
+                ),
+              ),
+            );
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+
+    write('patch', '/anomaly-cases/:id', CasePatch, (c, id, body) =>
+      updateCase(deps.prisma, c, id, body as Parameters<typeof updateCase>[3], c.reach),
+    );
+    write('post', '/anomaly-cases/:id/state', CaseStateBody, (c, id, body) =>
+      moveCase(deps.prisma, c, id, body.state),
+    );
+    write(
+      'post',
+      '/anomaly-cases/:id/evidence',
+      CaseEvidenceBody,
+      (c, id, body) => addEvidence(deps.prisma, c, id, body, c.reach),
+      201,
+    );
+
+    // A request for evidence is a request of the campaign (5E-2) on the case.
+    app.post(
+      `${r.prefix}/anomaly-cases/:id/evidence-requests`,
+      { config: r.configWrite },
+      async (req, reply) => {
+        try {
+          const c = await r.ctx(req, true);
+          const body = EvidenceRequestBody.parse(req.body);
+          const anomaly = await deps.prisma.pacAnomalyCase.findFirst({
+            where: { id: r.idOf(req), orgId: c.orgId },
+            select: { id: true, campaignId: true },
+          });
+          if (!anomaly) throw new NotFoundError('Case not found');
+          const grantId = c.actorOrgId ? GrantParams.parse(req.params).grantId : undefined;
+          return reply
+            .status(201)
+            .send(
+              ok(
+                await openRequest(
+                  deps.prisma,
+                  { ...c, ...(grantId ? { grantId } : {}) },
+                  anomaly.campaignId,
+                  { message: body.message, dueDate: body.dueDate ?? null, caseId: anomaly.id },
+                ),
+              ),
+            );
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+
+    write('delete', '/anomaly-evidence/:id', null, (c, id) => removeEvidence(deps.prisma, c, id));
+    write('post', '/anomaly-evidence/:id/assess', AssessBody, (c, id, body) =>
+      assessEvidence(deps.prisma, c, id, body as Parameters<typeof assessEvidence>[3]),
+    );
+    write('post', '/anomaly-evidence/:id/position', PositionBody, (c, id, body) =>
+      confirmPosition(deps.prisma, c, id, body.confirm, c.reach),
+    );
+
     // The plots in use, to choose the surfaces from (a delegate may not have the land).
     app.get(`${r.prefix}/plots`, { config: r.config }, async (req, reply) => {
       try {
@@ -979,6 +1130,38 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
         return reply.send(
           ok(await withdrawPackage(deps.prisma, c, id, packageId, body.reason ?? null)),
         );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // --- Fase 5F-2A: only the company closes and reopens an anomaly case ------------------------
+
+  app.post(
+    '/pac/anomaly-cases/:id/close',
+    { config: { permission: 'pac_campaign.manage' } },
+    async (req, reply) => {
+      try {
+        const c = await own(req, true);
+        const { id } = IdParams.parse(req.params);
+        const body = CloseCaseBody.parse(req.body);
+        return reply.send(ok(await closeCase(deps.prisma, c, id, body, c.reach)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.post(
+    '/pac/anomaly-cases/:id/reopen',
+    { config: { permission: 'pac_campaign.manage' } },
+    async (req, reply) => {
+      try {
+        const c = await own(req, true);
+        const { id } = IdParams.parse(req.params);
+        const body = ReopenBody.parse(req.body);
+        return reply.send(ok(await reopenCase(deps.prisma, c, id, body)));
       } catch (err: unknown) {
         return sendError(reply, err);
       }

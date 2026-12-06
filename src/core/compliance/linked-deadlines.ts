@@ -52,7 +52,8 @@ type Link =
   | { equipmentId: string }
   | { pacChecklistItemId: string }
   | { pacReviewItemId: string }
-  | { pacActionId: string };
+  | { pacActionId: string }
+  | { pacCaseId: string };
 
 export type SyncOutcome = 'created' | 'updated' | 'closed' | 'unchanged';
 
@@ -75,7 +76,7 @@ async function syncLinked(
       landTenureId: string;
     } & { equipmentId: string } & { pacChecklistItemId: string } & {
       pacReviewItemId: string;
-    } & { pacActionId: string },
+    } & { pacActionId: string } & { pacCaseId: string },
     select: {
       id: true,
       tenantId: true,
@@ -101,7 +102,9 @@ async function syncLinked(
               ? 'pac_review'
               : 'pacActionId' in link
                 ? 'pac_action'
-                : 'pac';
+                : 'pacCaseId' in link
+                  ? 'pac_case'
+                  : 'pac';
 
   if (!desired) {
     if (!existing || existing.status !== 'OPEN') return 'unchanged';
@@ -171,7 +174,13 @@ async function syncLinked(
   // its source; a verified document confirms a deadline that was to be checked. A CAP rule
   // (Fase 5C) always says how sure it is: a rule no longer confirmed makes it «da verificare».
   if (existing.certainty !== 'INFORMATIONAL' && existing.certainty !== desired.certainty) {
-    if (dateChanged || desired.certainty === 'CONFIRMED' || source === 'pac') {
+    // An anomaly case (Fase 5F-2A) is confirmed only while its official document is linked.
+    if (
+      dateChanged ||
+      desired.certainty === 'CONFIRMED' ||
+      source === 'pac' ||
+      source === 'pac_case'
+    ) {
       data.certainty = desired.certainty;
       data.verifiedAt = desired.certainty === 'CONFIRMED' ? now : null;
       data.verifiedBy = desired.certainty === 'CONFIRMED' ? desired.verifiedBy : null;
@@ -410,6 +419,42 @@ export async function syncPacInternalDeadline(
       : null,
     input.now ?? new Date(),
     input.actorUserId ?? null,
+    input.reopen ?? false,
+  );
+}
+
+/**
+ * Fase 5F-2A: the deadline of an anomaly case of a CAP campaign, as a person wrote it: confirmed
+ * only while an official document is linked, «da verificare» otherwise; closed with the case.
+ */
+export async function syncPacCaseDeadline(
+  db: PrismaLike,
+  input: {
+    orgId: string;
+    caseId: string;
+    desired: { title: string; dueDate: Date; userId: string | null; confirmed: boolean } | null;
+    actorUserId: string | null;
+    now?: Date;
+    reopen?: boolean;
+  },
+): Promise<SyncOutcome> {
+  return syncLinked(
+    db,
+    { pacCaseId: input.caseId },
+    input.orgId,
+    input.desired
+      ? {
+          tenantId: input.orgId,
+          title: clip(input.desired.title),
+          category: 'PAC',
+          dueDate: input.desired.dueDate,
+          certainty: input.desired.confirmed ? 'CONFIRMED' : 'TO_VERIFY',
+          userId: input.desired.userId,
+          verifiedBy: input.desired.confirmed ? input.actorUserId : null,
+        }
+      : null,
+    input.now ?? new Date(),
+    input.actorUserId,
     input.reopen ?? false,
   );
 }

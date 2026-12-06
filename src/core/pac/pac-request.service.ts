@@ -6,6 +6,7 @@ import { parseIsoDate, todayInRome, toIsoDate } from '../compliance/compliance.d
 import { documentWhere } from '../land/land-tenure.js';
 import { personLabel } from '../sector/sector-records.service.js';
 
+import { evidenceFromAnswer, markEvidenceRequested } from './pac-anomaly.service.js';
 import { type Actor, type PacReach } from './pac-campaign.service.js';
 import { lockCampaign } from './pac-checklist.service.js';
 import { PacError } from './pac-interventions.js';
@@ -85,6 +86,8 @@ export type OpenRequestInput = {
   message: string;
   itemId?: string | null;
   dueDate?: string | null;
+  /** Fase 5F-2A: the anomaly case this request asks evidence for. */
+  caseId?: string | null;
 };
 
 export async function openRequest(
@@ -119,11 +122,22 @@ export async function openRequest(
       });
       if (!item) throw new PacError('Adempimento non trovato nella campagna');
     }
+    if (input.caseId) {
+      const anomaly = await tx.pacAnomalyCase.findFirst({
+        where: { id: input.caseId, orgId: actor.orgId, campaignId },
+        select: { state: true },
+      });
+      if (!anomaly) throw new PacError('Caso non trovato nella campagna');
+      if (anomaly.state === 'CLOSED') {
+        throw new PacError('Il caso è chiuso: riaprilo per chiedere prove', 409, 'PAC_CASE_CLOSED');
+      }
+    }
     const created = await tx.pacCampaignRequest.create({
       data: {
         orgId: actor.orgId,
         campaignId,
         itemId: input.itemId ?? null,
+        caseId: input.caseId ?? null,
         message,
         dueDate,
         openedBy: actor.userId,
@@ -137,8 +151,22 @@ export async function openRequest(
       campaignId,
       requestId: created.id,
       ...(input.itemId ? { itemId: input.itemId } : {}),
+      ...(input.caseId ? { caseId: input.caseId } : {}),
       ...(dueDate ? { dueDate: toIsoDate(dueDate) } : {}),
     });
+    if (input.caseId) {
+      await markEvidenceRequested(tx, actor, input.caseId);
+      await tx.pacAnomalyEvent.create({
+        data: {
+          orgId: actor.orgId,
+          caseId: input.caseId,
+          kind: 'REQUESTED',
+          toValue: created.id,
+          changedBy: actor.userId,
+          byDelegation: Boolean(actor.actorOrgId),
+        },
+      });
+    }
     // The administrators of the company hear what the delegate asks; a person of the company who
     // asks has the request on the page, and the reminders.
     if (actor.actorOrgId) {
@@ -198,6 +226,14 @@ export async function answerRequest(
       where: { id: requestId },
       data: { state: 'ANSWERED', answeredAt: new Date() },
     });
+    // Fase 5F-2A: a document answering a request for evidence is evidence of the case to assess.
+    if (request.caseId && input.documentId) {
+      await evidenceFromAnswer(tx, actor, {
+        caseId: request.caseId,
+        documentId: input.documentId,
+        answerId: answer.id,
+      });
+    }
     await audit(tx, actor, 'PAC_REQUEST_ANSWERED', {
       campaignId: request.campaignId,
       requestId,
@@ -268,6 +304,8 @@ export type RequestView = {
   id: string;
   message: string;
   item: { id: string; ruleCode: string; title: string } | null;
+  /** Fase 5F-2A: the anomaly case it asks evidence for. */
+  anomalyCase: { id: string; source: string } | null;
   dueDate: string | null;
   state: PacCampaignRequestState;
   stateLabel: string;
@@ -311,6 +349,7 @@ export async function listRequests(
           ruleVersion: { select: { title: true } },
         },
       },
+      anomalyCase: { select: { id: true, source: true } },
       answers: {
         orderBy: { createdAt: 'asc' },
         include: { document: { select: { id: true, title: true, visibility: true } } },
@@ -344,6 +383,7 @@ export async function listRequests(
     item: r.item
       ? { id: r.item.id, ruleCode: r.item.rule.code, title: r.item.ruleVersion.title }
       : null,
+    anomalyCase: r.anomalyCase,
     dueDate: r.dueDate ? toIsoDate(r.dueDate) : null,
     state: r.state,
     stateLabel: PAC_CAMPAIGN_REQUEST_STATE_LABELS[r.state],
