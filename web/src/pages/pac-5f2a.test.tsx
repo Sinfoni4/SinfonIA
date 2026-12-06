@@ -281,7 +281,7 @@ describe('anomaly cases of CAP campaigns (Fase 5F-2A)', () => {
   });
 
   it('assesses evidence, confirms a position and closes only with the outcome', async () => {
-    let row = anomaly({
+    let row: Record<string, unknown> = anomaly({
       state: 'IN_REVIEW',
       stateLabel: 'In revisione',
       evidence: [
