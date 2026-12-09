@@ -138,6 +138,7 @@ describe('the work dashboard of a CAA (Fase 6C-1)', () => {
                 packages: { toApprove: 1, toDownload: 0 },
                 anomalies: { open: 1, overdue: 0 },
                 nextDeadline: deadline,
+                canExport: true,
               },
               {
                 grantId: 'g-2',
@@ -151,6 +152,7 @@ describe('the work dashboard of a CAA (Fase 6C-1)', () => {
                 packages: { toApprove: 0, toDownload: 0 },
                 anomalies: { open: 0, overdue: 0 },
                 nextDeadline: null,
+                canExport: false,
               },
             ],
             queues: {

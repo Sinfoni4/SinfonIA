@@ -24,6 +24,11 @@ import {
 } from '../../../core/organization/company-profile.service.js';
 import { getModuleCatalog } from '../../../core/organization/module-catalog.service.js';
 import { listAssistedCompanies } from '../../../core/pac/pac-assisted.service.js';
+import {
+  dashboardTimes,
+  exportWorkDashboard,
+  teamWorkloads,
+} from '../../../core/pac/pac-dashboard-team.service.js';
 import { workDashboard } from '../../../core/pac/pac-dashboard.service.js';
 import { validateAttachment } from '../../../core/practice/attachment-validation.js';
 import {
@@ -62,6 +67,7 @@ import {
 
 import { ValidationBodySchema } from './attachment-review.routes.js';
 import { attachmentBodyLimit, readAttachmentUpload } from './attachment-upload.js';
+import { StatsQuerySchema } from './network.routes.js';
 import { ProfileBodySchema } from './organization.routes.js';
 
 import type { DelegatedAccess } from '../../../core/delegation/delegation.service.js';
@@ -377,6 +383,62 @@ export const delegationRoutes: FastifyPluginCallback<DelegationRoutesDeps> = (ap
       return sendError(reply, err);
     }
   });
+
+  // Fase 6C-2: the processing times on the companies the person can follow (threshold of 5).
+  app.get(
+    '/grants/work-dashboard/times',
+    { config: { permission: 'grant.use' } },
+    async (req, reply) => {
+      try {
+        const grant = requirePermission(req, 'grant.use');
+        const query = StatsQuerySchema.parse(req.query);
+        return reply.send(
+          ok(
+            await dashboardTimes(deps.prisma, {
+              userId: grant.principal.userId,
+              orgId: grant.principal.tenantId,
+              kind: query.period,
+              previous: query.previous,
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // Fase 6C-2: the workloads of the people of the organization, for who manages its people.
+  app.get(
+    '/grants/work-dashboard/workloads',
+    { config: { permission: 'members.manage' } },
+    async (req, reply) => {
+      try {
+        const grant = requirePermission(req, 'members.manage');
+        return reply.send(ok(await teamWorkloads(deps.prisma, grant.principal.tenantId)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // Fase 6C-2: the progress per company as CSV, only of the delegations that allow exporting.
+  app.get(
+    '/grants/work-dashboard/export',
+    { config: { permission: 'grant.use' } },
+    async (req, reply) => {
+      try {
+        const grant = requirePermission(req, 'grant.use');
+        const file = await exportWorkDashboard(deps.prisma, {
+          userId: grant.principal.userId,
+          orgId: grant.principal.tenantId,
+        });
+        return reply.send(ok(file));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
 
   // The open requests for documents of every company that gave a delegation (network queue).
   app.get(

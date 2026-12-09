@@ -4,11 +4,18 @@ import { AuditService } from '../../data/services/audit.service.js';
 
 import { NETWORK_TYPES, NetworkError } from './network.service.js';
 
-import type { ComplianceCategory, PracticeStatus, PrismaClient, UsageKind } from '@prisma/client';
+import type {
+  ComplianceCategory,
+  PacCampaignState,
+  PracticeStatus,
+  PrismaClient,
+  UsageKind,
+} from '@prisma/client';
 
 /**
  * MF9 statistics of a network (decision D4, docs/PROPOSTA_DECISIONI_D3_D4.md): only the closed
- * list of indicators I2–I7, computed on the server for fixed periods.
+ * list of indicators I2–I8, computed on the server for fixed periods (I8, the CAP campaigns of the
+ * year by state, approved with the Fase 6C-2 on 09/12/2026).
  *
  * Protection rules:
  * - D4.1: a value is shown only when it comes from at least MIN_COMPANIES member companies
@@ -52,7 +59,28 @@ export type NetworkStats = {
    * the network's own activity, so it is always shown, but never company by company.
    */
   delegatedWork: Array<{ kind: UsageKind; quantity: number }>;
+  /**
+   * I8 (Fase 6C-2): member companies by the state of their CAP campaign of the current year, and
+   * those without one; like I4 and I5 it describes today, on the companies that are members now.
+   */
+  pacCampaigns: {
+    year: number;
+    states: Array<{ state: PacCampaignState; value: Protected }>;
+    none: Protected;
+  };
 };
+
+const CAMPAIGN_STATES: PacCampaignState[] = [
+  'DRAFT',
+  'COLLECTING',
+  'CHECKING',
+  'READY',
+  'DELIVERED',
+  'TO_INTEGRATE',
+  'CLOSED',
+];
+
+const ROME_YEAR = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric' });
 
 const STATES: PracticeStatus[] = [
   'DRAFT',
@@ -195,6 +223,11 @@ export async function networkStats(
     channels: { chatRequests: null, dashboardLogins: null },
     usage: NETWORK_USAGE_KINDS.map((kind) => ({ kind, value: null })),
     delegatedWork: [],
+    pacCampaigns: {
+      year: Number(ROME_YEAR.format(now)),
+      states: CAMPAIGN_STATES.map((state) => ({ state, value: null })),
+      none: null,
+    },
   };
 
   const delegated = await prisma.usageEvent.groupBy({
@@ -339,6 +372,20 @@ export async function networkStats(
         .map((d) => d.tenantId),
     );
     result.organic = { valid: protectCompanies(organic.size), total: activeNow.length };
+    // I8: one campaign per company and year, so the companies by state are the campaigns.
+    const campaigns = await prisma.pacCampaign.findMany({
+      where: { orgId: { in: activeNow }, year: result.pacCampaigns.year },
+      select: { orgId: true, state: true },
+    });
+    result.pacCampaigns.states = CAMPAIGN_STATES.map((state) => ({
+      state,
+      value: protectCompanies(
+        new Set(campaigns.filter((c) => c.state === state).map((c) => c.orgId)).size,
+      ),
+    }));
+    result.pacCampaigns.none = protectCompanies(
+      activeNow.length - new Set(campaigns.map((c) => c.orgId)).size,
+    );
   }
 
   // D4.6: every consultation is recorded, with the period only.

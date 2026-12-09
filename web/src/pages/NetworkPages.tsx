@@ -15,6 +15,7 @@ import {
   type NetworkStats,
 } from '../api/network';
 import { NETWORK_TYPES, ORGANIZATION_TYPE_LABELS } from '../api/organization';
+import { PAC_STATE_LABELS } from '../api/pac';
 import { formatDate, STATE_LABELS } from '../api/practices';
 import { useSession } from '../session/session';
 
@@ -348,6 +349,16 @@ export function NetworkStatsPage({ me }: { me: Me }) {
               rows={[
                 ["Richieste all'assistente in chat", showProtected(s.channels.chatRequests)],
                 ['Accessi alla dashboard', showProtected(s.channels.dashboardLogins)],
+              ]}
+            />
+            <StatCard
+              title={`Campagne PAC ${s.pacCampaigns.year}, per stato (oggi)`}
+              rows={[
+                ...s.pacCampaigns.states.map((c) => [
+                  PAC_STATE_LABELS[c.state],
+                  showProtected(c.value),
+                ]),
+                ['Senza campagna', showProtected(s.pacCampaigns.none)],
               ]}
             />
             <NetworkUsageCards stats={s} />

@@ -1,9 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router';
 
-import { describeError } from '../api/client';
-import { type DashboardDeadline, type WorkDashboard } from '../api/delegations';
+import { describeError, type Me } from '../api/client';
+import {
+  type DashboardDeadline,
+  type DashboardExport,
+  type DashboardTimes,
+  type TeamWorkloads,
+  type TimeStat,
+  type WorkDashboard,
+} from '../api/delegations';
+import { PERIODS } from '../api/network';
 import { formatDate } from '../api/practices';
+import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
 
 /**
@@ -193,7 +203,175 @@ function Queues({ data }: { data: WorkDashboard }) {
   );
 }
 
-export function WorkDashboardPage() {
+const days = (value: number | null) =>
+  value === null ? 'non disponibile' : `${value.toLocaleString('it-IT')} giorni`;
+
+function TimeRow({ label, stat, threshold }: { label: string; stat: TimeStat; threshold: number }) {
+  return (
+    <tr>
+      <th scope="row">{label}</th>
+      <td>{days(stat.median)}</td>
+      <td>{days(stat.p90)}</td>
+      <td>
+        {stat.items} da {plural(stat.companies, 'azienda', 'aziende')}
+        {stat.items > 0 && stat.median === null && ` (servono almeno ${threshold} aziende)`}
+      </td>
+    </tr>
+  );
+}
+
+/** Fase 6C-2: median and 90th percentile, shown only from at least 5 companies. */
+function Times() {
+  const { api } = useSession();
+  const [period, setPeriod] = useState(2);
+  const chosen = PERIODS[period];
+  const query = useQuery({
+    queryKey: ['grants', 'work-dashboard', 'times', chosen.kind, chosen.previous],
+    queryFn: () =>
+      api<DashboardTimes>(
+        `/grants/work-dashboard/times?period=${chosen.kind}&previous=${String(chosen.previous)}`,
+      ),
+  });
+  const t = query.data;
+  return (
+    <section aria-labelledby="times-title">
+      <h2 id="times-title">Tempi di lavorazione</h2>
+      <label>
+        Periodo{' '}
+        <select value={period} onChange={(e) => setPeriod(Number(e.target.value))}>
+          {PERIODS.map((p, i) => (
+            <option key={p.label} value={i}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {query.isError && (
+        <p className="error" role="alert">
+          {describeError(query.error)}
+        </p>
+      )}
+      {t && (
+        <>
+          <table aria-label="Tempi di lavorazione">
+            <thead>
+              <tr>
+                <th scope="col">Tempo</th>
+                <th scope="col">Mediana</th>
+                <th scope="col">9 casi su 10 entro</th>
+                <th scope="col">Casi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <TimeRow
+                label="Dalla richiesta alla prima risposta dell’azienda"
+                stat={t.firstAnswer}
+                threshold={t.threshold}
+              />
+              <TimeRow
+                label="Dal pacchetto preparato al pacchetto ricevuto"
+                stat={t.packageReceived}
+                threshold={t.threshold}
+              />
+            </tbody>
+          </table>
+          <p className="muted">
+            Dal {formatDate(t.period.from)} al {formatDate(t.period.to)}. Un tempo compare solo se
+            viene da almeno {t.threshold} aziende diverse.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Fase 6C-2: the workloads of the people, only for who manages them (numbers only). */
+function Workloads() {
+  const { api } = useSession();
+  const query = useQuery({
+    queryKey: ['grants', 'work-dashboard', 'workloads'],
+    queryFn: () => api<TeamWorkloads>('/grants/work-dashboard/workloads'),
+    retry: false,
+  });
+  const w = query.data;
+  if (!w) return null;
+  return (
+    <section aria-labelledby="workloads-title">
+      <h2 id="workloads-title">Carichi del gruppo</h2>
+      <p className="muted">
+        Sulle {plural(w.delegations, 'delega attiva', 'deleghe attive')} ricevute; solo numeri, mai
+        le aziende.
+      </p>
+      <table aria-label="Carichi del gruppo">
+        <thead>
+          <tr>
+            <th scope="col">Persona</th>
+            <th scope="col">Deleghe</th>
+            <th scope="col">Richieste senza risposta</th>
+            <th scope="col">Pacchetti in attesa</th>
+            <th scope="col">Anomalie aperte</th>
+          </tr>
+        </thead>
+        <tbody>
+          {w.people.map((p) => (
+            <tr key={p.userId}>
+              <th scope="row">{p.email}</th>
+              <td>{p.delegations}</td>
+              <td>{p.requestsWaiting}</td>
+              <td>{p.packagesWaiting}</td>
+              <td>{p.anomaliesOpen}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+/** Fase 6C-2: the CSV of the progress per company, only of the delegations that allow it. */
+function ExportButton({ data }: { data: WorkDashboard }) {
+  const { api } = useSession();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const allowed = data.companies.filter((c) => c.canExport).length;
+  const excluded = data.companies.length - allowed;
+  const run = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const file = await api<DashboardExport>('/grants/work-dashboard/export');
+      saveBlob(new Blob([file.csv], { type: 'text/csv;charset=utf-8' }), file.fileName);
+    } catch (err: unknown) {
+      setError(describeError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section aria-labelledby="export-title">
+      <h2 id="export-title">Esportazione</h2>
+      <button type="button" onClick={() => void run()} disabled={busy || allowed === 0}>
+        Esporta l’avanzamento (CSV)
+      </button>
+      <p className="muted">
+        {allowed === 0
+          ? 'Nessuna delega consente l’esportazione.'
+          : `Comprende ${plural(allowed, 'azienda', 'aziende')}`}
+        {excluded > 0 &&
+          allowed > 0 &&
+          `; ${plural(excluded, 'azienda resta fuori', 'aziende restano fuori')} perché la delega non consente l’esportazione`}
+        {allowed > 0 && '. L’esportazione resta nel registro di ogni azienda compresa.'}
+      </p>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export function WorkDashboardPage({ me }: { me: Me }) {
   const { api } = useSession();
   const query = useQuery({
     queryKey: ['grants', 'work-dashboard'],
@@ -237,6 +415,9 @@ export function WorkDashboardPage() {
             )}
           </section>
           <Companies data={data} />
+          <Times />
+          {me.current.role === 'ADMIN' && <Workloads />}
+          <ExportButton data={data} />
         </>
       )}
     </>

@@ -60,6 +60,8 @@ export type DashboardCompany = {
   packages: { toApprove: number; toDownload: number };
   anomalies: { open: number; overdue: number };
   nextDeadline: DashboardDeadline | null;
+  /** Fase 6C-2: the delegation allows exporting, so the company can be in the CSV. */
+  canExport: boolean;
 };
 
 export type DashboardRequest = {
@@ -138,7 +140,7 @@ function shorten(text: string): string {
 }
 
 /** A use of the delegation through the dashboard, at most once a day per person and company. */
-async function recordReading(
+export async function recordReading(
   db: PrismaLike,
   access: DelegatedAccess,
   userId: string,
@@ -184,6 +186,7 @@ export async function workDashboard(
       packages: { toApprove: 0, toDownload: 0 },
       anomalies: { open: 0, overdue: 0 },
       nextDeadline: null,
+      canExport: access.operations.includes('EXPORT'),
     };
     companies.push(row);
     if (!access.pac) continue;
