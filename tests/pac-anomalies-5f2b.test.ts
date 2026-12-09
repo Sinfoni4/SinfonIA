@@ -419,8 +419,8 @@ describe.runIf(Boolean(DATABASE_URL))('anomaly cases in PDFs and in chat (Fase 5
       {
         orgId: org.farm,
         userId: people.admin,
-        reach: { documents: 'all', practices: 'all' },
-      } as Parameters<typeof createDossier>[1],
+        reach: { documents: 'all', practices: true },
+      },
       campaign,
     );
     const photo = dossier.documents.find((d) => d.documentId === docs.near);
