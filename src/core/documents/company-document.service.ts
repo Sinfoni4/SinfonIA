@@ -19,6 +19,7 @@ import {
   type DocumentCategory,
 } from '../../modules/registry.js';
 import { readImageMeta, type ImageMeta } from '../../shared/exif.js';
+import { recordConsultation } from '../audit/consultation.js';
 import {
   authorize,
   PermissionDeniedError,
@@ -637,6 +638,15 @@ export class CompanyDocumentService {
     const file = row.versions.find((v) => v.version === (version ?? row.currentVersion));
     if (!file) throw new NotFoundError('File non trovato');
     const content = await this.storage.read(reach.orgId, file.storagePath);
+    // Fase 6B: opening a document reserved to the administrators is a sensitive consultation.
+    if (row.visibility === 'ADMINS') {
+      await recordConsultation(
+        this.prisma,
+        { tenantId: reach.orgId, userId: reach.userId },
+        'DOCUMENT_RESERVED_OPENED',
+        { documentId: row.id, version: file.version },
+      );
+    }
     return { fileName: file.fileName, mimeType: file.mimeType, content };
   }
 
@@ -692,6 +702,15 @@ export class CompanyDocumentService {
         ]);
       }),
     ];
+    // Fase 6B: the list of the archive leaves SinfonIA (a delegate's use is in DELEGATED_ACCESS).
+    if (!reach.delegate) {
+      await recordConsultation(
+        this.prisma,
+        { tenantId: reach.orgId, userId: reach.userId },
+        'DOCUMENT_LIST_EXPORTED',
+        { rows: rows.length },
+      );
+    }
     return {
       fileName: `archivio-documenti-${today}.csv`,
       mimeType: 'text/csv; charset=utf-8',

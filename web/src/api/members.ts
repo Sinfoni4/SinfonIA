@@ -37,6 +37,16 @@ export type CustomRole = {
   members: number;
 };
 
+/** Fase 6B: a ready-made starting point for «Nuovo ruolo», as GET /roles/templates returns it. */
+export type RoleTemplate = {
+  id: string;
+  name: string;
+  description: string;
+  baseRole: Role;
+  permissions: Record<string, PermissionScope>;
+  note?: string;
+};
+
 /** What each base role allows, as GET /roles/catalog returns it. */
 export type RoleCatalog = Record<Role, Record<string, PermissionScope>>;
 
