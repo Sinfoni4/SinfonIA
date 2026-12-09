@@ -97,6 +97,8 @@ model Tenant {
   grantApplicationEvents GrantApplicationEvent[]
   grantBudgetLines       GrantBudgetLine[]
   grantBudgetSnapshots   GrantBudgetSnapshot[]
+  /// Fase 7A-2b: the expenses reported on its applications.
+  grantExpenses          GrantExpense[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
   documents              CompanyDocument[]
@@ -1352,6 +1354,9 @@ model CompanyDocument {
   grantReceipts     GrantApplication[]         @relation("GrantApplicationReceipt")
   grantOutcomes     GrantApplication[]         @relation("GrantApplicationOutcome")
   grantReports      GrantApplication[]         @relation("GrantApplicationReport")
+  /// Fase 7A-2b: expenses it is the invoice or the proof of payment of.
+  grantInvoices     GrantExpense[]             @relation("GrantExpenseInvoice")
+  grantPayments     GrantExpense[]             @relation("GrantExpensePayment")
 
   @@index([orgId, archivedAt, createdAt])
   @@index([orgId, category])
@@ -2892,6 +2897,9 @@ model GrantApplication {
   outcomeDocumentId String?               @map("outcome_document_id") @db.Uuid
   admittedAmount    Decimal?              @map("admitted_amount") @db.Decimal(12, 2)
   reportingDueOn    DateTime?             @map("reporting_due_on") @db.Date
+  /// Fase 7A-2b: the period of the eligible expenses, from the admission document.
+  eligibleFrom      DateTime?             @map("eligible_from") @db.Date
+  eligibleTo        DateTime?             @map("eligible_to") @db.Date
   reportedOn        DateTime?             @map("reported_on") @db.Date
   reportDocumentId  String?               @map("report_document_id") @db.Uuid
   withdrawReason    String?               @map("withdraw_reason")
@@ -2909,6 +2917,7 @@ model GrantApplication {
   events          GrantApplicationEvent[]
   budgetLines     GrantBudgetLine[]
   snapshot        GrantBudgetSnapshot?
+  expenses        GrantExpense[]
   deadline        ComplianceDeadline?
 
   @@index([orgId, state])
@@ -2982,4 +2991,56 @@ model GrantBudgetSnapshot {
   application GrantApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 
   @@map("grant_budget_snapshot")
+}
+
+enum GrantPaymentMethod {
+  BANK_TRANSFER
+  CARD
+  RIBA
+  SDD
+  CHEQUE
+  CASH
+  OTHER
+}
+
+/// Fase 7A-2b (AGR-11): an expense reported on an application, with its invoice and the proof of
+/// its payment from the archive. Never deleted: a wrong one is cancelled with a reason and stays.
+/// The checks (period, category, payment, budget, documents, duplicates) are computed when read.
+model GrantExpense {
+  id                String              @id @default(uuid()) @db.Uuid
+  orgId             String              @map("org_id") @db.Uuid
+  applicationId     String              @map("application_id") @db.Uuid
+  expenseDate       DateTime            @map("expense_date") @db.Date
+  supplier          String
+  supplierVat       String?             @map("supplier_vat")
+  invoiceNumber     String?             @map("invoice_number")
+  description       String
+  /// A key of the expense categories of the call version, or null when the call lists none.
+  categoryKey       String?             @map("category_key")
+  amount            Decimal             @db.Decimal(12, 2)
+  vatAmount         Decimal             @default(0) @map("vat_amount") @db.Decimal(12, 2)
+  paidOn            DateTime?           @map("paid_on") @db.Date
+  paymentMethod     GrantPaymentMethod? @map("payment_method")
+  invoiceDocumentId String?             @map("invoice_document_id") @db.Uuid
+  paymentDocumentId String?             @map("payment_document_id") @db.Uuid
+  odooRef           String?             @map("odoo_ref")
+  /// A person looked at it and its documents: it does not change the checks, it says who did.
+  verifiedBy        String?             @map("verified_by") @db.Uuid
+  verifiedAt        DateTime?           @map("verified_at")
+  verifiedNote      String?             @map("verified_note")
+  cancelledBy       String?             @map("cancelled_by") @db.Uuid
+  cancelledAt       DateTime?           @map("cancelled_at")
+  cancelReason      String?             @map("cancel_reason")
+  createdBy         String?             @map("created_by") @db.Uuid
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at")
+
+  org             Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  application     GrantApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  invoiceDocument CompanyDocument? @relation("GrantExpenseInvoice", fields: [invoiceDocumentId], references: [id], onDelete: SetNull)
+  paymentDocument CompanyDocument? @relation("GrantExpensePayment", fields: [paymentDocumentId], references: [id], onDelete: SetNull)
+
+  @@index([applicationId, expenseDate])
+  @@index([orgId, invoiceDocumentId])
+  @@map("grant_expense")
 }

@@ -104,6 +104,8 @@ export function roleStatements(
     // History of the applications for grants and their submitted budgets (Fase 7A-2a).
     `REVOKE UPDATE, DELETE ON public.grant_application_event FROM ${ident(app)}`,
     `REVOKE UPDATE, DELETE ON public.grant_budget_snapshot FROM ${ident(app)}`,
+    // Expenses of the applications (Fase 7A-2b): never deleted, only cancelled with a reason.
+    `REVOKE DELETE ON public.grant_expense FROM ${ident(app)}`,
     // Migration history is for the owner only.
     `REVOKE ALL ON public._prisma_migrations FROM ${ident(app)}`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public

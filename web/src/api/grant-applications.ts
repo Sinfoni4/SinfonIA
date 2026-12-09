@@ -62,6 +62,8 @@ export type Application = ApplicationSummary & {
   reportedOn: string | null;
   reportDocument: DocumentRef | null;
   withdrawReason: string | null;
+  eligibleFrom: string | null;
+  eligibleTo: string | null;
   deadline: { id: string; certainty: string; status: string } | null;
   budget: {
     lines: BudgetLine[];
@@ -117,3 +119,96 @@ export function contributionText(c: Contribution): string {
   }
   return c.reason;
 }
+
+// --- Fase 7A-2b: the expenses, their checks and the reporting dossier ------------------------------
+
+export type PaymentMethod = 'BANK_TRANSFER' | 'CARD' | 'RIBA' | 'SDD' | 'CHEQUE' | 'CASH' | 'OTHER';
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  BANK_TRANSFER: 'Bonifico',
+  CARD: 'Carta',
+  RIBA: 'RiBa',
+  SDD: 'Addebito diretto (SDD)',
+  CHEQUE: 'Assegno non trasferibile',
+  CASH: 'Contanti',
+  OTHER: 'Altro',
+};
+
+export type CheckResult = 'OK' | 'WARNING' | 'TO_VERIFY';
+
+export const CHECK_RESULT_LABELS: Record<CheckResult, string> = {
+  OK: 'ok',
+  WARNING: 'attenzione',
+  TO_VERIFY: 'da verificare',
+};
+
+export type ExpenseCheck = { code: string; label: string; result: CheckResult; reason: string };
+
+export type Expense = {
+  id: string;
+  expenseDate: string;
+  supplier: string;
+  supplierVat: string | null;
+  invoiceNumber: string | null;
+  description: string;
+  categoryKey: string | null;
+  categoryLabel: string | null;
+  amount: string;
+  vatAmount: string;
+  eligible: string;
+  paidOn: string | null;
+  paymentMethod: PaymentMethod | null;
+  paymentMethodLabel: string | null;
+  invoiceDocument: DocumentRef | null;
+  paymentDocument: DocumentRef | null;
+  odooRef: string | null;
+  checks: ExpenseCheck[];
+  outcome: CheckResult | null;
+  verified: { by: string | null; at: string; note: string | null } | null;
+  cancelled: { by: string | null; at: string; reason: string } | null;
+};
+
+export type CategorySummary = {
+  key: string | null;
+  label: string;
+  budget: string;
+  amount: string;
+  vat: string;
+  eligible: string;
+  difference: string;
+  percent: number | null;
+};
+
+export type Expenses = {
+  editable: boolean;
+  eligibleFrom: string | null;
+  eligibleTo: string | null;
+  vatEligible: boolean;
+  categories: Array<{ key: string; label: string }>;
+  expenses: Expense[];
+  summary: {
+    categories: CategorySummary[];
+    budget: string;
+    amount: string;
+    vat: string;
+    eligible: string;
+    percent: number | null;
+    estimatedGrant: string | null;
+    counts: Record<CheckResult, number>;
+  };
+};
+
+export type ReportExport = {
+  id: string;
+  fileName: string;
+  format: string;
+  sha256: string;
+  draft: boolean;
+  createdAt: string;
+  by: string | null;
+};
+
+export type ReportCheck = {
+  sha256: string;
+  match: { fileName: string; createdAt: string } | null;
+};

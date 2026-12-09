@@ -86,6 +86,14 @@ export function centsOf(value: string): bigint {
   return BigInt(whole ?? '0') * 100n + BigInt((decimals + '00').slice(0, 2));
 }
 
+/** 123456 cents → «1.234,56 €», as people read it. */
+export function italianEuro(cents: bigint): string {
+  const [whole = '0', decimals = '00'] = euroOf(cents).split('.');
+  const negative = whole.startsWith('-');
+  const digits = negative ? whole.slice(1) : whole;
+  return `${negative ? '-' : ''}${digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${decimals} €`;
+}
+
 /** 123456 cents → «1234.56». */
 export function euroOf(cents: bigint): string {
   const sign = cents < 0n ? '-' : '';
@@ -116,7 +124,11 @@ const decimal = (d: Prisma.Decimal | null | undefined): string | null =>
 
 // --- small checks -----------------------------------------------------------------------------------
 
-function textOf(value: string | null | undefined, label: string, max = MAX_TEXT): string | null {
+export function textOf(
+  value: string | null | undefined,
+  label: string,
+  max = MAX_TEXT,
+): string | null {
   const clean = (value ?? '').trim();
   if (clean.length > max) throw new CallError(`${label}: al massimo ${max} caratteri`);
   return clean || null;
@@ -133,7 +145,7 @@ function required(
   return clean;
 }
 
-function dayOf(value: string | null | undefined, label: string): Date | null {
+export function dayOf(value: string | null | undefined, label: string): Date | null {
   if (value === null || value === undefined || value === '') return null;
   const day = parseIsoDate(value);
   if (!day) throw new CallError(`${label}: data non valida`);
@@ -148,12 +160,12 @@ function pastDay(value: string | null | undefined, label: string, now: Date): Da
   return day;
 }
 
-function amountOf(value: string | number | null | undefined, label: string): string | null {
+export function amountOf(value: string | number | null | undefined, label: string): string | null {
   return parseAmount(value, label, MAX_AMOUNT);
 }
 
 /** The application of the company, locked: one change at a time. */
-async function lockApplication(tx: PrismaTx, orgId: string, id: string) {
+export async function lockApplication(tx: PrismaTx, orgId: string, id: string) {
   const rows = await tx.$queryRaw<Array<{ id: string }>>`
     SELECT "id" FROM "grant_application"
     WHERE "id" = ${id}::uuid AND "org_id" = ${orgId}::uuid FOR UPDATE`;
@@ -175,7 +187,7 @@ function notFinal(state: GrantApplicationState) {
 }
 
 /** A document of the company the person sees, not archived. */
-async function visibleDocument(
+export async function visibleDocument(
   tx: PrismaTx,
   actor: ApplicationActor,
   id: string | null | undefined,
@@ -205,7 +217,12 @@ async function practiceOf(tx: PrismaTx, actor: ApplicationActor, id: string | nu
   return found.id;
 }
 
-async function audit(tx: PrismaTx, actor: ApplicationActor, eventType: string, payload: object) {
+export async function audit(
+  tx: PrismaTx,
+  actor: ApplicationActor,
+  eventType: string,
+  payload: object,
+) {
   await new AuditService(tx).logEvent({
     tenantId: actor.orgId,
     userId: actor.userId,
@@ -214,11 +231,21 @@ async function audit(tx: PrismaTx, actor: ApplicationActor, eventType: string, p
   });
 }
 
-async function event(
+export async function event(
   tx: PrismaTx,
   actor: ApplicationActor,
   applicationId: string,
-  kind: 'CREATED' | 'STATE' | 'CHANGED' | 'BUDGET' | 'DEADLINE',
+  kind:
+    | 'CREATED'
+    | 'STATE'
+    | 'CHANGED'
+    | 'BUDGET'
+    | 'DEADLINE'
+    | 'EXPENSE'
+    | 'EXPENSE_CHANGED'
+    | 'EXPENSE_CANCELLED'
+    | 'EXPENSE_VERIFIED'
+    | 'REPORT',
   values: {
     from?: string | null;
     to?: string | null;
@@ -241,7 +268,7 @@ async function event(
   });
 }
 
-function categoriesOf(json: Prisma.JsonValue): CallExpenseCategory[] {
+export function categoriesOf(json: Prisma.JsonValue): CallExpenseCategory[] {
   return Array.isArray(json) ? (json as unknown as CallExpenseCategory[]) : [];
 }
 
@@ -404,6 +431,8 @@ export type ApplicationView = ApplicationSummary & {
   reportedOn: string | null;
   reportDocument: DocumentRef | null;
   withdrawReason: string | null;
+  eligibleFrom: string | null;
+  eligibleTo: string | null;
   deadline: { id: string; certainty: string; status: string } | null;
   budget: BudgetView;
   budgetEditable: boolean;
@@ -536,7 +565,7 @@ function summaryOf(a: LoadedApplication): ApplicationSummary {
   };
 }
 
-async function documentRefs(
+export async function documentRefs(
   db: PrismaLike,
   orgId: string,
   reach: DocumentReach,
@@ -627,6 +656,8 @@ async function viewOf(
     reportedOn: day(a.reportedOn),
     reportDocument: ref(a.reportDocumentId),
     withdrawReason: a.withdrawReason,
+    eligibleFrom: day(a.eligibleFrom),
+    eligibleTo: day(a.eligibleTo),
     deadline: a.deadline,
     budget,
     budgetEditable: BUDGET_OPEN.includes(a.state),
@@ -735,6 +766,9 @@ export type ApplicationPatch = {
   vatNote?: string | null;
   odooRef?: string | null;
   reportingDueOn?: string | null;
+  /** Fase 7A-2b: the period of the eligible expenses, from the admission document. */
+  eligibleFrom?: string | null;
+  eligibleTo?: string | null;
 };
 
 export async function updateApplication(
@@ -797,6 +831,26 @@ export async function updateApplication(
       if (day(due) !== day(a.reportingDueOn)) {
         data.reportingDueOn = due;
         reportingChanged = true;
+      }
+    }
+    if (patch.eligibleFrom !== undefined || patch.eligibleTo !== undefined) {
+      const from =
+        patch.eligibleFrom !== undefined
+          ? dayOf(patch.eligibleFrom, 'Spese ammissibili dal')
+          : a.eligibleFrom;
+      const to =
+        patch.eligibleTo !== undefined
+          ? dayOf(patch.eligibleTo, 'Spese ammissibili al')
+          : a.eligibleTo;
+      if (from && to && to < from) {
+        throw new CallError('La fine del periodo ammissibile non può precedere l’inizio');
+      }
+      const before = `${day(a.eligibleFrom) ?? '…'} → ${day(a.eligibleTo) ?? '…'}`;
+      const after = `${day(from) ?? '…'} → ${day(to) ?? '…'}`;
+      if (before !== after) {
+        data.eligibleFrom = from;
+        data.eligibleTo = to;
+        changes.push({ field: 'Periodo delle spese ammissibili', from: before, to: after });
       }
     }
     if (Object.keys(data).length === 0) return;
@@ -874,7 +928,7 @@ export async function setBudget(
     const vat = clean.reduce((sum, l) => sum + centsOf(l.vatAmount), 0n);
     await tx.grantApplication.update({ where: { id }, data: { updatedAt: new Date() } });
     await event(tx, actor, id, 'BUDGET', {
-      note: `${clean.length} ${clean.length === 1 ? 'voce' : 'voci'}, imponibile ${euroOf(total)} €, IVA ${euroOf(vat)} €`,
+      note: `${clean.length} ${clean.length === 1 ? 'voce' : 'voci'}, imponibile ${italianEuro(total)}, IVA ${italianEuro(vat)}`,
     });
     await audit(tx, actor, 'GRANT_APPLICATION_BUDGET', {
       applicationId: id,

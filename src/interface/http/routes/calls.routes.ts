@@ -42,6 +42,18 @@ import {
   type ApplicationActor,
 } from '../../../core/calls/grant-application.service.js';
 import {
+  addExpense,
+  cancelExpense,
+  getExpenses,
+  updateExpense,
+  verifyExpense,
+} from '../../../core/calls/grant-expense.service.js';
+import {
+  createReportDossier,
+  listReportExports,
+  verifyReportFile,
+} from '../../../core/calls/grant-report.service.js';
+import {
   auditDelegatedUse,
   DelegationError,
   resolveDelegatedAccess,
@@ -97,7 +109,35 @@ const PatchApplicationBody = z
     vatNote: z.string().max(2000).nullable().optional(),
     odooRef: z.string().max(100).nullable().optional(),
     reportingDueOn: z.string().max(10).nullable().optional(),
+    eligibleFrom: z.string().max(10).nullable().optional(),
+    eligibleTo: z.string().max(10).nullable().optional(),
   })
+  .strict();
+// Fase 7A-2b: the expenses of an application.
+const ExpenseParams = z.object({ expenseId: z.string().uuid() }).passthrough();
+const ExpenseBody = z
+  .object({
+    expenseDate: z.string().max(10),
+    supplier: z.string().max(200),
+    supplierVat: z.string().max(30).nullable().optional(),
+    invoiceNumber: z.string().max(60).nullable().optional(),
+    description: z.string().max(500),
+    categoryKey: z.string().max(100).nullable().optional(),
+    amount: Amount,
+    vatAmount: Amount.nullable().optional(),
+    paidOn: z.string().max(10).nullable().optional(),
+    paymentMethod: z
+      .enum(['BANK_TRANSFER', 'CARD', 'RIBA', 'SDD', 'CHEQUE', 'CASH', 'OTHER'])
+      .nullable()
+      .optional(),
+    invoiceDocumentId: z.string().uuid().nullable().optional(),
+    paymentDocumentId: z.string().uuid().nullable().optional(),
+    odooRef: z.string().max(100).nullable().optional(),
+  })
+  .strict();
+const CancelExpenseBody = z.object({ reason: z.string().max(500) }).strict();
+const VerifyExpenseBody = z
+  .object({ verified: z.boolean(), note: z.string().max(1000).nullable().optional() })
   .strict();
 const BudgetBody = z
   .object({
@@ -275,6 +315,7 @@ export const callRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, deps, don
   const delegatedApplications = async (
     req: FastifyRequest,
     write: boolean,
+    exporting = false,
   ): Promise<ApplicationActor> => {
     const { grantId } = GrantParams.parse(req.params);
     const grant = requirePermission(req, 'grant.use');
@@ -282,7 +323,8 @@ export const callRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, deps, don
       grantId,
       userId: grant.principal.userId,
       currentOrgId: grant.principal.tenantId,
-      operation: write ? 'UPDATE' : 'READ',
+      // Fase 7A-2b: the reporting dossier leaves SinfonIA, so a delegation needs EXPORT for it.
+      operation: exporting ? 'EXPORT' : write ? 'UPDATE' : 'READ',
     });
     // The scope «bandi» covers the applications too; the profile alone does not.
     if (!access.calls) {
@@ -296,7 +338,11 @@ export const callRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, deps, don
       db,
       access,
       grant.principal.userId,
-      write ? 'grant_applications.update' : 'grant_applications',
+      exporting
+        ? 'grant_applications.export'
+        : write
+          ? 'grant_applications.update'
+          : 'grant_applications',
     );
     return {
       orgId: access.grantorOrgId,
@@ -312,7 +358,11 @@ export const callRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, deps, don
     prefix: string;
     read: { config: { permission: Permission } };
     write: { config: { permission: Permission } };
-    actor: (req: FastifyRequest, write: boolean) => ApplicationActor | Promise<ApplicationActor>;
+    actor: (
+      req: FastifyRequest,
+      write: boolean,
+      exporting?: boolean,
+    ) => ApplicationActor | Promise<ApplicationActor>;
     idOf: (req: FastifyRequest) => string;
   }> = [
     {
@@ -383,6 +433,105 @@ export const callRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, deps, don
         return sendError(reply, err);
       }
     });
+
+    // Fase 7A-2b: the expenses, their checks and the reporting dossier.
+    const expenseIdOf = (req: FastifyRequest) => ExpenseParams.parse(req.params).expenseId;
+    app.get(`${r.prefix}/:applicationId/expenses`, r.read, async (req, reply) => {
+      try {
+        const a = await r.actor(req, false);
+        return reply.send(ok(await getExpenses(db, a.orgId, r.idOf(req), a)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+    app.post(`${r.prefix}/:applicationId/expenses`, r.write, async (req, reply) => {
+      try {
+        const a = await r.actor(req, true);
+        const body = ExpenseBody.parse(req.body);
+        return reply.status(201).send(ok(await addExpense(db, a, r.idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+    app.put(`${r.prefix}/:applicationId/expenses/:expenseId`, r.write, async (req, reply) => {
+      try {
+        const a = await r.actor(req, true);
+        const body = ExpenseBody.parse(req.body);
+        return reply.send(ok(await updateExpense(db, a, r.idOf(req), expenseIdOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+    app.post(
+      `${r.prefix}/:applicationId/expenses/:expenseId/cancel`,
+      r.write,
+      async (req, reply) => {
+        try {
+          const a = await r.actor(req, true);
+          const body = CancelExpenseBody.parse(req.body);
+          return reply.send(
+            ok(await cancelExpense(db, a, r.idOf(req), expenseIdOf(req), body.reason)),
+          );
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+    app.post(
+      `${r.prefix}/:applicationId/expenses/:expenseId/verify`,
+      r.write,
+      async (req, reply) => {
+        try {
+          const a = await r.actor(req, true);
+          const body = VerifyExpenseBody.parse(req.body);
+          return reply.send(ok(await verifyExpense(db, a, r.idOf(req), expenseIdOf(req), body)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+    // The dossier: whoever reads the applications, a delegation with EXPORT.
+    app.get(`${r.prefix}/:applicationId/report-dossier`, r.read, async (req, reply) => {
+      try {
+        const a = await r.actor(req, false, true);
+        const file = await createReportDossier(db, storage, a, r.idOf(req));
+        return reply
+          .header('cache-control', 'no-store')
+          .header('x-content-type-options', 'nosniff')
+          .header('x-sha256', file.sha256)
+          .header(
+            'content-disposition',
+            `attachment; filename="${file.fileName.replace(/[^\w.-]+/g, '_')}"`,
+          )
+          .type('application/zip')
+          .send(file.content);
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+    app.get(`${r.prefix}/:applicationId/report-dossiers`, r.read, async (req, reply) => {
+      try {
+        const a = await r.actor(req, false);
+        return reply.send(
+          ok(await listReportExports(db, a.orgId, r.idOf(req), { people: !a.actorOrgId })),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+    app.post(
+      `${r.prefix}/:applicationId/report-dossiers/verify`,
+      { ...r.read, bodyLimit: attachmentBodyLimit(deps.maxAttachmentBytes ?? DEFAULT_MAX_BYTES) },
+      async (req, reply) => {
+        try {
+          const a = await r.actor(req, false, true);
+          const upload = await readAttachmentUpload(req);
+          return reply.send(ok(await verifyReportFile(db, a.orgId, r.idOf(req), upload.content)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
   }
 
   // A network or a CAA: its staff, for the whole organization (as for its communications).
