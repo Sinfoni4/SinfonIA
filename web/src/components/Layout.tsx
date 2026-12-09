@@ -14,6 +14,7 @@ import {
   Handshake,
   History,
   Inbox,
+  Landmark,
   Archive,
   Layers,
   LayoutDashboard,
@@ -108,6 +109,8 @@ function sections(me: Me): NavGroup[] {
             <Map aria-hidden />
           ) : f.id === 'pac_campaign' ? (
             <Wheat aria-hidden />
+          ) : f.id === 'grants' ? (
+            <Landmark aria-hidden />
           ) : (
             <Layers aria-hidden />
           ),
@@ -133,6 +136,12 @@ function sections(me: Me): NavGroup[] {
           to: '/lavoro-aziende',
           label: 'Il lavoro sulle aziende',
           icon: <Gauge aria-hidden />,
+        }),
+        // Fase 7A-1: a network or a CAA publishes calls for its companies.
+        ...item((isNetwork || current?.type === 'CAA') && staff, {
+          to: '/bandi-pubblicati',
+          label: 'Bandi pubblicati',
+          icon: <Landmark aria-hidden />,
         }),
         ...item(isNetwork && staff && on('network_stats'), {
           to: '/rete/statistiche',

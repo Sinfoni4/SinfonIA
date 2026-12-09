@@ -46,6 +46,7 @@ export const COMPLIANCE_CATEGORY_LABELS: Record<ComplianceCategory, string> = {
   PATENTINO: 'Patentino',
   ALTRO: 'Altro',
   PAC: 'PAC',
+  BANDO: 'Bandi e contributi',
 };
 
 export const DEADLINE_CERTAINTIES = [
@@ -109,7 +110,8 @@ export type DeadlineSource = {
     | 'equipment'
     | 'pac'
     | 'pac_review'
-    | 'pac_action';
+    | 'pac_action'
+    | 'call';
   id: string;
 };
 
@@ -122,6 +124,8 @@ function sourceOf(row: ComplianceDeadlineDTO): DeadlineSource | null {
   if (row.pacChecklistItemId) return { kind: 'pac', id: row.pacChecklistItemId };
   if (row.pacReviewItemId) return { kind: 'pac_review', id: row.pacReviewItemId };
   if (row.pacActionId) return { kind: 'pac_action', id: row.pacActionId };
+  // Fase 7A-1: the closing date of a call the company follows.
+  if (row.grantInterestId) return { kind: 'call', id: row.grantInterestId };
   return null;
 }
 

@@ -8,7 +8,9 @@ export type DeadlineCategory =
   | 'PATENTINO'
   | 'ALTRO'
   /** Fase 5C: from a rule of the CAP; never chosen by hand. */
-  | 'PAC';
+  | 'PAC'
+  /** Fase 7A-1: the closing date of a call the company follows; never chosen by hand. */
+  | 'BANDO';
 
 export type Deadline = {
   id: string;
@@ -38,7 +40,8 @@ export type DeadlineSource = {
     | 'equipment'
     | 'pac'
     | 'pac_review'
-    | 'pac_action';
+    | 'pac_action'
+    | 'call';
   id: string;
 };
 
@@ -61,6 +64,8 @@ export function sourceLink(source: DeadlineSource): { label: string; to: string 
       return { label: 'Verifica periodica di una campagna PAC (interna)', to: '/campagne-pac' };
     case 'pac_action':
       return { label: 'Azione correttiva di una campagna PAC (interna)', to: '/campagne-pac' };
+    case 'call':
+      return { label: 'Dalla chiusura di un bando che segui', to: '/bandi' };
   }
 }
 
@@ -100,6 +105,7 @@ export const CATEGORY_LABELS: Record<DeadlineCategory, string> = {
   PATENTINO: 'Patentino',
   ALTRO: 'Altro',
   PAC: 'PAC',
+  BANDO: 'Bandi e contributi',
 };
 
 /**

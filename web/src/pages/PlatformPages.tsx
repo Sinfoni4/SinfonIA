@@ -1,15 +1,16 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeftRight,
-  CircleCheck,
-  CirclePause,
-  Plus,
   Building2,
   ChartColumn,
+  CircleCheck,
+  CirclePause,
   CirclePlus,
   FlaskConical,
   HeartPulse,
+  Landmark,
   LogOut,
+  Plus,
   Scale,
   ScrollText,
   ShieldCheck,
@@ -54,6 +55,7 @@ import { LogoCard } from '../components/LogoCard';
 import { QuotasCard } from '../components/QuotasCard';
 import { useSession } from '../session/session';
 
+import { ManagedCallPage, ManagedCallsPage } from './CallsPages';
 import { PlatformPacInterventionsPage } from './PacPage';
 import { PacRulePage, PacRulesPage } from './PacRulesPage';
 import { PlatformFeaturesPage } from './PlatformFeaturesPage';
@@ -68,6 +70,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { SidebarMenuButton } from '@/components/ui/sidebar';
+
+/** Fase 7A-1: the calls for grants of the platform. */
+const PLATFORM_CALLS = { base: '/piattaforma/bandi', apiPrefix: '/platform/calls', platform: true };
 
 /**
  * FE7: the platform console (docs/PROGETTO_FRONTEND_V2.md §5): organizations, new organization,
@@ -85,6 +90,8 @@ export function PlatformApp({ admin }: { admin: PlatformAdmin }) {
         <Route path="piattaforma/interventi-pac" element={<PlatformPacInterventionsPage />} />
         <Route path="piattaforma/regole-pac" element={<PacRulesPage />} />
         <Route path="piattaforma/regole-pac/:id" element={<PacRulePage />} />
+        <Route path="piattaforma/bandi" element={<ManagedCallsPage {...PLATFORM_CALLS} />} />
+        <Route path="piattaforma/bandi/:callId" element={<ManagedCallPage {...PLATFORM_CALLS} />} />
         <Route path="piattaforma/registro" element={<AuditPage />} />
         <Route path="piattaforma/salute" element={<HealthPage />} />
         <Route path="piattaforma/consumi-ia" element={<AiUsagePage />} />
@@ -157,6 +164,7 @@ function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
               label: 'Regole PAC',
               icon: <Scale aria-hidden />,
             },
+            { to: '/piattaforma/bandi', label: 'Bandi', icon: <Landmark aria-hidden /> },
             { to: '/piattaforma/registro', label: 'Registro', icon: <ScrollText aria-hidden /> },
           ],
         },

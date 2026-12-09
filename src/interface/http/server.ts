@@ -20,6 +20,7 @@ import { aiRoutes } from './routes/ai.routes.js';
 import { assistanceRoutes } from './routes/assistance.routes.js';
 import { attachmentReviewRoutes } from './routes/attachment-review.routes.js';
 import { authRoutes } from './routes/auth.routes.js';
+import { callRoutes, platformCallRoutes } from './routes/calls.routes.js';
 import { communicationRoutes } from './routes/communications.routes.js';
 import { complianceRoutes } from './routes/compliance.routes.js';
 import { delegationRoutes } from './routes/delegation.routes.js';
@@ -240,6 +241,12 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
       ...(storage ? { storage } : {}),
     });
+    // Fase 7A-1: the calls for grants.
+    void app.register(callRoutes, {
+      prisma: deps.prisma,
+      maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
+      ...(storage ? { storage } : {}),
+    });
     void app.register(productRoutes, { prisma: deps.prisma });
     void app.register(equipmentRoutes, { prisma: deps.prisma });
     void app.register(sectorRoutes, {
@@ -290,6 +297,11 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       void app.register(platformProductRoutes, { prisma: deps.prisma });
       void app.register(platformPacRoutes, { prisma: deps.prisma });
       void app.register(platformPacRuleRoutes, { prisma: deps.prisma });
+      void app.register(platformCallRoutes, {
+        prisma: deps.prisma,
+        maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
+        ...(storage ? { storage } : {}),
+      });
       void app.register(platformRoutes, {
         prisma: deps.prisma,
         login: deps.login,

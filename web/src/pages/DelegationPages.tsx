@@ -153,6 +153,7 @@ function IssuedTab({ me }: { me: Me }) {
             {g.documents && <p className="muted">Comprende l'archivio dei documenti</p>}
             {g.land && <p className="muted">Comprende i terreni</p>}
             {g.pac && <p className="muted">Comprende le campagne PAC</p>}
+            {g.calls && <p className="muted">Comprende i bandi</p>}
             {/* Fase 6A-2: two choices the company can change while the delegation lasts. */}
             {g.pac && g.state !== 'REVOKED' && (
               <label className="check">
@@ -292,6 +293,9 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
   const [land, setLand] = useState(false);
   const offersPac = dashboardSectorFeatures(me).some((f) => f.id === 'pac_campaign');
   const [pac, setPac] = useState(false);
+  // Fase 7A-1: the calls for grants, with whether they may suit the company.
+  const offersCalls = dashboardSectorFeatures(me).some((f) => f.id === 'grants');
+  const [calls, setCalls] = useState(false);
   // Fase 6A-2: off until the company turns it on, also for a CAA.
   const [remindOverdue, setRemindOverdue] = useState(false);
   const [registers, setRegisters] = useState<string[]>([]);
@@ -323,6 +327,7 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
   if (found?.type === 'CAA' && proposedFor !== found.orgId) {
     setProposedFor(found.orgId);
     setPac(offersPac);
+    setCalls(offersCalls);
     setDocuments(true);
     setLand(offersLand);
     setProfile(offersProfile);
@@ -343,6 +348,7 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           ...(documents ? { documents: true } : {}),
           ...(land ? { land: true } : {}),
           ...(pac ? { pac: true } : {}),
+          ...(calls ? { calls: true } : {}),
           ...(pac && remindOverdue ? { remindOverdue: true } : {}),
         },
       }),
@@ -471,6 +477,12 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           Avvisa il delegato delle scadenze PAC scadute (riceve anche lui i solleciti)
         </label>
       )}
+      {offersCalls && (
+        <label className="check">
+          <input type="checkbox" checked={calls} onChange={() => setCalls((c) => !c)} />
+          Comprende i bandi e la loro compatibilità indicativa con l’azienda (solo lettura)
+        </label>
+      )}
       <label htmlFor="grant-months">Durata</label>
       <select
         id="grant-months"
@@ -593,6 +605,11 @@ function ReceivedTab({ me }: { me: Me }) {
                   {g.pac && (
                     <Link to={`/deleghe/${g.id}/campagne-pac`} className="button secondary">
                       Campagne PAC
+                    </Link>
+                  )}
+                  {(g.calls || g.profile) && (
+                    <Link to={`/deleghe/${g.id}/bandi`} className="button secondary">
+                      Bandi
                     </Link>
                   )}
                 </div>

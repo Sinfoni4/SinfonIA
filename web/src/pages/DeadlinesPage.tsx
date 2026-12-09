@@ -24,8 +24,8 @@ import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as DeadlineCategory[];
-/** Fase 5C: «PAC» comes only from the rules of the CAP, never chosen by hand. */
-const CHOOSABLE = CATEGORIES.filter((c) => c !== 'PAC');
+/** «PAC» comes from the rules of the CAP (5C), «BANDO» from a call followed (7A-1): never by hand. */
+const CHOOSABLE = CATEGORIES.filter((c) => c !== 'PAC' && c !== 'BANDO');
 const CERTAINTIES = Object.keys(CERTAINTY_LABELS) as DeadlineCertainty[];
 
 /**

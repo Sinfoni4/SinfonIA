@@ -1118,23 +1118,26 @@ const GROUP_LABELS: Record<GroupKind, string> = {
   none: 'Nessuna di queste',
 };
 
-function ConditionEditor({
+/** Fase 7A-1: also the requirements of a call for grants (CallsPages.tsx). */
+export function ConditionEditor({
   catalog,
   value,
   onChange,
   name,
   required = false,
+  emptyText = 'Nessuna condizione: la regola vale sempre.',
 }: {
   catalog: FactCatalog;
   value: ConditionNode | null;
   onChange: (v: ConditionNode | null) => void;
   name: string;
   required?: boolean;
+  emptyText?: string;
 }) {
   if (!value) {
     return (
       <p>
-        <span className="muted">Nessuna condizione: la regola vale sempre. </span>
+        <span className="muted">{emptyText} </span>
         <button
           type="button"
           className="secondary"

@@ -557,7 +557,7 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
       expect([401, 403]).toContain((await put('field_book', true, farm())).statusCode);
       expect((await put('teleport', true)).statusCode).toBe(400);
       expect((await put('field_book', 'yes')).statusCode).toBe(400);
-      const wrongSector = await put('grants', true);
+      const wrongSector = await put('business_startup', true);
       expect(wrongSector.statusCode).toBe(409);
       const on = await put('field_book', true);
       expect(on.statusCode).toBe(200);
@@ -630,15 +630,15 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
         {
           module: 'agri',
           disabledFeatures: [],
-          enabledFeatures: ['risk_assessment', 'grants'],
-          miniAppFeatures: ['grants', 'field_book'],
+          enabledFeatures: ['risk_assessment', 'business_startup'],
+          miniAppFeatures: ['business_startup', 'field_book'],
         },
         bearer(),
       );
       expect(agri.json<{ data: { miniAppFeatures: string[] } }>().data.miniAppFeatures).toEqual([
         'field_book',
       ]);
-      // risk_assessment is of both sectors; grants only of crafts.
+      // risk_assessment is of both sectors; business_startup only of crafts.
       expect(agri.json<{ data: { enabledFeatures: string[] } }>().data.enabledFeatures).toEqual([
         'risk_assessment',
       ]);

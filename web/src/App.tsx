@@ -7,6 +7,12 @@ import { ArchivePage, DelegatedArchivePage } from './pages/ArchivePage';
 import { AssistancePage } from './pages/AssistancePage';
 import { AssistedPage } from './pages/AssistedPage';
 import { BoardPage } from './pages/BoardPage';
+import {
+  CallsPage,
+  DelegatedCallsPage,
+  ManagedCallPage,
+  ManagedCallsPage,
+} from './pages/CallsPages';
 import { ChooseOrganizationPage } from './pages/ChooseOrganizationPage';
 import {
   CommunicationsInboxPage,
@@ -47,6 +53,9 @@ import { WorkDashboardPage } from './pages/WorkDashboardPage';
 import { useSession } from './session/session';
 
 /** The pages follow the session: login, choice of the organization, then the dashboard. */
+/** Fase 7A-1: the calls a network or a CAA publishes. */
+const ORG_CALLS = { base: '/bandi-pubblicati', apiPrefix: '/managed-calls', platform: false };
+
 export function App() {
   const { state } = useSession();
   const { pathname } = useLocation();
@@ -94,6 +103,11 @@ export function App() {
         <Route path="terreni" element={<LandPage me={me} />} />
         <Route path="deleghe/:grantId/campagne-pac" element={<DelegatedPacPage />} />
         <Route path="campagne-pac" element={<PacPage me={me} />} />
+        {/* Fase 7A-1: the calls for grants. */}
+        <Route path="bandi" element={<CallsPage me={me} />} />
+        <Route path="deleghe/:grantId/bandi" element={<DelegatedCallsPage />} />
+        <Route path="bandi-pubblicati" element={<ManagedCallsPage {...ORG_CALLS} />} />
+        <Route path="bandi-pubblicati/:callId" element={<ManagedCallPage {...ORG_CALLS} />} />
         <Route path="prodotti" element={<ProductsPage me={me} />} />
         <Route path="attrezzature" element={<EquipmentPage me={me} />} />
         <Route path="deleghe/:grantId/archivio/:documentId" element={<DelegatedArchivePage />} />

@@ -163,6 +163,14 @@ export function coversPac(scope: unknown): boolean {
   return Array.isArray(types) && types.includes(PAC_TYPE);
 }
 
+/** Fase 7A-1: the calls for grants of the grantor, with whether they may suit it (read only). */
+const CALLS_TYPE = 'calls';
+
+export function coversCalls(scope: unknown): boolean {
+  const types = (scope as { types?: unknown } | null)?.types;
+  return Array.isArray(types) && types.includes(CALLS_TYPE);
+}
+
 export function coversDocuments(scope: unknown): boolean {
   const types = (scope as { types?: unknown } | null)?.types;
   return Array.isArray(types) && types.includes(DOCUMENTS_TYPE);
@@ -201,6 +209,8 @@ export type IssuedGrant = {
   land: boolean;
   /** Whether the CAP campaigns of the grantor are covered (Fase 5A). */
   pac: boolean;
+  /** Whether the calls for grants of the grantor are covered (Fase 7A-1). */
+  calls: boolean;
   /** Fase 6A-2: overdue CAP deadlines are reminded to the delegate too. */
   remindOverdue: boolean;
   /** Fase 6A-2: for a CAA, whether its informative communications arrive; else null. */
@@ -249,6 +259,7 @@ function toIssued(g: GrantRow, now: Date): IssuedGrant {
     documents: coversDocuments(g.scope),
     land: coversLand(g.scope),
     pac: coversPac(g.scope),
+    calls: coversCalls(g.scope),
     remindOverdue: g.remindOverdue,
     infoCommunications: g.granteeOrg?.type === 'CAA' ? true : null,
     validFrom: g.validFrom,
@@ -327,6 +338,8 @@ export async function issueGrant(
     land?: boolean;
     /** Whether the CAP campaigns of the grantor are covered too (Fase 5A). */
     pac?: boolean;
+    /** Whether the calls for grants of the grantor are covered too (Fase 7A-1). */
+    calls?: boolean;
     /** Fase 6A-2: remind the overdue CAP deadlines to the delegate too (needs `pac`). */
     remindOverdue?: boolean;
   },
@@ -402,6 +415,7 @@ export async function issueGrant(
             ...(input.documents ? [DOCUMENTS_TYPE] : []),
             ...(input.land ? [LAND_TYPE] : []),
             ...(input.pac ? [PAC_TYPE] : []),
+            ...(input.calls ? [CALLS_TYPE] : []),
           ],
         },
         operations,
@@ -670,6 +684,8 @@ export type ReceivedGrant = {
   land: boolean;
   /** Whether the CAP campaigns of the grantor are covered (Fase 5A). */
   pac: boolean;
+  /** Whether the calls for grants of the grantor are covered (Fase 7A-1). */
+  calls: boolean;
   /** Fase 6A-2: overdue CAP deadlines of the grantor are reminded to its people. */
   remindOverdue: boolean;
   validUntil: Date;
@@ -711,6 +727,7 @@ export async function listReceivedGrants(
       documents: coversDocuments(g.scope),
       land: coversLand(g.scope),
       pac: coversPac(g.scope),
+      calls: coversCalls(g.scope),
       remindOverdue: g.remindOverdue,
       validUntil: g.validUntil,
       state,
@@ -805,6 +822,8 @@ export type DelegatedAccess = {
   land: boolean;
   /** Whether it covers the CAP campaigns of the grantor (Fase 5A). */
   pac: boolean;
+  /** Whether it covers the calls for grants of the grantor (Fase 7A-1). */
+  calls: boolean;
   validUntil: Date;
 };
 
@@ -866,6 +885,7 @@ export async function resolveDelegatedAccess(
     documents: coversDocuments(grant.scope),
     land: coversLand(grant.scope),
     pac: coversPac(grant.scope),
+    calls: coversCalls(grant.scope),
     validUntil: grant.validUntil,
   };
 }

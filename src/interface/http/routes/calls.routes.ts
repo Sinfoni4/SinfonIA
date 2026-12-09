@@ -1,0 +1,325 @@
+import { z } from 'zod';
+
+import { PermissionDeniedError } from '../../../core/authz/authorization.service.js';
+import {
+  companySource,
+  followCall,
+  getCallForCompany,
+  listCallsForCompany,
+  listCallsForGrant,
+  unfollowCall,
+} from '../../../core/calls/call-company.service.js';
+import {
+  CALL_FACTS,
+  CALL_OPS_BY_TYPE,
+  CALL_SECTOR_LABELS,
+} from '../../../core/calls/call-content.js';
+import {
+  createCall,
+  getOwnedCall,
+  listOwnedCalls,
+  newDraft,
+  ownedSource,
+  publishVersion,
+  requirePublisher,
+  setSource,
+  updateDraft,
+  withdrawVersion,
+  type CallOwner,
+} from '../../../core/calls/call.service.js';
+import { resolveDelegatedAccess } from '../../../core/delegation/delegation.service.js';
+import { defaultStorageService } from '../../../data/storage/storage.service.js';
+import { ITALIAN_REGIONS } from '../../../modules/italian-regions.js';
+import { requirePermission, requirePlatform } from '../auth/guards.js';
+import { mapErrorToHttp } from '../errors/error-mapper.js';
+import { fail, ok } from '../errors/http.errors.js';
+
+import { attachmentBodyLimit, readAttachmentUpload } from './attachment-upload.js';
+
+import type { Permission } from '../../../core/authz/permissions.js';
+import type { StorageService } from '../../../data/storage/storage.service.js';
+import type { PrismaClient } from '@prisma/client';
+import type { FastifyInstance, FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
+
+/**
+ * Fase 7A-1 (AGR-11): the calls for grants.
+ * - a company (`/calls`): the calls it sees, with an indicative compatibility, and «mi interessa»;
+ *   reading needs `grants.read`, following needs `grants.manage` for the whole company;
+ * - a network or a CAA (`/managed-calls`): writes and publishes its calls (`communications.send`,
+ *   as for its communications), and sees the companies that follow them;
+ * - the platform console (`/platform/calls`): publishes a person other than who wrote it, and sees
+ *   only how many companies follow a call;
+ * - through a delegation that covers the calls or the profile (`/grants/:grantId/calls`).
+ */
+
+export type CallRoutesDeps = {
+  prisma: PrismaClient;
+  storage?: StorageService;
+  maxAttachmentBytes?: number;
+};
+
+const DEFAULT_MAX_BYTES = 20 * 1024 * 1024;
+const CallParams = z.object({ callId: z.string().uuid() });
+const VersionParams = z.object({ versionId: z.string().uuid() });
+const GrantParams = z.object({ grantId: z.string().uuid() });
+const WithdrawBody = z.object({ reason: z.string().max(500) }).strict();
+
+function sendError(reply: FastifyReply, err: unknown) {
+  const mapped = mapErrorToHttp(err);
+  return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+}
+
+function sendPdf(
+  reply: FastifyReply,
+  file: { fileName: string; mimeType: string; content: Buffer },
+) {
+  return reply
+    .header('cache-control', 'no-store')
+    .header('x-content-type-options', 'nosniff')
+    .header(
+      'content-disposition',
+      `attachment; filename="${file.fileName.replace(/[^\w.-]+/g, '_')}"`,
+    )
+    .type(file.mimeType)
+    .send(file.content);
+}
+
+export const callRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, deps, done) => {
+  const db = deps.prisma;
+  const storage = deps.storage ?? defaultStorageService;
+
+  // --- the company -------------------------------------------------------------------------------
+
+  const read = { config: { permission: 'grants.read' as Permission } };
+  const manage = { config: { permission: 'grants.manage' as Permission } };
+  const company = (req: FastifyRequest, write: boolean) => {
+    const permission = (write ? 'grants.manage' : 'grants.read') as Permission;
+    const grant = requirePermission(req, permission);
+    // Following a call is for the whole company.
+    if (write && grant.scope !== 'tenant') throw new PermissionDeniedError(permission);
+    return { orgId: grant.principal.tenantId, userId: grant.principal.userId };
+  };
+
+  app.get('/calls', read, async (req, reply) => {
+    try {
+      const c = company(req, false);
+      return reply.send(ok(await listCallsForCompany(db, c.orgId)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.get('/calls/:callId', read, async (req, reply) => {
+    try {
+      const c = company(req, false);
+      const { callId } = CallParams.parse(req.params);
+      return reply.send(ok(await getCallForCompany(db, c.orgId, callId)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.get('/calls/:callId/source', read, async (req, reply) => {
+    try {
+      const c = company(req, false);
+      const { callId } = CallParams.parse(req.params);
+      return sendPdf(reply, await companySource(db, storage, c.orgId, callId));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/calls/:callId/follow', manage, async (req, reply) => {
+    try {
+      const c = company(req, true);
+      const { callId } = CallParams.parse(req.params);
+      return reply.status(201).send(ok(await followCall(db, c, callId)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.delete('/calls/:callId/follow', manage, async (req, reply) => {
+    try {
+      const c = company(req, true);
+      const { callId } = CallParams.parse(req.params);
+      await unfollowCall(db, c, callId);
+      return reply.send(ok({ followed: false }));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // --- through a delegation ----------------------------------------------------------------------
+
+  app.get(
+    '/grants/:grantId/calls',
+    { config: { permission: 'grant.use' as Permission } },
+    async (req, reply) => {
+      try {
+        const { grantId } = GrantParams.parse(req.params);
+        const grant = requirePermission(req, 'grant.use');
+        const access = await resolveDelegatedAccess(db, {
+          grantId,
+          userId: grant.principal.userId,
+          currentOrgId: grant.principal.tenantId,
+          operation: 'READ',
+        });
+        return reply.send(ok(await listCallsForGrant(db, access, grant.principal.userId)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // A network or a CAA: its staff, for the whole organization (as for its communications).
+  registerPublisherRoutes(
+    app,
+    deps,
+    '/managed-calls',
+    { config: { permission: 'communications.send' } },
+    async (req) => {
+      const grant = requirePermission(req, 'communications.send');
+      if (grant.scope !== 'tenant') throw new PermissionDeniedError('communications.send');
+      await requirePublisher(db, grant.principal.tenantId);
+      return { orgId: grant.principal.tenantId, userId: grant.principal.userId };
+    },
+  );
+
+  done();
+};
+
+// --- who publishes: a network or a CAA, and the platform -----------------------------------------
+
+/** The routes of who publishes calls, the same for a network or a CAA and for the console. */
+function registerPublisherRoutes(
+  app: FastifyInstance,
+  deps: CallRoutesDeps,
+  prefix: string,
+  config: { config: { permission: Permission | 'platform' } },
+  owner: (req: FastifyRequest) => Promise<CallOwner>,
+) {
+  const db = deps.prisma;
+  const storage = deps.storage ?? defaultStorageService;
+  const uploadLimit = attachmentBodyLimit(deps.maxAttachmentBytes ?? DEFAULT_MAX_BYTES);
+
+  app.get(`${prefix}/facts`, config, async (req, reply) => {
+    try {
+      await owner(req);
+      return reply.send(
+        ok({
+          facts: CALL_FACTS,
+          ops: CALL_OPS_BY_TYPE,
+          regions: ITALIAN_REGIONS,
+          sectors: CALL_SECTOR_LABELS,
+        }),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.get(prefix, config, async (req, reply) => {
+    try {
+      return reply.send(ok(await listOwnedCalls(db, await owner(req))));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post(prefix, config, async (req, reply) => {
+    try {
+      return reply.status(201).send(ok(await createCall(db, await owner(req), req.body)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.get(`${prefix}/:callId`, config, async (req, reply) => {
+    try {
+      const o = await owner(req);
+      const { callId } = CallParams.parse(req.params);
+      return reply.send(ok(await getOwnedCall(db, o, callId)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post(`${prefix}/:callId/versions`, config, async (req, reply) => {
+    try {
+      const o = await owner(req);
+      const { callId } = CallParams.parse(req.params);
+      return reply.status(201).send(ok(await newDraft(db, o, callId)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.patch(`${prefix}/versions/:versionId`, config, async (req, reply) => {
+    try {
+      const o = await owner(req);
+      const { versionId } = VersionParams.parse(req.params);
+      return reply.send(ok(await updateDraft(db, o, versionId, req.body)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post(
+    `${prefix}/versions/:versionId/source`,
+    { ...config, bodyLimit: uploadLimit },
+    async (req, reply) => {
+      try {
+        const o = await owner(req);
+        const { versionId } = VersionParams.parse(req.params);
+        const upload = await readAttachmentUpload(req);
+        return reply.send(ok(await setSource(db, storage, o, versionId, upload)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.get(`${prefix}/versions/:versionId/source`, config, async (req, reply) => {
+    try {
+      const o = await owner(req);
+      const { versionId } = VersionParams.parse(req.params);
+      return sendPdf(reply, await ownedSource(db, storage, o, versionId));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post(`${prefix}/versions/:versionId/publish`, config, async (req, reply) => {
+    try {
+      const o = await owner(req);
+      const { versionId } = VersionParams.parse(req.params);
+      return reply.send(ok(await publishVersion(db, o, versionId)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post(`${prefix}/versions/:versionId/withdraw`, config, async (req, reply) => {
+    try {
+      const o = await owner(req);
+      const { versionId } = VersionParams.parse(req.params);
+      const { reason } = WithdrawBody.parse(req.body);
+      return reply.send(ok(await withdrawVersion(db, o, versionId, reason)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+}
+
+/** The calls of the platform, in the console (platform administrators only). */
+export const platformCallRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, deps, done) => {
+  registerPublisherRoutes(
+    app,
+    deps,
+    '/platform/calls',
+    { config: { permission: 'platform' } },
+    (req) => Promise.resolve({ orgId: null, userId: requirePlatform(req).userId }),
+  );
+  done();
+};
