@@ -43,6 +43,7 @@ import { ReviewPage } from './pages/ReviewPage';
 import { DelegatedRegisterPage, SectorFeaturePage } from './pages/SectorFeaturePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { OrganizationUsagePage } from './pages/UsagePages';
+import { WorkDashboardPage } from './pages/WorkDashboardPage';
 import { useSession } from './session/session';
 
 /** The pages follow the session: login, choice of the organization, then the dashboard. */
@@ -84,6 +85,7 @@ export function App() {
         <Route path="comunicazioni/:id" element={<ReceivedCommunicationPage me={me} />} />
         <Route path="deleghe" element={<DelegationsPage me={me} />} />
         <Route path="aziende-assistite" element={<AssistedPage />} />
+        <Route path="lavoro-aziende" element={<WorkDashboardPage />} />
         <Route path="deleghe/:grantId" element={<DelegatedPracticesPage />} />
         <Route path="deleghe/:grantId/profilo" element={<DelegatedProfilePage />} />
         <Route path="deleghe/:grantId/moduli" element={<DelegatedModuleCatalogPage />} />

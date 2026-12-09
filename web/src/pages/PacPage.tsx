@@ -77,6 +77,8 @@ export function DelegatedPacPage() {
         {/* Fase 6A-2: back where the CAA came from. */}
         {search.get('da') === 'assistite' ? (
           <Link to="/aziende-assistite">← Aziende assistite</Link>
+        ) : search.get('da') === 'cruscotto' ? (
+          <Link to="/lavoro-aziende">← Il lavoro sulle aziende</Link>
         ) : (
           <Link to="/deleghe">← Deleghe</Link>
         )}
