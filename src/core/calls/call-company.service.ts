@@ -318,6 +318,18 @@ export async function unfollowCall(
       select: { id: true },
     });
     if (!interest) throw new CallError('Non segui questo bando', 404, 'CALL_NOT_FOLLOWED');
+    // Fase 7A-2a: the call stays followed while an application for it is in progress.
+    const inProgress = await tx.grantApplication.findFirst({
+      where: { orgId: actor.orgId, callId, state: { notIn: ['WITHDRAWN', 'CLOSED'] } },
+      select: { id: true },
+    });
+    if (inProgress) {
+      throw new CallError(
+        'C’è una domanda in corso per questo bando: prima chiudila o rinuncia',
+        409,
+        'APPLICATION_IN_PROGRESS',
+      );
+    }
     // The closing date leaves the deadlines with it (cascade).
     await tx.grantInterest.delete({ where: { id: interest.id } });
     await new AuditService(tx).logEvent({

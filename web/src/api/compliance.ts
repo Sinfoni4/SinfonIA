@@ -41,7 +41,8 @@ export type DeadlineSource = {
     | 'pac'
     | 'pac_review'
     | 'pac_action'
-    | 'call';
+    | 'call'
+    | 'application';
   id: string;
 };
 
@@ -66,6 +67,11 @@ export function sourceLink(source: DeadlineSource): { label: string; to: string 
       return { label: 'Azione correttiva di una campagna PAC (interna)', to: '/campagne-pac' };
     case 'call':
       return { label: 'Dalla chiusura di un bando che segui', to: '/bandi' };
+    case 'application':
+      return {
+        label: 'Dalla rendicontazione di una domanda di contributo',
+        to: `/bandi/domande/${source.id}`,
+      };
   }
 }
 

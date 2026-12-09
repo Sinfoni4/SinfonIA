@@ -86,7 +86,7 @@ function day(value: unknown, what: string): string | null {
 }
 
 /** An amount in euro (or a percentage), exact to the cent: kept as text, never as a float. */
-function amount(value: unknown, what: string, max: number): string | null {
+export function parseAmount(value: unknown, what: string, max: number): string | null {
   if (value === undefined || value === null || value === '') return null;
   const raw = typeof value === 'number' ? String(value) : value;
   if (typeof raw !== 'string') throw new CallError(`${what} non valido`);
@@ -194,9 +194,9 @@ export function parseCallContent(input: unknown): CallContent {
     sectors: sectors as CallSector[],
     opensOn,
     closesOn,
-    totalBudget: amount(b.totalBudget, 'Dotazione', 9_999_999_999.99),
-    ratePercent: amount(b.ratePercent, 'Percentuale del contributo', 100),
-    maxGrant: amount(b.maxGrant, 'Contributo massimo', 9_999_999_999.99),
+    totalBudget: parseAmount(b.totalBudget, 'Dotazione', 9_999_999_999.99),
+    ratePercent: parseAmount(b.ratePercent, 'Percentuale del contributo', 100),
+    maxGrant: parseAmount(b.maxGrant, 'Contributo massimo', 9_999_999_999.99),
     expenseCategories,
     documents,
     requirements,

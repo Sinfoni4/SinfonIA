@@ -101,6 +101,9 @@ export function roleStatements(
     `REVOKE DELETE ON public.pac_check FROM ${ident(app)}`,
     // History of the CAP anomaly cases (Fase 5F-2A): written once, never changed or deleted.
     `REVOKE UPDATE, DELETE ON public.pac_anomaly_event FROM ${ident(app)}`,
+    // History of the applications for grants and their submitted budgets (Fase 7A-2a).
+    `REVOKE UPDATE, DELETE ON public.grant_application_event FROM ${ident(app)}`,
+    `REVOKE UPDATE, DELETE ON public.grant_budget_snapshot FROM ${ident(app)}`,
     // Migration history is for the owner only.
     `REVOKE ALL ON public._prisma_migrations FROM ${ident(app)}`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public

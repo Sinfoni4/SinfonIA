@@ -19,6 +19,7 @@ import { italianDate } from '../api/land';
 import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
 
+import { ApplicationsList, PrepareButton, useApplications } from './GrantApplicationPages';
 import { ConditionEditor } from './PacRulesPage';
 
 import type { Me } from '../api/client';
@@ -145,6 +146,9 @@ export function CallsPage({ me }: { me: Me }) {
     }
   };
   const rows = calls.data ?? [];
+  // Fase 7A-2a: the applications of the company, and «Prepara la domanda» on the followed calls.
+  const applications = useApplications('/grant-applications', calls.isSuccess);
+  const applicationRows = applications.data ?? [];
   return (
     <>
       <h1>Bandi e contributi</h1>
@@ -154,6 +158,8 @@ export function CallsPage({ me }: { me: Me }) {
       {calls.isError && <Problem error={calls.error} />}
       {follow.isError && <Problem error={follow.error} />}
       {error !== null && <Problem error={error} />}
+      <ApplicationsList rows={applicationRows} linkBase="/bandi/domande" />
+      {applicationRows.length > 0 && <h2>Bandi</h2>}
       {calls.isSuccess && rows.length === 0 && (
         <p className="muted">Nessun bando aperto per l’azienda in questo momento.</p>
       )}
@@ -177,6 +183,14 @@ export function CallsPage({ me }: { me: Me }) {
                   >
                     Mi interessa
                   </button>
+                )}
+                {canFollow && c.followed && applications.isSuccess && (
+                  <PrepareButton
+                    callId={c.callId}
+                    apiBase="/grant-applications"
+                    linkBase="/bandi/domande"
+                    applications={applicationRows}
+                  />
                 )}
                 {canFollow && c.followed && (
                   <button
@@ -218,6 +232,12 @@ export function DelegatedCallsPage() {
     queryFn: () => api<CompanyCall[]>(`/grants/${grantId}/calls`),
     retry: false,
   });
+  // Fase 7A-2a: the applications, only with the scope «bandi» (the profile alone does not cover them).
+  const apiBase = `/grants/${grantId}/grant-applications`;
+  const linkBase = `/deleghe/${grantId}/domande`;
+  const applications = useApplications(apiBase, Boolean(grant?.calls));
+  const applicationRows = applications.data ?? [];
+  const canPrepare = Boolean(grant?.calls && grant.operations.includes('UPDATE'));
   return (
     <>
       <p>
@@ -231,9 +251,26 @@ export function DelegatedCallsPage() {
       {calls.isSuccess && calls.data.length === 0 && (
         <p className="muted">Nessun bando aperto per questa azienda.</p>
       )}
+      <ApplicationsList rows={applicationRows} linkBase={linkBase} />
+      {applicationRows.length > 0 && <h2>Bandi</h2>}
       <ul className="list cards">
         {(calls.data ?? []).map((c) => (
-          <CompanyCallCard key={c.callId} call={c} />
+          <CompanyCallCard
+            key={c.callId}
+            call={c}
+            actions={
+              canPrepare && c.followed && applications.isSuccess ? (
+                <div className="actions">
+                  <PrepareButton
+                    callId={c.callId}
+                    apiBase={apiBase}
+                    linkBase={linkBase}
+                    applications={applicationRows}
+                  />
+                </div>
+              ) : undefined
+            }
+          />
         ))}
       </ul>
     </>
