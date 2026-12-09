@@ -119,7 +119,15 @@ export async function companyFacts(
     'campaign.area': round(campaign.area / 10_000),
   };
   if (campaign.tenureMissing !== null) facts['land.tenureMissing'] = campaign.tenureMissing;
+  return { ...facts, ...(await companyBaseFacts(db, orgId)) };
+}
 
+/**
+ * The facts of a company that do not depend on a campaign: the area of its plots, its activities,
+ * its region and the answers of its profile. Fase 7A-1: also what the requirements of a call read.
+ */
+export async function companyBaseFacts(db: PrismaLike, orgId: string): Promise<Facts> {
+  const facts: Facts = {};
   const plots = await listPlots(db, orgId);
   if (plots.length > 0) facts['land.area'] = round(plots.reduce((n, p) => n + p.area, 0) / 10_000);
 

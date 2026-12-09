@@ -57,6 +57,7 @@ import {
 } from './core/outbox/communication.handler.js';
 import { ComplianceReminderHandler } from './core/outbox/compliance-reminder.handler.js';
 import { DocumentOcrHandler } from './core/outbox/document-ocr.handler.js';
+import { GrantCallPublishedHandler } from './core/outbox/grant-call.handler.js';
 import { OutboxDispatcher } from './core/outbox/outbox.dispatcher.js';
 import {
   PacCaseAssignedHandler,
@@ -568,6 +569,12 @@ async function main() {
         prisma,
         outboxChannels,
         config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app/attivita/consumi` : undefined,
+      ),
+      // Fase 7A-1: a call for grants that may suit the company, once per call.
+      new GrantCallPublishedHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app/bandi` : undefined,
       ),
       // Fase 5C: the checklist of a CAP campaign changed with the rules.
       new PacChecklistChangedHandler(

@@ -147,7 +147,7 @@ describe.runIf(Boolean(DATABASE_URL))('sector registers', () => {
     expect(off.body.error?.code).toBe('SECTOR_FEATURE_OFF');
 
     await turnOn(['field_book', 'trade_licenses'], []);
-    expect((await call('GET', '/sector/grants/records', admin())).status).toBe(404);
+    expect((await call('GET', '/sector/business_startup/records', admin())).status).toBe(404);
     expect((await call('GET', '/sector/unknown_thing/records', admin())).status).toBe(404);
     // Every agricultural function is built: a crafts organization has one still in preparation.
     const crafts = (
@@ -156,7 +156,10 @@ describe.runIf(Boolean(DATABASE_URL))('sector registers', () => {
         module: 'artisan',
       })
     ).id;
-    await prisma.tenant.update({ where: { id: crafts }, data: { enabledFeatures: ['grants'] } });
+    await prisma.tenant.update({
+      where: { id: crafts },
+      data: { enabledFeatures: ['business_startup'] },
+    });
     const craftsAdmin = (
       await new UserRepository(prisma).createUser(crafts, {
         email: `crafts-${run}@sector.local`,
@@ -165,7 +168,7 @@ describe.runIf(Boolean(DATABASE_URL))('sector registers', () => {
     ).id;
     const building = await call(
       'GET',
-      '/sector/grants/records',
+      '/sector/business_startup/records',
       authHeaders(crafts, craftsAdmin, 'ADMIN'),
     );
     expect(building.status).toBe(409);
@@ -612,7 +615,7 @@ describe.runIf(Boolean(DATABASE_URL))('sector registers', () => {
       ]),
     );
     // Functions of the crafts sector only.
-    for (const hidden of ['grants.read', 'business_startup.read', 'waste_records.manage']) {
+    for (const hidden of ['business_startup.read', 'waste_records.manage']) {
       expect(operator).not.toContain(hidden);
     }
   });

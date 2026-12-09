@@ -88,6 +88,10 @@ model Tenant {
   pacCases               PacAnomalyCase[]
   pacCaseEvidence        PacAnomalyEvidence[]
   pacCaseEvents          PacAnomalyEvent[]
+  /// Fase 7A-1: the calls for grants it published (a network or a CAA), and those it follows.
+  grantCalls             GrantCall[]        @relation("GrantCallOwner")
+  grantInterests         GrantInterest[]
+  grantCallNotices       GrantCallNotice[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
   documents              CompanyDocument[]
@@ -418,6 +422,8 @@ enum ComplianceCategory {
   ALTRO
   /// Fase 5C: a deadline of a CAP rule, from the checklist of a campaign.
   PAC
+  /// Fase 7A-1: the closing date of a call for grants the company follows.
+  BANDO
 }
 
 enum ComplianceDeadlineStatus {
@@ -471,6 +477,8 @@ model ComplianceDeadline {
   pacActionId        String? @unique @map("pac_action_id") @db.Uuid
   /// Fase 5F-2A: the anomaly case of a CAP campaign whose written deadline it is, if any.
   pacCaseId          String? @unique @map("pac_case_id") @db.Uuid
+  /// Fase 7A-1: the call for grants a company follows, whose closing date it is, if any.
+  grantInterestId    String? @unique @map("grant_interest_id") @db.Uuid
 
   tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   landTenure       LandTenure?          @relation(fields: [landTenureId], references: [id], onDelete: Cascade)
@@ -479,6 +487,7 @@ model ComplianceDeadline {
   pacReviewItem    PacChecklistItem?    @relation("PacReviewDeadline", fields: [pacReviewItemId], references: [id], onDelete: Cascade)
   pacAction        PacCorrectiveAction? @relation(fields: [pacActionId], references: [id], onDelete: Cascade)
   pacCase          PacAnomalyCase?      @relation(fields: [pacCaseId], references: [id], onDelete: Cascade)
+  grantInterest    GrantInterest?       @relation(fields: [grantInterestId], references: [id], onDelete: Cascade)
   user             User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   sectorRecord     SectorRecord?        @relation(fields: [sectorRecordId], references: [id], onDelete: Cascade)
   companyDocument  CompanyDocument?     @relation(fields: [companyDocumentId], references: [id], onDelete: Cascade)
@@ -2726,4 +2735,107 @@ model PacAnomalyEvent {
 
   @@index([caseId, createdAt])
   @@map("pac_anomaly_event")
+}
+
+/// Fase 7A-1 (AGR-11): a call for grants («bando»). Published by the platform (no owner) for every
+/// company of its sectors, or by a network or a CAA for its member or assisted companies. What it
+/// says is in its versions: a published version never changes, a correction is a new version.
+model GrantCall {
+  id         String   @id @default(uuid()) @db.Uuid
+  ownerOrgId String?  @map("owner_org_id") @db.Uuid
+  createdBy  String?  @map("created_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  owner     Tenant?            @relation("GrantCallOwner", fields: [ownerOrgId], references: [id], onDelete: Cascade)
+  versions  GrantCallVersion[]
+  interests GrantInterest[]
+  notices   GrantCallNotice[]
+
+  @@index([ownerOrgId])
+  @@map("grant_call")
+}
+
+enum GrantCallState {
+  DRAFT
+  PUBLISHED
+  SUPERSEDED
+  WITHDRAWN
+}
+
+/// Fase 7A-1: one version of a call: what it funds, for whom, until when, its requirements (text of
+/// the source, and a condition on the data of the company when one can be written), the expense
+/// categories and documents it asks, and its official source (address and file), required to publish.
+model GrantCallVersion {
+  id                String         @id @default(uuid()) @db.Uuid
+  callId            String         @map("call_id") @db.Uuid
+  version           Int
+  state             GrantCallState @default(DRAFT)
+  title             String
+  funder            String         @default("")
+  summary           String         @default("")
+  /// A region code (italian-regions.ts), or null for all of Italy.
+  region            String?
+  /// The modules of the companies it is for: agri, artisan.
+  sectors           String[]       @default([])
+  opensOn           DateTime?      @map("opens_on") @db.Date
+  closesOn          DateTime?      @map("closes_on") @db.Date
+  totalBudget       Decimal?       @map("total_budget") @db.Decimal(14, 2)
+  ratePercent       Decimal?       @map("rate_percent") @db.Decimal(5, 2)
+  maxGrant          Decimal?       @map("max_grant") @db.Decimal(12, 2)
+  expenseCategories Json           @default("[]") @map("expense_categories")
+  documents         Json           @default("[]")
+  requirements      Json           @default("[]")
+  sourceUrl         String         @default("") @map("source_url")
+  sourceFileName    String?        @map("source_file_name")
+  sourceStoragePath String?        @map("source_storage_path")
+  sourceSha256      String?        @map("source_sha256")
+  sourceMimeType    String?        @map("source_mime_type")
+  sourceSize        Int?           @map("source_size")
+  authorId          String?        @map("author_id") @db.Uuid
+  publishedBy       String?        @map("published_by") @db.Uuid
+  publishedAt       DateTime?      @map("published_at")
+  withdrawnBy       String?        @map("withdrawn_by") @db.Uuid
+  withdrawnAt       DateTime?      @map("withdrawn_at")
+  withdrawReason    String?        @map("withdraw_reason")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at")
+
+  call      GrantCall       @relation(fields: [callId], references: [id], onDelete: Cascade)
+  interests GrantInterest[]
+
+  @@unique([callId, version])
+  @@index([state])
+  @@map("grant_call_version")
+}
+
+/// Fase 7A-1: a company follows a call («mi interessa»): who published it sees the adhesion, and
+/// the closing date enters the deadlines of the company.
+model GrantInterest {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  callId    String   @map("call_id") @db.Uuid
+  versionId String   @map("version_id") @db.Uuid
+  createdBy String?  @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  org      Tenant              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  call     GrantCall           @relation(fields: [callId], references: [id], onDelete: Cascade)
+  version  GrantCallVersion    @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  deadline ComplianceDeadline?
+
+  @@unique([orgId, callId])
+  @@map("grant_interest")
+}
+
+/// Fase 7A-1: the chat notice of a call that may suit a company, sent once per company and call.
+model GrantCallNotice {
+  orgId     String   @map("org_id") @db.Uuid
+  callId    String   @map("call_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  org  Tenant    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  call GrantCall @relation(fields: [callId], references: [id], onDelete: Cascade)
+
+  @@id([orgId, callId])
+  @@map("grant_call_notice")
 }

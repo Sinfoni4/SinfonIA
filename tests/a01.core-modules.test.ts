@@ -102,7 +102,7 @@ describe('A01/A02: the Core and the modules', () => {
       expect(isFeature(feature.id), feature.id).toBe(false);
     }
     expect(
-      activeSectorFeatures('agri', ['field_book', 'grants', 'teleport']).map((f) => f.id),
+      activeSectorFeatures('agri', ['field_book', 'business_startup', 'teleport']).map((f) => f.id),
     ).toEqual(['field_book']);
     expect(activeSectorFeatures('music', ['field_book'])).toEqual([]);
     expect(sectorFeaturesOf('artisan').map((f) => f.id)).toContain('risk_assessment');

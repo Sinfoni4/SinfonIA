@@ -28,6 +28,8 @@ export type IssuedGrant = {
   land?: boolean;
   /** Fase 5A: the CAP campaigns are covered. */
   pac?: boolean;
+  /** Fase 7A-1: the calls for grants (with the indicative compatibility) are covered. */
+  calls?: boolean;
   /** Fase 6A-2: overdue CAP deadlines are reminded to the delegate too. */
   remindOverdue?: boolean;
   /** Fase 6A-2: for a CAA, whether its informative communications arrive; else null. */
@@ -49,6 +51,7 @@ export type ReceivedGrant = {
   documents?: boolean;
   land?: boolean;
   pac?: boolean;
+  calls?: boolean;
   validUntil: string;
   state: GrantState;
   usable: boolean;

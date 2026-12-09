@@ -18,6 +18,7 @@ import { AssistanceError } from '../../../core/assistance/assistance.service.js'
 import { PermissionDeniedError } from '../../../core/authz/authorization.service.js';
 import { CustomRoleError } from '../../../core/authz/custom-roles.service.js';
 import { PlatformAccessError } from '../../../core/authz/platform.js';
+import { CallError } from '../../../core/calls/call-content.js';
 import { CommunicationError } from '../../../core/communications/communication.service.js';
 import { DelegationError } from '../../../core/delegation/delegation.service.js';
 import {
@@ -109,6 +110,7 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
     err instanceof LandError ||
     err instanceof PacError ||
     err instanceof PacRuleError ||
+    err instanceof CallError ||
     err instanceof ProductError ||
     err instanceof AreaError ||
     err instanceof DelegationError ||

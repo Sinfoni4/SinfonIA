@@ -150,7 +150,7 @@ describe.runIf(Boolean(DATABASE_URL))('sector registers through a delegation', (
       grantee: { email: `studio-${run}@deleg.local` },
       operations: ['READ'],
       validUntil: isoDay(30),
-      registers: ['grants'],
+      registers: ['business_startup'],
     });
     expect(wrong.status).toBe(400);
   });

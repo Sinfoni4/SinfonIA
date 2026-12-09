@@ -149,7 +149,7 @@ export const AGRI_CATALOG: AgriCatalog = {
       title: 'Bandi, contributi e rendicontazione',
       description: 'Bandi, requisiti, domande, spese e dossier di rendicontazione.',
       features: ['grants'],
-      technical: 'DESIGNED',
+      technical: 'IN_TESTING',
       compliance: 'NOT_VERIFIED',
       limits: 'Nessuna garanzia di ammissibilità; nessun invio di domande senza autorizzazione.',
     },

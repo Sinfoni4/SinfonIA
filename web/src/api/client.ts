@@ -57,6 +57,8 @@ export const SECTOR_PAGES: Record<string, string> = {
   land: '/terreni',
   // Fase 5A
   pac_campaign: '/campagne-pac',
+  // Fase 7A-1
+  grants: '/bandi',
 };
 
 /** The functions of the sector on in the Telegram Mini App (not the pages of their own yet). */

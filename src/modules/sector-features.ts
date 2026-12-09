@@ -118,9 +118,10 @@ export const SECTOR_FEATURES = [
   {
     id: 'grants',
     label: 'Bandi e contributi',
-    description: 'Bandi segnalati alle imprese e raccolta delle adesioni.',
-    modules: ['artisan'],
-    ready: false,
+    description:
+      'Bandi con fonte ufficiale, requisiti, compatibilità indicativa (da verificare) e adesioni.',
+    modules: ['artisan', 'agri'],
+    ready: true,
   },
   {
     id: 'business_startup',

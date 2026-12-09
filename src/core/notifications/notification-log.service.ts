@@ -196,6 +196,7 @@ export const NOTICE_LABELS: Record<string, string> = {
   PAC_CASE_ASSIGNED: 'Anomalia PAC affidata',
   PAC_CASE_CLOSED: 'Anomalia PAC chiusa',
   PAC_CASE_REOPENED: 'Anomalia PAC riaperta',
+  GRANT_CALL_PUBLISHED: 'Nuovo bando',
 };
 
 export const OUTCOME_LABELS: Record<SendOutcome, string> = {
