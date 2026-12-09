@@ -4,7 +4,7 @@
  * the budget frozen at the submission, against a simulated API.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BrowserRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,7 @@ import { App } from '../App';
 import { SessionProvider } from '../session/session';
 
 import type { CallVersion, CompanyCall } from '../api/calls';
-import type { Application } from '../api/grant-applications';
+import type { Application, Expenses } from '../api/grant-applications';
 
 type Call = { method: string; path: string; body: unknown };
 type Answer = { status: number; body?: unknown };
@@ -172,6 +172,8 @@ const application = (over: Partial<Application> = {}): Application => ({
   reportedOn: null,
   reportDocument: null,
   withdrawReason: null,
+  eligibleFrom: null,
+  eligibleTo: null,
   deadline: null,
   budget: {
     lines: [
@@ -288,5 +290,180 @@ describe('the applications for grants (Fase 7A-2a)', () => {
     expect(
       await screen.findByRole('option', { name: 'Decreto di ammissione (dato di prova)' }),
     ).toBeTruthy();
+  });
+});
+
+// --- Fase 7A-2b: the expenses with their checks, and the reporting dossier --------------------------
+
+const expensesView = (over: Partial<Expenses> = {}): Expenses => ({
+  editable: true,
+  eligibleFrom: '2026-11-01',
+  eligibleTo: '2027-06-30',
+  vatEligible: false,
+  categories: [{ key: 'macchinari', label: 'Macchinari' }],
+  expenses: [
+    {
+      id: 'e0000000-0000-4000-8000-000000000001',
+      expenseDate: '2026-12-01',
+      supplier: 'Bianchi (dato di prova)',
+      supplierVat: null,
+      invoiceNumber: '3',
+      description: 'Attrezzi',
+      categoryKey: 'macchinari',
+      categoryLabel: 'Macchinari',
+      amount: '199.91',
+      vatAmount: '0.00',
+      eligible: '199.91',
+      paidOn: '2026-12-02',
+      paymentMethod: 'CASH',
+      paymentMethodLabel: 'Contanti',
+      invoiceDocument: null,
+      paymentDocument: { id: null, title: 'Documento riservato' },
+      odooRef: null,
+      checks: [
+        { code: 'PERIOD', label: 'Periodo', result: 'OK', reason: 'Nel periodo ammissibile' },
+        {
+          code: 'PAYMENT',
+          label: 'Pagamento',
+          result: 'WARNING',
+          reason: 'Pagata in contanti: pagamento non tracciabile',
+        },
+      ],
+      outcome: 'WARNING',
+      verified: null,
+      cancelled: null,
+    },
+  ],
+  summary: {
+    categories: [
+      {
+        key: 'macchinari',
+        label: 'Macchinari',
+        budget: '12345.67',
+        amount: '199.91',
+        vat: '0.00',
+        eligible: '199.91',
+        difference: '12145.76',
+        percent: 2,
+      },
+    ],
+    budget: '12345.67',
+    amount: '199.91',
+    vat: '0.00',
+    eligible: '199.91',
+    percent: 2,
+    estimatedGrant: '79.96',
+    counts: { OK: 0, WARNING: 1, TO_VERIFY: 0 },
+  },
+  ...over,
+});
+
+describe('the reporting of an application (Fase 7A-2b)', () => {
+  const admitted = () =>
+    application({
+      state: 'ADMITTED',
+      stateLabel: 'Ammessa',
+      submittedOn: '2026-11-20',
+      protocolNumber: '7',
+      budgetEditable: false,
+      eligibleFrom: '2026-11-01',
+      eligibleTo: '2027-06-30',
+      next: [],
+    });
+
+  it('records an expense to the cent, shows its checks and cancels one with a reason', async () => {
+    const id = 'e0000000-0000-4000-8000-000000000001';
+    stub(
+      { role: 'ADMIN', type: 'COMPANY', module: 'agri' },
+      {
+        [`GET /grant-applications/${APP}`]: () => ok(admitted()),
+        [`GET /grant-applications/${APP}/expenses`]: () => ok(expensesView()),
+        [`POST /grant-applications/${APP}/expenses`]: () => ({
+          status: 201,
+          body: { success: true, data: expensesView() },
+        }),
+        [`POST /grant-applications/${APP}/expenses/${id}/cancel`]: () => ok(expensesView()),
+        [`GET /grant-applications/${APP}/report-dossiers`]: () => ok([]),
+        'GET /documents': () =>
+          ok({ items: [{ id: 'doc-9', title: 'Fattura 12 (dato di prova)' }] }),
+      },
+    );
+    openAt(`/bandi/domande/${APP}`);
+    expect(await screen.findByRole('heading', { name: 'Spese e controlli' })).toBeTruthy();
+    expect(await screen.findByText(/Pagata in contanti: pagamento non tracciabile/)).toBeTruthy();
+    expect(screen.getByText(/Contributo stimato sulle spese: 79,96 €/)).toBeTruthy();
+    // A reserved document is named as such, never by its title.
+    expect(screen.getByText('Documento riservato')).toBeTruthy();
+    expect(screen.getByText('Spese ammissibili')).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Registra una spesa' }));
+    const form = screen.getByRole('form', { name: 'Nuova spesa' });
+    const field = (label: string) => within(form).getByLabelText<HTMLElement>(label);
+    await userEvent.type(field('Data della fattura'), '2026-12-03');
+    await userEvent.type(field('Fornitore'), 'Rossi (dato di prova)');
+    await userEvent.type(field('Numero di fattura'), 'FT 12/2026');
+    await userEvent.type(field('Descrizione'), 'Trattore');
+    await userEvent.selectOptions(field('Spesa ammissibile'), 'macchinari');
+    await userEvent.type(field('Imponibile (€)'), '1.234,56');
+    await userEvent.type(field('IVA (€)'), '271,60');
+    await userEvent.selectOptions(field('Modo di pagamento'), 'BANK_TRANSFER');
+    await userEvent.selectOptions(await within(form).findByLabelText('Fattura'), 'doc-9');
+    await userEvent.click(within(form).getByRole('button', { name: 'Registra la spesa' }));
+    await waitFor(() =>
+      expect(
+        calls.find((c) => c.method === 'POST' && c.path === `/grant-applications/${APP}/expenses`)
+          ?.body,
+      ).toMatchObject({
+        expenseDate: '2026-12-03',
+        supplier: 'Rossi (dato di prova)',
+        invoiceNumber: 'FT 12/2026',
+        categoryKey: 'macchinari',
+        amount: '1234.56',
+        vatAmount: '271.60',
+        paymentMethod: 'BANK_TRANSFER',
+        invoiceDocumentId: 'doc-9',
+      }),
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Annulla la spesa' }));
+    const cancel = screen.getByRole('form', { name: 'Annulla la spesa' });
+    await userEvent.type(within(cancel).getByRole('textbox'), 'Registrata due volte');
+    await userEvent.click(within(cancel).getByRole('button', { name: 'Annulla la spesa' }));
+    await waitFor(() =>
+      expect(
+        calls.find((c) => c.path === `/grant-applications/${APP}/expenses/${id}/cancel`)?.body,
+      ).toEqual({ reason: 'Registrata due volte' }),
+    );
+  });
+
+  it('offers the dossier as a draft, and a member only reads the expenses', async () => {
+    stub(
+      { role: 'MEMBER', type: 'COMPANY', module: 'agri' },
+      {
+        [`GET /grant-applications/${APP}`]: () => ok(admitted()),
+        [`GET /grant-applications/${APP}/expenses`]: () => ok(expensesView()),
+        [`GET /grant-applications/${APP}/report-dossiers`]: () =>
+          ok([
+            {
+              id: 'r1',
+              fileName: 'bozza-rendicontazione.zip',
+              format: 'zip',
+              sha256: 'c'.repeat(64),
+              draft: true,
+              createdAt: '2026-12-09T10:00:00.000Z',
+              by: null,
+            },
+          ]),
+      },
+    );
+    openAt(`/bandi/domande/${APP}`);
+    expect(
+      await screen.findByRole('button', { name: 'Scarica la bozza del dossier (ZIP)' }),
+    ).toBeTruthy();
+    expect(await screen.findByText(`SHA-256 ${'c'.repeat(64)}`)).toBeTruthy();
+    expect(screen.getByText(/il dossier è una bozza/)).toBeTruthy();
+    expect(await screen.findByText(/Pagata in contanti/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Registra una spesa' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Annulla la spesa' })).toBeNull();
   });
 });

@@ -16,6 +16,7 @@ import {
 import { italianDate } from '../api/land';
 import { useSession } from '../session/session';
 
+import { ApplicationExpenses, ReportDossier } from './GrantExpenses';
 import { useArchive } from './PacControls';
 
 import type { Me } from '../api/client';
@@ -140,6 +141,8 @@ type PageProps = {
   /** The archive to choose documents from; null when not reachable. */
   documentsPath: string | null;
   canWrite: boolean;
+  /** Fase 7A-2b: the reporting dossier leaves SinfonIA (a delegation needs EXPORT). */
+  canExport: boolean;
 };
 
 export function CompanyApplicationPage({ me }: { me: Me }) {
@@ -149,6 +152,7 @@ export function CompanyApplicationPage({ me }: { me: Me }) {
       back="/bandi"
       documentsPath="/documents"
       canWrite={me.current.role !== 'MEMBER'}
+      canExport
     />
   );
 }
@@ -168,11 +172,12 @@ export function DelegatedApplicationPage() {
       back={`/deleghe/${grantId}/bandi`}
       documentsPath={grant.documents ? `/grants/${grantId}/documents` : null}
       canWrite={grant.operations.includes('UPDATE')}
+      canExport={grant.operations.includes('EXPORT')}
     />
   );
 }
 
-function ApplicationPage({ apiBase, back, documentsPath, canWrite }: PageProps) {
+function ApplicationPage({ apiBase, back, documentsPath, canWrite, canExport }: PageProps) {
   const { applicationId = '' } = useParams();
   const { api } = useSession();
   const queryClient = useQueryClient();
@@ -245,6 +250,23 @@ function ApplicationPage({ apiBase, back, documentsPath, canWrite }: PageProps) 
               onSave={(body) => act.mutate({ path: '', method: 'PATCH', body })}
             />
           )}
+          {!['INTEREST', 'PREPARING', 'WITHDRAWN'].includes(a.state) && (
+            <ApplicationExpenses
+              apiBase={apiBase}
+              applicationId={a.id}
+              canWrite={canWrite}
+              archive={archive}
+              onChanged={() => queryClient.invalidateQueries({ queryKey: key })}
+            />
+          )}
+          {canExport && (
+            <ReportDossier
+              apiBase={apiBase}
+              applicationId={a.id}
+              draft={a.reportedOn === null}
+              onChanged={() => queryClient.invalidateQueries({ queryKey: key })}
+            />
+          )}
           <History a={a} />
         </>
       )}
@@ -305,6 +327,15 @@ function Facts({ a }: { a: Application }) {
           <dt>Rendicontata</dt>
           <dd>
             il {italianDate(a.reportedOn)} <DocLink doc={a.reportDocument} />
+          </dd>
+        </>
+      )}
+      {(a.eligibleFrom || a.eligibleTo) && (
+        <>
+          <dt>Spese ammissibili</dt>
+          <dd>
+            {a.eligibleFrom && `dal ${italianDate(a.eligibleFrom)} `}
+            {a.eligibleTo && `al ${italianDate(a.eligibleTo)}`}
           </dd>
         </>
       )}
@@ -659,6 +690,10 @@ function Details({
   const [odooRef, setOdoo] = useState(a.odooRef ?? '');
   const [reportingDueOn, setReporting] = useState(a.reportingDueOn ?? '');
   const admitted = ['ADMITTED', 'PARTIALLY_ADMITTED', 'REPORTING'].includes(a.state);
+  // Fase 7A-2b: the period of the eligible expenses, from the admission document.
+  const [eligibleFrom, setFrom] = useState(a.eligibleFrom ?? '');
+  const [eligibleTo, setTo] = useState(a.eligibleTo ?? '');
+  const submitted = !a.budgetEditable;
   return (
     <form
       className="card"
@@ -670,6 +705,9 @@ function Details({
           ...(a.budgetEditable ? { vatEligible, vatNote: vatNote || null } : {}),
           odooRef: odooRef || null,
           ...(admitted ? { reportingDueOn: reportingDueOn || null } : {}),
+          ...(submitted
+            ? { eligibleFrom: eligibleFrom || null, eligibleTo: eligibleTo || null }
+            : {}),
         });
       }}
     >
@@ -720,6 +758,18 @@ function Details({
           />
         </label>
       )}
+      {submitted && (
+        <>
+          <label>
+            Spese ammissibili dal (dal documento di ammissione)
+            <input type="date" value={eligibleFrom} onChange={(e) => setFrom(e.target.value)} />
+          </label>
+          <label>
+            Spese ammissibili al
+            <input type="date" value={eligibleTo} onChange={(e) => setTo(e.target.value)} />
+          </label>
+        </>
+      )}
       <label>
         Riferimento Odoo (facoltativo)
         <input value={odooRef} onChange={(e) => setOdoo(e.target.value)} maxLength={100} />
@@ -739,6 +789,11 @@ const EVENT_LABELS: Record<string, string> = {
   CHANGED: 'Modifica',
   BUDGET: 'Budget salvato',
   DEADLINE: 'Scadenza della rendicontazione',
+  EXPENSE: 'Spesa registrata',
+  EXPENSE_CHANGED: 'Spesa modificata',
+  EXPENSE_CANCELLED: 'Spesa annullata',
+  EXPENSE_VERIFIED: 'Verifica di una spesa',
+  REPORT: 'Dossier di rendicontazione',
 };
 
 function stateName(value: string | null) {
