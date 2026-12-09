@@ -29,6 +29,7 @@ import {
 } from './pages/DelegationPages';
 import { EquipmentPage } from './pages/EquipmentPage';
 import { ExportPage } from './pages/ExportPage';
+import { CompanyApplicationPage, DelegatedApplicationPage } from './pages/GrantApplicationPages';
 import { HomePage } from './pages/HomePage';
 import { InvitationPage } from './pages/InvitationPage';
 import { DelegatedLandPage, LandPage } from './pages/LandPage';
@@ -105,7 +106,12 @@ export function App() {
         <Route path="campagne-pac" element={<PacPage me={me} />} />
         {/* Fase 7A-1: the calls for grants. */}
         <Route path="bandi" element={<CallsPage me={me} />} />
+        <Route path="bandi/domande/:applicationId" element={<CompanyApplicationPage me={me} />} />
         <Route path="deleghe/:grantId/bandi" element={<DelegatedCallsPage />} />
+        <Route
+          path="deleghe/:grantId/domande/:applicationId"
+          element={<DelegatedApplicationPage />}
+        />
         <Route path="bandi-pubblicati" element={<ManagedCallsPage {...ORG_CALLS} />} />
         <Route path="bandi-pubblicati/:callId" element={<ManagedCallPage {...ORG_CALLS} />} />
         <Route path="prodotti" element={<ProductsPage me={me} />} />

@@ -193,6 +193,7 @@ export const NOTICE_LABELS: Record<string, string> = {
   PAC_REQUEST_DUE: 'Promemoria di una richiesta PAC',
   PAC_REQUEST_ANSWERED: 'Risposta a una richiesta PAC',
   PAC_CASE_OPENED: 'Anomalia PAC aperta dalla delega',
+  GRANT_APPLICATION_STATE: 'Domanda di contributo aggiornata',
   PAC_CASE_ASSIGNED: 'Anomalia PAC affidata',
   PAC_CASE_CLOSED: 'Anomalia PAC chiusa',
   PAC_CASE_REOPENED: 'Anomalia PAC riaperta',

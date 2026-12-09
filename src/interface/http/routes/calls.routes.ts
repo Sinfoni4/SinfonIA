@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
-import { PermissionDeniedError } from '../../../core/authz/authorization.service.js';
+import {
+  authorize,
+  PermissionDeniedError,
+  permits,
+  type Principal,
+} from '../../../core/authz/authorization.service.js';
 import {
   companySource,
   followCall,
@@ -27,7 +32,20 @@ import {
   withdrawVersion,
   type CallOwner,
 } from '../../../core/calls/call.service.js';
-import { resolveDelegatedAccess } from '../../../core/delegation/delegation.service.js';
+import {
+  createApplication,
+  getApplication,
+  listApplications,
+  moveApplication,
+  setBudget,
+  updateApplication,
+  type ApplicationActor,
+} from '../../../core/calls/grant-application.service.js';
+import {
+  auditDelegatedUse,
+  DelegationError,
+  resolveDelegatedAccess,
+} from '../../../core/delegation/delegation.service.js';
 import { defaultStorageService } from '../../../data/storage/storage.service.js';
 import { ITALIAN_REGIONS } from '../../../modules/italian-regions.js';
 import { requirePermission, requirePlatform } from '../auth/guards.js';
@@ -63,10 +81,85 @@ const CallParams = z.object({ callId: z.string().uuid() });
 const VersionParams = z.object({ versionId: z.string().uuid() });
 const GrantParams = z.object({ grantId: z.string().uuid() });
 const WithdrawBody = z.object({ reason: z.string().max(500) }).strict();
+const ApplicationParams = z.object({ applicationId: z.string().uuid() });
+const GrantApplicationParams = z.object({
+  grantId: z.string().uuid(),
+  applicationId: z.string().uuid(),
+});
+const Amount = z.union([z.string().max(30), z.number()]);
+const CreateApplicationBody = z
+  .object({ callId: z.string().uuid(), practiceId: z.string().uuid().nullable().optional() })
+  .strict();
+const PatchApplicationBody = z
+  .object({
+    practiceId: z.string().uuid().nullable().optional(),
+    vatEligible: z.boolean().optional(),
+    vatNote: z.string().max(2000).nullable().optional(),
+    odooRef: z.string().max(100).nullable().optional(),
+    reportingDueOn: z.string().max(10).nullable().optional(),
+  })
+  .strict();
+const BudgetBody = z
+  .object({
+    lines: z
+      .array(
+        z
+          .object({
+            categoryKey: z.string().max(60).nullable().optional(),
+            description: z.string().max(300),
+            amount: Amount,
+            vatAmount: Amount.nullable().optional(),
+          })
+          .strict(),
+      )
+      .max(100),
+  })
+  .strict();
+const MoveBody = z
+  .object({
+    to: z.enum([
+      'INTEREST',
+      'PREPARING',
+      'SUBMITTED',
+      'ADMITTED',
+      'PARTIALLY_ADMITTED',
+      'REJECTED',
+      'REPORTING',
+      'REPORTED',
+      'CLOSED',
+      'WITHDRAWN',
+    ]),
+    date: z.string().max(10).nullable().optional(),
+    protocolNumber: z.string().max(100).nullable().optional(),
+    documentId: z.string().uuid().nullable().optional(),
+    admittedAmount: Amount.nullable().optional(),
+    reportingDueOn: z.string().max(10).nullable().optional(),
+    reason: z.string().max(2000).nullable().optional(),
+  })
+  .strict();
 
 function sendError(reply: FastifyReply, err: unknown) {
   const mapped = mapErrorToHttp(err);
   return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+}
+
+/** The archive documents and the practices a person of the company reaches (as elsewhere). */
+function reachOf(principal: Principal): Pick<ApplicationActor, 'documents' | 'practices'> {
+  let documents: ApplicationActor['documents'] = 'none';
+  try {
+    if (authorize(principal, 'document.read').scope === 'tenant') {
+      documents = permits(principal, 'document.confidential') ? 'all' : 'organization';
+    }
+  } catch {
+    documents = 'none';
+  }
+  let practices = false;
+  try {
+    practices = authorize(principal, 'practice.read').scope === 'tenant';
+  } catch {
+    practices = false;
+  }
+  return { documents, practices };
 }
 
 function sendPdf(
@@ -171,6 +264,126 @@ export const callRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, deps, don
       }
     },
   );
+
+  // --- Fase 7A-2a: the applications, of the company and through a delegation -----------------------
+
+  const ownApplications = (req: FastifyRequest, write: boolean): ApplicationActor => {
+    const c = company(req, write);
+    const grant = requirePermission(req, write ? 'grants.manage' : 'grants.read');
+    return { ...c, ...reachOf(grant.principal) };
+  };
+  const delegatedApplications = async (
+    req: FastifyRequest,
+    write: boolean,
+  ): Promise<ApplicationActor> => {
+    const { grantId } = GrantParams.parse(req.params);
+    const grant = requirePermission(req, 'grant.use');
+    const access = await resolveDelegatedAccess(db, {
+      grantId,
+      userId: grant.principal.userId,
+      currentOrgId: grant.principal.tenantId,
+      operation: write ? 'UPDATE' : 'READ',
+    });
+    // The scope «bandi» covers the applications too; the profile alone does not.
+    if (!access.calls) {
+      throw new DelegationError(
+        'Le domande di contributo non sono comprese nella delega',
+        403,
+        'CALLS_NOT_DELEGATED',
+      );
+    }
+    await auditDelegatedUse(
+      db,
+      access,
+      grant.principal.userId,
+      write ? 'grant_applications.update' : 'grant_applications',
+    );
+    return {
+      orgId: access.grantorOrgId,
+      userId: grant.principal.userId,
+      actorOrgId: grant.principal.tenantId,
+      // A delegate sees the documents for the whole company when the delegation covers them.
+      documents: access.documents ? 'organization' : 'none',
+      // Every delegation covers the practices.
+      practices: true,
+    };
+  };
+  const applicationRoutes: Array<{
+    prefix: string;
+    read: { config: { permission: Permission } };
+    write: { config: { permission: Permission } };
+    actor: (req: FastifyRequest, write: boolean) => ApplicationActor | Promise<ApplicationActor>;
+    idOf: (req: FastifyRequest) => string;
+  }> = [
+    {
+      prefix: '/grant-applications',
+      read,
+      write: manage,
+      actor: ownApplications,
+      idOf: (req) => ApplicationParams.parse(req.params).applicationId,
+    },
+    {
+      prefix: '/grants/:grantId/grant-applications',
+      read: { config: { permission: 'grant.use' } },
+      write: { config: { permission: 'grant.use' } },
+      actor: delegatedApplications,
+      idOf: (req) => GrantApplicationParams.parse(req.params).applicationId,
+    },
+  ];
+  for (const r of applicationRoutes) {
+    app.get(r.prefix, r.read, async (req, reply) => {
+      try {
+        const a = await r.actor(req, false);
+        return reply.send(ok(await listApplications(db, a.orgId)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+    app.post(r.prefix, r.write, async (req, reply) => {
+      try {
+        const a = await r.actor(req, true);
+        const body = CreateApplicationBody.parse(req.body);
+        return reply.status(201).send(ok(await createApplication(db, a, body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+    app.get(`${r.prefix}/:applicationId`, r.read, async (req, reply) => {
+      try {
+        const a = await r.actor(req, false);
+        return reply.send(ok(await getApplication(db, a.orgId, r.idOf(req), a)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+    app.patch(`${r.prefix}/:applicationId`, r.write, async (req, reply) => {
+      try {
+        const a = await r.actor(req, true);
+        const body = PatchApplicationBody.parse(req.body);
+        return reply.send(ok(await updateApplication(db, a, r.idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+    app.put(`${r.prefix}/:applicationId/budget`, r.write, async (req, reply) => {
+      try {
+        const a = await r.actor(req, true);
+        const body = BudgetBody.parse(req.body);
+        return reply.send(ok(await setBudget(db, a, r.idOf(req), body.lines)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+    app.post(`${r.prefix}/:applicationId/state`, r.write, async (req, reply) => {
+      try {
+        const a = await r.actor(req, true);
+        const body = MoveBody.parse(req.body);
+        return reply.send(ok(await moveApplication(db, a, r.idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+  }
 
   // A network or a CAA: its staff, for the whole organization (as for its communications).
   registerPublisherRoutes(

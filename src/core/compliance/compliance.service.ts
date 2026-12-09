@@ -111,7 +111,8 @@ export type DeadlineSource = {
     | 'pac'
     | 'pac_review'
     | 'pac_action'
-    | 'call';
+    | 'call'
+    | 'application';
   id: string;
 };
 
@@ -126,6 +127,8 @@ function sourceOf(row: ComplianceDeadlineDTO): DeadlineSource | null {
   if (row.pacActionId) return { kind: 'pac_action', id: row.pacActionId };
   // Fase 7A-1: the closing date of a call the company follows.
   if (row.grantInterestId) return { kind: 'call', id: row.grantInterestId };
+  // Fase 7A-2a: the reporting deadline of an application for a grant.
+  if (row.grantApplicationId) return { kind: 'application', id: row.grantApplicationId };
   return null;
 }
 

@@ -89,16 +89,21 @@ model Tenant {
   pacCaseEvidence        PacAnomalyEvidence[]
   pacCaseEvents          PacAnomalyEvent[]
   /// Fase 7A-1: the calls for grants it published (a network or a CAA), and those it follows.
-  grantCalls             GrantCall[]        @relation("GrantCallOwner")
+  grantCalls             GrantCall[]                @relation("GrantCallOwner")
   grantInterests         GrantInterest[]
   grantCallNotices       GrantCallNotice[]
+  /// Fase 7A-2a: its applications for grants, their history, budget lines and frozen budgets.
+  grantApplications      GrantApplication[]
+  grantApplicationEvents GrantApplicationEvent[]
+  grantBudgetLines       GrantBudgetLine[]
+  grantBudgetSnapshots   GrantBudgetSnapshot[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
   documents              CompanyDocument[]
   practiceComments       PracticeComment[]
   documentVersions       CompanyDocumentVersion[]
   notificationLogs       NotificationLog[]
-  sentCommunications     Communication[]          @relation("CommunicationSender")
+  sentCommunications     Communication[]            @relation("CommunicationSender")
   receivedCommunications CommunicationRecipient[]
   communicationReplies   CommunicationReply[]
   whatsappIdentities     WhatsappIdentity[]
@@ -106,11 +111,11 @@ model Tenant {
   conversationStates     ConversationState[]
   memberships            Membership[]
   orgRoles               OrgRole[]
-  parentRelations        OrganizationRelation[]   @relation("RelationChild")
-  childRelations         OrganizationRelation[]   @relation("RelationParent")
+  parentRelations        OrganizationRelation[]     @relation("RelationChild")
+  childRelations         OrganizationRelation[]     @relation("RelationParent")
   invitations            Invitation[]
-  grantsGiven            AccessGrant[]            @relation("GrantGrantor")
-  grantsReceived         AccessGrant[]            @relation("GrantGranteeOrg")
+  grantsGiven            AccessGrant[]              @relation("GrantGrantor")
+  grantsReceived         AccessGrant[]              @relation("GrantGranteeOrg")
   assistanceRequests     AssistanceRequest[]
   documentRequests       DocumentRequest[]
   usageEvents            UsageEvent[]
@@ -247,16 +252,18 @@ model Practice {
   cancelledBy  String?          @map("cancelled_by") @db.Uuid
   cancelReason String?          @map("cancel_reason")
 
-  tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  user             User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
-  assignee         User?                @relation("PracticeAssignee", fields: [assignedTo], references: [id], onDelete: SetNull)
-  holder           User?                @relation("PracticeHolder", fields: [holderUserId], references: [id], onDelete: SetNull)
-  attachments      PracticeAttachment[]
-  documentRequests DocumentRequest[]
-  archiveDocuments CompanyDocument[]
-  comments         PracticeComment[]
+  tenant            Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user              User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  assignee          User?                @relation("PracticeAssignee", fields: [assignedTo], references: [id], onDelete: SetNull)
+  holder            User?                @relation("PracticeHolder", fields: [holderUserId], references: [id], onDelete: SetNull)
+  attachments       PracticeAttachment[]
+  documentRequests  DocumentRequest[]
+  archiveDocuments  CompanyDocument[]
+  comments          PracticeComment[]
+  /// Fase 7A-2a: the applications for grants it follows.
+  grantApplications GrantApplication[]
   /// Fase 2C: the deadline that follows its «termine di presentazione», if any.
-  deadline         ComplianceDeadline?
+  deadline          ComplianceDeadline?
 
   @@index([tenantId])
   @@index([tenantId, assignedTo])
@@ -479,6 +486,8 @@ model ComplianceDeadline {
   pacCaseId          String? @unique @map("pac_case_id") @db.Uuid
   /// Fase 7A-1: the call for grants a company follows, whose closing date it is, if any.
   grantInterestId    String? @unique @map("grant_interest_id") @db.Uuid
+  /// Fase 7A-2a: the application for a grant whose reporting deadline it is, if any.
+  grantApplicationId String? @unique @map("grant_application_id") @db.Uuid
 
   tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   landTenure       LandTenure?          @relation(fields: [landTenureId], references: [id], onDelete: Cascade)
@@ -488,6 +497,7 @@ model ComplianceDeadline {
   pacAction        PacCorrectiveAction? @relation(fields: [pacActionId], references: [id], onDelete: Cascade)
   pacCase          PacAnomalyCase?      @relation(fields: [pacCaseId], references: [id], onDelete: Cascade)
   grantInterest    GrantInterest?       @relation(fields: [grantInterestId], references: [id], onDelete: Cascade)
+  grantApplication GrantApplication?    @relation(fields: [grantApplicationId], references: [id], onDelete: Cascade)
   user             User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   sectorRecord     SectorRecord?        @relation(fields: [sectorRecordId], references: [id], onDelete: Cascade)
   companyDocument  CompanyDocument?     @relation(fields: [companyDocumentId], references: [id], onDelete: Cascade)
@@ -1319,25 +1329,29 @@ model CompanyDocument {
   createdAt       DateTime             @default(now()) @map("created_at")
   updatedAt       DateTime             @updatedAt @map("updated_at")
 
-  org           Tenant                   @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  uploader      User?                    @relation("DocumentUploader", fields: [uploadedBy], references: [id], onDelete: SetNull)
-  practice      Practice?                @relation(fields: [practiceId], references: [id], onDelete: SetNull)
-  versions      CompanyDocumentVersion[]
+  org               Tenant                     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  uploader          User?                      @relation("DocumentUploader", fields: [uploadedBy], references: [id], onDelete: SetNull)
+  practice          Practice?                  @relation(fields: [practiceId], references: [id], onDelete: SetNull)
+  versions          CompanyDocumentVersion[]
   /// Fase 2C: the deadline that follows its expiry, if any.
-  deadline      ComplianceDeadline?
+  deadline          ComplianceDeadline?
   /// Fase 3B: the conduct titles this document proves (a lease, a deed…).
-  landTenures   LandTenure[]
-  pacDeliveries PacCampaign[]
+  landTenures       LandTenure[]
+  pacDeliveries     PacCampaign[]
   /// Fase 5C: the evidence of CAP checklists this document gives.
-  pacEvidence   PacChecklistEvidence[]
+  pacEvidence       PacChecklistEvidence[]
   /// Fase 5D-2A: the documents of verifications, controls and corrective actions.
-  pacRecords    PacRecordDocument[]
+  pacRecords        PacRecordDocument[]
   /// Fase 5E-2: the answers to requests on CAP campaigns that give it.
   pacRequestAnswers PacCampaignRequestAnswer[]
   /// Fase 5F-2A: anomaly cases it is the evidence, the source of the deadline or the outcome of.
   pacCaseEvidence   PacAnomalyEvidence[]
-  pacCaseDueSources PacAnomalyCase[]         @relation("PacCaseDueDocument")
-  pacCaseOutcomes   PacAnomalyCase[]         @relation("PacCaseOutcomeDocument")
+  pacCaseDueSources PacAnomalyCase[]           @relation("PacCaseDueDocument")
+  pacCaseOutcomes   PacAnomalyCase[]           @relation("PacCaseOutcomeDocument")
+  /// Fase 7A-2a: applications for grants it is the receipt, the outcome or the reporting proof of.
+  grantReceipts     GrantApplication[]         @relation("GrantApplicationReceipt")
+  grantOutcomes     GrantApplication[]         @relation("GrantApplicationOutcome")
+  grantReports      GrantApplication[]         @relation("GrantApplicationReport")
 
   @@index([orgId, archivedAt, createdAt])
   @@index([orgId, category])
@@ -1531,9 +1545,9 @@ model LandParcel {
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
 
-  org     Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  links   PlotParcelLink[]
-  tenures LandTenure[]
+  org      Tenant                 @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  links    PlotParcelLink[]
+  tenures  LandTenure[]
   /// Fase 5F-2A: the anomaly cases of CAP campaigns on this parcel.
   pacCases PacAnomalyCaseParcel[]
 
@@ -2027,13 +2041,13 @@ model PacCampaignRequest {
   createdAt        DateTime                @default(now()) @map("created_at")
   updatedAt        DateTime                @default(now()) @updatedAt @map("updated_at")
 
-  org      Tenant                     @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  campaign PacCampaign                @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  item     PacChecklistItem?          @relation(fields: [itemId], references: [id], onDelete: SetNull)
-  grant    AccessGrant?               @relation(fields: [grantId], references: [id], onDelete: SetNull)
+  org         Tenant                     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  campaign    PacCampaign                @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  item        PacChecklistItem?          @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  grant       AccessGrant?               @relation(fields: [grantId], references: [id], onDelete: SetNull)
   /// Fase 5F-2A: the anomaly case this request asks evidence for, if any.
-  anomalyCase PacAnomalyCase?         @relation(fields: [caseId], references: [id], onDelete: SetNull)
-  answers  PacCampaignRequestAnswer[]
+  anomalyCase PacAnomalyCase?            @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  answers     PacCampaignRequestAnswer[]
 
   @@index([campaignId, createdAt])
   @@index([orgId, state, dueDate])
@@ -2746,10 +2760,11 @@ model GrantCall {
   createdBy  String?  @map("created_by") @db.Uuid
   createdAt  DateTime @default(now()) @map("created_at")
 
-  owner     Tenant?            @relation("GrantCallOwner", fields: [ownerOrgId], references: [id], onDelete: Cascade)
-  versions  GrantCallVersion[]
-  interests GrantInterest[]
-  notices   GrantCallNotice[]
+  owner        Tenant?            @relation("GrantCallOwner", fields: [ownerOrgId], references: [id], onDelete: Cascade)
+  versions     GrantCallVersion[]
+  interests    GrantInterest[]
+  notices      GrantCallNotice[]
+  applications GrantApplication[]
 
   @@index([ownerOrgId])
   @@map("grant_call")
@@ -2800,8 +2815,9 @@ model GrantCallVersion {
   createdAt         DateTime       @default(now()) @map("created_at")
   updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at")
 
-  call      GrantCall       @relation(fields: [callId], references: [id], onDelete: Cascade)
-  interests GrantInterest[]
+  call         GrantCall          @relation(fields: [callId], references: [id], onDelete: Cascade)
+  interests    GrantInterest[]
+  applications GrantApplication[]
 
   @@unique([callId, version])
   @@index([state])
@@ -2838,4 +2854,132 @@ model GrantCallNotice {
 
   @@id([orgId, callId])
   @@map("grant_call_notice")
+}
+
+enum GrantApplicationState {
+  INTEREST
+  PREPARING
+  SUBMITTED
+  ADMITTED
+  PARTIALLY_ADMITTED
+  REJECTED
+  REPORTING
+  REPORTED
+  CLOSED
+  WITHDRAWN
+}
+
+/// Fase 7A-2a (AGR-11): the application of a company for a call it follows. SinfonIA never sends it:
+/// a person records the protocol and the receipt the authority gave; the outcome needs the
+/// document of the authority. The budget is changed until the submission, then frozen.
+model GrantApplication {
+  id                String                @id @default(uuid()) @db.Uuid
+  orgId             String                @map("org_id") @db.Uuid
+  callId            String                @map("call_id") @db.Uuid
+  /// The version of the call it was prepared on.
+  versionId         String                @map("version_id") @db.Uuid
+  practiceId        String?               @map("practice_id") @db.Uuid
+  state             GrantApplicationState @default(INTEREST)
+  /// VAT is not eligible unless whoever prepares it declares so, with a note.
+  vatEligible       Boolean               @default(false) @map("vat_eligible")
+  vatNote           String?               @map("vat_note")
+  /// Fase 8: the reference of the same record in Odoo, written by hand for now.
+  odooRef           String?               @map("odoo_ref")
+  submittedOn       DateTime?             @map("submitted_on") @db.Date
+  protocolNumber    String?               @map("protocol_number")
+  receiptDocumentId String?               @map("receipt_document_id") @db.Uuid
+  outcomeOn         DateTime?             @map("outcome_on") @db.Date
+  outcomeDocumentId String?               @map("outcome_document_id") @db.Uuid
+  admittedAmount    Decimal?              @map("admitted_amount") @db.Decimal(12, 2)
+  reportingDueOn    DateTime?             @map("reporting_due_on") @db.Date
+  reportedOn        DateTime?             @map("reported_on") @db.Date
+  reportDocumentId  String?               @map("report_document_id") @db.Uuid
+  withdrawReason    String?               @map("withdraw_reason")
+  createdBy         String?               @map("created_by") @db.Uuid
+  createdAt         DateTime              @default(now()) @map("created_at")
+  updatedAt         DateTime              @default(now()) @updatedAt @map("updated_at")
+
+  org             Tenant                  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  call            GrantCall               @relation(fields: [callId], references: [id], onDelete: Cascade)
+  version         GrantCallVersion        @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  practice        Practice?               @relation(fields: [practiceId], references: [id], onDelete: SetNull)
+  receiptDocument CompanyDocument?        @relation("GrantApplicationReceipt", fields: [receiptDocumentId], references: [id], onDelete: SetNull)
+  outcomeDocument CompanyDocument?        @relation("GrantApplicationOutcome", fields: [outcomeDocumentId], references: [id], onDelete: SetNull)
+  reportDocument  CompanyDocument?        @relation("GrantApplicationReport", fields: [reportDocumentId], references: [id], onDelete: SetNull)
+  events          GrantApplicationEvent[]
+  budgetLines     GrantBudgetLine[]
+  snapshot        GrantBudgetSnapshot?
+  deadline        ComplianceDeadline?
+
+  @@index([orgId, state])
+  @@index([callId])
+  @@map("grant_application")
+}
+
+/// Fase 7A-2a: the history of an application, written once and never changed.
+model GrantApplicationEvent {
+  id            String   @id @default(uuid()) @db.Uuid
+  orgId         String   @map("org_id") @db.Uuid
+  applicationId String   @map("application_id") @db.Uuid
+  /// CREATED, STATE, CHANGED, BUDGET, DEADLINE.
+  kind          String
+  fromValue     String?  @map("from_value")
+  toValue       String?  @map("to_value")
+  note          String?
+  /// The archive document the change rests on (receipt, outcome), kept as it was.
+  documentId    String?  @map("document_id") @db.Uuid
+  changedBy     String?  @map("changed_by") @db.Uuid
+  byDelegation  Boolean  @default(false) @map("by_delegation")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  org         Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  application GrantApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, createdAt])
+  @@map("grant_application_event")
+}
+
+/// Fase 7A-2a: a line of the budget of an application: a category of the call, what it is, the
+/// taxable amount and the VAT, exact to the cent.
+model GrantBudgetLine {
+  id            String   @id @default(uuid()) @db.Uuid
+  orgId         String   @map("org_id") @db.Uuid
+  applicationId String   @map("application_id") @db.Uuid
+  position      Int
+  /// A key of the expense categories of the call version, or null when the call lists none.
+  categoryKey   String?  @map("category_key")
+  description   String
+  amount        Decimal  @db.Decimal(12, 2)
+  vatAmount     Decimal  @default(0) @map("vat_amount") @db.Decimal(12, 2)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  org         Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  application GrantApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, position])
+  @@map("grant_budget_line")
+}
+
+/// Fase 7A-2a: the budget as it was submitted, frozen with its SHA-256: the checks of the expenses
+/// compare against it. Written once, never changed.
+model GrantBudgetSnapshot {
+  id             String   @id @default(uuid()) @db.Uuid
+  orgId          String   @map("org_id") @db.Uuid
+  applicationId  String   @unique @map("application_id") @db.Uuid
+  lines          Json
+  totalAmount    Decimal  @map("total_amount") @db.Decimal(14, 2)
+  totalVat       Decimal  @map("total_vat") @db.Decimal(14, 2)
+  eligibleTotal  Decimal  @map("eligible_total") @db.Decimal(14, 2)
+  vatEligible    Boolean  @map("vat_eligible")
+  ratePercent    Decimal? @map("rate_percent") @db.Decimal(5, 2)
+  maxGrant       Decimal? @map("max_grant") @db.Decimal(12, 2)
+  estimatedGrant Decimal? @map("estimated_grant") @db.Decimal(12, 2)
+  sha256         String
+  createdBy      String?  @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  org         Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  application GrantApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@map("grant_budget_snapshot")
 }
