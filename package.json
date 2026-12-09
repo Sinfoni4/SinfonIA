@@ -109,6 +109,7 @@
   },
   "overrides": {
     "cross-spawn": "7.1.2",
-    "effect": "3.22.4"
+    "effect": "3.22.4",
+    "unzipper": "0.12.5"
   }
 }
