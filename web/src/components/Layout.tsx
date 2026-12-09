@@ -10,6 +10,7 @@ import {
   Download,
   FileSearch,
   FolderOpen,
+  Gauge,
   Handshake,
   History,
   Inbox,
@@ -126,6 +127,12 @@ function sections(me: Me): NavGroup[] {
           to: '/aziende-assistite',
           label: 'Aziende assistite',
           icon: <Contact aria-hidden />,
+        }),
+        // Fase 6C-1: the work on the assisted companies, next to them.
+        ...item(current?.type === 'CAA' && on('delegations'), {
+          to: '/lavoro-aziende',
+          label: 'Il lavoro sulle aziende',
+          icon: <Gauge aria-hidden />,
         }),
         ...item(isNetwork && staff && on('network_stats'), {
           to: '/rete/statistiche',

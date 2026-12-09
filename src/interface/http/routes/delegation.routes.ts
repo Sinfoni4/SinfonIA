@@ -24,6 +24,7 @@ import {
 } from '../../../core/organization/company-profile.service.js';
 import { getModuleCatalog } from '../../../core/organization/module-catalog.service.js';
 import { listAssistedCompanies } from '../../../core/pac/pac-assisted.service.js';
+import { workDashboard } from '../../../core/pac/pac-dashboard.service.js';
 import { validateAttachment } from '../../../core/practice/attachment-validation.js';
 import {
   practiceChecklist,
@@ -350,6 +351,23 @@ export const delegationRoutes: FastifyPluginCallback<DelegationRoutesDeps> = (ap
       return reply.send(
         ok(
           await listAssistedCompanies(deps.prisma, {
+            userId: grant.principal.userId,
+            orgId: grant.principal.tenantId,
+          }),
+        ),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // Fase 6C-1: the dashboard of the work on the assisted companies (only usable delegations).
+  app.get('/grants/work-dashboard', { config: { permission: 'grant.use' } }, async (req, reply) => {
+    try {
+      const grant = requirePermission(req, 'grant.use');
+      return reply.send(
+        ok(
+          await workDashboard(deps.prisma, {
             userId: grant.principal.userId,
             orgId: grant.principal.tenantId,
           }),

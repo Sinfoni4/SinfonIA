@@ -159,5 +159,88 @@ export type AssistedCompany = {
   } | null;
 };
 
+/** Fase 6C-1: a CAP deadline of an assisted company, overdue or due soon. */
+export type DashboardDeadline = {
+  orgId: string;
+  company: string;
+  grantId: string;
+  title: string;
+  dueDate: string;
+  overdue: boolean;
+  certainty: 'CONFIRMED' | 'TO_VERIFY' | 'INFORMATIONAL';
+};
+
+/** Fase 6C-1: the dashboard of the work on the assisted companies (GET /grants/work-dashboard). */
+export type WorkDashboard = {
+  summary: {
+    companies: number;
+    withPac: number;
+    campaigns: Array<{ state: string; label: string; count: number }>;
+    blocked: number;
+    requestsWaiting: number;
+    packagesToApprove: number;
+    packagesToDownload: number;
+    anomaliesOpen: number;
+    anomaliesOverdue: number;
+    deadlinesOverdue: number;
+    deadlinesNext: number;
+  };
+  companies: Array<{
+    grantId: string;
+    orgId: string;
+    name: string;
+    validUntil: string;
+    pac: boolean;
+    pacOff: boolean;
+    campaign: {
+      id: string;
+      year: number;
+      state: string;
+      stateLabel: string;
+      blockers: number;
+    } | null;
+    requests: { waiting: number; oldestWaitingDays: number | null };
+    packages: { toApprove: number; toDownload: number };
+    anomalies: { open: number; overdue: number };
+    nextDeadline: DashboardDeadline | null;
+  }>;
+  queues: {
+    requests: Array<{
+      id: string;
+      company: string;
+      grantId: string;
+      campaignId: string;
+      year: number;
+      message: string;
+      ageDays: number;
+      dueDate: string | null;
+      overdue: boolean;
+    }>;
+    packages: Array<{
+      id: string;
+      company: string;
+      grantId: string;
+      campaignId: string;
+      year: number;
+      state: 'PREPARED' | 'APPROVED';
+      stateLabel: string;
+      createdAt: string;
+    }>;
+    anomalies: Array<{
+      id: string;
+      company: string;
+      grantId: string;
+      campaignId: string;
+      year: number;
+      kindLabel: string;
+      source: string;
+      dueDate: string | null;
+      overdue: boolean;
+    }>;
+  };
+  deadlines: DashboardDeadline[];
+  horizonDays: number;
+};
+
 /** The register of the field book, proposed in a delegation to a CAA. */
 export const FIELD_BOOK = 'field_book';

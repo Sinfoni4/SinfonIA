@@ -67,11 +67,15 @@ function onePerCompany(accesses: DelegatedAccess[]): DelegatedAccess[] {
   return [...best.values()];
 }
 
-export async function listAssistedCompanies(
+/**
+ * The delegations the person can use now (READ), one per company: the one that covers the
+ * campaigns, else the latest. Shared with the dashboard of Fase 6C.
+ */
+export async function usableAccesses(
   db: PrismaLike,
   input: { userId: string; orgId: string },
   now = new Date(),
-): Promise<AssistedCompany[]> {
+): Promise<DelegatedAccess[]> {
   const grants = await db.accessGrant.findMany({
     where: {
       status: 'ACTIVE',
@@ -96,9 +100,18 @@ export async function listAssistedCompanies(
       // Not usable by this person (not a beneficiary, delegations turned off, …).
     }
   }
+  return onePerCompany(accesses);
+}
+
+export async function listAssistedCompanies(
+  db: PrismaLike,
+  input: { userId: string; orgId: string },
+  now = new Date(),
+): Promise<AssistedCompany[]> {
+  const usable = await usableAccesses(db, input, now);
   const year = Number(ITALIAN_YEAR.format(now));
   const out: AssistedCompany[] = [];
-  for (const access of onePerCompany(accesses)) {
+  for (const access of usable) {
     let campaign: AssistedCampaign | null = null;
     let pacOff = false;
     if (access.pac) {
