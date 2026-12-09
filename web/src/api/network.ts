@@ -1,6 +1,7 @@
 /** MF9: networks, memberships and aggregate statistics (decision D4). */
 
 import type { OrganizationType } from './organization';
+import type { PacCampaignState } from './pac';
 import type { PracticeState } from './practices';
 import type { UsageKind } from './usage';
 
@@ -48,6 +49,12 @@ export type NetworkStats = {
   /** AGX-07: usage of the companies, under the same threshold, and the network's own work. */
   usage: Array<{ kind: UsageKind; value: Protected }>;
   delegatedWork: Array<{ kind: UsageKind; quantity: number }>;
+  /** I8 (Fase 6C-2): member companies by the state of their CAP campaign of the year. */
+  pacCampaigns: {
+    year: number;
+    states: Array<{ state: PacCampaignState; value: Protected }>;
+    none: Protected;
+  };
 };
 
 export const PERIODS: Array<{ kind: StatsPeriodKind; previous: boolean; label: string }> = [

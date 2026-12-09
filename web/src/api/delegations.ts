@@ -203,6 +203,8 @@ export type WorkDashboard = {
     packages: { toApprove: number; toDownload: number };
     anomalies: { open: number; overdue: number };
     nextDeadline: DashboardDeadline | null;
+    /** Fase 6C-2: the delegation allows exporting, so the company can be in the CSV. */
+    canExport: boolean;
   }>;
   queues: {
     requests: Array<{
@@ -240,6 +242,45 @@ export type WorkDashboard = {
   };
   deadlines: DashboardDeadline[];
   horizonDays: number;
+};
+
+/** Fase 6C-2: a processing time in days; null when fewer than `threshold` companies contribute. */
+export type TimeStat = {
+  median: number | null;
+  p90: number | null;
+  items: number;
+  companies: number;
+};
+
+/** Fase 6C-2: GET /grants/work-dashboard/times. */
+export type DashboardTimes = {
+  period: { kind: 'month' | 'quarter' | 'year'; previous: boolean; from: string; to: string };
+  threshold: number;
+  firstAnswer: TimeStat;
+  packageReceived: TimeStat;
+};
+
+/** Fase 6C-2: GET /grants/work-dashboard/workloads, for who manages the people. */
+export type TeamWorkloads = {
+  delegations: number;
+  people: Array<{
+    userId: string;
+    email: string;
+    role: 'ADMIN' | 'OPERATOR' | 'MEMBER';
+    delegations: number;
+    requestsWaiting: number;
+    packagesWaiting: number;
+    anomaliesOpen: number;
+  }>;
+};
+
+/** Fase 6C-2: GET /grants/work-dashboard/export. */
+export type DashboardExport = {
+  fileName: string;
+  csv: string;
+  sha256: string;
+  companies: number;
+  excluded: number;
 };
 
 /** The register of the field book, proposed in a delegation to a CAA. */

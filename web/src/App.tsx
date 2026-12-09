@@ -85,7 +85,7 @@ export function App() {
         <Route path="comunicazioni/:id" element={<ReceivedCommunicationPage me={me} />} />
         <Route path="deleghe" element={<DelegationsPage me={me} />} />
         <Route path="aziende-assistite" element={<AssistedPage />} />
-        <Route path="lavoro-aziende" element={<WorkDashboardPage />} />
+        <Route path="lavoro-aziende" element={<WorkDashboardPage me={me} />} />
         <Route path="deleghe/:grantId" element={<DelegatedPracticesPage />} />
         <Route path="deleghe/:grantId/profilo" element={<DelegatedProfilePage />} />
         <Route path="deleghe/:grantId/moduli" element={<DelegatedModuleCatalogPage />} />

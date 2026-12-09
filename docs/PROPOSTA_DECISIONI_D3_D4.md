@@ -58,3 +58,5 @@ Indicatori futuri (es. quaderno di campagna, carburante agevolato) si aggiungono
 ## Esito
 
 Approvati il 05/11/2026, come proposti: **D3** punti D3.1–D3.7 e **D4** regole D4.1–D4.6 con gli indicatori I1–I7. Le alternative non sono state scelte. I valori sono riportati in `docs/PROGETTO_FASE1_IDENTITA_SICUREZZA.md` (§A.17–A.18, §1.3, §2.4); B5 (MF8 deleghe, MF9 reti e aggregati, pagine FE9) può partire.
+
+Aggiunto il 09/12/2026 con l’approvazione del piano della Fase 6C-2: l’indicatore **I8**, «Campagne PAC dell’anno per stato», cioè quante aziende aderenti hanno la campagna PAC dell’anno in ciascuno stato e quante non ne hanno. Descrive la situazione di oggi sulle aziende aderenti ora (come I4 e I5) e segue le regole D4.1–D4.6.

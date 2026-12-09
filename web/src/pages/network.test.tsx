@@ -36,6 +36,15 @@ const STATS = {
     { kind: 'OCR_PAGES', value: null },
   ],
   delegatedWork: [{ kind: 'DOCUMENT_REQUESTED', quantity: 4 }],
+  pacCampaigns: {
+    year: 2026,
+    states: [
+      { state: 'DRAFT', value: 0 },
+      { state: 'COLLECTING', value: 3 },
+      { state: 'READY', value: 'lt3' },
+    ],
+    none: 'lt3',
+  },
 };
 
 let calls: Call[];
@@ -162,6 +171,10 @@ describe('networks (MF9)', () => {
       'non disponibile',
     );
     expect(screen.getByText('Documenti richiesti').nextSibling?.textContent).toBe('4');
+    // I8 (Fase 6C-2): the CAP campaigns of the year by state, under the same rules.
+    expect(screen.getByText('Campagne PAC 2026, per stato (oggi)')).toBeTruthy();
+    expect(screen.getByText('Raccolta dati').nextSibling?.textContent).toBe('3');
+    expect(screen.getByText('Senza campagna').nextSibling?.textContent).toBe('meno di 3');
   });
 
   it('shows an administrator the usage of the organization and what a network did for it', async () => {
