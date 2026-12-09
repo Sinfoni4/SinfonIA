@@ -267,6 +267,17 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'PAC_REQUEST_OPENED',
       'PAC_REQUEST_ANSWERED',
       'PAC_REQUEST_CLOSED',
+      'PAC_CASE_OPENED',
+      'PAC_CASE_UPDATED',
+      'PAC_CASE_STATE',
+      'PAC_CASE_CLOSED',
+      'PAC_CASE_REOPENED',
+      'PAC_CASE_EVIDENCE_ADDED',
+      'PAC_CASE_EVIDENCE_ASSESSED',
+      'PAC_CASE_EVIDENCE_REMOVED',
+      'PAC_CASE_POSITION_CONFIRMED',
+      'PAC_CASE_POSITION_WITHDRAWN',
+      'PAC_CASE_EXPORTED',
     ],
   },
   // Fase 2D: communications of networks to their companies.
@@ -333,6 +344,21 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'COMPLIANCE_DEADLINE_CERTAINTY_CHANGED',
       'COMPLIANCE_DEADLINE_DATE_CHANGED',
       'COMPLIANCE_DEADLINE_REMINDER',
+    ],
+  },
+  // Fase 6B: who looked at sensitive data, when and from where (never the data).
+  consultations: {
+    label: 'Consultazioni',
+    types: [
+      'COMPANY_IDENTIFIERS_VIEWED',
+      'DELEGATED_ACCESS',
+      'DOCUMENT_RESERVED_OPENED',
+      'DOCUMENT_LIST_EXPORTED',
+      'AUDIT_LOG_VIEWED',
+      'USAGE_EXPORTED',
+      'PAC_DOSSIER_EXPORTED',
+      'PAC_CASE_EXPORTED',
+      'PAC_PACKAGE_RECEIVED',
     ],
   },
   exports: {
@@ -660,6 +686,28 @@ export function describeEvent(event: AuditEvent): string {
       return `Campagna PAC: ricevuto un pacchetto${via}`;
     case 'PAC_REQUEST_OPENED':
       return `Campagna PAC: aperta una richiesta${via}`;
+    case 'PAC_CASE_OPENED':
+      return `Campagna PAC: aperta un'anomalia${via}`;
+    case 'PAC_CASE_UPDATED':
+      return `Campagna PAC: aggiornata un'anomalia${via}`;
+    case 'PAC_CASE_STATE':
+      return `Campagna PAC: cambiato lo stato di un'anomalia${via}`;
+    case 'PAC_CASE_CLOSED':
+      return `Campagna PAC: chiusa un'anomalia con l'esito${via}`;
+    case 'PAC_CASE_REOPENED':
+      return `Campagna PAC: riaperta un'anomalia${via}`;
+    case 'PAC_CASE_EVIDENCE_ADDED':
+      return `Campagna PAC: aggiunta una prova a un'anomalia${via}`;
+    case 'PAC_CASE_EVIDENCE_ASSESSED':
+      return `Campagna PAC: valutata una prova di un'anomalia${via}`;
+    case 'PAC_CASE_EVIDENCE_REMOVED':
+      return `Campagna PAC: tolta una prova da un'anomalia${via}`;
+    case 'PAC_CASE_POSITION_CONFIRMED':
+      return `Campagna PAC: posizione di una foto usata come prova${via}`;
+    case 'PAC_CASE_POSITION_WITHDRAWN':
+      return `Campagna PAC: posizione di una foto non più usata come prova${via}`;
+    case 'PAC_CASE_EXPORTED':
+      return `Campagna PAC: scaricato il PDF di un'anomalia${via}`;
     case 'PAC_REQUEST_ANSWERED':
       return 'Campagna PAC: risposta a una richiesta';
     case 'PAC_REQUEST_CLOSED':
@@ -860,6 +908,14 @@ export function describeEvent(event: AuditEvent): string {
       return 'Un consumo è stato stornato dal gestore della piattaforma';
     case 'COMPANY_IDENTIFIERS_VIEWED':
       return `Codice fiscale e partita IVA mostrati per intero${channel}`;
+    case 'DOCUMENT_RESERVED_OPENED':
+      return `Aperto un documento riservato agli amministratori${channel}`;
+    case 'DOCUMENT_LIST_EXPORTED':
+      return `Esportato l'elenco dei documenti dell'archivio${rows}${channel}`;
+    case 'AUDIT_LOG_VIEWED':
+      return `Consultato il registro attività${channel}`;
+    case 'USAGE_EXPORTED':
+      return `Esportati i consumi${channel}`;
     case 'PRACTICE_SUB_STATE_CHANGED':
       return d.cleared === true
         ? `Pratica ${practice}: fase tolta`

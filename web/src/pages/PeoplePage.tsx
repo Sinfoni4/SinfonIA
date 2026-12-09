@@ -27,6 +27,7 @@ import {
   type Member,
   type PermissionScope,
   type RoleCatalog,
+  type RoleTemplate,
 } from '../api/members';
 import { formatDate } from '../api/practices';
 import { ChatInvites } from '../components/ChatInvites';
@@ -425,9 +426,15 @@ function CustomRoles({ me }: { me: Me }) {
     queryFn: () => api<RoleCatalog>('/roles/catalog'),
     staleTime: Infinity,
   });
+  const templates = useQuery({
+    queryKey: ['roles-templates', me.current.orgId],
+    queryFn: () => api<RoleTemplate[]>('/roles/templates'),
+    staleTime: Infinity,
+  });
   const [name, setName] = useState('');
   const [baseRole, setBaseRole] = useState<Role>('OPERATOR');
   const [chosen, setChosen] = useState<Record<string, PermissionScope>>({});
+  const [templateId, setTemplateId] = useState('');
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['members'] });
   const create = useMutation({
@@ -436,6 +443,7 @@ function CustomRoles({ me }: { me: Me }) {
     onSuccess: async () => {
       setName('');
       setChosen({});
+      setTemplateId('');
       await refresh();
     },
   });
@@ -448,6 +456,17 @@ function CustomRoles({ me }: { me: Me }) {
   const pickBase = (role: Role) => {
     setBaseRole(role);
     setChosen({});
+    setTemplateId('');
+  };
+  // Fase 6B: a template fills the form; everything can still be changed before creating the role.
+  const template = templates.data?.find((t) => t.id === templateId);
+  const pickTemplate = (id: string) => {
+    setTemplateId(id);
+    const found = templates.data?.find((t) => t.id === id);
+    if (!found) return;
+    setName(found.name);
+    setBaseRole(found.baseRole);
+    setChosen({ ...found.permissions });
   };
   const toggle = (permission: string, on: boolean) =>
     setChosen((current) => {
@@ -539,6 +558,30 @@ function CustomRoles({ me }: { me: Me }) {
       )}
       <form className="card form" onSubmit={submit} aria-labelledby="new-role-title">
         <h3 id="new-role-title">Nuovo ruolo</h3>
+        {(templates.data?.length ?? 0) > 0 && (
+          <>
+            <label htmlFor="role-template">Parti da un modello</label>
+            <select
+              id="role-template"
+              value={templateId}
+              onChange={(e) => pickTemplate(e.target.value)}
+            >
+              <option value="">Nessun modello</option>
+              {templates.data?.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            {template && (
+              <p className="muted" aria-live="polite">
+                {template.description}
+                {template.note ? ` ${template.note}` : ''} Puoi cambiare nome e permessi prima di
+                creare il ruolo.
+              </p>
+            )}
+          </>
+        )}
         <label htmlFor="role-name">Nome</label>
         <input
           id="role-name"

@@ -1,3 +1,4 @@
+import { noticeRoleWhere } from '../authz/notice-audience.js';
 import { parseCustomPermissions } from '../authz/permissions.js';
 
 import type { PrismaLike } from '../../data/types/prisma.js';
@@ -161,7 +162,7 @@ export async function chatRecipientsOf(
   audience: ChatAudience,
 ): Promise<string[]> {
   const who = [
-    ...(audience.roles?.length ? [{ role: { in: audience.roles } }] : []),
+    ...(audience.roles ?? []).map(noticeRoleWhere),
     ...(audience.userIds?.length ? [{ userId: { in: audience.userIds } }] : []),
   ];
   if (who.length === 0) return [];

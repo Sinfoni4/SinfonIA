@@ -12,6 +12,7 @@ import {
   ROLE_PERMISSIONS,
   sectorPermissionOf,
 } from '../../../core/authz/permissions.js';
+import { roleTemplatesFor } from '../../../core/authz/role-templates.js';
 import {
   setScheduledExport,
   setTenantScope,
@@ -444,23 +445,27 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
 
   // --- B2: custom roles --------------------------------------------------------------------
 
+  // Only the permissions of the sector functions built for the organization's sector.
+  const shownFor = async (tenantId: string) => {
+    const tenant = await deps.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { module: true },
+    });
+    return (permission: string) => {
+      const sector = sectorPermissionOf(permission);
+      if (!sector) return true;
+      const definition = sectorFeature(sector.feature);
+      return (
+        definition?.ready === true && sectorFeatureApplies(sector.feature, tenant?.module ?? '')
+      );
+    };
+  };
+
   // What each base role allows, to build a custom role from it.
   app.get('/roles/catalog', { config: { permission: 'members.manage' } }, async (req, reply) => {
     try {
       const { principal } = requirePermission(req, 'members.manage');
-      // Only the permissions of the sector functions built for the organization's sector.
-      const tenant = await deps.prisma.tenant.findUnique({
-        where: { id: principal.tenantId },
-        select: { module: true },
-      });
-      const shown = (permission: string) => {
-        const sector = sectorPermissionOf(permission);
-        if (!sector) return true;
-        const definition = sectorFeature(sector.feature);
-        return (
-          definition?.ready === true && sectorFeatureApplies(sector.feature, tenant?.module ?? '')
-        );
-      };
+      const shown = await shownFor(principal.tenantId);
       const catalog = Object.fromEntries(
         Object.entries(ROLE_PERMISSIONS).map(([role, permissions]) => [
           role,
@@ -468,6 +473,17 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         ]),
       );
       return reply.send(ok(catalog));
+    } catch (err: unknown) {
+      const mapped = mapErrorToHttp(err);
+      return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+    }
+  });
+
+  // Fase 6B: ready-made starting points for «Nuovo ruolo» (agronomo, revisore, auditor, sola lettura).
+  app.get('/roles/templates', { config: { permission: 'members.manage' } }, async (req, reply) => {
+    try {
+      const { principal } = requirePermission(req, 'members.manage');
+      return reply.send(ok(roleTemplatesFor(await shownFor(principal.tenantId))));
     } catch (err: unknown) {
       const mapped = mapErrorToHttp(err);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));

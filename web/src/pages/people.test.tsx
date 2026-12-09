@@ -69,6 +69,7 @@ function api(role: 'ADMIN' | 'OPERATOR' | 'MEMBER', routes: Record<string, (c: C
     'GET /members': () => ok(MEMBERS),
     'GET /roles': () => ok([]),
     'GET /roles/catalog': () => ok({ ADMIN: {}, OPERATOR: {}, MEMBER: {} }),
+    'GET /roles/templates': () => ok([]),
     'GET /members/invitations': () =>
       ok([invitation(), invitation({ id: 'i2', email: 'vecchio@coop.it', status: 'EXPIRED' })]),
   };
@@ -223,6 +224,62 @@ describe('people (FE4)', () => {
         name: 'Accoglienza',
         baseRole: 'OPERATOR',
         permissions: { 'practice.read': 'own', 'practice.create': 'own' },
+      }),
+    );
+  });
+
+  it('fills the new role from a template, still changeable before creating it (Fase 6B)', async () => {
+    api('ADMIN', {
+      'GET /roles/catalog': () =>
+        ok({
+          ADMIN: { 'audit.read': 'tenant', 'members.manage': 'tenant', 'practice.read': 'tenant' },
+          OPERATOR: { 'practice.read': 'tenant', 'field_book.read': 'tenant' },
+          MEMBER: { 'practice.read': 'own' },
+        }),
+      'GET /roles/templates': () =>
+        ok([
+          {
+            id: 'auditor',
+            name: 'Auditor',
+            description: 'Vede tutto in sola lettura.',
+            baseRole: 'ADMIN',
+            permissions: { 'audit.read': 'tenant', 'practice.read': 'tenant' },
+          },
+          {
+            id: 'reviewer',
+            name: 'Revisore del quaderno',
+            description: 'Legge il quaderno.',
+            baseRole: 'OPERATOR',
+            permissions: { 'field_book.read': 'tenant' },
+            note: 'Dai anche la revisione di tutto il quaderno.',
+          },
+        ]),
+      'POST /roles': () => ({ status: 201, body: { success: true, data: { id: 'r3' } } }),
+    });
+    openAt('/persone');
+    const template = await screen.findByLabelText('Parti da un modello');
+    await waitFor(() =>
+      expect(
+        within(template)
+          .getAllByRole('option')
+          .map((o) => o.textContent),
+      ).toEqual(['Nessun modello', 'Auditor', 'Revisore del quaderno']),
+    );
+    await userEvent.selectOptions(template, 'reviewer');
+    expect(screen.getByText(/Dai anche la revisione di tutto il quaderno/)).toBeTruthy();
+    await userEvent.selectOptions(template, 'auditor');
+    expect(screen.getByLabelText('Nome')).toHaveProperty('value', 'Auditor');
+    expect(screen.getByLabelText('Parte dal ruolo')).toHaveProperty('value', 'ADMIN');
+    // The administrator can still change it: here, the practices are taken away.
+    await userEvent.click(screen.getByLabelText('Vedere le pratiche'));
+    await userEvent.clear(screen.getByLabelText('Nome'));
+    await userEvent.type(screen.getByLabelText('Nome'), 'Revisore dei conti');
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il ruolo' }));
+    await waitFor(() =>
+      expect(posted('/roles')[0]?.body).toEqual({
+        name: 'Revisore dei conti',
+        baseRole: 'ADMIN',
+        permissions: { 'audit.read': 'tenant' },
       }),
     );
   });

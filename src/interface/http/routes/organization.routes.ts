@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { listAuditEvents } from '../../../core/audit/audit-view.service.js';
+import { recordConsultation } from '../../../core/audit/consultation.js';
 import {
   authorize,
   PermissionDeniedError,
@@ -367,15 +368,13 @@ export const organizationRoutes: FastifyPluginCallback<OrganizationRoutesDeps> =
     try {
       const auth = requirePermission(req, 'audit.read').principal;
       const query = StatsQuerySchema.parse(req.query);
-      return reply.send(
-        ok(
-          await usageExport(deps.prisma, {
-            tenantId: auth.tenantId,
-            kind: query.period,
-            previous: query.previous,
-          }),
-        ),
-      );
+      const file = await usageExport(deps.prisma, {
+        tenantId: auth.tenantId,
+        kind: query.period,
+        previous: query.previous,
+      });
+      await recordConsultation(deps.prisma, auth, 'USAGE_EXPORTED', { period: query.period });
+      return reply.send(ok(file));
     } catch (err: unknown) {
       return sendError(reply, err);
     }
@@ -394,6 +393,10 @@ export const organizationRoutes: FastifyPluginCallback<OrganizationRoutesDeps> =
         from: query.from,
         to: query.to,
       });
+      // Fase 6B: who reads the log with a narrowed role (e.g. an auditor) leaves a trace, once a day.
+      if (auth.customPermissions !== null) {
+        await recordConsultation(deps.prisma, auth, 'AUDIT_LOG_VIEWED', {}, { oncePerDay: true });
+      }
       return reply.send(ok(page));
     } catch (err: unknown) {
       return sendError(reply, err);
