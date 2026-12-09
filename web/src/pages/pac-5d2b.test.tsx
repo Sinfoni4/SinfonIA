@@ -332,7 +332,7 @@ describe('the dossier of a campaign (Fase 5D-2B)', () => {
     });
     expect(
       await within(section).findByText(
-        /È il dossier «dossier-pac-2028-azienda-2026-12-04.pdf» del .*, senza modifiche\./,
+        /È il file «dossier-pac-2028-azienda-2026-12-04.pdf» del .*, senza modifiche\./,
       ),
     ).toBeTruthy();
   });
