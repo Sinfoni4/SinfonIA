@@ -15,6 +15,7 @@ import {
   type PacCases,
   type PacEvidenceQuality,
 } from '../api/pac';
+import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
 
 import { useArchive } from './PacControls';
@@ -389,6 +390,12 @@ function CaseCard({
   onDone: () => Promise<void>;
 }) {
   const act = useCaseAction(apiBase, onDone);
+  const { download } = useSession();
+  // Fase 5F-2B: the PDF of the case, recorded with its SHA-256 like the dossier.
+  const pdf = useMutation({
+    mutationFn: () => download(`${apiBase}/anomaly-cases/${c.id}/pdf`),
+    onSuccess: ({ blob, fileName }) => saveBlob(blob, fileName),
+  });
   const own = useCaseAction(apiBase, onDone, true);
   const closed = c.state === 'CLOSED';
   const working = canManage && !closed;
@@ -405,7 +412,7 @@ function CaseCard({
   });
   const given = new Set(c.evidence.map((e) => e.document.id));
   const choices = (archive ?? []).filter((d) => !given.has(d.id));
-  const error = act.error ?? own.error;
+  const error = act.error ?? own.error ?? pdf.error;
   return (
     <li className="card" aria-label={`${c.kindLabel}: ${c.source}`}>
       <span className={`badge ${closed ? '' : 'warn'}`}>{c.stateLabel}</span>{' '}
@@ -655,6 +662,22 @@ function CaseCard({
       {error && (
         <p className="error" role="alert">
           {describePacError(error)}
+        </p>
+      )}
+      <span className="actions">
+        <button
+          type="button"
+          className="secondary"
+          disabled={pdf.isPending}
+          onClick={() => pdf.mutate()}
+        >
+          {pdf.isPending ? 'Preparo il PDF…' : 'Scarica il PDF dell’anomalia'}
+        </button>
+      </span>
+      {pdf.isSuccess && (
+        <p role="status">
+          PDF scaricato: la sua impronta resta registrata, «Verifica un file» nel dossier lo
+          riconosce.
         </p>
       )}
       <details>

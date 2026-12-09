@@ -1,4 +1,5 @@
 import { NotFoundError } from '../../data/errors/errors.js';
+import { OutboxRepository } from '../../data/repositories/outbox.repository.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { parseIsoDate, todayInRome, toIsoDate } from '../compliance/compliance.dates.js';
@@ -71,6 +72,41 @@ export const PAC_ANOMALY_SEVERITIES = Object.keys(
 export const PAC_EVIDENCE_QUALITIES = Object.keys(
   PAC_EVIDENCE_QUALITY_LABELS,
 ) as PacEvidenceQuality[];
+
+// Fase 5F-2B: what people hear in chat about a case (src/core/outbox/pac-anomaly.handler.ts).
+export const PAC_CASE_OPENED_NOTICE = 'PAC_CASE_OPENED';
+export const PAC_CASE_ASSIGNED_NOTICE = 'PAC_CASE_ASSIGNED';
+export const PAC_CASE_CLOSED_NOTICE = 'PAC_CASE_CLOSED';
+export const PAC_CASE_REOPENED_NOTICE = 'PAC_CASE_REOPENED';
+/** The case, for the administrators of the company (opened through a delegation). */
+export type PacCaseOpenedPayload = { caseId: string };
+/** The case and the person it is for: who follows it, or who opened it. */
+export type PacCasePersonPayload = { caseId: string; userId: string };
+
+/** The person who follows the case hears it, unless they chose themselves. */
+async function noticeAssignee(tx: PrismaTx, actor: Actor, caseId: string, userId: string | null) {
+  if (!userId || userId === actor.userId) return;
+  await new OutboxRepository(tx).createMessage({
+    tenantId: actor.orgId,
+    eventType: PAC_CASE_ASSIGNED_NOTICE,
+    payload: { caseId, userId } satisfies PacCasePersonPayload,
+  });
+}
+
+/** Who opened the case hears it is closed or reopened, in their own organization. */
+async function noticeOpener(
+  tx: PrismaTx,
+  actor: Actor,
+  anomaly: { id: string; openedBy: string | null; openerOrgId: string },
+  eventType: typeof PAC_CASE_CLOSED_NOTICE | typeof PAC_CASE_REOPENED_NOTICE,
+) {
+  if (!anomaly.openedBy || anomaly.openedBy === actor.userId) return;
+  await new OutboxRepository(tx).createMessage({
+    tenantId: anomaly.openerOrgId,
+    eventType,
+    payload: { caseId: anomaly.id, userId: anomaly.openedBy } satisfies PacCasePersonPayload,
+  });
+}
 
 const MAX_TEXT = 2000;
 const MAX_SOURCE = 300;
@@ -322,6 +358,15 @@ export async function openCase(
       severity: input.severity ?? 'MEDIUM',
     });
     await syncDeadline(tx, actor, created.id);
+    // The administrators of the company hear a case the delegate opened.
+    if (actor.actorOrgId) {
+      await new OutboxRepository(tx).createMessage({
+        tenantId: actor.orgId,
+        eventType: PAC_CASE_OPENED_NOTICE,
+        payload: { caseId: created.id } satisfies PacCaseOpenedPayload,
+      });
+    }
+    await noticeAssignee(tx, actor, created.id, assigneeId);
     return created;
   });
 }
@@ -367,6 +412,7 @@ export async function updateCase(
       }
       data.assigneeId = await assigneeOf(tx, actor, input.assigneeId);
       changed.push('assignee');
+      await noticeAssignee(tx, actor, id, data.assigneeId as string | null);
     }
     if (input.plotIds !== undefined) {
       const plots = await plotsOf(tx, actor.orgId, input.plotIds);
@@ -483,6 +529,7 @@ export async function closeCase(
       withDocument: outcomeDocumentId !== null,
     });
     await syncDeadline(tx, actor, id);
+    await noticeOpener(tx, actor, anomaly, PAC_CASE_CLOSED_NOTICE);
     return { id, state: 'CLOSED' as const };
   });
 }
@@ -514,6 +561,7 @@ export async function reopenCase(
     await event(tx, actor, id, 'REOPENED', { to: 'IN_REVIEW', note: reason });
     await audit(tx, actor, 'PAC_CASE_REOPENED', { campaignId: anomaly.campaignId, caseId: id });
     await syncDeadline(tx, actor, id, true);
+    await noticeOpener(tx, actor, anomaly, PAC_CASE_REOPENED_NOTICE);
     return { id, state: 'IN_REVIEW' as const };
   });
 }
@@ -748,10 +796,18 @@ export type CasePosition = {
   version: number;
 };
 
+/** A document of a case; title null when the person may not see it («documento riservato»). */
+export type DocumentRef = {
+  id: string;
+  title: string | null;
+  verification: 'TO_REVIEW' | 'VERIFIED' | 'REJECTED';
+  archived: boolean;
+};
+
 export type EvidenceView = {
   id: string;
   /** Title null when the person may not see the document («documento riservato»). */
-  document: { id: string; title: string | null; fileName: string | null };
+  document: DocumentRef & { fileName: string | null };
   quality: PacEvidenceQuality;
   qualityLabel: string;
   qualityNote: string | null;
@@ -794,18 +850,24 @@ export type CaseView = {
     date: string;
     source: string | null;
     /** The official document; title null when the person may not see it. */
-    document: { id: string; title: string | null } | null;
+    document: DocumentRef | null;
     certainty: 'CONFIRMED' | 'TO_VERIFY';
   } | null;
   /** The deadline passed and the case is not closed. */
   overdue: boolean;
   outcome: string | null;
-  outcomeDocument: { id: string; title: string | null } | null;
+  outcomeDocument: DocumentRef | null;
   closedAt: Date | null;
   openedBy: string | null;
   byDelegation: boolean;
   evidence: EvidenceView[];
-  requests: Array<{ id: string; message: string; state: string; createdAt: Date }>;
+  requests: Array<{
+    id: string;
+    message: string;
+    state: string;
+    createdAt: Date;
+    answers: Array<{ document: DocumentRef | null; note: string | null; createdAt: Date }>;
+  }>;
   history: CaseEventView[];
   createdAt: Date;
 };
@@ -835,7 +897,14 @@ export async function listCases(
   db: PrismaLike,
   orgId: string,
   campaignId: string,
-  viewer: { userId: string; orgId: string; reach: PacReach; people: boolean },
+  viewer: {
+    userId: string;
+    orgId: string;
+    reach: PacReach;
+    people: boolean;
+    /** Only this case (for its PDF). */
+    caseId?: string;
+  },
 ): Promise<CasesView> {
   const campaign = await db.pacCampaign.findFirst({
     where: { id: campaignId, orgId },
@@ -846,13 +915,21 @@ export async function listCases(
     id: true,
     title: true,
     visibility: true,
+    verification: true,
     currentVersion: true,
     archivedAt: true,
     versions: { select: { version: true, fileName: true, imageMeta: true, createdAt: true } },
   } as const;
+  const refSelect = {
+    id: true,
+    title: true,
+    visibility: true,
+    verification: true,
+    archivedAt: true,
+  } as const;
   const [rows, tenant, allPlots, allParcels, members] = await Promise.all([
     db.pacAnomalyCase.findMany({
-      where: { orgId, campaignId },
+      where: { orgId, campaignId, ...(viewer.caseId ? { id: viewer.caseId } : {}) },
       orderBy: { createdAt: 'desc' },
       include: {
         plots: {
@@ -865,8 +942,8 @@ export async function listCases(
             },
           },
         },
-        dueDocument: { select: { id: true, title: true, visibility: true } },
-        outcomeDocument: { select: { id: true, title: true, visibility: true } },
+        dueDocument: { select: refSelect },
+        outcomeDocument: { select: refSelect },
         evidence: {
           orderBy: { createdAt: 'asc' },
           include: { document: { select: documentSelect } },
@@ -874,7 +951,16 @@ export async function listCases(
         events: { orderBy: { createdAt: 'asc' } },
         requests: {
           orderBy: { createdAt: 'asc' },
-          select: { id: true, message: true, state: true, createdAt: true },
+          select: {
+            id: true,
+            message: true,
+            state: true,
+            createdAt: true,
+            answers: {
+              orderBy: { createdAt: 'asc' },
+              select: { note: true, createdAt: true, document: { select: refSelect } },
+            },
+          },
         },
       },
     }),
@@ -919,8 +1005,23 @@ export async function listCases(
   const sees = (visibility: string) =>
     viewer.reach.documents === 'all' ||
     (viewer.reach.documents === 'organization' && visibility === 'ORGANIZATION');
-  const docRef = (d: { id: string; title: string; visibility: string } | null) =>
-    d ? { id: d.id, title: sees(d.visibility) ? d.title : null } : null;
+  const docRef = (
+    d: {
+      id: string;
+      title: string;
+      visibility: string;
+      verification: DocumentRef['verification'];
+      archivedAt: Date | null;
+    } | null,
+  ): DocumentRef | null =>
+    d
+      ? {
+          id: d.id,
+          title: sees(d.visibility) ? d.title : null,
+          verification: d.verification,
+          archived: d.archivedAt !== null,
+        }
+      : null;
   const today = todayInRome();
   const distance = tenant?.photoDistanceM ?? 300;
   const withPoint = (p: { name: string; refLat: number | null; refLon: number | null }) =>
@@ -984,6 +1085,8 @@ export async function listCases(
             id: d.id,
             title: visible ? d.title : null,
             fileName: visible ? (current?.fileName ?? null) : null,
+            verification: d.verification,
+            archived: d.archivedAt !== null,
           },
           quality: ev.quality,
           qualityLabel: PAC_EVIDENCE_QUALITY_LABELS[ev.quality],
@@ -1013,7 +1116,17 @@ export async function listCases(
           createdAt: ev.createdAt,
         };
       }),
-      requests: r.requests,
+      requests: r.requests.map((q) => ({
+        id: q.id,
+        message: q.message,
+        state: q.state,
+        createdAt: q.createdAt,
+        answers: q.answers.map((a) => ({
+          document: docRef(a.document),
+          note: a.note,
+          createdAt: a.createdAt,
+        })),
+      })),
       history: r.events.map((e) => ({
         kind: e.kind,
         from: e.fromValue,

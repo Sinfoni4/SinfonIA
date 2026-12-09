@@ -192,6 +192,10 @@ export const NOTICE_LABELS: Record<string, string> = {
   PAC_REQUEST_OPENED: 'Richiesta su una campagna PAC',
   PAC_REQUEST_DUE: 'Promemoria di una richiesta PAC',
   PAC_REQUEST_ANSWERED: 'Risposta a una richiesta PAC',
+  PAC_CASE_OPENED: 'Anomalia PAC aperta dalla delega',
+  PAC_CASE_ASSIGNED: 'Anomalia PAC affidata',
+  PAC_CASE_CLOSED: 'Anomalia PAC chiusa',
+  PAC_CASE_REOPENED: 'Anomalia PAC riaperta',
 };
 
 export const OUTCOME_LABELS: Record<SendOutcome, string> = {

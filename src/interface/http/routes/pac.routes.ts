@@ -74,6 +74,7 @@ import {
   updateInspection,
 } from '../../../core/pac/pac-controls.service.js';
 import {
+  createCasePdf,
   createDossier,
   listDossiers,
   verifyDossier,
@@ -1039,6 +1040,23 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
         }
       },
     );
+
+    // Fase 5F-2B: the PDF of a case, as the dossier (a delegate needs EXPORT).
+    app.get(`${r.prefix}/anomaly-cases/:id/pdf`, { config: r.config }, async (req, reply) => {
+      try {
+        const c = await r.ctx(req, false, true);
+        const file = await createCasePdf(deps.prisma, c, r.idOf(req));
+        return reply
+          .header('cache-control', 'no-store')
+          .header('x-content-type-options', 'nosniff')
+          .header('x-sha256', file.sha256)
+          .header('content-disposition', `attachment; filename="${file.fileName}"`)
+          .type(file.mimeType)
+          .send(file.content);
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
 
     write('delete', '/anomaly-evidence/:id', null, (c, id) => removeEvidence(deps.prisma, c, id));
     write('post', '/anomaly-evidence/:id/assess', AssessBody, (c, id, body) =>

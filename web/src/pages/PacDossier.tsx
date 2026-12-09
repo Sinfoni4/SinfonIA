@@ -46,10 +46,10 @@ export function CampaignDossier({ apiBase, campaignId }: { apiBase: string; camp
       <h3 id="pac-dossier">Dossier</h3>
       <p className="muted">
         Un PDF con tutto quello che SinfonIA ha della campagna: interventi e superfici, adempimenti
-        con risposte ed evidenze, verifiche, controlli, non conformità e azioni correttive,
-        cronologia, e i documenti citati con l’impronta SHA-256 del loro file. È un estratto, non un
-        attestato di conformità. L’impronta di ogni dossier resta registrata, così più avanti si può
-        controllare un file.
+        con risposte ed evidenze, verifiche, controlli, non conformità e azioni correttive, anomalie
+        con le loro prove, cronologia, e i documenti citati con l’impronta SHA-256 del loro file. È
+        un estratto, non un attestato di conformità. L’impronta di ogni dossier resta registrata,
+        così più avanti si può controllare un file.
       </p>
       <span className="actions">
         <button type="button" disabled={make.isPending} onClick={() => make.mutate()}>
@@ -114,8 +114,8 @@ export function CampaignDossier({ apiBase, campaignId }: { apiBase: string; camp
       {verify.data && (
         <p role="status">
           {verify.data.match
-            ? `È il dossier «${verify.data.match.fileName}» del ${when(verify.data.match.createdAt)}, senza modifiche.`
-            : 'Non è uno dei dossier di questa campagna, oppure è stato modificato.'}
+            ? `È il file «${verify.data.match.fileName}» del ${when(verify.data.match.createdAt)}, senza modifiche.`
+            : 'Non è uno dei dossier di questa campagna né il PDF di una sua anomalia, oppure è stato modificato.'}
         </p>
       )}
     </section>

@@ -8,6 +8,16 @@ import { documentWhere } from '../land/land-tenure.js';
 import { personLabel } from '../sector/sector-records.service.js';
 
 import {
+  listCases,
+  PAC_ANOMALY_KIND_LABELS,
+  PAC_ANOMALY_SEVERITY_LABELS,
+  PAC_ANOMALY_STATE_LABELS,
+  PAC_EVIDENCE_QUALITY_LABELS,
+  type CaseView,
+  type DocumentRef,
+  type EvidenceView,
+} from './pac-anomaly.service.js';
+import {
   getCampaign,
   PAC_STATE_LABELS,
   type Actor,
@@ -24,6 +34,7 @@ import { PacError } from './pac-interventions.js';
 import { PAC_OUTCOME_LABELS } from './pac-rule-engine.js';
 
 import type { PrismaLike } from '../../data/types/prisma.js';
+import type { PhotoFlag } from '../documents/photo-check.js';
 
 /**
  * Fase 5D-2B: the dossier of a CAP campaign, a PDF of what SinfonIA holds about it (interventions
@@ -34,6 +45,8 @@ import type { PrismaLike } from '../../data/types/prisma.js';
  */
 
 export const PAC_DOSSIER_FEATURE = 'pac_dossier';
+/** Fase 5F-2B: the PDF of an anomaly case, recorded the same way. */
+export const PAC_CASE_FEATURE = 'pac_case';
 
 /** Most rows of all the tables of a dossier. */
 export const PAC_DOSSIER_MAX_ROWS = 5000;
@@ -381,6 +394,15 @@ export async function createDossier(
     ],
   });
 
+  // Fase 5F-2B: the anomaly cases, the closed ones too, and their evidence.
+  const anomalies = await listCases(db, actor.orgId, campaignId, {
+    userId: actor.userId,
+    orgId: actor.actorOrgId ?? actor.orgId,
+    reach: actor.reach,
+    people: !actor.actorOrgId,
+  });
+  sections.push(...anomalySections(anomalies.cases, cited));
+
   // History.
   sections.push({
     heading: 'Cronologia della campagna',
@@ -437,57 +459,8 @@ export async function createDossier(
   }
 
   // The documents cited, with the SHA-256 of the file of their current version.
-  const visible = cited.visible;
-  const files = await db.companyDocumentVersion.findMany({
-    where: { orgId: actor.orgId, documentId: { in: visible.map((v) => v.doc.documentId) } },
-    select: {
-      documentId: true,
-      version: true,
-      fileName: true,
-      mimeType: true,
-      fileSize: true,
-      contentHash: true,
-      storagePath: true,
-      uploadedBy: true,
-      createdAt: true,
-    },
-  });
-  const current = await db.companyDocument.findMany({
-    where: { orgId: actor.orgId, id: { in: visible.map((v) => v.doc.documentId) } },
-    select: { id: true, currentVersion: true },
-  });
-  const versionOf = new Map(current.map((d) => [d.id, d.currentVersion]));
-  const fileOf = new Map(
-    files.filter((f) => versionOf.get(f.documentId) === f.version).map((f) => [f.documentId, f]),
-  );
-  sections.push({
-    heading: 'Documenti citati',
-    note: [
-      'L’impronta SHA-256 è quella del file della versione attuale di ogni documento dell’archivio: ricalcolata su una copia del file, dice se è lo stesso file.',
-      cited.reservedCount === 1
-        ? 'È citato anche un documento riservato, che chi ha creato il dossier non può vedere: non ne sono riportati né il titolo né l’impronta.'
-        : cited.reservedCount > 1
-          ? `Sono citati anche ${cited.reservedCount} documenti riservati, che chi ha creato il dossier non può vedere: non ne sono riportati né il titolo né l’impronta.`
-          : '',
-    ]
-      .filter(Boolean)
-      .join(' '),
-    rows: [
-      ['N.', 'Documento', 'Verifica', 'Versione', 'File', 'SHA-256', 'Citato in'],
-      ...visible.map(({ n, doc, where }) => {
-        const file = fileOf.get(doc.documentId);
-        return [
-          `D${n}`,
-          `${doc.title ?? ''}${doc.archived ? ' (archiviato)' : ''}`,
-          VERIFICATION_LABELS[doc.verification],
-          file ? String(file.version) : '',
-          file?.fileName ?? '',
-          file?.contentHash ?? '',
-          [...where].join(', '),
-        ];
-      }),
-    ],
-  });
+  const listed = await citedDocuments(db, actor.orgId, cited, 'il dossier');
+  sections.push(listed.section);
 
   const rows = sections.reduce((sum, s) => sum + Math.max(0, s.rows.length - 1), 0);
   if (rows > PAC_DOSSIER_MAX_ROWS) {
@@ -559,6 +532,80 @@ export async function createDossier(
       ...(actor.actorOrgId ? { byDelegation: true } : {}),
     },
   });
+  return {
+    fileName,
+    mimeType: 'application/pdf',
+    content,
+    sha256,
+    rows,
+    documents: listed.documents,
+    reserved: cited.reservedCount,
+    year: campaign.year,
+    companyName: tenant.name,
+  };
+}
+
+/** The documents cited, with the SHA-256 of the file of their current version. */
+async function citedDocuments(
+  db: PrismaLike,
+  orgId: string,
+  cited: Citations,
+  what: 'il dossier' | 'il PDF',
+): Promise<{ section: PdfSection; documents: DossierDocument[] }> {
+  const visible = cited.visible;
+  const ids = visible.map((v) => v.doc.documentId);
+  const [files, current] = await Promise.all([
+    db.companyDocumentVersion.findMany({
+      where: { orgId, documentId: { in: ids } },
+      select: {
+        documentId: true,
+        version: true,
+        fileName: true,
+        mimeType: true,
+        fileSize: true,
+        contentHash: true,
+        storagePath: true,
+        uploadedBy: true,
+        createdAt: true,
+      },
+    }),
+    db.companyDocument.findMany({
+      where: { orgId, id: { in: ids } },
+      select: { id: true, currentVersion: true },
+    }),
+  ]);
+  const versionOf = new Map(current.map((d) => [d.id, d.currentVersion]));
+  const fileOf = new Map(
+    files.filter((f) => versionOf.get(f.documentId) === f.version).map((f) => [f.documentId, f]),
+  );
+  const section: PdfSection = {
+    heading: 'Documenti citati',
+    note: [
+      'L’impronta SHA-256 è quella del file della versione attuale di ogni documento dell’archivio: ricalcolata su una copia del file, dice se è lo stesso file.',
+      cited.reservedCount === 1
+        ? `È citato anche un documento riservato, che chi ha creato ${what} non può vedere: non ne sono riportati né il titolo né l’impronta.`
+        : cited.reservedCount > 1
+          ? `Sono citati anche ${cited.reservedCount} documenti riservati, che chi ha creato ${what} non può vedere: non ne sono riportati né il titolo né l’impronta.`
+          : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
+    rows: [
+      ['N.', 'Documento', 'Verifica', 'Versione', 'File', 'SHA-256', 'Citato in'],
+      ...visible.map(({ n, doc, where }) => {
+        const file = fileOf.get(doc.documentId);
+        return [
+          `D${n}`,
+          `${doc.title ?? ''}${doc.archived ? ' (archiviato)' : ''}`,
+          VERIFICATION_LABELS[doc.verification],
+          file ? String(file.version) : '',
+          file?.fileName ?? '',
+          file?.contentHash ?? '',
+          [...where].join(', '),
+        ];
+      }),
+    ],
+  };
   const documents: DossierDocument[] = visible.map(({ n, doc, where }) => {
     const file = fileOf.get(doc.documentId);
     return {
@@ -582,17 +629,355 @@ export async function createDossier(
         : null,
     };
   });
-  return {
-    fileName,
-    mimeType: 'application/pdf',
-    content,
-    sha256,
-    rows,
-    documents,
-    reserved: cited.reservedCount,
-    year: campaign.year,
-    companyName: tenant.name,
+  return { section, documents };
+}
+
+// --- Fase 5F-2B: anomaly cases in the dossier and in their own PDF -------------------------------
+
+const PHOTO_FLAG_TEXT: Record<PhotoFlag, string> = {
+  NO_METADATA: 'senza metadati',
+  NO_POSITION: 'senza posizione',
+  EDITED: 'modificata con un programma',
+  TAKEN_AFTER_UPLOAD: 'data di scatto dopo il caricamento',
+  FAR_FROM_PLOT: 'lontana dagli appezzamenti dell’anomalia',
+};
+
+const asCited = (d: DocumentRef): CitedDocument => ({
+  documentId: d.id,
+  title: d.title,
+  verification: d.verification,
+  archived: d.archived,
+});
+
+/** «Segnalazione AMS da app AGEA». */
+const caseTitle = (c: CaseView) => `${c.kindLabel} da ${c.source}`;
+
+/** What the metadata of a photo tell, in a few words. */
+function photoText(e: EvidenceView): string {
+  if (!e.photo) return '';
+  const flags = e.photo.flags.map((f) => PHOTO_FLAG_TEXT[f]);
+  return [
+    flags.length > 0 ? `foto: ${flags.join(', ')}` : 'foto senza avvisi',
+    e.photo.nearestPlot ? `a ${e.photo.nearestPlot.distance} m da ${e.photo.nearestPlot.name}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** The position, only when confirmed as evidence (and the document is visible). */
+function positionText(e: EvidenceView): string {
+  if (!e.position) return '';
+  const p = e.position;
+  return [
+    `${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`,
+    p.accuracy !== null ? `± ${p.accuracy} m` : '',
+    p.altitude !== null ? `altitudine ${p.altitude} m` : '',
+    `versione ${p.version} del file`,
+    `confermata il ${italianDateTime(p.confirmedAt)}${p.confirmedBy ? ` da ${p.confirmedBy}` : ''}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function dueText(c: CaseView, cited: Citations, where: string): string {
+  if (!c.due) return '';
+  return [
+    `${italianDate(c.due.date)} (${c.due.certainty === 'CONFIRMED' ? 'confermata' : 'da verificare'})`,
+    c.overdue ? 'scaduta' : '',
+    c.due.source ?? '',
+    c.due.document ? cited.cite(asCited(c.due.document), where) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function outcomeText(c: CaseView, cited: Citations, where: string): string {
+  if (!c.outcome) return '';
+  return [
+    c.outcome,
+    c.outcomeDocument ? cited.cite(asCited(c.outcomeDocument), where) : '',
+    c.closedAt ? `chiusa il ${italianDateTime(c.closedAt)}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** The cases of a campaign as two tables: the cases, and their evidence. */
+function anomalySections(cases: CaseView[], cited: Citations): PdfSection[] {
+  const ordered = [...cases].sort(
+    (a, b) =>
+      a.receivedOn.localeCompare(b.receivedOn) ||
+      new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+  );
+  const name = (k: number) => `A${k + 1}`;
+  const whereOf = (c: CaseView, k: number) =>
+    `anomalia ${name(k)} (${c.kindLabel} del ${italianDate(c.receivedOn)})`;
+  return [
+    {
+      heading: 'Anomalie',
+      note: 'Segnalazioni del monitoraggio (AMS), controlli e altre anomalie, anche chiuse. Le scadenze sono scritte da una persona: «confermata» vuol dire collegata al documento ufficiale.',
+      rows: [
+        [
+          'N.',
+          'Anomalia',
+          'Ricevuta',
+          'Gravità',
+          'Stato',
+          'Appezzamenti e particelle',
+          'Scadenza',
+          'Esito',
+        ],
+        ...ordered.map((c, k) => [
+          name(k),
+          `${caseTitle(c)}${c.byDelegation ? ' (aperta tramite delega)' : ''}`,
+          italianDate(c.receivedOn),
+          c.severityLabel,
+          c.stateLabel,
+          [...c.plots.map((p) => p.name), ...c.parcels.map((p) => p.label)].join('; '),
+          dueText(c, cited, `scadenza dell’${whereOf(c, k)}`),
+          outcomeText(c, cited, `esito dell’${whereOf(c, k)}`),
+        ]),
+      ],
+    },
+    {
+      heading: 'Prove delle anomalie',
+      note: 'Le coordinate ci sono solo per le foto di cui una persona ha confermato «uso la posizione come prova», e solo se chi ha creato il file vede il documento.',
+      rows: [
+        ['Anomalia', 'Documento', 'Valutazione', 'Foto', 'Posizione usata come prova'],
+        ...ordered.flatMap((c, k) =>
+          c.evidence.map((e) => [
+            name(k),
+            `${cited.cite(asCited(e.document), `prova dell’${whereOf(c, k)}`)}${
+              e.fromAnswer ? ' (dalla risposta a una richiesta)' : ''
+            }`,
+            `${e.qualityLabel}${e.qualityNote ? `: ${e.qualityNote}` : ''}`,
+            photoText(e),
+            positionText(e),
+          ]),
+        ),
+      ],
+    },
+  ];
+}
+
+const CASE_EVENT_LABELS: Record<string, string> = {
+  OPENED: 'Aperta',
+  DEADLINE: 'Scadenza',
+  SEVERITY: 'Gravità',
+  CHANGED: 'Dati cambiati',
+  STATE: 'Cambio di stato',
+  REQUESTED: 'Prove richieste',
+  EVIDENCE_ADDED: 'Prova aggiunta',
+  EVIDENCE_REMOVED: 'Prova tolta',
+  ASSESSED: 'Prova valutata',
+  POSITION_CONFIRMED: 'Posizione usata come prova',
+  POSITION_WITHDRAWN: 'Posizione non più usata come prova',
+  CLOSED: 'Chiusa',
+  REOPENED: 'Riaperta',
+};
+
+const CASE_VALUE_LABELS: Record<string, string> = {
+  ...PAC_ANOMALY_KIND_LABELS,
+  ...PAC_ANOMALY_SEVERITY_LABELS,
+  ...PAC_ANOMALY_STATE_LABELS,
+  ...PAC_EVIDENCE_QUALITY_LABELS,
+};
+
+const CASE_FIELD_LABELS: Record<string, string> = {
+  kind: 'tipo',
+  source: 'fonte',
+  description: 'descrizione',
+  receivedOn: 'data di ricezione',
+  assignee: 'chi lo segue',
+  plots: 'appezzamenti',
+  parcels: 'particelle',
+};
+
+const DOCUMENT_VALUE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(@(\d+))?$/;
+
+/** The PDF of one anomaly case, recorded with its SHA-256 like the dossiers. */
+export async function createCasePdf(
+  db: PrismaLike,
+  actor: Actor & { reach: PacReach },
+  caseId: string,
+  now = new Date(),
+): Promise<{ fileName: string; mimeType: string; content: Buffer; sha256: string }> {
+  const tenant = await db.tenant.findUnique({
+    where: { id: actor.orgId },
+    select: { name: true, disabledFeatures: true },
+  });
+  if (!tenant) throw new NotFoundError('Organization not found');
+  if (!featureEnabled(tenant.disabledFeatures, 'exports')) {
+    throw new FeatureDisabledError('exports', 'pac_campaign.read');
+  }
+  const found = await db.pacAnomalyCase.findFirst({
+    where: { id: caseId, orgId: actor.orgId },
+    select: { campaignId: true, campaign: { select: { year: true } } },
+  });
+  if (!found) throw new NotFoundError('Case not found');
+  const view = await listCases(db, actor.orgId, found.campaignId, {
+    userId: actor.userId,
+    orgId: actor.actorOrgId ?? actor.orgId,
+    reach: actor.reach,
+    people: !actor.actorOrgId,
+    caseId,
+  });
+  const c = view.cases[0];
+  if (!c) throw new NotFoundError('Case not found');
+  const [author, delegate] = await Promise.all([
+    db.user.findUnique({ where: { id: actor.userId }, select: { id: true, email: true } }),
+    actor.actorOrgId
+      ? db.tenant.findUnique({ where: { id: actor.actorOrgId }, select: { name: true } })
+      : Promise.resolve(null),
+  ]);
+
+  const cited = new Citations();
+  const sections: PdfSection[] = [];
+  sections.push({
+    heading: 'L’anomalia',
+    rows: [
+      ['Campo', 'Valore'],
+      ['Tipo', c.kindLabel],
+      ['Da dove arriva', c.source],
+      ['Ricevuta il', italianDate(c.receivedOn)],
+      ['Descrizione', c.description],
+      ['Gravità', c.severityLabel],
+      ['Stato', c.stateLabel],
+      ['Appezzamenti', c.plots.map((p) => p.name).join('; ')],
+      ['Particelle', c.parcels.map((p) => p.label).join('; ')],
+      ...(c.assignee ? [['Chi la segue', c.assignee.label]] : []),
+      [
+        'Aperta',
+        `il ${italianDateTime(c.createdAt)}${c.openedBy ? ` da ${c.openedBy}` : ''}${
+          c.byDelegation ? ' (tramite la delega)' : ''
+        }`,
+      ],
+      ['Scadenza', dueText(c, cited, 'scadenza') || 'nessuna'],
+      ['Esito', outcomeText(c, cited, 'esito') || 'non ancora chiusa'],
+    ],
+  });
+  sections.push({
+    heading: 'Prove',
+    note: 'Le coordinate ci sono solo per le foto di cui una persona ha confermato «uso la posizione come prova», e solo se chi ha creato il PDF vede il documento.',
+    rows: [
+      ['Documento', 'Valutazione', 'Foto', 'Posizione usata come prova', 'Aggiunta il'],
+      ...c.evidence.map((e) => [
+        `${cited.cite(asCited(e.document), 'prova')}${e.fromAnswer ? ' (dalla risposta a una richiesta)' : ''}`,
+        `${e.qualityLabel}${e.qualityNote ? `: ${e.qualityNote}` : ''}`,
+        photoText(e),
+        positionText(e),
+        italianDateTime(e.createdAt),
+      ]),
+    ],
+  });
+  sections.push({
+    heading: 'Richieste di prove',
+    rows: [
+      ['Richiesta', 'Aperta il', 'Stato', 'Risposte'],
+      ...c.requests.map((r) => [
+        r.message,
+        italianDateTime(r.createdAt),
+        r.state === 'OPEN' ? 'Senza risposta' : r.state === 'ANSWERED' ? 'Risposta data' : 'Chiusa',
+        r.answers
+          .map((a) =>
+            [
+              italianDateTime(a.createdAt),
+              a.document ? cited.cite(asCited(a.document), 'risposta a una richiesta') : '',
+              a.note ? `«${a.note}»` : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          )
+          .join('; '),
+      ]),
+    ],
+  });
+  // Documents in the history, by what the dossier already cites (never a reserved title).
+  const docOf = new Map(c.evidence.map((e) => [e.document.id, e.document]));
+  const valueText = (kind: string, v: string | null) => {
+    if (!v) return '';
+    if (kind === 'CHANGED') {
+      return v
+        .split(',')
+        .map((f) => CASE_FIELD_LABELS[f] ?? f)
+        .join(', ');
+    }
+    const doc = DOCUMENT_VALUE.exec(v);
+    if (doc) {
+      const known = docOf.get(doc[1]);
+      const label = known?.title ? cited.cite(asCited(known), 'storico') : 'un documento';
+      return doc[3] ? `${label}, versione ${doc[3]}` : label;
+    }
+    return CASE_VALUE_LABELS[v] ?? withItalianDates(v);
   };
+  sections.push({
+    heading: 'Storico',
+    note: 'Lo storico di un’anomalia non si cambia né si cancella.',
+    rows: [
+      ['Quando', 'Chi', 'Cosa', 'Da', 'A', 'Nota'],
+      ...c.history.map((h) => [
+        italianDateTime(h.at),
+        h.by ?? (h.byDelegation ? 'tramite la delega' : ''),
+        CASE_EVENT_LABELS[h.kind] ?? h.kind,
+        valueText(h.kind, h.from),
+        valueText(h.kind, h.to),
+        withItalianDates(h.note),
+      ]),
+    ],
+  });
+  const listed = await citedDocuments(db, actor.orgId, cited, 'il PDF');
+  sections.push(listed.section);
+
+  const rows = sections.reduce((sum, x) => sum + Math.max(0, x.rows.length - 1), 0);
+  const createdAt = italianDateTime(now);
+  const who = `${author ? personLabel(author) : 'una persona'}${
+    delegate ? ` tramite la delega a ${delegate.name}` : ''
+  }`;
+  const year = found.campaign.year;
+  const title = `Anomalia PAC ${year} – ${tenant.name}`;
+  const content = await sectionsPdf({
+    title,
+    cover: [
+      `Azienda: ${tenant.name}`,
+      `Campagna PAC ${year}`,
+      `Anomalia: ${caseTitle(c)}, ricevuta il ${italianDate(c.receivedOn)} · Stato: ${c.stateLabel}`,
+      `Creato il ${createdAt} da ${who}`,
+      'Estratto di SinfonIA: riporta quello che è registrato in SinfonIA al momento della creazione. Non è un attestato di conformità e non sostituisce i documenti ufficiali dell’organismo pagatore.',
+      'L’impronta SHA-256 di questo file resta registrata in SinfonIA: «Verifica un file» nella pagina della campagna dice se un file è questo PDF, senza modifiche.',
+    ],
+    footer: `${title} – creato il ${createdAt} – estratto di SinfonIA, non è un attestato di conformità`,
+    sections,
+  });
+  const sha256 = createHash('sha256').update(content).digest('hex');
+  const fileName = tableFileName(
+    `Anomalia PAC ${year} ${c.kindLabel} ${now.toISOString().slice(0, 10)}`,
+    'pdf',
+  ).slice(0, 200);
+  await db.registerExport.create({
+    data: {
+      orgId: actor.orgId,
+      feature: PAC_CASE_FEATURE,
+      format: 'pdf',
+      fileName,
+      sha256,
+      rows,
+      filters: { campaignId: found.campaignId, caseId, year },
+      createdBy: actor.userId,
+    },
+  });
+  await new AuditService(db).logEvent({
+    tenantId: actor.orgId,
+    userId: actor.userId,
+    eventType: 'PAC_CASE_EXPORTED',
+    payload: {
+      campaignId: found.campaignId,
+      caseId,
+      rows,
+      sha256,
+      ...(actor.actorOrgId ? { byDelegation: true } : {}),
+    },
+  });
+  return { fileName, mimeType: 'application/pdf', content, sha256 };
 }
 
 async function campaignOf(db: PrismaLike, orgId: string, campaignId: string) {
@@ -638,7 +1023,7 @@ export async function listDossiers(
   }));
 }
 
-/** Whether a file is one of the dossiers of the campaign (same SHA-256). */
+/** Whether a file is one of the dossiers, or of the PDFs of its anomalies (same SHA-256). */
 export async function verifyDossier(
   db: PrismaLike,
   orgId: string,
@@ -648,7 +1033,11 @@ export async function verifyDossier(
   await campaignOf(db, orgId, campaignId);
   const sha256 = createHash('sha256').update(content).digest('hex');
   const found = await db.registerExport.findFirst({
-    where: { ...ofCampaign(orgId, campaignId), sha256 },
+    where: {
+      ...ofCampaign(orgId, campaignId),
+      feature: { in: [PAC_DOSSIER_FEATURE, PAC_CASE_FEATURE] },
+      sha256,
+    },
     orderBy: { createdAt: 'asc' },
   });
   return {

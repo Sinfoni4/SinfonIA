@@ -58,6 +58,11 @@ import {
 import { ComplianceReminderHandler } from './core/outbox/compliance-reminder.handler.js';
 import { DocumentOcrHandler } from './core/outbox/document-ocr.handler.js';
 import { OutboxDispatcher } from './core/outbox/outbox.dispatcher.js';
+import {
+  PacCaseAssignedHandler,
+  PacCaseClosedHandler,
+  PacCaseOpenedHandler,
+} from './core/outbox/pac-anomaly.handler.js';
 import { PacChecklistChangedHandler } from './core/outbox/pac-checklist.handler.js';
 import {
   PacRequestAnsweredHandler,
@@ -585,6 +590,28 @@ async function main() {
         prisma,
         outboxChannels,
         config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,
+      ),
+      // Fase 5F-2B: the anomaly cases of a CAP campaign.
+      new PacCaseOpenedHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app/campagne-pac` : undefined,
+      ),
+      new PacCaseAssignedHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app/campagne-pac` : undefined,
+      ),
+      new PacCaseClosedHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,
+      ),
+      new PacCaseClosedHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,
+        true,
       ),
       // Fase 2D: communications of networks to their companies, and the answers.
       new CommunicationSentHandler(
