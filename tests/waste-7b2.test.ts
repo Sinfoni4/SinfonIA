@@ -4,6 +4,7 @@
  * put in the calendar of the company.
  */
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -478,6 +479,60 @@ describe.runIf(Boolean(DATABASE_URL))('register, FIR and deliveries of waste (Fa
     expect(archived.status).toBe(200);
     const overview = data<WasteOverview>(await farm('GET', '/waste'));
     expect(overview.counts.openForms).toBe(0);
+  });
+
+  it('gives the partners saved before the 7B-2 their deadline, once', async () => {
+    const sql = readFileSync(
+      'prisma/migrations/20261231100000_waste_partner_deadlines/migration.sql',
+      'utf8',
+    );
+    // Saved straight in the database, as the partners of the 7B-1: no deadline yet.
+    const ROLLBACK = new Error('rollback');
+    await prisma
+      .$transaction(async (tx) => {
+        const old = await tx.wastePartner.create({
+          data: {
+            orgId: org.farm,
+            kind: 'PLANT',
+            name: 'Impianto salvato prima (dato di prova)',
+            authorizationExpiresOn: dayOf('2029-06-30'),
+            agreementExpiresOn: dayOf('2027-03-31'),
+            createdBy: people.farm,
+          },
+        });
+        const archived = await tx.wastePartner.create({
+          data: {
+            orgId: org.farm,
+            kind: 'TRANSPORTER',
+            name: 'Trasportatore archiviato (dato di prova)',
+            alboExpiresOn: dayOf('2027-01-31'),
+            archivedAt: new Date(),
+            createdBy: people.farm,
+          },
+        });
+        await tx.$executeRawUnsafe(sql);
+        await tx.$executeRawUnsafe(sql);
+        const made = await tx.complianceDeadline.findMany({ where: { wastePartnerId: old.id } });
+        expect(made).toHaveLength(1);
+        expect(made[0]).toMatchObject({
+          tenantId: org.farm,
+          category: 'RIFIUTI',
+          status: 'OPEN',
+          title: 'Scadenza convenzione: Impianto salvato prima (dato di prova)',
+        });
+        expect(iso(made[0].dueDate)).toBe('2027-03-31');
+        expect(await tx.complianceDeadline.count({ where: { wastePartnerId: archived.id } })).toBe(
+          0,
+        );
+        // The transporter of this run already had its deadline: still only one.
+        expect(
+          await tx.complianceDeadline.count({ where: { wastePartnerId: ids.transporter } }),
+        ).toBe(1);
+        throw ROLLBACK;
+      })
+      .catch((e: unknown) => {
+        if (e !== ROLLBACK) throw e;
+      });
   });
 
   it('gives a published rule on waste a deadline of every year, once per year', async () => {
