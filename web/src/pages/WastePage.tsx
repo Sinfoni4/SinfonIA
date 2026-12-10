@@ -159,7 +159,7 @@ export function WastePage({ me }: { me: Me }) {
         loro motivi: il regime di ogni sede lo conferma una persona. SinfonIA non fa l’iscrizione al
         RENTRI e non decide da sola i codici EER: quelli proposti vanno confermati.
       </p>
-      <div className="actions" role="group" aria-label="Sezioni dei rifiuti">
+      <div className="actions section-tabs" role="group" aria-label="Sezioni dei rifiuti">
         {TABS.map((t) => (
           <button
             key={t.id}

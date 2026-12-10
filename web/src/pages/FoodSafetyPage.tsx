@@ -104,7 +104,7 @@ export function FoodSafetyPage({ me }: { me: Me }) {
         {data?.limits ??
           'SinfonIA registra il piano approvato dal responsabile e i limiti che ha scritto.'}
       </p>
-      <div className="actions" role="group" aria-label="Sezioni HACCP">
+      <div className="actions section-tabs" role="group" aria-label="Sezioni HACCP">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -598,7 +598,7 @@ const emptyPoint: PointForm = {
   hazard: '',
   minValue: '',
   maxValue: '',
-  unit: '°C',
+  unit: '',
   frequency: 'DAILY',
   correctiveAction: '',
   assigneeId: '',
@@ -846,7 +846,12 @@ function PointsTab({ est, data }: { est: FoodEstablishment; data: FoodSafetyOver
           </label>
           <label>
             Unità
-            <input value={form.unit} onChange={set('unit')} maxLength={20} />
+            <input
+              value={form.unit}
+              onChange={set('unit')}
+              maxLength={20}
+              placeholder={form.kind === 'TEMPERATURE' ? 'es. °C' : 'solo se c’è un limite'}
+            />
           </label>
           <label>
             Frequenza

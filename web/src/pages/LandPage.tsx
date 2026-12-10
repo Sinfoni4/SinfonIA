@@ -111,7 +111,7 @@ function Land({
         Le particelle sono quelle catastali; gli appezzamenti sono i campi come li coltivi, fatti di
         parti di particelle. Nessuno dei due è la superficie ammissibile PAC.
       </p>
-      <div className="actions" role="group" aria-label="Sezioni dei terreni">
+      <div className="actions section-tabs" role="group" aria-label="Sezioni dei terreni">
         {TABS.map((t) => (
           <button
             key={t.id}
