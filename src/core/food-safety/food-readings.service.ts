@@ -7,12 +7,13 @@ import { parseIsoDate, todayInRome } from '../compliance/compliance.dates.js';
 import { romeTimeOn } from '../notifications/quiet-hours.js';
 import { personLabel } from '../sector/sector-records.service.js';
 
+import { lotForReading } from './food-lots.service.js';
 import { shiftDay } from './food-periods.js';
 import { NC_STATE_LABELS, PRODUCT_DECISION_LABELS } from './food-safety.catalog.js';
 import { FoodSafetyError, requireFoodSafety, type FoodSafetyActor } from './food-safety.service.js';
 
 import type { PrismaLike, PrismaTx } from '../../data/types/prisma.js';
-import type { FoodNcState, FoodProductDecision, PrismaClient } from '@prisma/client';
+import type { FoodLotState, FoodNcState, FoodProductDecision, PrismaClient } from '@prisma/client';
 
 /**
  * Fase 7C-2 (AGR-07): the readings of the control points and the non-conformities.
@@ -138,6 +139,7 @@ async function openNc(
     establishmentId: string;
     pointId: string | null;
     readingId: string | null;
+    lotId?: string | null;
     description: string;
   },
   now: Date,
@@ -150,6 +152,7 @@ async function openNc(
       establishmentId: input.establishmentId,
       pointId: input.pointId,
       readingId: input.readingId,
+      lotId: input.lotId ?? null,
       year,
       number,
       description: input.description,
@@ -188,6 +191,8 @@ export type ReadingInput = {
   /** For a point without limits: the check went well or not. */
   conform?: boolean | null;
   notes?: string | null;
+  /** Fase 7C-3a: the lot, required for a point checked «a ogni lotto», refused for the others. */
+  lotId?: string | null;
 };
 
 export type ReadingResult = {
@@ -195,6 +200,9 @@ export type ReadingResult = {
   conform: boolean;
   late: boolean;
   nonConformity: { id: string; year: number; number: number } | null;
+  lot: { id: string; code: string; state: FoodLotState } | null;
+  /** A non-conformity opened on an active lot: the person is asked whether to block it. */
+  proposeBlock: boolean;
 };
 
 export async function recordReading(
@@ -235,6 +243,14 @@ export async function recordReading(
         'FOOD_SAFETY_FORBIDDEN',
       );
     }
+    let lot: ReadingResult['lot'] = null;
+    if (point.frequency === 'BATCH') {
+      if (!input.lotId)
+        throw new FoodSafetyError('Questo punto si controlla a ogni lotto: scegli il lotto');
+      lot = await lotForReading(tx, actor.orgId, point.establishmentId, input.lotId);
+    } else if (input.lotId) {
+      throw new FoodSafetyError('Il lotto si indica solo per i punti controllati a ogni lotto');
+    }
     const limits = await limitsAt(tx, point.id, measuredAt);
     if (!limits) throw new FoodSafetyError('A quell’ora il punto di controllo non esisteva ancora');
     const hasLimits = limits.minValue !== null || limits.maxValue !== null;
@@ -268,6 +284,7 @@ export async function recordReading(
         maxValue: limits.maxValue,
         unit: hasLimits ? limits.unit : null,
         conform,
+        lotId: lot?.id ?? null,
         late,
         notes,
         recordedBy: actor.userId,
@@ -278,7 +295,7 @@ export async function recordReading(
     });
     let nonConformity: ReadingResult['nonConformity'] = null;
     if (!conform) {
-      const name = `${point.code ? `${point.code} · ` : ''}${point.name}`;
+      const name = `${point.code ? `${point.code} · ` : ''}${point.name}${lot ? ` (lotto ${lot.code})` : ''}`;
       const description = hasLimits
         ? `${name}: valore ${itNumber(value as Prisma.Decimal)}${
             limits.unit ? ` ${limits.unit}` : ''
@@ -291,6 +308,7 @@ export async function recordReading(
           establishmentId: point.establishmentId,
           pointId: point.id,
           readingId: reading.id,
+          lotId: lot?.id ?? null,
           description: notes ? `${description} ${notes}` : description,
         },
         now,
@@ -303,7 +321,14 @@ export async function recordReading(
       late,
       ncId: nonConformity?.id ?? null,
     });
-    return { id: reading.id, conform, late, nonConformity };
+    return {
+      id: reading.id,
+      conform,
+      late,
+      nonConformity,
+      lot,
+      proposeBlock: Boolean(nonConformity && lot?.state === 'ACTIVE'),
+    };
   });
 }
 
@@ -378,6 +403,8 @@ export type ReadingView = {
   createdAt: Date;
   voided: { at: Date; reason: string | null } | null;
   nonConformity: { id: string; year: number; number: number; state: FoodNcState } | null;
+  /** Fase 7C-3a: the lot of a point checked «a ogni lotto». */
+  lot: { id: string; code: string } | null;
 };
 
 export type ReadingQuery = {
@@ -431,6 +458,7 @@ export async function listReadings(
     include: {
       point: { select: { id: true, code: true, name: true } },
       nonConformity: { select: { id: true, year: true, number: true, state: true } },
+      lot: { select: { id: true, code: true } },
     },
   });
   const who = await peopleOf(
@@ -457,6 +485,7 @@ export async function listReadings(
     createdAt: r.createdAt,
     voided: r.voidedAt ? { at: r.voidedAt, reason: r.voidReason } : null,
     nonConformity: r.nonConformity,
+    lot: r.lot,
   }));
 }
 
@@ -465,6 +494,8 @@ export async function listReadings(
 export type NcInput = {
   establishmentId: string;
   pointId?: string | null;
+  /** Fase 7C-3a: the lot concerned, of the same plant. */
+  lotId?: string | null;
   description: string;
 };
 
@@ -492,10 +523,17 @@ export async function createNonConformity(
       });
       if (!point) throw new FoodSafetyError('Il punto non è di questo stabilimento');
     }
+    const lot = await lotForReading(tx, actor.orgId, est.id, input.lotId);
     const nc = await openNc(
       tx,
       actor,
-      { establishmentId: est.id, pointId: input.pointId ?? null, readingId: null, description },
+      {
+        establishmentId: est.id,
+        pointId: input.pointId ?? null,
+        readingId: null,
+        lotId: lot?.id ?? null,
+        description,
+      },
       now,
     );
     await audit(tx, actor, 'food_safety.nc.opened', { ncId: nc.id, manual: true });
@@ -615,6 +653,8 @@ export type NcView = {
     ccp: boolean;
   } | null;
   reading: { id: string; measuredAt: Date; voided: boolean } | null;
+  /** Fase 7C-3a: the lot concerned. */
+  lot: { id: string; code: string; state: FoodLotState } | null;
   description: string;
   state: FoodNcState;
   actionTaken: string | null;
@@ -654,6 +694,7 @@ export async function listNonConformities(
     include: {
       point: { select: { id: true, code: true, name: true, correctiveAction: true, ccp: true } },
       reading: { select: { id: true, measuredAt: true, voidedAt: true } },
+      lot: { select: { id: true, code: true, state: true } },
       events: { orderBy: { createdAt: 'asc' } },
     },
   });
@@ -671,6 +712,7 @@ export async function listNonConformities(
     reading: r.reading
       ? { id: r.reading.id, measuredAt: r.reading.measuredAt, voided: Boolean(r.reading.voidedAt) }
       : null,
+    lot: r.lot,
     description: r.description,
     state: r.state,
     actionTaken: r.actionTaken,

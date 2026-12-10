@@ -9,6 +9,7 @@ export type FoodPlanState = 'DRAFT' | 'APPROVED' | 'SUPERSEDED';
 export type FoodPointKind = 'TEMPERATURE' | 'CLEANING' | 'PEST' | 'RECEIPT' | 'OTHER';
 export type FoodPointFrequency = 'SHIFT' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'BATCH';
 export type FoodNcState = 'OPEN' | 'IN_PROGRESS' | 'CLOSED';
+export type FoodLotState = 'ACTIVE' | 'BLOCKED' | 'CLOSED';
 export type FoodProductDecision =
   'NONE_INVOLVED' | 'DISCARDED' | 'REWORKED' | 'RELEASED_AFTER_CHECK' | 'OTHER';
 
@@ -102,6 +103,8 @@ export type FoodReading = {
   createdAt: string;
   voided: { at: string; reason: string | null } | null;
   nonConformity: { id: string; year: number; number: number; state: FoodNcState } | null;
+  /** Fase 7C-3a: the lot of a point checked «a ogni lotto». */
+  lot: { id: string; code: string } | null;
 };
 
 export type FoodReadingResult = {
@@ -109,6 +112,9 @@ export type FoodReadingResult = {
   conform: boolean;
   late: boolean;
   nonConformity: { id: string; year: number; number: number } | null;
+  lot: { id: string; code: string; state: FoodLotState } | null;
+  /** A non-conformity opened on an active lot: ask whether to block it. */
+  proposeBlock: boolean;
 };
 
 export type FoodNonConformity = {
@@ -124,6 +130,7 @@ export type FoodNonConformity = {
     ccp: boolean;
   } | null;
   reading: { id: string; measuredAt: string; voided: boolean } | null;
+  lot: { id: string; code: string; state: FoodLotState } | null;
   description: string;
   state: FoodNcState;
   actionTaken: string | null;

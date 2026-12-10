@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
+import { LOT_STATE_LABELS, type FoodLot, type FoodTraceNode } from '../api/foodLots';
 import {
   dateTimeText,
   describeFoodSafetyError,
@@ -12,6 +13,7 @@ import {
   type FoodReadingResult,
   type FoodSafetyOverview,
 } from '../api/foodSafety';
+import { LotPicker, TraceTree } from '../pages/FoodLotsTab';
 import { useSession } from '../session/session';
 
 import { BackIcon } from './icons';
@@ -23,6 +25,8 @@ import type { Me } from '../api/client';
  * a few taps (a value with limits, otherwise conforme / non conforme) and the non-conformities
  * still open. Who manages HACCP sees every point; the others only those given to them. Plans,
  * points, closing a non-conformity and the registers are in the dashboard.
+ * Fase 7C-3a: a point checked «a ogni lotto» asks for the lot; who sees the whole HACCP finds a
+ * lot by its code and sees where it comes from and where it went.
  */
 
 type Item = { point: FoodPoint; est: FoodEstablishment };
@@ -84,10 +88,15 @@ export function FoodSafetyScreen({ me, label }: { me: Me; label: string }) {
           </p>
           <QuickReading
             point={chosen.point}
+            establishmentId={chosen.est.id}
             onDone={async (r) => {
               setMessage({
                 text: r.nonConformity
-                  ? `Fuori limite: aperta la non conformità ${r.nonConformity.number}/${r.nonConformity.year}, da valutare.`
+                  ? `Fuori limite: aperta la non conformità ${r.nonConformity.number}/${r.nonConformity.year}, da valutare.${
+                      r.proposeBlock && r.lot
+                        ? ` Valuta se bloccare il lotto ${r.lot.code} dalla dashboard.`
+                        : ''
+                    }`
                   : `Registrata, conforme${r.late ? ' (in ritardo)' : ''}.`,
                 warn: !!r.nonConformity,
               });
@@ -184,22 +193,84 @@ export function FoodSafetyScreen({ me, label }: { me: Me; label: string }) {
         ))}
         <p className="ma-muted">Si gestiscono e si chiudono dalla dashboard, pagina HACCP.</p>
       </section>
+      {overview.data?.access.seesAll && <LotSearch />}
     </>
+  );
+}
+
+/** Fase 7C-3a: a lot by its code, and its traceability. */
+function LotSearch() {
+  const { api } = useSession();
+  const [code, setCode] = useState('');
+  const [chosen, setChosen] = useState<string | null>(null);
+  const found = useMutation({
+    mutationFn: () =>
+      api<FoodLot[]>(`/food-safety/lots?${new URLSearchParams({ q: code.trim() })}`),
+    onSuccess: (lots) => setChosen(lots.length === 1 ? lots[0].id : null),
+  });
+  const trace = useQuery({
+    queryKey: ['miniapp', 'food-safety', 'lot-trace', chosen],
+    queryFn: () => api<FoodTraceNode>(`/food-safety/lots/${chosen ?? ''}/trace`),
+    enabled: chosen !== null,
+    retry: false,
+  });
+  return (
+    <section className="ma-list" aria-label="Cerca un lotto">
+      <div className="ma-list-head">
+        <h2>Cerca un lotto</h2>
+      </div>
+      <form
+        className="ma-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setChosen(null);
+          found.mutate();
+        }}
+      >
+        <label>
+          Codice del lotto
+          <input value={code} onChange={(e) => setCode(e.target.value)} required maxLength={60} />
+        </label>
+        <button type="submit" disabled={found.isPending}>
+          Cerca
+        </button>
+      </form>
+      {found.isError && <Problem error={found.error} />}
+      {found.data?.length === 0 && <p className="ma-muted">Nessun lotto con questo codice.</p>}
+      {found.data &&
+        found.data.length > 1 &&
+        !chosen &&
+        found.data.map((l) => (
+          <button key={l.id} type="button" className="ma-row" onClick={() => setChosen(l.id)}>
+            <span className="ma-row-title">
+              {l.code}
+              <small className="ma-row-sub">{l.product}</small>
+            </span>
+            <span className="ma-row-when">{LOT_STATE_LABELS[l.state]}</span>
+          </button>
+        ))}
+      {trace.isError && <Problem error={trace.error} />}
+      {trace.data && <TraceTree node={trace.data} />}
+    </section>
   );
 }
 
 /** A reading now, in a few taps. */
 function QuickReading({
   point,
+  establishmentId,
   onDone,
 }: {
   point: FoodPoint;
+  establishmentId: string;
   onDone: (r: FoodReadingResult) => Promise<void>;
 }) {
   const { api } = useSession();
   const hasLimits = point.minValue !== null || point.maxValue !== null;
+  const batch = point.frequency === 'BATCH';
   const [value, setValue] = useState('');
   const [notes, setNotes] = useState('');
+  const [lotId, setLotId] = useState('');
   const save = useMutation({
     mutationFn: (conform?: boolean) =>
       api<FoodReadingResult>('/food-safety/readings', {
@@ -208,6 +279,7 @@ function QuickReading({
           pointId: point.id,
           ...(hasLimits ? { value: value.trim().replace(',', '.') } : { conform }),
           notes: notes.trim() || null,
+          ...(batch ? { lotId } : {}),
         },
       }),
     onSuccess: onDone,
@@ -218,6 +290,15 @@ function QuickReading({
   };
   return (
     <form className="ma-form" onSubmit={submit}>
+      {batch && (
+        <LotPicker
+          base="/food-safety"
+          establishmentId={establishmentId}
+          value={lotId}
+          onChange={setLotId}
+          id={`ma-lot-${point.id}`}
+        />
+      )}
       {hasLimits && (
         <label>
           Valore{point.unit ? ` (${point.unit})` : ''}
@@ -241,13 +322,17 @@ function QuickReading({
         </button>
       ) : (
         <>
-          <button type="button" disabled={save.isPending} onClick={() => save.mutate(true)}>
+          <button
+            type="button"
+            disabled={save.isPending || (batch && !lotId)}
+            onClick={() => save.mutate(true)}
+          >
             Conforme
           </button>
           <button
             type="button"
             className="secondary"
-            disabled={save.isPending}
+            disabled={save.isPending || (batch && !lotId)}
             onClick={() => save.mutate(false)}
           >
             Non conforme

@@ -138,7 +138,7 @@ export async function requireFoodSafety(db: PrismaLike, orgId: string): Promise<
 }
 
 /** A document of the archive the person reaches, or null when none is given. */
-async function documentOf(
+export async function documentOf(
   tx: PrismaTx,
   actor: FoodSafetyActor,
   id: string | null | undefined,

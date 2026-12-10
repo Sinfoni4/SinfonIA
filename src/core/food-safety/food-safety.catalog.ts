@@ -1,4 +1,10 @@
-import type { FoodNcState, FoodProductDecision } from '@prisma/client';
+import type {
+  FoodLotDateKind,
+  FoodLotState,
+  FoodLotUnit,
+  FoodNcState,
+  FoodProductDecision,
+} from '@prisma/client';
 
 /**
  * Fase 7C-1 (AGR-07): the words of food safety SinfonIA offers to choose from. It names things,
@@ -79,4 +85,25 @@ export const PRODUCT_DECISION_LABELS: Record<FoodProductDecision, string> = {
   REWORKED: 'Prodotto rilavorato',
   RELEASED_AFTER_CHECK: 'Prodotto liberato dopo verifica',
   OTHER: 'Altro (descritto nelle note)',
+};
+
+/** Fase 7C-3a: the states of a lot. */
+export const LOT_STATE_LABELS: Record<FoodLotState, string> = {
+  ACTIVE: 'Attivo',
+  BLOCKED: 'Bloccato',
+  CLOSED: 'Chiuso',
+};
+
+/** Fase 7C-3a: the units of a lot. */
+export const LOT_UNIT_LABELS: Record<FoodLotUnit, string> = {
+  KG: 'kg',
+  L: 'L',
+  PIECES: 'pezzi',
+  PACKS: 'confezioni',
+};
+
+/** Fase 7C-3a: the date on the label of a lot. */
+export const LOT_DATE_KIND_LABELS: Record<FoodLotDateKind, string> = {
+  EXPIRY: 'Da consumarsi entro (scadenza)',
+  TMC: 'Da consumarsi preferibilmente entro (TMC)',
 };
