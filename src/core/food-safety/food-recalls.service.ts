@@ -206,14 +206,14 @@ async function addLots(
           actorOrgId: actor.actorOrgId ?? null,
         },
       });
-      await logEvent(tx, actor, recall, 'LOT_ADDED', `Lotto ${lot.code}`);
+      await logEvent(tx, actor, recall, 'LOT_ADDED', lot.code);
       present.add(lot.id);
       added += 1;
     }
     if (toBlock.has(lot.id)) {
       const reason = `${recallName(recall)}: ${recall.reason}`.slice(0, 2000);
       if (await blockLotInTx(tx, actor, lot.id, reason)) {
-        await logEvent(tx, actor, recall, 'LOT_BLOCKED', `Lotto ${lot.code} bloccato`);
+        await logEvent(tx, actor, recall, 'LOT_BLOCKED', lot.code);
         blocked += 1;
       }
     }
@@ -666,19 +666,9 @@ export async function voidRecallRow(
         });
       }
     }
-    const what =
-      kind === 'lot' && 'lot' in row
-        ? `Lotto ${row.lot.code}`
-        : kind === 'notice'
-          ? 'Avviso'
-          : 'Comunicazione all’autorità';
-    await logEvent(
-      tx,
-      actor,
-      recall,
-      `${kind.toUpperCase()}_VOIDED`,
-      `${what} annullato: ${reason}`,
-    );
+    // The history says what was voided (its label) and why.
+    const note = kind === 'lot' && 'lot' in row ? `${row.lot.code} — ${reason}` : reason;
+    await logEvent(tx, actor, recall, `${kind.toUpperCase()}_VOIDED`, note);
     await audit(tx, actor, `food_safety.recall.${kind}_voided`, {
       recallId: recall.id,
       rowId,
@@ -1176,22 +1166,4 @@ export async function openRecallsToNotify(
     });
   }
   return out;
-}
-
-/** Fase 7C-3b-1: the open recalls a lot is in, for the detail of the lot. */
-export async function recallsOfLot(
-  db: PrismaLike,
-  orgId: string,
-  lotId: string,
-): Promise<
-  Array<{ id: string; year: number; number: number; kind: FoodRecallKind; state: FoodRecallState }>
-> {
-  const rows = await db.foodRecallLot.findMany({
-    where: { orgId, lotId, voidedAt: null },
-    include: {
-      recall: { select: { id: true, year: true, number: true, kind: true, state: true } },
-    },
-    orderBy: { createdAt: 'desc' },
-  });
-  return rows.map((r) => r.recall);
 }
