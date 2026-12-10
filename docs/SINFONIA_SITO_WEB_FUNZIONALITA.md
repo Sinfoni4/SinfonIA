@@ -221,9 +221,9 @@ Dal profilo SinfonIA **suggerisce**, motivandoli, i moduli da valutare. Nessuna 
 | AGR-04 | Vitivinicolo e registri di cantina | 🛠 |
 | AGR-05 | Zootecnia e registri di allevamento | 🛠 |
 | AGR-06 | Birrifici, cotte e accise | 🛠 |
-| AGR-07 | HACCP e autocontrollo alimentare | 🛠 |
+| AGR-07 | HACCP e autocontrollo alimentare | 🧪 |
 | AGR-08 | BIO, SQNPI e certificazioni | 🧪 |
-| AGR-09 | Rifiuti agricoli e RENTRI | 🛠 |
+| AGR-09 | Rifiuti agricoli e RENTRI | 🧪 |
 | AGR-10 | Sicurezza, lavoro e formazione | 🧪 |
 | AGR-11 | Bandi, contributi e rendicontazione | 🛠 |
 | AGR-12 | Lotti e tracciabilità IRIS Trust | 🛠 |

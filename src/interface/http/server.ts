@@ -40,6 +40,7 @@ import { sectorRoutes } from './routes/sector.routes.js';
 import { wasteRoutes } from './routes/waste.routes.js';
 import { webRoutes } from './routes/web.routes.js';
 import { whatsappRoutes, type WhatsAppRoutesOptions } from './routes/whatsapp.routes.js';
+import { wineryRoutes } from './routes/winery.routes.js';
 
 import type { ContextService } from '../../ai/context/context.service.js';
 import type { DecisionEngine } from '../../ai/decision/decision.engine.js';
@@ -261,6 +262,8 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
       ...(storage ? { storage } : {}),
     });
+    // Fase 7D-1 (AGR-04): the cellar and its registers.
+    void app.register(wineryRoutes, { prisma: deps.prisma });
     void app.register(productRoutes, { prisma: deps.prisma });
     void app.register(equipmentRoutes, { prisma: deps.prisma });
     void app.register(sectorRoutes, {

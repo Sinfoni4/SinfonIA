@@ -52,6 +52,7 @@ import { DelegatedRegisterPage, SectorFeaturePage } from './pages/SectorFeatureP
 import { SettingsPage } from './pages/SettingsPage';
 import { OrganizationUsagePage } from './pages/UsagePages';
 import { DelegatedWastePage, WastePage } from './pages/WastePage';
+import { DelegatedWineryPage, WineryPage } from './pages/WineryPage';
 import { WorkDashboardPage } from './pages/WorkDashboardPage';
 import { useSession } from './session/session';
 
@@ -116,6 +117,9 @@ export function App() {
         {/* Fase 7C-1: food safety and self-control (HACCP). */}
         <Route path="haccp" element={<FoodSafetyPage me={me} />} />
         <Route path="deleghe/:grantId/haccp" element={<DelegatedFoodSafetyPage me={me} />} />
+        {/* Fase 7D-1: the cellar. */}
+        <Route path="cantina" element={<WineryPage me={me} />} />
+        <Route path="deleghe/:grantId/cantina" element={<DelegatedWineryPage me={me} />} />
         <Route
           path="deleghe/:grantId/domande/:applicationId"
           element={<DelegatedApplicationPage />}

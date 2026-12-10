@@ -187,6 +187,14 @@ export function coversFoodSafety(scope: unknown): boolean {
   return Array.isArray(types) && types.includes(FOOD_SAFETY_TYPE);
 }
 
+/** Fase 7D-1: the cellar and its registers of the grantor. */
+const WINERY_TYPE = 'winery';
+
+export function coversWinery(scope: unknown): boolean {
+  const types = (scope as { types?: unknown } | null)?.types;
+  return Array.isArray(types) && types.includes(WINERY_TYPE);
+}
+
 export function coversDocuments(scope: unknown): boolean {
   const types = (scope as { types?: unknown } | null)?.types;
   return Array.isArray(types) && types.includes(DOCUMENTS_TYPE);
@@ -231,6 +239,8 @@ export type IssuedGrant = {
   waste: boolean;
   /** Whether food safety (HACCP) of the grantor is covered (Fase 7C-1). */
   foodSafety: boolean;
+  /** Whether the cellar of the grantor is covered (Fase 7D-1). */
+  winery: boolean;
   /** Fase 6A-2: overdue CAP deadlines are reminded to the delegate too. */
   remindOverdue: boolean;
   /** Fase 6A-2: for a CAA, whether its informative communications arrive; else null. */
@@ -282,6 +292,7 @@ function toIssued(g: GrantRow, now: Date): IssuedGrant {
     calls: coversCalls(g.scope),
     waste: coversWaste(g.scope),
     foodSafety: coversFoodSafety(g.scope),
+    winery: coversWinery(g.scope),
     remindOverdue: g.remindOverdue,
     infoCommunications: g.granteeOrg?.type === 'CAA' ? true : null,
     validFrom: g.validFrom,
@@ -366,6 +377,8 @@ export async function issueGrant(
     waste?: boolean;
     /** Whether food safety (HACCP) of the grantor is covered too (Fase 7C-1). */
     foodSafety?: boolean;
+    /** Whether the cellar of the grantor is covered too (Fase 7D-1). */
+    winery?: boolean;
     /** Fase 6A-2: remind the overdue CAP deadlines to the delegate too (needs `pac`). */
     remindOverdue?: boolean;
   },
@@ -394,6 +407,9 @@ export async function issueGrant(
       throw new DelegationError(
         'HACCP e autocontrollo non sono previsti per questa organizzazione',
       );
+    }
+    if (input.winery && !sectorFeatureApplies('winery', getModule(grantor.module).id)) {
+      throw new DelegationError('La cantina non è prevista per questa organizzazione');
     }
     if (input.profile && !profileApplies(grantor)) {
       throw new DelegationError('Il profilo aziendale non è previsto per questa organizzazione');
@@ -452,6 +468,7 @@ export async function issueGrant(
             ...(input.calls ? [CALLS_TYPE] : []),
             ...(input.waste ? [WASTE_TYPE] : []),
             ...(input.foodSafety ? [FOOD_SAFETY_TYPE] : []),
+            ...(input.winery ? [WINERY_TYPE] : []),
           ],
         },
         operations,
@@ -726,6 +743,8 @@ export type ReceivedGrant = {
   waste: boolean;
   /** Whether food safety (HACCP) of the grantor is covered (Fase 7C-1). */
   foodSafety: boolean;
+  /** Whether the cellar of the grantor is covered (Fase 7D-1). */
+  winery: boolean;
   /** Fase 6A-2: overdue CAP deadlines of the grantor are reminded to its people. */
   remindOverdue: boolean;
   validUntil: Date;
@@ -770,6 +789,7 @@ export async function listReceivedGrants(
       calls: coversCalls(g.scope),
       waste: coversWaste(g.scope),
       foodSafety: coversFoodSafety(g.scope),
+      winery: coversWinery(g.scope),
       remindOverdue: g.remindOverdue,
       validUntil: g.validUntil,
       state,
@@ -870,6 +890,8 @@ export type DelegatedAccess = {
   waste: boolean;
   /** Whether it covers food safety (HACCP) of the grantor (Fase 7C-1). */
   foodSafety: boolean;
+  /** Whether the cellar of the grantor is covered (Fase 7D-1). */
+  winery: boolean;
   validUntil: Date;
 };
 
@@ -934,6 +956,7 @@ export async function resolveDelegatedAccess(
     calls: coversCalls(grant.scope),
     waste: coversWaste(grant.scope),
     foodSafety: coversFoodSafety(grant.scope),
+    winery: coversWinery(grant.scope),
     validUntil: grant.validUntil,
   };
 }
