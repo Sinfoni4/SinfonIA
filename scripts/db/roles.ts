@@ -131,6 +131,8 @@ export function roleStatements(
     `REVOKE DELETE ON public.food_recall_notice FROM ${ident(app)}`,
     `REVOKE DELETE ON public.food_recall_authority FROM ${ident(app)}`,
     `REVOKE UPDATE, DELETE ON public.food_recall_event FROM ${ident(app)}`,
+    // Fase 7C-3b-2: the photos of a reading are only added.
+    `REVOKE UPDATE, DELETE ON public.food_reading_photo FROM ${ident(app)}`,
     // Migration history is for the owner only.
     `REVOKE ALL ON public._prisma_migrations FROM ${ident(app)}`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public

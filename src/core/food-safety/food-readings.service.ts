@@ -9,6 +9,7 @@ import { personLabel } from '../sector/sector-records.service.js';
 
 import { lotForReading } from './food-lots.service.js';
 import { shiftDay } from './food-periods.js';
+import { photosOfReadings, type ReadingPhoto } from './food-reading-photos.service.js';
 import { NC_STATE_LABELS, PRODUCT_DECISION_LABELS } from './food-safety.catalog.js';
 import { FoodSafetyError, requireFoodSafety, type FoodSafetyActor } from './food-safety.service.js';
 
@@ -405,6 +406,8 @@ export type ReadingView = {
   nonConformity: { id: string; year: number; number: number; state: FoodNcState } | null;
   /** Fase 7C-3a: the lot of a point checked «a ogni lotto». */
   lot: { id: string; code: string } | null;
+  /** Fase 7C-3b-2: the photos (or PDFs) attached, only added. */
+  photos: ReadingPhoto[];
 };
 
 export type ReadingQuery = {
@@ -461,11 +464,18 @@ export async function listReadings(
       lot: { select: { id: true, code: true } },
     },
   });
-  const who = await peopleOf(
-    db,
-    actor,
-    rows.map((r) => r.recordedBy),
-  );
+  const [who, photos] = await Promise.all([
+    peopleOf(
+      db,
+      actor,
+      rows.map((r) => r.recordedBy),
+    ),
+    photosOfReadings(
+      db,
+      actor,
+      rows.map((r) => r.id),
+    ),
+  ]);
   return rows.map((r) => ({
     id: r.id,
     establishmentId: r.establishmentId,
@@ -486,6 +496,7 @@ export async function listReadings(
     voided: r.voidedAt ? { at: r.voidedAt, reason: r.voidReason } : null,
     nonConformity: r.nonConformity,
     lot: r.lot,
+    photos: photos.get(r.id) ?? [],
   }));
 }
 
