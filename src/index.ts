@@ -57,6 +57,11 @@ import {
 } from './core/outbox/communication.handler.js';
 import { ComplianceReminderHandler } from './core/outbox/compliance-reminder.handler.js';
 import { DocumentOcrHandler } from './core/outbox/document-ocr.handler.js';
+import {
+  FoodNcClosedHandler,
+  FoodNcOpenedHandler,
+  FoodReadingsMissedHandler,
+} from './core/outbox/food-safety.handler.js';
 import { GrantApplicationStateHandler } from './core/outbox/grant-application.handler.js';
 import { GrantCallPublishedHandler } from './core/outbox/grant-call.handler.js';
 import { OutboxDispatcher } from './core/outbox/outbox.dispatcher.js';
@@ -626,6 +631,15 @@ async function main() {
         outboxChannels,
         config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,
         true,
+      ),
+      // Fase 7C-2: HACCP non-conformities and readings missed.
+      ...[FoodNcOpenedHandler, FoodNcClosedHandler, FoodReadingsMissedHandler].map(
+        (Handler) =>
+          new Handler(
+            prisma,
+            outboxChannels,
+            config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app/haccp` : undefined,
+          ),
       ),
       // Fase 2D: communications of networks to their companies, and the answers.
       new CommunicationSentHandler(

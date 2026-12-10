@@ -111,6 +111,10 @@ model Tenant {
   foodSafetyPlans        FoodSafetyPlan[]
   foodControlPoints      FoodControlPoint[]
   foodControlPointEvents FoodControlPointEvent[]
+  foodReadings           FoodReading[]
+  foodNonConformities    FoodNonConformity[]
+  foodNcEvents           FoodNcEvent[]
+  foodMissedReadings     FoodMissedReading[]
   wasteObligations       WasteObligation[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
@@ -3488,9 +3492,11 @@ model FoodEstablishment {
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at")
 
-  tenant Tenant             @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  plans  FoodSafetyPlan[]
-  points FoodControlPoint[]
+  tenant          Tenant              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  plans           FoodSafetyPlan[]
+  points          FoodControlPoint[]
+  readings        FoodReading[]
+  nonConformities FoodNonConformity[]
 
   @@index([orgId])
   @@map("food_establishment")
@@ -3577,10 +3583,13 @@ model FoodControlPoint {
   createdAt        DateTime           @default(now()) @map("created_at")
   updatedAt        DateTime           @default(now()) @updatedAt @map("updated_at")
 
-  tenant        Tenant                  @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  establishment FoodEstablishment       @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
-  assignee      User?                   @relation("FoodControlPointAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
-  events        FoodControlPointEvent[]
+  tenant          Tenant                  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  establishment   FoodEstablishment       @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  assignee        User?                   @relation("FoodControlPointAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  events          FoodControlPointEvent[]
+  readings        FoodReading[]
+  nonConformities FoodNonConformity[]
+  missed          FoodMissedReading[]
 
   @@index([orgId, establishmentId])
   @@map("food_control_point")
@@ -3605,4 +3614,127 @@ model FoodControlPointEvent {
 
   @@index([pointId, version])
   @@map("food_control_point_event")
+}
+
+/// Fase 7C-2: the decision about the product involved in a non-conformity.
+enum FoodProductDecision {
+  NONE_INVOLVED
+  DISCARDED
+  REWORKED
+  RELEASED_AFTER_CHECK
+  OTHER
+}
+
+/// Fase 7C-2: OPEN («da valutare») → IN_PROGRESS («azione in corso») → CLOSED.
+enum FoodNcState {
+  OPEN
+  IN_PROGRESS
+  CLOSED
+}
+
+/// Fase 7C-2 (AGR-07): a reading of a control point. It never changes (trigger): a mistake is
+/// voided with a reason, once, and a new reading is recorded. The limits are those of the version
+/// of the point in force when it was measured, copied here.
+model FoodReading {
+  id              String    @id @default(uuid()) @db.Uuid
+  orgId           String    @map("org_id") @db.Uuid
+  establishmentId String    @map("establishment_id") @db.Uuid
+  pointId         String    @map("point_id") @db.Uuid
+  pointVersion    Int       @map("point_version")
+  measuredAt      DateTime  @map("measured_at")
+  /// The measure, for a point with limits.
+  value           Decimal?  @db.Decimal(10, 2)
+  minValue        Decimal?  @map("min_value") @db.Decimal(10, 2)
+  maxValue        Decimal?  @map("max_value") @db.Decimal(10, 2)
+  unit            String?
+  /// Within the limits, or «conforme» for a point without limits.
+  conform         Boolean
+  /// Recorded on a later day than measured (Rome).
+  late            Boolean   @default(false)
+  notes           String?
+  recordedBy      String?   @map("recorded_by") @db.Uuid
+  actorOrgId      String?   @map("actor_org_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at")
+  voidedAt        DateTime? @map("voided_at")
+  voidedBy        String?   @map("voided_by") @db.Uuid
+  voidReason      String?   @map("void_reason")
+
+  tenant        Tenant             @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  establishment FoodEstablishment  @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  point         FoodControlPoint   @relation(fields: [pointId], references: [id], onDelete: Cascade)
+  nonConformity FoodNonConformity?
+
+  @@index([orgId, establishmentId, measuredAt])
+  @@index([pointId, measuredAt])
+  @@map("food_reading")
+}
+
+/// Fase 7C-2: a non-conformity, opened by a reading out of limits (or «non conforme») or by hand.
+/// Numbered per company and year; never deleted, every step in its history.
+model FoodNonConformity {
+  id              String               @id @default(uuid()) @db.Uuid
+  orgId           String               @map("org_id") @db.Uuid
+  establishmentId String               @map("establishment_id") @db.Uuid
+  pointId         String?              @map("point_id") @db.Uuid
+  readingId       String?              @unique @map("reading_id") @db.Uuid
+  year            Int
+  number          Int
+  description     String
+  state           FoodNcState          @default(OPEN)
+  actionTaken     String?              @map("action_taken")
+  productDecision FoodProductDecision? @map("product_decision")
+  productNotes    String?              @map("product_notes")
+  openedAt        DateTime             @default(now()) @map("opened_at")
+  openedBy        String?              @map("opened_by") @db.Uuid
+  closedAt        DateTime?            @map("closed_at")
+  closedBy        String?              @map("closed_by") @db.Uuid
+  actorOrgId      String?              @map("actor_org_id") @db.Uuid
+  updatedAt       DateTime             @default(now()) @updatedAt @map("updated_at")
+
+  tenant        Tenant            @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  establishment FoodEstablishment @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  point         FoodControlPoint? @relation(fields: [pointId], references: [id], onDelete: SetNull)
+  reading       FoodReading?      @relation(fields: [readingId], references: [id], onDelete: SetNull)
+  events        FoodNcEvent[]
+
+  @@unique([orgId, year, number])
+  @@index([orgId, state])
+  @@map("food_non_conformity")
+}
+
+/// Fase 7C-2: a step of a non-conformity; never changed nor deleted (trigger).
+model FoodNcEvent {
+  id         String      @id @default(uuid()) @db.Uuid
+  orgId      String      @map("org_id") @db.Uuid
+  ncId       String      @map("nc_id") @db.Uuid
+  /// OPENED, IN_PROGRESS, NOTE, CLOSED.
+  eventType  String      @map("event_type")
+  state      FoodNcState
+  note       String?
+  userId     String?     @map("user_id") @db.Uuid
+  actorOrgId String?     @map("actor_org_id") @db.Uuid
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  tenant Tenant            @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  nc     FoodNonConformity @relation(fields: [ncId], references: [id], onDelete: Cascade)
+
+  @@index([ncId, createdAt])
+  @@map("food_nc_event")
+}
+
+/// Fase 7C-2: a period in which a control point had no reading, noticed once by the daily check.
+model FoodMissedReading {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  pointId   String   @map("point_id") @db.Uuid
+  /// e.g. 2026-12-09, 2026-W49, 2026-11.
+  period    String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  point  FoodControlPoint @relation(fields: [pointId], references: [id], onDelete: Cascade)
+
+  @@unique([pointId, period])
+  @@index([orgId, createdAt])
+  @@map("food_missed_reading")
 }

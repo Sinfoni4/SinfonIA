@@ -111,6 +111,7 @@ const establishment = (over: Partial<FoodEstablishment> = {}): FoodEstablishment
   plans: [],
   points: [],
   warnings: ['Nessun piano di autocontrollo approvato registrato.'],
+  openNonConformities: 0,
   ...over,
 });
 
@@ -133,9 +134,18 @@ const overview = (est: FoodEstablishment[] = [establishment()]): FoodSafetyOverv
       MONTHLY: 'Ogni mese',
       BATCH: 'A ogni lotto',
     },
+    ncStates: { OPEN: 'Da valutare', IN_PROGRESS: 'Azione in corso', CLOSED: 'Chiusa' },
+    productDecisions: {
+      NONE_INVOLVED: 'Nessun prodotto coinvolto',
+      DISCARDED: 'Prodotto scartato',
+      REWORKED: 'Prodotto rilavorato',
+      RELEASED_AFTER_CHECK: 'Prodotto liberato dopo verifica',
+      OTHER: 'Altro (descritto nelle note)',
+    },
     examples: [{ kind: 'TEMPERATURE', name: 'Temperatura frigorifero / cella' }],
   },
   limits: 'SinfonIA non genera piani HACCP e non propone limiti di legge.',
+  access: { canManage: true, seesAll: true },
 });
 
 afterEach(() => {

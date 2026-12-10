@@ -1,10 +1,16 @@
 import { ApiError, describeError } from './client';
 
-/** Fase 7C-1 (AGR-07): food safety and self-control (HACCP), the same for farms and crafts. */
+/**
+ * Fase 7C-1 (AGR-07): food safety and self-control (HACCP), the same for farms and crafts.
+ * Fase 7C-2: readings, non-conformities and the registers that leave SinfonIA.
+ */
 
 export type FoodPlanState = 'DRAFT' | 'APPROVED' | 'SUPERSEDED';
 export type FoodPointKind = 'TEMPERATURE' | 'CLEANING' | 'PEST' | 'RECEIPT' | 'OTHER';
 export type FoodPointFrequency = 'SHIFT' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'BATCH';
+export type FoodNcState = 'OPEN' | 'IN_PROGRESS' | 'CLOSED';
+export type FoodProductDecision =
+  'NONE_INVOLVED' | 'DISCARDED' | 'REWORKED' | 'RELEASED_AFTER_CHECK' | 'OTHER';
 
 export type FoodPlan = {
   id: string;
@@ -37,6 +43,10 @@ export type FoodPoint = {
   version: number;
   archivedAt: string | null;
   updatedAt: string;
+  lastReading: { measuredAt: string; conform: boolean; late: boolean } | null;
+  /** A reading is still awaited in the current period. */
+  due: boolean;
+  canRecord: boolean;
 };
 
 export type FoodEstablishment = {
@@ -55,6 +65,7 @@ export type FoodEstablishment = {
   plans: FoodPlan[];
   points: FoodPoint[];
   warnings: string[];
+  openNonConformities: number;
 };
 
 export type FoodSafetyOverview = {
@@ -65,9 +76,106 @@ export type FoodSafetyOverview = {
     kinds: Record<FoodPointKind, string>;
     frequencies: Record<FoodPointFrequency, string>;
     examples: ReadonlyArray<{ kind: FoodPointKind; name: string }>;
+    ncStates: Record<FoodNcState, string>;
+    productDecisions: Record<FoodProductDecision, string>;
   };
   limits: string;
+  access: { canManage: boolean; seesAll: boolean };
 };
+
+export type FoodReading = {
+  id: string;
+  establishmentId: string;
+  point: { id: string; code: string | null; name: string };
+  pointVersion: number;
+  measuredAt: string;
+  value: string | null;
+  minValue: string | null;
+  maxValue: string | null;
+  unit: string | null;
+  conform: boolean;
+  late: boolean;
+  notes: string | null;
+  by: string | null;
+  viaDelegation: boolean;
+  mine: boolean;
+  createdAt: string;
+  voided: { at: string; reason: string | null } | null;
+  nonConformity: { id: string; year: number; number: number; state: FoodNcState } | null;
+};
+
+export type FoodReadingResult = {
+  id: string;
+  conform: boolean;
+  late: boolean;
+  nonConformity: { id: string; year: number; number: number } | null;
+};
+
+export type FoodNonConformity = {
+  id: string;
+  year: number;
+  number: number;
+  establishmentId: string;
+  point: {
+    id: string;
+    code: string | null;
+    name: string;
+    correctiveAction: string | null;
+    ccp: boolean;
+  } | null;
+  reading: { id: string; measuredAt: string; voided: boolean } | null;
+  description: string;
+  state: FoodNcState;
+  actionTaken: string | null;
+  productDecision: FoodProductDecision | null;
+  productNotes: string | null;
+  openedAt: string;
+  closedAt: string | null;
+  viaDelegation: boolean;
+  events: Array<{
+    eventType: string;
+    state: FoodNcState;
+    note: string | null;
+    by: string | null;
+    viaDelegation: boolean;
+    createdAt: string;
+  }>;
+};
+
+export type FoodExport = {
+  id: string;
+  kind: 'readings' | 'nc';
+  fileName: string;
+  format: string;
+  sha256: string;
+  createdAt: string;
+  by: string | null;
+};
+
+export type FoodFileCheck = {
+  sha256: string;
+  match: { fileName: string; createdAt: string } | null;
+};
+
+export const FOOD_EXPORT_KIND_LABELS: Record<FoodExport['kind'], string> = {
+  readings: 'Registro delle rilevazioni',
+  nc: 'Registro delle non conformità',
+};
+
+/** «12/12/2026 08:30» in Rome. */
+export function dateTimeText(iso: string): string {
+  return new Date(iso).toLocaleString('it-IT', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'Europe/Rome',
+  });
+}
+
+/** The value of a reading with its unit, «conforme» or «non conforme» without limits. */
+export function readingText(r: Pick<FoodReading, 'value' | 'unit' | 'conform'>): string {
+  if (r.value !== null) return `${r.value.replace('.', ',')}${r.unit ? ` ${r.unit}` : ''}`;
+  return r.conform ? 'conforme' : 'non conforme';
+}
 
 export type FoodPointEvent = {
   version: number;
