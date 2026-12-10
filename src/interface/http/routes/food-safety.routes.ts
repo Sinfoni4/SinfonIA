@@ -12,6 +12,19 @@ import {
   resolveDelegatedAccess,
 } from '../../../core/delegation/delegation.service.js';
 import {
+  addLotInput,
+  addLotOutput,
+  createLot,
+  getLot,
+  listLots,
+  lotPartners,
+  moveLot,
+  traceLot,
+  traceSupplierLot,
+  updateLot,
+  voidLotMovement,
+} from '../../../core/food-safety/food-lots.service.js';
+import {
   closeNonConformity,
   createNonConformity,
   listNonConformities,
@@ -129,6 +142,7 @@ const ReadingBody = z
     value: limit,
     conform: z.boolean().nullable().optional(),
     notes: text(2000),
+    lotId: z.string().uuid().nullable().optional(),
   })
   .strict();
 
@@ -145,8 +159,63 @@ const NcBody = z
   .object({
     establishmentId: z.string().uuid(),
     pointId: z.string().uuid().nullable().optional(),
+    lotId: z.string().uuid().nullable().optional(),
     description: z.string().max(2000),
   })
+  .strict();
+
+// --- Fase 7C-3a: lots ------------------------------------------------------------------------------
+
+const lotUnit = z.enum(['KG', 'L', 'PIECES', 'PACKS']);
+const lotFields = {
+  code: z.string().max(60),
+  product: z.string().max(200),
+  producedOn: z.string().max(10),
+  quantity: z.union([z.string().max(20), z.number()]),
+  unit: lotUnit,
+  bestBefore: day,
+  bestBeforeKind: z.enum(['EXPIRY', 'TMC']).nullable().optional(),
+  notes: text(2000),
+};
+const LotBody = z.object({ establishmentId: z.string().uuid(), ...lotFields }).strict();
+const LotUpdateBody = z.object({ ...lotFields, reason: z.string().max(2000) }).strict();
+const LotQuery = z
+  .object({
+    establishmentId: z.string().uuid().optional(),
+    state: z.enum(['ACTIVE', 'BLOCKED', 'CLOSED']).optional(),
+    q: z.string().max(60).optional(),
+  })
+  .strict();
+const LotInputBody = z
+  .object({
+    kind: z.enum(['SUPPLIER', 'LOT']),
+    supplierName: text(200),
+    supplierVat: text(20),
+    supplierLot: text(60),
+    sourceLotId: z.string().uuid().nullable().optional(),
+    receivedOn: z.string().max(10),
+    quantity: z
+      .union([z.string().max(20), z.number()])
+      .nullable()
+      .optional(),
+    unit: lotUnit.nullable().optional(),
+    documentId: z.string().uuid().nullable().optional(),
+    notes: text(2000),
+  })
+  .strict();
+const LotOutputBody = z
+  .object({
+    kind: z.enum(['CUSTOMER', 'DIRECT_SALE']),
+    customerName: text(200),
+    customerVat: text(20),
+    shippedOn: z.string().max(10),
+    quantity: z.union([z.string().max(20), z.number()]),
+    documentId: z.string().uuid().nullable().optional(),
+    notes: text(2000),
+  })
+  .strict();
+const SupplierTraceQuery = z
+  .object({ supplierLot: z.string().max(60), supplierVat: z.string().max(20).optional() })
   .strict();
 
 const NcQuery = z
@@ -505,6 +574,115 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
         return sendError(reply, err);
       }
     });
+
+    // --- Fase 7C-3a: lots, what went in, where they went, traceability -------------------------
+
+    app.get(`${r.prefix}/lots`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'read');
+        return reply.send(ok(await listLots(db, actor, LotQuery.parse(req.query))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/lots`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        return reply.status(201).send(ok(await createLot(db, actor, LotBody.parse(req.body))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/lots/partners`, r.read, async (req, reply) => {
+      try {
+        return reply.send(ok(await lotPartners(db, await r.actor(req, 'read'))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/lots/supplier-trace`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'read');
+        return reply.send(
+          ok(await traceSupplierLot(db, actor, SupplierTraceQuery.parse(req.query))),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/lots/:id`, r.read, async (req, reply) => {
+      try {
+        return reply.send(ok(await getLot(db, await r.actor(req, 'read'), idOf(req))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.put(`${r.prefix}/lots/:id`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const body = LotUpdateBody.parse(req.body);
+        return reply.send(ok(await updateLot(db, actor, idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    for (const move of ['block', 'release', 'close'] as const) {
+      app.post(`${r.prefix}/lots/:id/${move}`, r.write, async (req, reply) => {
+        try {
+          const actor = await writer(r, req);
+          const body = ReasonBody.parse(req.body);
+          return reply.send(ok(await moveLot(db, actor, idOf(req), move, body.reason)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      });
+    }
+
+    app.get(`${r.prefix}/lots/:id/trace`, r.read, async (req, reply) => {
+      try {
+        return reply.send(ok(await traceLot(db, await r.actor(req, 'read'), idOf(req))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/lots/:id/inputs`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const body = LotInputBody.parse(req.body);
+        return reply.status(201).send(ok(await addLotInput(db, actor, idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/lots/:id/outputs`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const body = LotOutputBody.parse(req.body);
+        return reply.status(201).send(ok(await addLotOutput(db, actor, idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    for (const kind of ['input', 'output'] as const) {
+      app.post(`${r.prefix}/lot-${kind}s/:id/void`, r.write, async (req, reply) => {
+        try {
+          const actor = await writer(r, req);
+          const body = ReasonBody.parse(req.body);
+          return reply.send(ok(await voidLotMovement(db, actor, kind, idOf(req), body.reason)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      });
+    }
 
     // --- Fase 7C-2: the registers that leave SinfonIA (a delegation needs EXPORT) ----------------
 

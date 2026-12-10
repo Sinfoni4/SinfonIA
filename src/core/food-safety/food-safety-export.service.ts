@@ -156,6 +156,7 @@ async function asFile(
 const READING_HEADER = [
   'Data e ora',
   'Punto',
+  'Lotto',
   'Valore',
   'Limiti (dal piano)',
   'Esito',
@@ -171,6 +172,7 @@ function readingRow(r: ReadingView, withPoint: boolean): string[] {
   const row = [
     italianDateTime(r.measuredAt),
     pointName(r.point),
+    r.lot?.code ?? '',
     r.value !== null ? `${num(r.value)}${r.unit ? ` ${r.unit}` : ''}` : '',
     limits(r),
     r.conform ? 'conforme' : 'NON conforme',

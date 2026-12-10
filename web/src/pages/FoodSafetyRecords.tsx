@@ -22,6 +22,7 @@ import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
 
 import { useFoodScope } from './food-safety-scope';
+import { BlockLotPrompt, LotPicker } from './FoodLotsTab';
 
 /**
  * Fase 7C-2 (AGR-07): the readings of the control points, the non-conformities and the registers
@@ -66,9 +67,11 @@ const DUE_WORDS: Record<FoodPoint['frequency'], string> = {
 /** A reading of one point: the value (with limits) or conforme / non conforme. */
 export function ReadingForm({
   point,
+  establishmentId,
   onDone,
 }: {
   point: FoodPoint;
+  establishmentId: string;
   onDone: (result: FoodReadingResult) => void;
 }) {
   const { base } = useFoodScope();
@@ -78,6 +81,8 @@ export function ReadingForm({
   const [conform, setConform] = useState<'' | 'yes' | 'no'>('');
   const [at, setAt] = useState('');
   const [notes, setNotes] = useState('');
+  const [lotId, setLotId] = useState('');
+  const batch = point.frequency === 'BATCH';
   const save = useMutation({
     mutationFn: () =>
       api<FoodReadingResult>(`${base}/readings`, {
@@ -87,9 +92,11 @@ export function ReadingForm({
           measuredAt: at ? new Date(at).toISOString() : null,
           ...(hasLimits ? { value: value.trim() } : { conform: conform === 'yes' }),
           notes: orNull(notes),
+          ...(batch ? { lotId } : {}),
         },
       }),
     onSuccess: (result) => {
+      setLotId('');
       setValue('');
       setConform('');
       setAt('');
@@ -105,6 +112,15 @@ export function ReadingForm({
   return (
     <form onSubmit={submit} aria-label={`Rilevazione di ${pointName(point)}`}>
       <div className="actions">
+        {batch && (
+          <LotPicker
+            base={base}
+            establishmentId={establishmentId}
+            value={lotId}
+            onChange={setLotId}
+            id={`${id}-lot`}
+          />
+        )}
         {hasLimits ? (
           <label htmlFor={`${id}-value`}>
             Valore{point.unit ? ` (${point.unit})` : ''}
@@ -161,9 +177,10 @@ export function ReadingForm({
 
 function resultText(point: FoodPoint, r: FoodReadingResult): string {
   const late = r.late ? ' (registrata in ritardo)' : '';
+  const name = `${pointName(point)}${r.lot ? `, lotto ${r.lot.code}` : ''}`;
   return r.nonConformity
-    ? `${pointName(point)}: ${r.conform ? 'conforme' : 'fuori limite'}${late}. Aperta la non conformità ${r.nonConformity.number}/${r.nonConformity.year}, da valutare.`
-    : `${pointName(point)}: rilevazione registrata, conforme${late}.`;
+    ? `${name}: ${r.conform ? 'conforme' : 'fuori limite'}${late}. Aperta la non conformità ${r.nonConformity.number}/${r.nonConformity.year}, da valutare.`
+    : `${name}: rilevazione registrata, conforme${late}.`;
 }
 
 export function ReadingsTab({ est, data }: { est: FoodEstablishment; data: FoodSafetyOverview }) {
@@ -173,6 +190,7 @@ export function ReadingsTab({ est, data }: { est: FoodEstablishment; data: FoodS
   const [from, setFrom] = useState(shift(romeToday(), -29));
   const [to, setTo] = useState(romeToday());
   const [message, setMessage] = useState<{ text: string; warn: boolean } | null>(null);
+  const [toBlock, setToBlock] = useState<{ id: string; code: string } | null>(null);
   const [voiding, setVoiding] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const recordable = est.points
@@ -197,6 +215,7 @@ export function ReadingsTab({ est, data }: { est: FoodEstablishment; data: FoodS
   });
   const done = (point: FoodPoint) => (r: FoodReadingResult) => {
     setMessage({ text: resultText(point, r), warn: !r.conform });
+    setToBlock(r.proposeBlock && r.lot && canManage ? r.lot : null);
     void refresh();
   };
 
@@ -221,6 +240,7 @@ export function ReadingsTab({ est, data }: { est: FoodEstablishment; data: FoodS
           {message.text}
         </p>
       )}
+      {toBlock && <BlockLotPrompt lot={toBlock} onDone={() => setToBlock(null)} />}
 
       <h3>Da registrare</h3>
       {recordable.length === 0 && (
@@ -246,7 +266,7 @@ export function ReadingsTab({ est, data }: { est: FoodEstablishment; data: FoodS
                 })`
               : ' · nessuna rilevazione recente'}
           </p>
-          <ReadingForm point={p} onDone={done(p)} />
+          <ReadingForm point={p} establishmentId={est.id} onDone={done(p)} />
         </article>
       ))}
 
@@ -293,6 +313,12 @@ export function ReadingsTab({ est, data }: { est: FoodEstablishment; data: FoodS
                 </td>
                 <td>
                   {pointName(r.point)}
+                  {r.lot && (
+                    <>
+                      <br />
+                      <small>lotto {r.lot.code}</small>
+                    </>
+                  )}
                   {r.notes && (
                     <>
                       <br />
@@ -392,6 +418,7 @@ export function NonConformitiesTab({
   const [state, setState] = useState<'' | FoodNcState>('');
   const [opening, setOpening] = useState(false);
   const [pointId, setPointId] = useState('');
+  const [ncLotId, setNcLotId] = useState('');
   const [description, setDescription] = useState('');
   const [acting, setActing] = useState<{ id: string; mode: 'progress' | 'close' } | null>(null);
   const [note, setNote] = useState('');
@@ -417,11 +444,17 @@ export function NonConformitiesTab({
     mutationFn: () =>
       api(`${base}/non-conformities`, {
         method: 'POST',
-        body: { establishmentId: est.id, pointId: pointId || null, description },
+        body: {
+          establishmentId: est.id,
+          pointId: pointId || null,
+          lotId: ncLotId || null,
+          description,
+        },
       }),
     onSuccess: async () => {
       setOpening(false);
       setPointId('');
+      setNcLotId('');
       setDescription('');
       await refresh();
     },
@@ -495,6 +528,14 @@ export function NonConformitiesTab({
                 ))}
             </select>
           </label>
+          <LotPicker
+            base={base}
+            establishmentId={est.id}
+            value={ncLotId}
+            onChange={setNcLotId}
+            id="nc-lot"
+            optional
+          />
           <label>
             Cosa è successo
             <textarea
@@ -529,6 +570,9 @@ export function NonConformitiesTab({
               : `Aperta il ${dateTimeText(nc.openedAt)}`}
             {nc.point ? ` · ${pointName(nc.point)}${nc.point.ccp ? ' (CCP)' : ''}` : ''}
             {nc.reading?.voided ? ' · la rilevazione è stata annullata' : ''}
+            {nc.lot
+              ? ` · lotto ${nc.lot.code}${nc.lot.state === 'BLOCKED' ? ' (bloccato)' : nc.lot.state === 'CLOSED' ? ' (chiuso)' : ''}`
+              : ''}
           </p>
           {nc.state !== 'CLOSED' && nc.point?.correctiveAction && (
             <p className="notice" role="note">

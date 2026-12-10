@@ -18,6 +18,7 @@ import { italianDate } from '../api/land';
 import { useSession } from '../session/session';
 
 import { FoodScopeContext, useFoodScope, type FoodSafetyScope } from './food-safety-scope';
+import { LotsTab } from './FoodLotsTab';
 import { FoodExportsTab, NonConformitiesTab, ReadingsTab } from './FoodSafetyRecords';
 
 import type { Me } from '../api/client';
@@ -34,13 +35,14 @@ type Scope = FoodSafetyScope;
 const ScopeContext = FoodScopeContext;
 const useScope = useFoodScope;
 
-type Tab = 'establishments' | 'plan' | 'points' | 'readings' | 'nc' | 'exports';
+type Tab = 'establishments' | 'plan' | 'points' | 'readings' | 'nc' | 'lots' | 'exports';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'establishments', label: 'Stabilimenti' },
   { id: 'plan', label: 'Piano di autocontrollo' },
   { id: 'points', label: 'Punti di controllo' },
   { id: 'readings', label: 'Rilevazioni' },
   { id: 'nc', label: 'Non conformità' },
+  { id: 'lots', label: 'Lotti' },
   { id: 'exports', label: 'Registri ed export' },
 ];
 
@@ -135,6 +137,9 @@ export function FoodSafetyPage({ me }: { me: Me }) {
           {tab === 'points' && <PointsTab est={current} data={data} />}
           {tab === 'readings' && <ReadingsTab est={current} data={data} />}
           {tab === 'nc' && <NonConformitiesTab est={current} data={data} />}
+          {tab === 'lots' && (
+            <LotsTab est={current} seesAll={data.access.seesAll} archive={archive} />
+          )}
           {tab === 'exports' && <FoodExportsTab est={current} />}
         </>
       )}

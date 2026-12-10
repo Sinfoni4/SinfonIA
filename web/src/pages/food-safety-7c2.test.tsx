@@ -229,6 +229,7 @@ describe('HACCP: rilevazioni e non conformità (Fase 7C-2)', () => {
         ccp: true,
       },
       reading: { id: 'r-1', measuredAt: '2026-12-10T07:00:00Z', voided: false },
+      lot: null,
       description: 'Valore 7,2 °C fuori dai limiti (≤ 4 °C)',
       state: 'OPEN',
       actionTaken: null,

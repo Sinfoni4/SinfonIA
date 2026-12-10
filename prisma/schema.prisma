@@ -115,6 +115,10 @@ model Tenant {
   foodNonConformities    FoodNonConformity[]
   foodNcEvents           FoodNcEvent[]
   foodMissedReadings     FoodMissedReading[]
+  foodLots               FoodLot[]
+  foodLotEvents          FoodLotEvent[]
+  foodLotInputs          FoodLotInput[]
+  foodLotOutputs         FoodLotOutput[]
   wasteObligations       WasteObligation[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
@@ -1400,6 +1404,8 @@ model CompanyDocument {
   wasteScreeningDocs WasteScreening[]           @relation("WasteScreeningDocument")
   wasteFormDocs      WasteForm[]                @relation("WasteFormDocument")
   wasteFormReturns   WasteForm[]                @relation("WasteFormReturn")
+  foodLotInputDocs   FoodLotInput[]             @relation("FoodLotInputDocument")
+  foodLotOutputDocs  FoodLotOutput[]            @relation("FoodLotOutputDocument")
   wasteDeliveryDocs  WasteDelivery[]            @relation("WasteDeliveryDocument")
   foodSafetyPlans    FoodSafetyPlan[]           @relation("FoodSafetyPlanDocument")
 
@@ -3497,6 +3503,7 @@ model FoodEstablishment {
   points          FoodControlPoint[]
   readings        FoodReading[]
   nonConformities FoodNonConformity[]
+  lots            FoodLot[]
 
   @@index([orgId])
   @@map("food_establishment")
@@ -3658,10 +3665,13 @@ model FoodReading {
   voidedAt        DateTime? @map("voided_at")
   voidedBy        String?   @map("voided_by") @db.Uuid
   voidReason      String?   @map("void_reason")
+  /// Fase 7C-3a: the lot of a reading of a point checked «a ogni lotto».
+  lotId           String?   @map("lot_id") @db.Uuid
 
   tenant        Tenant             @relation(fields: [orgId], references: [id], onDelete: Cascade)
   establishment FoodEstablishment  @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
   point         FoodControlPoint   @relation(fields: [pointId], references: [id], onDelete: Cascade)
+  lot           FoodLot?           @relation(fields: [lotId], references: [id], onDelete: NoAction)
   nonConformity FoodNonConformity?
 
   @@index([orgId, establishmentId, measuredAt])
@@ -3690,11 +3700,14 @@ model FoodNonConformity {
   closedBy        String?              @map("closed_by") @db.Uuid
   actorOrgId      String?              @map("actor_org_id") @db.Uuid
   updatedAt       DateTime             @default(now()) @updatedAt @map("updated_at")
+  /// Fase 7C-3a: the lot concerned (from the reading, or chosen when opened by hand).
+  lotId           String?              @map("lot_id") @db.Uuid
 
   tenant        Tenant            @relation(fields: [orgId], references: [id], onDelete: Cascade)
   establishment FoodEstablishment @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
   point         FoodControlPoint? @relation(fields: [pointId], references: [id], onDelete: SetNull)
   reading       FoodReading?      @relation(fields: [readingId], references: [id], onDelete: SetNull)
+  lot           FoodLot?          @relation(fields: [lotId], references: [id], onDelete: NoAction)
   events        FoodNcEvent[]
 
   @@unique([orgId, year, number])
@@ -3737,4 +3750,152 @@ model FoodMissedReading {
   @@unique([pointId, period])
   @@index([orgId, createdAt])
   @@map("food_missed_reading")
+}
+
+/// Fase 7C-3a: the state of a lot. Blocked: it must not leave until a person releases it.
+enum FoodLotState {
+  ACTIVE
+  BLOCKED
+  CLOSED
+}
+
+enum FoodLotUnit {
+  KG
+  L
+  PIECES
+  PACKS
+}
+
+/// «Da consumarsi entro» (scadenza) or «da consumarsi preferibilmente entro» (TMC).
+enum FoodLotDateKind {
+  EXPIRY
+  TMC
+}
+
+enum FoodLotInputKind {
+  SUPPLIER
+  LOT
+}
+
+enum FoodLotOutputKind {
+  CUSTOMER
+  DIRECT_SALE
+}
+
+/// Fase 7C-3a: a lot produced in a plant. Its code is unique in the company; it is never deleted,
+/// only closed; every change is in its history (food_lot_event).
+model FoodLot {
+  id              String           @id @default(uuid()) @db.Uuid
+  orgId           String           @map("org_id") @db.Uuid
+  establishmentId String           @map("establishment_id") @db.Uuid
+  code            String
+  product         String
+  producedOn      DateTime         @map("produced_on") @db.Date
+  quantity        Decimal          @db.Decimal(12, 3)
+  unit            FoodLotUnit
+  bestBefore      DateTime?        @map("best_before") @db.Date
+  bestBeforeKind  FoodLotDateKind? @map("best_before_kind")
+  state           FoodLotState     @default(ACTIVE)
+  notes           String?
+  createdBy       String?          @map("created_by") @db.Uuid
+  actorOrgId      String?          @map("actor_org_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at")
+
+  tenant          Tenant              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  establishment   FoodEstablishment   @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  events          FoodLotEvent[]
+  inputs          FoodLotInput[]      @relation("FoodLotInputs")
+  usedIn          FoodLotInput[]      @relation("FoodLotSource")
+  outputs         FoodLotOutput[]
+  readings        FoodReading[]
+  nonConformities FoodNonConformity[]
+
+  @@unique([orgId, code])
+  @@index([orgId, establishmentId, producedOn])
+  @@map("food_lot")
+}
+
+/// Fase 7C-3a: a step of a lot (CREATED, UPDATED, BLOCKED, RELEASED, CLOSED); never changed.
+model FoodLotEvent {
+  id         String       @id @default(uuid()) @db.Uuid
+  orgId      String       @map("org_id") @db.Uuid
+  lotId      String       @map("lot_id") @db.Uuid
+  eventType  String       @map("event_type")
+  state      FoodLotState
+  snapshot   Json
+  reason     String?
+  userId     String?      @map("user_id") @db.Uuid
+  actorOrgId String?      @map("actor_org_id") @db.Uuid
+  createdAt  DateTime     @default(now()) @map("created_at")
+
+  tenant Tenant  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  lot    FoodLot @relation(fields: [lotId], references: [id], onDelete: Cascade)
+
+  @@index([lotId, createdAt])
+  @@map("food_lot_event")
+}
+
+/// Fase 7C-3a: what went into a lot: a raw material from a supplier (name and VAT as written, until
+/// Odoo) or another lot of the company. Never changed: voided once with a reason.
+model FoodLotInput {
+  id           String           @id @default(uuid()) @db.Uuid
+  orgId        String           @map("org_id") @db.Uuid
+  lotId        String           @map("lot_id") @db.Uuid
+  kind         FoodLotInputKind
+  supplierName String?          @map("supplier_name")
+  supplierVat  String?          @map("supplier_vat")
+  /// The lot written by the supplier on the goods or the transport document.
+  supplierLot  String?          @map("supplier_lot")
+  sourceLotId  String?          @map("source_lot_id") @db.Uuid
+  receivedOn   DateTime         @map("received_on") @db.Date
+  quantity     Decimal?         @db.Decimal(12, 3)
+  unit         FoodLotUnit?
+  documentId   String?          @map("document_id") @db.Uuid
+  notes        String?
+  createdBy    String?          @map("created_by") @db.Uuid
+  actorOrgId   String?          @map("actor_org_id") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at")
+  voidedAt     DateTime?        @map("voided_at")
+  voidedBy     String?          @map("voided_by") @db.Uuid
+  voidReason   String?          @map("void_reason")
+
+  tenant    Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  lot       FoodLot          @relation("FoodLotInputs", fields: [lotId], references: [id], onDelete: Cascade)
+  sourceLot FoodLot?         @relation("FoodLotSource", fields: [sourceLotId], references: [id], onDelete: NoAction)
+  document  CompanyDocument? @relation("FoodLotInputDocument", fields: [documentId], references: [id], onDelete: NoAction)
+
+  @@index([lotId])
+  @@index([orgId, supplierLot])
+  @@index([sourceLotId])
+  @@map("food_lot_input")
+}
+
+/// Fase 7C-3a: where a lot went: a customer (name and VAT as written) or the direct sale to
+/// consumers, as one aggregate. Never changed: voided once with a reason.
+model FoodLotOutput {
+  id           String            @id @default(uuid()) @db.Uuid
+  orgId        String            @map("org_id") @db.Uuid
+  lotId        String            @map("lot_id") @db.Uuid
+  kind         FoodLotOutputKind
+  customerName String?           @map("customer_name")
+  customerVat  String?           @map("customer_vat")
+  shippedOn    DateTime          @map("shipped_on") @db.Date
+  quantity     Decimal           @db.Decimal(12, 3)
+  documentId   String?           @map("document_id") @db.Uuid
+  notes        String?
+  createdBy    String?           @map("created_by") @db.Uuid
+  actorOrgId   String?           @map("actor_org_id") @db.Uuid
+  createdAt    DateTime          @default(now()) @map("created_at")
+  voidedAt     DateTime?         @map("voided_at")
+  voidedBy     String?           @map("voided_by") @db.Uuid
+  voidReason   String?           @map("void_reason")
+
+  tenant   Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  lot      FoodLot          @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  document CompanyDocument? @relation("FoodLotOutputDocument", fields: [documentId], references: [id], onDelete: NoAction)
+
+  @@index([lotId])
+  @@index([orgId, customerVat])
+  @@map("food_lot_output")
 }

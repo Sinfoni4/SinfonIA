@@ -120,6 +120,11 @@ export function roleStatements(
     `REVOKE DELETE ON public.food_reading FROM ${ident(app)}`,
     `REVOKE DELETE ON public.food_non_conformity FROM ${ident(app)}`,
     `REVOKE UPDATE, DELETE ON public.food_nc_event FROM ${ident(app)}`,
+    // Fase 7C-3a: lots are closed, their movements voided; the history of a lot never changes.
+    `REVOKE DELETE ON public.food_lot FROM ${ident(app)}`,
+    `REVOKE DELETE ON public.food_lot_input FROM ${ident(app)}`,
+    `REVOKE DELETE ON public.food_lot_output FROM ${ident(app)}`,
+    `REVOKE UPDATE, DELETE ON public.food_lot_event FROM ${ident(app)}`,
     // Migration history is for the owner only.
     `REVOKE ALL ON public._prisma_migrations FROM ${ident(app)}`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public
