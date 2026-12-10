@@ -249,6 +249,7 @@ describe('HACCP: lotti e tracciabilità (Fase 7C-3a)', () => {
             product: 'Pane (dato di prova)',
             state: 'ACTIVE',
             producedOn: '2026-12-10',
+            unit: 'KG',
           },
           from: [],
           to: [
@@ -258,6 +259,30 @@ describe('HACCP: lotti e tracciabilità (Fase 7C-3a)', () => {
               customerVat: '09876543210',
               shippedOn: '2026-12-10',
               quantity: '50',
+            },
+            {
+              kind: 'LOT',
+              quantity: '20',
+              node: {
+                lot: {
+                  id: 'l-2',
+                  code: 'B-002',
+                  product: 'Bruschette (dato di prova)',
+                  state: 'ACTIVE',
+                  producedOn: '2026-12-10',
+                  unit: 'PACKS',
+                },
+                from: [],
+                to: [
+                  {
+                    kind: 'DIRECT_SALE',
+                    customerName: null,
+                    customerVat: null,
+                    shippedOn: '2026-12-10',
+                    quantity: '12',
+                  },
+                ],
+              },
             },
           ],
         }),
@@ -282,7 +307,9 @@ describe('HACCP: lotti e tracciabilità (Fase 7C-3a)', () => {
     expect(screen.getByText('Nessun ingresso registrato: da dove viene?')).toBeTruthy();
     expect(screen.getByText(/Bottega \(dato di prova\) \(P.IVA\/CF 09876543210\)/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Un passo indietro, un passo avanti' }));
-    await screen.findByText('Dove è andato');
+    // Every level of the chain with the unit of its own lot.
+    await screen.findByText(/Entrato nel lotto, 20 kg/);
+    expect(screen.getByText(/Vendita diretta · il 10\/12\/2026 · 12 confezioni/)).toBeTruthy();
   });
 
   it('asks the lot of a point checked at every batch and proposes blocking it', async () => {

@@ -382,6 +382,9 @@ describe.runIf(Boolean(DATABASE_URL))('food lots and traceability (Fase 7C-3a)',
     ]);
     const into = trace.to.find((t) => t.kind === 'LOT');
     expect(into && 'node' in into ? into.node.lot.code : null).toBe(`P-${run}`);
+    // Each level carries the unit of its own lot.
+    expect(trace.lot.unit).toBe('KG');
+    expect(into && 'node' in into ? into.node.lot.unit : null).toBe('KG');
     const customers = into && 'node' in into ? into.node.to : [];
     expect(customers).toEqual([
       expect.objectContaining({ kind: 'CUSTOMER', customerName: 'Bottega (dato di prova)' }),
