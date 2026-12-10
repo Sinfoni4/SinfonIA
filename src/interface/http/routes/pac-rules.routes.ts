@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { syncAllChecklists } from '../../../core/pac/pac-checklist.service.js';
-import { PAC_FACTS, PAC_OPS_BY_TYPE } from '../../../core/pac/pac-rule-engine.js';
+import { PAC_OPS_BY_TYPE } from '../../../core/pac/pac-rule-engine.js';
 import {
   archiveCase,
   CaseInput,
@@ -9,11 +9,15 @@ import {
   createCase,
   createRule,
   deleteDraft,
+  DOMAIN_SCOPES,
+  domainFacts,
   getRule,
   listCases,
   listRules,
   newVersion,
+  PAC_RULE_SCOPE_LABELS,
   PAC_RULE_STATES,
+  RULE_DOMAINS,
   RuleContentInput,
   simulateVersion,
   updateCase,
@@ -24,7 +28,7 @@ import { requirePlatform } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
 
-import type { PacRuleState, PrismaClient } from '@prisma/client';
+import type { PacRuleState, PrismaClient, RuleDomain } from '@prisma/client';
 import type { FastifyPluginCallback, FastifyReply } from 'fastify';
 
 /**
@@ -48,7 +52,11 @@ const StateBody = z
   })
   .strict();
 const SimulationQuery = z.object({ onDate: z.string().max(10).optional() });
-const CasesQuery = z.object({ archived: z.enum(['true', 'false']).optional() });
+/** Fase 7B-1: the rules of the CAP (default) or those on waste. */
+const DomainQuery = z.object({
+  domain: z.enum(RULE_DOMAINS as [RuleDomain, ...RuleDomain[]]).default('PAC'),
+});
+const CasesQuery = DomainQuery.extend({ archived: z.enum(['true', 'false']).optional() });
 
 function sendError(reply: FastifyReply, err: unknown) {
   const mapped = mapErrorToHttp(err);
@@ -66,7 +74,18 @@ export const platformPacRuleRoutes: FastifyPluginCallback<PacRuleRoutesDeps> = (
   app.get('/platform/pac-rules/facts', platform, async (req, reply) => {
     try {
       requirePlatform(req);
-      return reply.send(ok({ facts: PAC_FACTS, ops: PAC_OPS_BY_TYPE, regions: ITALIAN_REGIONS }));
+      const { domain } = DomainQuery.parse(req.query);
+      return reply.send(
+        ok({
+          facts: domainFacts(domain),
+          ops: PAC_OPS_BY_TYPE,
+          regions: ITALIAN_REGIONS,
+          scopes: DOMAIN_SCOPES[domain].map((value) => ({
+            value,
+            label: PAC_RULE_SCOPE_LABELS[value],
+          })),
+        }),
+      );
     } catch (err: unknown) {
       return sendError(reply, err);
     }
@@ -75,7 +94,8 @@ export const platformPacRuleRoutes: FastifyPluginCallback<PacRuleRoutesDeps> = (
   app.get('/platform/pac-rules', platform, async (req, reply) => {
     try {
       requirePlatform(req);
-      return reply.send(ok(await listRules(db)));
+      const { domain } = DomainQuery.parse(req.query);
+      return reply.send(ok(await listRules(db, domain)));
     } catch (err: unknown) {
       return sendError(reply, err);
     }
@@ -85,7 +105,8 @@ export const platformPacRuleRoutes: FastifyPluginCallback<PacRuleRoutesDeps> = (
     try {
       const { userId } = requirePlatform(req);
       const body = RuleBody.parse(req.body);
-      return reply.status(201).send(ok(await createRule(db, { userId }, body)));
+      const { domain } = DomainQuery.parse(req.query);
+      return reply.status(201).send(ok(await createRule(db, { userId }, body, domain)));
     } catch (err: unknown) {
       return sendError(reply, err);
     }
@@ -169,8 +190,8 @@ export const platformPacRuleRoutes: FastifyPluginCallback<PacRuleRoutesDeps> = (
   app.get('/platform/pac-rule-cases', platform, async (req, reply) => {
     try {
       requirePlatform(req);
-      const { archived } = CasesQuery.parse(req.query);
-      return reply.send(ok(await listCases(db, archived === 'true')));
+      const { archived, domain } = CasesQuery.parse(req.query);
+      return reply.send(ok(await listCases(db, archived === 'true', domain)));
     } catch (err: unknown) {
       return sendError(reply, err);
     }
@@ -180,7 +201,8 @@ export const platformPacRuleRoutes: FastifyPluginCallback<PacRuleRoutesDeps> = (
     try {
       const { userId } = requirePlatform(req);
       const body = CaseInput.parse(req.body);
-      return reply.status(201).send(ok(await createCase(db, { userId }, body)));
+      const { domain } = DomainQuery.parse(req.query);
+      return reply.status(201).send(ok(await createCase(db, { userId }, body, domain)));
     } catch (err: unknown) {
       return sendError(reply, err);
     }

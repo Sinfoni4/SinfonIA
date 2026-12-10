@@ -24,6 +24,7 @@ import {
   Wheat,
   Megaphone,
   Network,
+  Recycle,
   Settings,
   ShieldCheck,
   SquareKanban,
@@ -111,6 +112,8 @@ function sections(me: Me): NavGroup[] {
             <Wheat aria-hidden />
           ) : f.id === 'grants' ? (
             <Landmark aria-hidden />
+          ) : f.id === 'waste_records' ? (
+            <Recycle aria-hidden />
           ) : (
             <Layers aria-hidden />
           ),

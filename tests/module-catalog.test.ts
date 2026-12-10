@@ -104,9 +104,9 @@ describe('catalog of the agricultural modules', () => {
       { id: 'crops', label: AGRI_PROFILE.activities.find((a) => a.id === 'crops')!.label },
     ]);
     expect(byCode.get('AGR-10')).toMatchObject({ on: true, suggested: false });
-    // Waste records are still only for the crafts: listed, never «on» for a farm.
-    expect(byCode.get('AGR-09')).toMatchObject({ on: false, suggested: true, becauseOf: [] });
-    expect(byCode.get('AGR-09')?.features[0]).toMatchObject({ inSector: false, on: false });
+    // Fase 7B-1: waste and RENTRI are shared by farms and crafts, so a farm can turn them on.
+    expect(byCode.get('AGR-09')).toMatchObject({ on: true, suggested: true, becauseOf: [] });
+    expect(byCode.get('AGR-09')?.features[0]).toMatchObject({ inSector: true, on: true });
     expect(view.extraFeatures.map((f) => f.id)).toEqual(['farm_fuel']);
     // Not a company or cooperative, or not agriculture: no catalog.
     const base = { enabledFeatures: [], miniAppFeatures: [] };

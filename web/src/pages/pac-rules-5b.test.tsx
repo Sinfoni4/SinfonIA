@@ -311,3 +311,43 @@ describe('CAP rules in the console (Fase 5B)', () => {
     );
   });
 });
+
+describe('rules on waste in the same console (Fase 7B-1)', () => {
+  it('asks for the rules on waste and hides what belongs to a CAP campaign', async () => {
+    api({
+      'GET /platform/pac-rules/facts': () =>
+        ok({
+          ...FACTS,
+          facts: [
+            {
+              id: 'waste.hazardous',
+              label: 'Produce rifiuti pericolosi',
+              group: 'Rifiuti',
+              type: 'boolean',
+            },
+          ],
+          scopes: [
+            { value: 'WASTE_REGISTRATION', label: 'Iscrizione al RENTRI' },
+            { value: 'WASTE_FIR', label: 'Formulario (FIR)' },
+          ],
+        }),
+    });
+    openAt(`/piattaforma/regole-rifiuti/${RULE}`);
+    expect(await screen.findByRole('link', { name: '← Tutte le regole' })).toHaveProperty(
+      'pathname',
+      '/app/piattaforma/regole-rifiuti',
+    );
+    const scope = await screen.findByLabelText<HTMLSelectElement>('Ambito');
+    await waitFor(() =>
+      expect([...scope.options].map((o) => o.textContent)).toEqual([
+        'Iscrizione al RENTRI',
+        'Formulario (FIR)',
+      ]),
+    );
+    expect(screen.queryByLabelText('Dalla campagna (facoltativo)')).toBeNull();
+    expect(screen.queryByLabelText(/Interventi del catalogo/)).toBeNull();
+    expect(screen.queryByText('Scadenza (facoltativa)')).toBeNull();
+    const urls = vi.mocked(fetch).mock.calls.map((c) => c[0] as string);
+    expect(urls.some((u) => u.endsWith('/platform/pac-rules/facts?domain=WASTE'))).toBe(true);
+  });
+});

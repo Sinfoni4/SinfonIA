@@ -222,7 +222,13 @@ export type PacRuleScope =
   | 'ECOSCHEME'
   | 'RURAL_COMMITMENT'
   | 'APPLICATION'
-  | 'OTHER_OBLIGATION';
+  | 'OTHER_OBLIGATION'
+  // Fase 7B-1: the rules on waste (same console).
+  | 'WASTE_REGISTRATION'
+  | 'WASTE_REGISTER'
+  | 'WASTE_FIR'
+  | 'WASTE_MUD'
+  | 'WASTE_OTHER';
 
 export const PAC_RULE_SCOPE_LABELS: Record<PacRuleScope, string> = {
   CONDITIONALITY: 'Condizionalità (CGO e BCAA)',
@@ -231,8 +237,16 @@ export const PAC_RULE_SCOPE_LABELS: Record<PacRuleScope, string> = {
   RURAL_COMMITMENT: 'Impegno di sviluppo rurale',
   APPLICATION: 'Adempimento della domanda',
   OTHER_OBLIGATION: 'Altro obbligo (non PAC)',
+  WASTE_REGISTRATION: 'Iscrizione al RENTRI',
+  WASTE_REGISTER: 'Registro di carico e scarico',
+  WASTE_FIR: 'Formulario (FIR)',
+  WASTE_MUD: 'Dichiarazione MUD',
+  WASTE_OTHER: 'Altro obbligo sui rifiuti',
 };
-export const PAC_RULE_SCOPES = Object.keys(PAC_RULE_SCOPE_LABELS) as PacRuleScope[];
+/** The scopes of the rules of the CAP (those on waste are another list). */
+export const PAC_RULE_SCOPES = (Object.keys(PAC_RULE_SCOPE_LABELS) as PacRuleScope[]).filter(
+  (s) => !s.startsWith('WASTE_'),
+);
 
 export type PacQuestionType = 'boolean' | 'number' | 'choice';
 export type PacAnswer = boolean | number | string;

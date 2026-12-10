@@ -614,8 +614,8 @@ describe.runIf(Boolean(DATABASE_URL))('sector registers', () => {
         'practice.read',
       ]),
     );
-    // Functions of the crafts sector only.
-    for (const hidden of ['business_startup.read', 'waste_records.manage']) {
+    // Functions of the crafts sector only (waste is shared since Fase 7B-1).
+    for (const hidden of ['business_startup.read', 'business_startup.manage']) {
       expect(operator).not.toContain(hidden);
     }
   });

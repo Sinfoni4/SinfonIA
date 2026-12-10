@@ -61,6 +61,7 @@ import { PracticeModuleError } from '../../../core/practice/practice-module.js';
 import { SectorRecordError } from '../../../core/sector/sector-records.service.js';
 import { UsageQuotaError } from '../../../core/usage/usage-quotas.js';
 import { UsageReversalError } from '../../../core/usage/usage.service.js';
+import { WasteError } from '../../../core/waste/waste.service.js';
 import { NotFoundError, UnauthorizedTenantAccessError } from '../../../data/errors/errors.js';
 import { AuthError } from '../auth/auth.errors.js';
 
@@ -111,6 +112,7 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
     err instanceof PacError ||
     err instanceof PacRuleError ||
     err instanceof CallError ||
+    err instanceof WasteError ||
     err instanceof ProductError ||
     err instanceof AreaError ||
     err instanceof DelegationError ||

@@ -271,7 +271,8 @@ export async function syncCampaignChecklist(
     const data = await campaignRuleData(tx, orgId, campaignId);
     const companyData = await companyFacts(tx, orgId, data);
     const published: Published[] = await tx.pacRuleVersion.findMany({
-      where: { state: 'PUBLISHED' },
+      // Fase 7B-1: the rules on waste are not part of the CAP.
+      where: { state: 'PUBLISHED', rule: { domain: 'PAC' } },
       include: { rule: { select: { code: true } } },
     });
     const byRule = new Map(existing.map((i) => [i.ruleId, i]));

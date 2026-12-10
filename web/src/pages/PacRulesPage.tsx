@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
 import { italianDate } from '../api/land';
@@ -33,6 +33,7 @@ import {
   type PacRuleCertainty,
   type RuleCase,
   type RuleDetail,
+  type RuleDomain,
   type RuleException,
   type RuleSource,
   type RuleSummary,
@@ -55,11 +56,28 @@ function Problem({ error }: { error: unknown }) {
   );
 }
 
+/** Fase 7B-1: the same console keeps the rules of the CAP and those on waste. */
+const DOMAINS: Record<RuleDomain, { base: string; query: string; title: string }> = {
+  PAC: { base: '/piattaforma/regole-pac', query: '', title: 'Regole PAC' },
+  WASTE: {
+    base: '/piattaforma/regole-rifiuti',
+    query: '?domain=WASTE',
+    title: 'Regole sui rifiuti',
+  },
+};
+const DomainContext = createContext<RuleDomain>('PAC');
+
+function useDomain() {
+  const domain = useContext(DomainContext);
+  return { domain, ...DOMAINS[domain] };
+}
+
 function useFacts() {
   const { api } = useSession();
+  const { domain, query } = useDomain();
   return useQuery({
-    queryKey: ['pac-rules', 'facts'],
-    queryFn: () => api<FactCatalog>('/platform/pac-rules/facts'),
+    queryKey: ['pac-rules', 'facts', domain],
+    queryFn: () => api<FactCatalog>(`/platform/pac-rules/facts${query}`),
     staleTime: Infinity,
   });
 }
@@ -74,29 +92,44 @@ function stateBadge(state: RuleVersion['state']) {
 
 // --- the list -----------------------------------------------------------------------------------
 
-export function PacRulesPage() {
+export function PacRulesPage({ domain = 'PAC' }: { domain?: RuleDomain }) {
+  return (
+    <DomainContext.Provider value={domain}>
+      <RulesList />
+    </DomainContext.Provider>
+  );
+}
+
+function RulesList() {
   const { api } = useSession();
   const navigate = useNavigate();
+  const { domain, base, query, title: pageTitle } = useDomain();
   const [code, setCode] = useState('');
   const [title, setTitle] = useState('');
   const rules = useQuery({
-    queryKey: ['pac-rules', 'list'],
-    queryFn: () => api<RuleSummary[]>('/platform/pac-rules'),
+    queryKey: ['pac-rules', 'list', domain],
+    queryFn: () => api<RuleSummary[]>(`/platform/pac-rules${query}`),
   });
   const create = useMutation({
     mutationFn: () =>
-      api<{ id: string }>('/platform/pac-rules', { method: 'POST', body: { code, title } }),
-    onSuccess: (r) => navigate(`/piattaforma/regole-pac/${r.id}`),
+      api<{ id: string }>(`/platform/pac-rules${query}`, {
+        method: 'POST',
+        body: { code, title },
+      }),
+    onSuccess: (r) => navigate(`${base}/${r.id}`),
   });
   const rows = rules.data ?? [];
   return (
     <>
-      <h1>Regole PAC</h1>
+      <h1>{pageTitle}</h1>
       <p className="muted">
         Ogni regola ha fonte, validità, territorio, condizioni ed evidenze richieste. Una versione
         si scrive in bozza, si invia in revisione e la pubblica un’altra persona, dopo averla
         provata sui casi campione. Nessuna regola nasce dall’IA; se un dato manca l’esito è «da
-        verificare», mai «non applicabile». Le aziende non vedono ancora le regole.
+        verificare», mai «non applicabile».
+        {domain === 'WASTE'
+          ? ' Le regole pubblicate fanno la verifica guidata delle sedi delle aziende: un suggerimento che una persona conferma, mai un’iscrizione automatica.'
+          : ''}
       </p>
       {rules.isError && <Problem error={rules.error} />}
       {rules.isSuccess && rows.length === 0 && <p className="muted">Nessuna regola ancora.</p>}
@@ -104,7 +137,7 @@ export function PacRulesPage() {
         {rows.map((r) => (
           <li key={r.id} className="card">
             <p>
-              <Link to={`/piattaforma/regole-pac/${r.id}`}>
+              <Link to={`${base}/${r.id}`}>
                 <strong>{r.code}</strong> · {r.title}
               </Link>{' '}
               {stateBadge(r.latest.state)}
@@ -154,8 +187,17 @@ export function PacRulesPage() {
 
 // --- one rule -----------------------------------------------------------------------------------
 
-export function PacRulePage() {
+export function PacRulePage({ domain = 'PAC' }: { domain?: RuleDomain }) {
+  return (
+    <DomainContext.Provider value={domain}>
+      <RuleDetailPage />
+    </DomainContext.Provider>
+  );
+}
+
+function RuleDetailPage() {
   const { id = '' } = useParams();
+  const { base } = useDomain();
   const { api } = useSession();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -184,7 +226,7 @@ export function PacRulePage() {
     onSuccess: async (r) => {
       setSelected(null);
       await refresh();
-      if (r.ruleDeleted) void navigate('/piattaforma/regole-pac');
+      if (r.ruleDeleted) void navigate(base);
     },
   });
   if (rule.isError) return <Problem error={rule.error} />;
@@ -195,7 +237,7 @@ export function PacRulePage() {
   return (
     <>
       <p>
-        <Link to="/piattaforma/regole-pac">← Tutte le regole</Link>
+        <Link to={base}>← Tutte le regole</Link>
       </p>
       <h1>
         {r.code} · {version.title}
@@ -280,6 +322,8 @@ function yearsOf(v: { fromYear: number | null; toYear: number | null }): string 
 
 function VersionView({ version: v }: { version: RuleVersion }) {
   const facts = useFacts();
+  const { domain } = useDomain();
+  const pac = domain === 'PAC';
   return (
     <section className="card" aria-labelledby="pac-rule-content">
       <h2 id="pac-rule-content">
@@ -316,12 +360,20 @@ function VersionView({ version: v }: { version: RuleVersion }) {
           {v.validFrom ? `dal ${italianDate(v.validFrom)}` : 'da sempre'}
           {v.validTo ? ` al ${italianDate(v.validTo)}` : ''}
         </dd>
-        <dt>Campagne</dt>
-        <dd>{yearsOf(v)}</dd>
+        {pac && (
+          <>
+            <dt>Campagne</dt>
+            <dd>{yearsOf(v)}</dd>
+          </>
+        )}
         <dt>Territorio</dt>
         <dd>{v.territory.length ? regionNames(facts.data, v.territory) : 'tutta Italia'}</dd>
-        <dt>Interventi</dt>
-        <dd>{v.interventionCodes.length ? v.interventionCodes.join(', ') : 'qualsiasi'}</dd>
+        {pac && (
+          <>
+            <dt>Interventi</dt>
+            <dd>{v.interventionCodes.length ? v.interventionCodes.join(', ') : 'qualsiasi'}</dd>
+          </>
+        )}
         <dt>Condizioni</dt>
         <dd>{v.conditionsText ?? 'nessuna: vale sempre'}</dd>
         <dt>Eccezioni</dt>
@@ -357,14 +409,18 @@ function VersionView({ version: v }: { version: RuleVersion }) {
                 .join(' · ')
             : 'nessuna'}
         </dd>
-        <dt>Scadenza</dt>
-        <dd>{v.deadline ? v.deadline.text : 'nessuna'}</dd>
-        <dt>Verifica periodica</dt>
-        <dd>
-          {v.reviewEveryMonths
-            ? `ogni ${v.reviewEveryMonths} ${v.reviewEveryMonths === 1 ? 'mese' : 'mesi'}, mentre la regola si applica`
-            : 'nessuna'}
-        </dd>
+        {pac && (
+          <>
+            <dt>Scadenza</dt>
+            <dd>{v.deadline ? v.deadline.text : 'nessuna'}</dd>
+            <dt>Verifica periodica</dt>
+            <dd>
+              {v.reviewEveryMonths
+                ? `ogni ${v.reviewEveryMonths} ${v.reviewEveryMonths === 1 ? 'mese' : 'mesi'}, mentre la regola si applica`
+                : 'nessuna'}
+            </dd>
+          </>
+        )}
         <dt>Certezza</dt>
         <dd>
           {PAC_CERTAINTY_LABELS[v.certainty]}
@@ -506,6 +562,8 @@ function freeQuestionId(drafts: QuestionDraft[]): string | null {
 function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: () => unknown }) {
   const { api } = useSession();
   const facts = useFacts();
+  const { domain } = useDomain();
+  const pac = domain === 'PAC';
   const [d, setD] = useState<Draft>(() => draftOf(version));
   const [saved, setSaved] = useState(false);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
@@ -603,9 +661,15 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
         value={d.scope}
         onChange={(e) => set('scope', e.target.value as PacRuleScope)}
       >
-        {PAC_RULE_SCOPES.map((s) => (
-          <option key={s} value={s}>
-            {PAC_RULE_SCOPE_LABELS[s]}
+        {(
+          facts.data?.scopes ??
+          PAC_RULE_SCOPES.map((value) => ({
+            value,
+            label: PAC_RULE_SCOPE_LABELS[value],
+          }))
+        ).map((s) => (
+          <option key={s.value} value={s.value}>
+            {s.label}
           </option>
         ))}
       </select>
@@ -701,22 +765,26 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
         value={d.validTo}
         onChange={(e) => set('validTo', e.target.value)}
       />
-      <label htmlFor="pr-fy">Dalla campagna (facoltativo)</label>
-      <input
-        id="pr-fy"
-        inputMode="numeric"
-        maxLength={4}
-        value={d.fromYear}
-        onChange={(e) => set('fromYear', e.target.value)}
-      />
-      <label htmlFor="pr-ty">Alla campagna (facoltativo)</label>
-      <input
-        id="pr-ty"
-        inputMode="numeric"
-        maxLength={4}
-        value={d.toYear}
-        onChange={(e) => set('toYear', e.target.value)}
-      />
+      {pac && (
+        <>
+          <label htmlFor="pr-fy">Dalla campagna (facoltativo)</label>
+          <input
+            id="pr-fy"
+            inputMode="numeric"
+            maxLength={4}
+            value={d.fromYear}
+            onChange={(e) => set('fromYear', e.target.value)}
+          />
+          <label htmlFor="pr-ty">Alla campagna (facoltativo)</label>
+          <input
+            id="pr-ty"
+            inputMode="numeric"
+            maxLength={4}
+            value={d.toYear}
+            onChange={(e) => set('toYear', e.target.value)}
+          />
+        </>
+      )}
       <fieldset>
         <legend>Territorio (nessuna regione scelta: tutta Italia)</legend>
         {catalog?.regions.map((r) => (
@@ -737,14 +805,18 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
           </label>
         ))}
       </fieldset>
-      <label htmlFor="pr-codes">
-        Interventi del catalogo (codici separati da virgola; vuoto: qualsiasi)
-      </label>
-      <input
-        id="pr-codes"
-        value={d.interventionCodes}
-        onChange={(e) => set('interventionCodes', e.target.value.toUpperCase())}
-      />
+      {pac && (
+        <>
+          <label htmlFor="pr-codes">
+            Interventi del catalogo (codici separati da virgola; vuoto: qualsiasi)
+          </label>
+          <input
+            id="pr-codes"
+            value={d.interventionCodes}
+            onChange={(e) => set('interventionCodes', e.target.value.toUpperCase())}
+          />
+        </>
+      )}
       <fieldset>
         <legend>Domande all’azienda (facoltative, al massimo 10)</legend>
         <p className="muted">
@@ -970,7 +1042,7 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
         value={d.evidence}
         onChange={(e) => set('evidence', e.target.value)}
       />
-      {evidenceLines.length > 0 && (
+      {pac && evidenceLines.length > 0 && (
         <fieldset>
           <legend>
             Evidenze critiche (senza un documento verificato la campagna non è «pronta»)
@@ -994,73 +1066,77 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
           ))}
         </fieldset>
       )}
-      <fieldset>
-        <legend>Scadenza (facoltativa)</legend>
-        <p className="muted">
-          Un giorno dell’anno, non una data fissa: vale per ogni campagna della regola. Una proroga
-          è una nuova versione.
-        </p>
-        <label htmlFor="pr-deadline-label">Nome della scadenza</label>
-        <input
-          id="pr-deadline-label"
-          maxLength={200}
-          placeholder="es. Presentazione della domanda unica"
-          value={d.deadlineLabel}
-          onChange={(e) => set('deadlineLabel', e.target.value)}
-        />
-        {d.deadlineLabel.trim() && (
-          <>
-            <label htmlFor="pr-deadline-day">Giorno</label>
+      {pac && (
+        <>
+          <fieldset>
+            <legend>Scadenza (facoltativa)</legend>
+            <p className="muted">
+              Un giorno dell’anno, non una data fissa: vale per ogni campagna della regola. Una
+              proroga è una nuova versione.
+            </p>
+            <label htmlFor="pr-deadline-label">Nome della scadenza</label>
             <input
-              id="pr-deadline-day"
-              inputMode="numeric"
-              maxLength={2}
-              value={d.deadlineDay}
-              onChange={(e) => set('deadlineDay', e.target.value)}
+              id="pr-deadline-label"
+              maxLength={200}
+              placeholder="es. Presentazione della domanda unica"
+              value={d.deadlineLabel}
+              onChange={(e) => set('deadlineLabel', e.target.value)}
             />
-            <label htmlFor="pr-deadline-month">Mese</label>
-            <select
-              id="pr-deadline-month"
-              value={d.deadlineMonth}
-              onChange={(e) => set('deadlineMonth', e.target.value)}
-            >
-              <option value="">Scegli…</option>
-              {MONTHS.map((m, i) => (
-                <option key={m} value={String(i + 1)}>
-                  {m}
-                </option>
-              ))}
-            </select>
-            <label htmlFor="pr-deadline-shift">Anno</label>
-            <select
-              id="pr-deadline-shift"
-              value={d.deadlineShift}
-              onChange={(e) => set('deadlineShift', e.target.value)}
-            >
-              <option value="-1">l’anno prima della campagna</option>
-              <option value="0">l’anno della campagna</option>
-              <option value="1">l’anno dopo la campagna</option>
-            </select>
-          </>
-        )}
-      </fieldset>
-      <label htmlFor="pr-review">Verifica periodica dell’azienda (facoltativa)</label>
-      <select
-        id="pr-review"
-        value={d.reviewEvery}
-        onChange={(e) => set('reviewEvery', e.target.value)}
-      >
-        <option value="">Nessuna</option>
-        {Array.from({ length: 12 }, (_, n) => n + 1).map((m) => (
-          <option key={m} value={String(m)}>
-            ogni {m} {m === 1 ? 'mese' : 'mesi'}
-          </option>
-        ))}
-      </select>
-      <p className="muted">
-        Mentre la regola si applica, l’azienda registra una verifica con questa frequenza: è una
-        scadenza interna, non di legge.
-      </p>
+            {d.deadlineLabel.trim() && (
+              <>
+                <label htmlFor="pr-deadline-day">Giorno</label>
+                <input
+                  id="pr-deadline-day"
+                  inputMode="numeric"
+                  maxLength={2}
+                  value={d.deadlineDay}
+                  onChange={(e) => set('deadlineDay', e.target.value)}
+                />
+                <label htmlFor="pr-deadline-month">Mese</label>
+                <select
+                  id="pr-deadline-month"
+                  value={d.deadlineMonth}
+                  onChange={(e) => set('deadlineMonth', e.target.value)}
+                >
+                  <option value="">Scegli…</option>
+                  {MONTHS.map((m, i) => (
+                    <option key={m} value={String(i + 1)}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <label htmlFor="pr-deadline-shift">Anno</label>
+                <select
+                  id="pr-deadline-shift"
+                  value={d.deadlineShift}
+                  onChange={(e) => set('deadlineShift', e.target.value)}
+                >
+                  <option value="-1">l’anno prima della campagna</option>
+                  <option value="0">l’anno della campagna</option>
+                  <option value="1">l’anno dopo la campagna</option>
+                </select>
+              </>
+            )}
+          </fieldset>
+          <label htmlFor="pr-review">Verifica periodica dell’azienda (facoltativa)</label>
+          <select
+            id="pr-review"
+            value={d.reviewEvery}
+            onChange={(e) => set('reviewEvery', e.target.value)}
+          >
+            <option value="">Nessuna</option>
+            {Array.from({ length: 12 }, (_, n) => n + 1).map((m) => (
+              <option key={m} value={String(m)}>
+                ogni {m} {m === 1 ? 'mese' : 'mesi'}
+              </option>
+            ))}
+          </select>
+          <p className="muted">
+            Mentre la regola si applica, l’azienda registra una verifica con questa frequenza: è una
+            scadenza interna, non di legge.
+          </p>
+        </>
+      )}
       <label htmlFor="pr-certainty">Certezza</label>
       <select
         id="pr-certainty"
@@ -1709,14 +1785,15 @@ function Cases({ rules }: { rules: RuleSummary[] }) {
   const facts = useFacts();
   const [form, setForm] = useState<CaseForm>(EMPTY_CASE);
   const [editing, setEditing] = useState<string | null>(null);
+  const { domain, query } = useDomain();
   const cases = useQuery({
-    queryKey: ['pac-rules', 'cases'],
-    queryFn: () => api<RuleCase[]>('/platform/pac-rule-cases'),
+    queryKey: ['pac-rules', 'cases', domain],
+    queryFn: () => api<RuleCase[]>(`/platform/pac-rule-cases${query}`),
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['pac-rules'] });
   const save = useMutation({
     mutationFn: () =>
-      api(editing ? `/platform/pac-rule-cases/${editing}` : '/platform/pac-rule-cases', {
+      api(editing ? `/platform/pac-rule-cases/${editing}` : `/platform/pac-rule-cases${query}`, {
         method: editing ? 'PATCH' : 'POST',
         body: {
           name: form.name,

@@ -99,6 +99,11 @@ model Tenant {
   grantBudgetSnapshots   GrantBudgetSnapshot[]
   /// Fase 7A-2b: the expenses reported on its applications.
   grantExpenses          GrantExpense[]
+  wasteProfile           WasteProfile?
+  wasteSites             WasteSite[]
+  wasteTypes             WasteType[]
+  wastePartners          WastePartner[]
+  wasteScreenings        WasteScreening[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
   documents              CompanyDocument[]
@@ -1331,32 +1336,36 @@ model CompanyDocument {
   createdAt       DateTime             @default(now()) @map("created_at")
   updatedAt       DateTime             @updatedAt @map("updated_at")
 
-  org               Tenant                     @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  uploader          User?                      @relation("DocumentUploader", fields: [uploadedBy], references: [id], onDelete: SetNull)
-  practice          Practice?                  @relation(fields: [practiceId], references: [id], onDelete: SetNull)
-  versions          CompanyDocumentVersion[]
+  org                Tenant                     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  uploader           User?                      @relation("DocumentUploader", fields: [uploadedBy], references: [id], onDelete: SetNull)
+  practice           Practice?                  @relation(fields: [practiceId], references: [id], onDelete: SetNull)
+  versions           CompanyDocumentVersion[]
   /// Fase 2C: the deadline that follows its expiry, if any.
-  deadline          ComplianceDeadline?
+  deadline           ComplianceDeadline?
   /// Fase 3B: the conduct titles this document proves (a lease, a deed…).
-  landTenures       LandTenure[]
-  pacDeliveries     PacCampaign[]
+  landTenures        LandTenure[]
+  pacDeliveries      PacCampaign[]
   /// Fase 5C: the evidence of CAP checklists this document gives.
-  pacEvidence       PacChecklistEvidence[]
+  pacEvidence        PacChecklistEvidence[]
   /// Fase 5D-2A: the documents of verifications, controls and corrective actions.
-  pacRecords        PacRecordDocument[]
+  pacRecords         PacRecordDocument[]
   /// Fase 5E-2: the answers to requests on CAP campaigns that give it.
-  pacRequestAnswers PacCampaignRequestAnswer[]
+  pacRequestAnswers  PacCampaignRequestAnswer[]
   /// Fase 5F-2A: anomaly cases it is the evidence, the source of the deadline or the outcome of.
-  pacCaseEvidence   PacAnomalyEvidence[]
-  pacCaseDueSources PacAnomalyCase[]           @relation("PacCaseDueDocument")
-  pacCaseOutcomes   PacAnomalyCase[]           @relation("PacCaseOutcomeDocument")
+  pacCaseEvidence    PacAnomalyEvidence[]
+  pacCaseDueSources  PacAnomalyCase[]           @relation("PacCaseDueDocument")
+  pacCaseOutcomes    PacAnomalyCase[]           @relation("PacCaseOutcomeDocument")
   /// Fase 7A-2a: applications for grants it is the receipt, the outcome or the reporting proof of.
-  grantReceipts     GrantApplication[]         @relation("GrantApplicationReceipt")
-  grantOutcomes     GrantApplication[]         @relation("GrantApplicationOutcome")
-  grantReports      GrantApplication[]         @relation("GrantApplicationReport")
+  grantReceipts      GrantApplication[]         @relation("GrantApplicationReceipt")
+  grantOutcomes      GrantApplication[]         @relation("GrantApplicationOutcome")
+  grantReports       GrantApplication[]         @relation("GrantApplicationReport")
   /// Fase 7A-2b: expenses it is the invoice or the proof of payment of.
-  grantInvoices     GrantExpense[]             @relation("GrantExpenseInvoice")
-  grantPayments     GrantExpense[]             @relation("GrantExpensePayment")
+  grantInvoices      GrantExpense[]             @relation("GrantExpenseInvoice")
+  grantPayments      GrantExpense[]             @relation("GrantExpensePayment")
+  wasteRegistrations WasteProfile[]             @relation("WasteRegistrationDocument")
+  wasteAnalyses      WasteType[]                @relation("WasteTypeAnalysis")
+  wastePartnerDocs   WastePartner[]             @relation("WastePartnerDocument")
+  wasteScreeningDocs WasteScreening[]           @relation("WasteScreeningDocument")
 
   @@index([orgId, archivedAt, createdAt])
   @@index([orgId, category])
@@ -2172,6 +2181,18 @@ enum PacRuleScope {
   RURAL_COMMITMENT
   APPLICATION
   OTHER_OBLIGATION
+  /// Fase 7B-1: the obligations on waste (registration to RENTRI, register, FIR, MUD, other).
+  WASTE_REGISTRATION
+  WASTE_REGISTER
+  WASTE_FIR
+  WASTE_MUD
+  WASTE_OTHER
+}
+
+/// Fase 7B-1: what a rule of the console is about.
+enum RuleDomain {
+  PAC
+  WASTE
 }
 
 enum PacRuleCertainty {
@@ -2182,10 +2203,12 @@ enum PacRuleCertainty {
 
 /// Fase 5B (PAC-05): a rule of the CAP, kept by the platform. Its content is in its versions.
 model PacRule {
-  id        String   @id @default(uuid()) @db.Uuid
-  code      String   @unique
-  createdBy String?  @map("created_by") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at")
+  id        String     @id @default(uuid()) @db.Uuid
+  code      String     @unique
+  /// Fase 7B-1: the rules of the CAP or those on waste (same console, same review).
+  domain    RuleDomain @default(PAC)
+  createdBy String?    @map("created_by") @db.Uuid
+  createdAt DateTime   @default(now()) @map("created_at")
 
   versions  PacRuleVersion[]
   events    PacRuleEvent[]
@@ -2279,17 +2302,19 @@ model PacRuleEvent {
 /// Fase 5B: an invented company the rules are tried on before they are published: never the data
 /// of a real organization.
 model PacRuleCase {
-  id          String    @id @default(uuid()) @db.Uuid
+  id          String     @id @default(uuid()) @db.Uuid
   name        String
   description String?
   /// The facts of the case (src/core/pac/pac-rule-engine.ts); a missing fact is unknown.
-  facts       Json      @default("{}")
+  facts       Json       @default("{}")
   /// `{ <rule code>: "APPLIES" | "NOT_APPLICABLE" | "TO_VERIFY" }`.
-  expected    Json      @default("{}")
-  createdBy   String?   @map("created_by") @db.Uuid
-  archivedAt  DateTime? @map("archived_at")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  expected    Json       @default("{}")
+  createdBy   String?    @map("created_by") @db.Uuid
+  archivedAt  DateTime?  @map("archived_at")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @default(now()) @updatedAt @map("updated_at")
+  /// Fase 7B-1: the rules the case is tried on.
+  domain      RuleDomain @default(PAC)
 
   @@map("pac_rule_case")
 }
@@ -3043,4 +3068,192 @@ model GrantExpense {
   @@index([applicationId, expenseDate])
   @@index([orgId, invoiceDocumentId])
   @@map("grant_expense")
+}
+
+// --- Fase 7B-1 (AGR-09): waste and RENTRI ---------------------------------------------------------
+
+/// Fase 7B-1: what the company declares about its waste once (the answers of the screening) and its
+/// registration to RENTRI as written by a person: SinfonIA never registers anybody.
+model WasteProfile {
+  id                     String    @id @default(uuid()) @db.Uuid
+  orgId                  String    @unique @map("org_id") @db.Uuid
+  /// The facts of src/core/waste/waste-facts.ts the company answered (`profile.*`, `waste.*`).
+  answers                Json      @default("{}")
+  rentriNumber           String?   @map("rentri_number")
+  rentriRegisteredOn     DateTime? @map("rentri_registered_on") @db.Date
+  rentriCancelledOn      DateTime? @map("rentri_cancelled_on") @db.Date
+  /// Who keeps the registration (an association, a CAA, a consultant), as text.
+  managedBy              String?   @map("managed_by")
+  annualFee              Decimal?  @map("annual_fee") @db.Decimal(10, 2)
+  feePaidOn              DateTime? @map("fee_paid_on") @db.Date
+  registrationDocumentId String?   @map("registration_document_id") @db.Uuid
+  notes                  String?
+  updatedBy              String?   @map("updated_by") @db.Uuid
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  tenant               Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  registrationDocument CompanyDocument? @relation("WasteRegistrationDocument", fields: [registrationDocumentId], references: [id], onDelete: SetNull)
+
+  @@map("waste_profile")
+}
+
+/// Fase 7B-1: what a person confirmed about a site after the screening.
+enum WasteRegime {
+  /// Registered to RENTRI: digital register and FIR.
+  RENTRI_REGISTERED
+  /// Not registered, but the FIR comes from the area of the producers not registered.
+  NOT_REGISTERED
+  /// Excluded: only the FIR (or the document replacing it) kept for 3 years.
+  EXCLUDED
+  TO_VERIFY
+}
+
+/// Fase 7B-1: a site (unità locale) where waste is produced or kept.
+model WasteSite {
+  id                String       @id @default(uuid()) @db.Uuid
+  orgId             String       @map("org_id") @db.Uuid
+  name              String
+  address           String?
+  municipality      String?
+  province          String?
+  /// Id of src/modules/italian-regions.ts.
+  region            String?
+  registeredOffice  Boolean      @default(false) @map("registered_office")
+  /// Where the waste waits before leaving (deposito temporaneo), and how.
+  storage           String?
+  /// The criterion of the temporary storage: by time (every 3 months) or by quantity.
+  storageCriterion  String?      @map("storage_criterion")
+  employees         Int?
+  regime            WasteRegime?
+  regimeConfirmedAt DateTime?    @map("regime_confirmed_at")
+  notes             String?
+  archivedAt        DateTime?    @map("archived_at")
+  createdBy         String?      @map("created_by") @db.Uuid
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at")
+
+  tenant     Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  types      WasteType[]
+  screenings WasteScreening[]
+
+  @@index([orgId])
+  @@map("waste_site")
+}
+
+/// Fase 7B-1: the physical state written on the FIR.
+enum WastePhysicalState {
+  POWDER
+  SOLID
+  SLUDGE
+  LIQUID
+}
+
+/// Fase 7B-1: a waste the company produces. The EER code is first only proposed (from the typical
+/// list of the sector or by hand) and counts only once a person confirms it, with its reason.
+model WasteType {
+  id                 String              @id @default(uuid()) @db.Uuid
+  orgId              String              @map("org_id") @db.Uuid
+  siteId             String?             @map("site_id") @db.Uuid
+  description        String
+  /// The activity it comes from.
+  origin             String?
+  /// The id of the typical list (src/modules/waste-catalog.ts) it was taken from, if any.
+  catalogId          String?             @map("catalog_id")
+  physicalState      WastePhysicalState? @map("physical_state")
+  proposedEer        String?             @map("proposed_eer")
+  eerCode            String?             @map("eer_code")
+  hazardous          Boolean?
+  /// HP1…HP15.
+  hazardClasses      String[]            @default([]) @map("hazard_classes")
+  /// The usual operation at destination (R1…R13, D1…D15).
+  destinationOp      String?             @map("destination_op")
+  analysisDocumentId String?             @map("analysis_document_id") @db.Uuid
+  analysisOn         DateTime?           @map("analysis_on") @db.Date
+  confirmedBy        String?             @map("confirmed_by") @db.Uuid
+  confirmedAt        DateTime?           @map("confirmed_at")
+  confirmNote        String?             @map("confirm_note")
+  archivedAt         DateTime?           @map("archived_at")
+  createdBy          String?             @map("created_by") @db.Uuid
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at")
+
+  tenant   Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  site     WasteSite?       @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  analysis CompanyDocument? @relation("WasteTypeAnalysis", fields: [analysisDocumentId], references: [id], onDelete: SetNull)
+
+  @@index([orgId])
+  @@map("waste_type")
+}
+
+enum WastePartnerKind {
+  TRANSPORTER
+  PLANT
+  INTERMEDIARY
+  CIRCUIT
+  COLLECTION_CENTER
+}
+
+/// Fase 7B-1: who carries, receives or collects the waste, with the data to check before each
+/// shipment (Albo, authorization, codes accepted, agreement).
+model WastePartner {
+  id                     String           @id @default(uuid()) @db.Uuid
+  orgId                  String           @map("org_id") @db.Uuid
+  kind                   WastePartnerKind
+  name                   String
+  vatNumber              String?          @map("vat_number")
+  address                String?
+  alboNumber             String?          @map("albo_number")
+  alboCategories         String[]         @default([]) @map("albo_categories")
+  alboExpiresOn          DateTime?        @map("albo_expires_on") @db.Date
+  authorizationNumber    String?          @map("authorization_number")
+  authorizationAuthority String?          @map("authorization_authority")
+  authorizationExpiresOn DateTime?        @map("authorization_expires_on") @db.Date
+  /// R1…R13, D1…D15.
+  operations             String[]         @default([])
+  /// The EER codes accepted; empty = not written.
+  acceptedEer            String[]         @default([]) @map("accepted_eer")
+  agreementNumber        String?          @map("agreement_number")
+  agreementExpiresOn     DateTime?        @map("agreement_expires_on") @db.Date
+  documentId             String?          @map("document_id") @db.Uuid
+  notes                  String?
+  archivedAt             DateTime?        @map("archived_at")
+  createdBy              String?          @map("created_by") @db.Uuid
+  createdAt              DateTime         @default(now()) @map("created_at")
+  updatedAt              DateTime         @default(now()) @updatedAt @map("updated_at")
+
+  tenant   Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  document CompanyDocument? @relation("WastePartnerDocument", fields: [documentId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, kind])
+  @@map("waste_partner")
+}
+
+/// Fase 7B-1: one screening of a site: the facts used, the outcome of every published rule on
+/// waste and the regime suggested. Never changed: a person confirms the regime in another step
+/// (written once on the row), a new screening is a new row.
+model WasteScreening {
+  id                String       @id @default(uuid()) @db.Uuid
+  orgId             String       @map("org_id") @db.Uuid
+  siteId            String       @map("site_id") @db.Uuid
+  facts             Json
+  /// `[{ code, versionId, version, title, scope, outcome, reasons, missing, sources }]`.
+  results           Json
+  suggested         WasteRegime
+  suggestedReason   String       @map("suggested_reason")
+  confirmed         WasteRegime?
+  confirmNote       String?      @map("confirm_note")
+  confirmDocumentId String?      @map("confirm_document_id") @db.Uuid
+  confirmedBy       String?      @map("confirmed_by") @db.Uuid
+  confirmedAt       DateTime?    @map("confirmed_at")
+  createdBy         String?      @map("created_by") @db.Uuid
+  createdAt         DateTime     @default(now()) @map("created_at")
+
+  tenant          Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  site            WasteSite        @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  confirmDocument CompanyDocument? @relation("WasteScreeningDocument", fields: [confirmDocumentId], references: [id], onDelete: SetNull)
+
+  @@index([siteId, createdAt])
+  @@index([orgId])
+  @@map("waste_screening")
 }

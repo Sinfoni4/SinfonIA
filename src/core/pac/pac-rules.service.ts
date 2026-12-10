@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { isItalianRegion } from '../../modules/italian-regions.js';
 import { parseIsoDate, todayInRome, toIsoDate } from '../compliance/compliance.dates.js';
+import { WASTE_FACTS } from '../waste/waste-facts.js';
 
 import {
   cleanDeadline,
@@ -18,8 +19,10 @@ import {
   parseExceptions,
   parseFacts,
   parseQuestions,
+  PAC_FACTS,
   PacRuleError,
   type ConditionNode,
+  type FactDefinition,
   type Facts,
   type PacOutcome,
   type PacQuestion,
@@ -34,6 +37,7 @@ import type {
   PacRuleState,
   PacRuleVersion,
   PrismaClient,
+  RuleDomain,
 } from '@prisma/client';
 
 /**
@@ -74,8 +78,31 @@ export const PAC_RULE_SCOPE_LABELS: Record<PacRuleScope, string> = {
   RURAL_COMMITMENT: 'Impegno di sviluppo rurale',
   APPLICATION: 'Adempimento della domanda',
   OTHER_OBLIGATION: 'Altro obbligo (non PAC)',
+  WASTE_REGISTRATION: 'Iscrizione al RENTRI',
+  WASTE_REGISTER: 'Registro di carico e scarico',
+  WASTE_FIR: 'Formulario (FIR)',
+  WASTE_MUD: 'Dichiarazione MUD',
+  WASTE_OTHER: 'Altro obbligo sui rifiuti',
 };
 export const PAC_RULE_SCOPES = Object.keys(PAC_RULE_SCOPE_LABELS) as PacRuleScope[];
+
+/** Fase 7B-1: the rules of the console are about the CAP or about waste. */
+export const RULE_DOMAIN_LABELS: Record<RuleDomain, string> = {
+  PAC: 'Regole PAC',
+  WASTE: 'Regole sui rifiuti',
+};
+export const RULE_DOMAINS = Object.keys(RULE_DOMAIN_LABELS) as RuleDomain[];
+
+/** The scopes a rule of each domain can have. */
+export const DOMAIN_SCOPES: Record<RuleDomain, PacRuleScope[]> = {
+  PAC: PAC_RULE_SCOPES.filter((s) => !s.startsWith('WASTE_')),
+  WASTE: PAC_RULE_SCOPES.filter((s) => s.startsWith('WASTE_')),
+};
+
+/** The facts the conditions of a domain read. */
+export function domainFacts(domain: RuleDomain): readonly FactDefinition[] {
+  return domain === 'WASTE' ? WASTE_FACTS : PAC_FACTS;
+}
 export const PAC_RULE_CERTAINTIES: PacRuleCertainty[] = ['CONFIRMED', 'PROBABLE', 'TO_VERIFY'];
 
 /** Where a version can go, and whether a reason is needed. */
@@ -151,8 +178,25 @@ function dateOrNull(v: string | null | undefined): Date | null {
   return v ? parseIsoDate(v) : null;
 }
 
-async function cleanContent(tx: Tx, input: RuleContentInput) {
+async function cleanContent(tx: Tx, input: RuleContentInput, domain: RuleDomain) {
   const fail = (message: string) => new PacRuleError(message, 400, 'PAC_RULE_INVALID');
+  const facts = domainFacts(domain);
+  if (domain === 'WASTE') {
+    // Fase 7B-1: the rules on waste have no campaign: no years, interventions or verifications.
+    if (input.fromYear || input.toYear)
+      throw fail('Le regole sui rifiuti non hanno anni di campagna');
+    if ((input.interventionCodes ?? []).length > 0) {
+      throw fail('Le regole sui rifiuti non hanno interventi PAC');
+    }
+    if (input.reviewEveryMonths) throw fail('Le regole sui rifiuti non hanno verifiche periodiche');
+    if (input.deadline) throw fail('Le scadenze sui rifiuti arrivano con il registro (Fase 7B-2)');
+    if ((input.criticalEvidence ?? []).length > 0) {
+      throw fail('Le regole sui rifiuti non hanno evidenze critiche di campagna');
+    }
+  }
+  if (input.scope && !DOMAIN_SCOPES[domain].includes(input.scope)) {
+    throw fail('Ambito non ammesso per questo tipo di regola');
+  }
   if (input.fromYear && input.toYear && input.fromYear > input.toYear) {
     throw fail('L’anno iniziale viene dopo quello finale');
   }
@@ -176,9 +220,9 @@ async function cleanContent(tx: Tx, input: RuleContentInput) {
   const conditions =
     input.conditions === undefined || input.conditions === null
       ? null
-      : parseCondition(input.conditions, questions);
+      : parseCondition(input.conditions, questions, facts);
   const exceptions =
-    input.exceptions === undefined ? [] : parseExceptions(input.exceptions, questions);
+    input.exceptions === undefined ? [] : parseExceptions(input.exceptions, questions, facts);
   const evidence = [...new Set(input.evidence ?? [])];
   const criticalEvidence = [...new Set(input.criticalEvidence ?? [])];
   if (criticalEvidence.some((e) => !evidence.includes(e))) {
@@ -208,7 +252,7 @@ async function cleanContent(tx: Tx, input: RuleContentInput) {
     exceptions: exceptions as unknown as Prisma.InputJsonValue,
     evidence,
     criticalEvidence,
-    scope: input.scope ?? 'APPLICATION',
+    scope: input.scope ?? (domain === 'WASTE' ? 'WASTE_OTHER' : 'APPLICATION'),
     reference: input.reference?.trim() || null,
     questions: questions as unknown as Prisma.InputJsonValue,
     reviewEveryMonths,
@@ -221,8 +265,9 @@ async function cleanContent(tx: Tx, input: RuleContentInput) {
   };
 }
 
-export function contentOf(v: PacRuleVersion): RuleContent {
+export function contentOf(v: PacRuleVersion, domain: RuleDomain = 'PAC'): RuleContent {
   return {
+    facts: domainFacts(domain),
     validFrom: v.validFrom ? toIsoDate(v.validFrom) : null,
     validTo: v.validTo ? toIsoDate(v.validTo) : null,
     fromYear: v.fromYear,
@@ -287,6 +332,7 @@ export type RuleVersionView = {
 export type RuleSummaryView = {
   id: string;
   code: string;
+  domain: RuleDomain;
   title: string;
   latest: { id: string; version: number; state: PacRuleState; stateLabel: string };
   published: { id: string; version: number } | null;
@@ -306,6 +352,7 @@ export type RuleEventView = {
 export type RuleDetailView = {
   id: string;
   code: string;
+  domain: RuleDomain;
   versions: RuleVersionView[];
   events: RuleEventView[];
 };
@@ -330,8 +377,9 @@ function versionView(
   emails: Map<string, string>,
   numbers: Map<string, number>,
   actor: RuleActor,
+  domain: RuleDomain,
 ): RuleVersionView {
-  const content = contentOf(v);
+  const content = contentOf(v, domain);
   const isAuthor = v.createdBy !== null && v.createdBy === actor.userId;
   return {
     id: v.id,
@@ -350,11 +398,11 @@ function versionView(
     interventionCodes: v.interventionCodes,
     conditions: content.conditions,
     conditionsText: content.conditions
-      ? describeCondition(content.conditions, content.questions)
+      ? describeCondition(content.conditions, content.questions, content.facts)
       : null,
     exceptions: content.exceptions.map((e) => ({
       ...e,
-      text: describeCondition(e.when, content.questions),
+      text: describeCondition(e.when, content.questions, content.facts),
     })),
     evidence: v.evidence,
     criticalEvidence: v.criticalEvidence,
@@ -381,8 +429,9 @@ function versionView(
   };
 }
 
-export async function listRules(db: Db): Promise<RuleSummaryView[]> {
+export async function listRules(db: Db, domain: RuleDomain = 'PAC'): Promise<RuleSummaryView[]> {
   const rules = await db.pacRule.findMany({
+    where: { domain },
     orderBy: { code: 'asc' },
     include: { versions: { orderBy: { version: 'desc' } } },
   });
@@ -394,6 +443,7 @@ export async function listRules(db: Db): Promise<RuleSummaryView[]> {
       return {
         id: r.id,
         code: r.code,
+        domain: r.domain,
         title: (published ?? latest).title,
         latest: {
           id: latest.id,
@@ -424,7 +474,8 @@ export async function getRule(db: Db, actor: RuleActor, id: string): Promise<Rul
   return {
     id: rule.id,
     code: rule.code,
-    versions: rule.versions.map((v) => versionView(v, emails, numbers, actor)),
+    domain: rule.domain,
+    versions: rule.versions.map((v) => versionView(v, emails, numbers, actor, rule.domain)),
     events: rule.events.map((e) => ({
       id: e.id,
       version: numbers.get(e.versionId) ?? 0,
@@ -468,6 +519,7 @@ export async function createRule(
   db: Db,
   actor: RuleActor,
   input: { code: string } & RuleContentInput,
+  domain: RuleDomain = 'PAC',
 ): Promise<{ id: string; versionId: string }> {
   const { code: rawCode, ...rest } = input;
   const code = rawCode.trim().toUpperCase();
@@ -483,8 +535,8 @@ export async function createRule(
     if (await tx.pacRule.findUnique({ where: { code } })) {
       throw new PacRuleError(`Esiste già la regola ${code}`, 409, 'PAC_RULE_EXISTS');
     }
-    const data = await cleanContent(tx, content);
-    const rule = await tx.pacRule.create({ data: { code, createdBy: actor.userId } });
+    const data = await cleanContent(tx, content, domain);
+    const rule = await tx.pacRule.create({ data: { code, domain, createdBy: actor.userId } });
     const version = await tx.pacRuleVersion.create({
       data: { ...data, ruleId: rule.id, version: 1, createdBy: actor.userId },
     });
@@ -529,7 +581,7 @@ export async function updateDraft(
     await lockRule(tx, before.ruleId);
     const v = await versionRow(tx, versionId);
     requireDraft(v);
-    const data = await cleanContent(tx, content);
+    const data = await cleanContent(tx, content, v.rule.domain);
     await tx.pacRuleVersion.update({
       where: { id: versionId },
       data,
@@ -757,6 +809,7 @@ export type CaseInput = z.infer<typeof CaseInput>;
 
 export type CaseView = {
   id: string;
+  domain: RuleDomain;
   name: string;
   description: string | null;
   facts: Facts;
@@ -765,8 +818,8 @@ export type CaseView = {
   updatedAt: string;
 };
 
-function cleanCase(input: CaseInput) {
-  const facts = parseFacts(input.facts ?? {});
+function cleanCase(input: CaseInput, domain: RuleDomain) {
+  const facts = parseFacts(input.facts ?? {}, domainFacts(domain));
   const expected: Record<string, PacOutcome> = {};
   for (const [code, outcome] of Object.entries(input.expected ?? {})) {
     expected[code.trim().toUpperCase()] = outcome;
@@ -781,6 +834,7 @@ function cleanCase(input: CaseInput) {
 
 function caseView(c: {
   id: string;
+  domain: RuleDomain;
   name: string;
   description: string | null;
   facts: Prisma.JsonValue;
@@ -790,6 +844,7 @@ function caseView(c: {
 }): CaseView {
   return {
     id: c.id,
+    domain: c.domain,
     name: c.name,
     description: c.description,
     facts: (c.facts as Facts | null) ?? {},
@@ -799,18 +854,29 @@ function caseView(c: {
   };
 }
 
-export async function listCases(db: Db, archived = false): Promise<CaseView[]> {
+export async function listCases(
+  db: Db,
+  archived = false,
+  domain: RuleDomain = 'PAC',
+): Promise<CaseView[]> {
   const rows = await db.pacRuleCase.findMany({
-    where: { archivedAt: archived ? { not: null } : null },
+    where: { archivedAt: archived ? { not: null } : null, domain },
     orderBy: { name: 'asc' },
   });
   return rows.map(caseView);
 }
 
-export async function createCase(db: Db, actor: RuleActor, input: CaseInput): Promise<CaseView> {
-  const data = cleanCase(CaseInput.parse(input));
+export async function createCase(
+  db: Db,
+  actor: RuleActor,
+  input: CaseInput,
+  domain: RuleDomain = 'PAC',
+): Promise<CaseView> {
+  const data = cleanCase(CaseInput.parse(input), domain);
   return db.$transaction(async (tx) => {
-    const row = await tx.pacRuleCase.create({ data: { ...data, createdBy: actor.userId } });
+    const row = await tx.pacRuleCase.create({
+      data: { ...data, domain, createdBy: actor.userId },
+    });
     await logPlatform(tx, actor, 'PAC_RULE_CASE_CREATED', { name: row.name });
     return caseView(row);
   });
@@ -822,12 +888,13 @@ export async function updateCase(
   id: string,
   input: CaseInput,
 ): Promise<CaseView> {
-  const data = cleanCase(CaseInput.parse(input));
+  const parsed = CaseInput.parse(input);
   return db.$transaction(async (tx) => {
     const before = await tx.pacRuleCase.findUnique({ where: { id } });
     if (!before || before.archivedAt) {
       throw new PacRuleError('Caso non trovato', 404, 'PAC_CASE_NOT_FOUND');
     }
+    const data = cleanCase(parsed, before.domain);
     const row = await tx.pacRuleCase.update({ where: { id }, data });
     await logPlatform(tx, actor, 'PAC_RULE_CASE_UPDATED', { name: row.name });
     return caseView(row);
@@ -873,7 +940,7 @@ export type SimulationView = {
 
 async function simulateWith(
   tx: Db | Tx,
-  v: PacRuleVersion & { rule: { code: string } },
+  v: PacRuleVersion & { rule: { code: string; domain: RuleDomain } },
   onDate: string | null,
 ): Promise<SimulationView> {
   const day = onDate && parseIsoDate(onDate) ? onDate : todayInRome();
@@ -881,12 +948,12 @@ async function simulateWith(
     where: { ruleId: v.ruleId, state: 'PUBLISHED', id: { not: v.id } },
   });
   const cases = await tx.pacRuleCase.findMany({
-    where: { archivedAt: null },
+    where: { archivedAt: null, domain: v.rule.domain },
     orderBy: { name: 'asc' },
   });
-  const content = contentOf(v);
+  const content = contentOf(v, v.rule.domain);
   const deadline = deadlineOf(v);
-  const before = published ? contentOf(published) : null;
+  const before = published ? contentOf(published, v.rule.domain) : null;
   return {
     onDate: day,
     version: { id: v.id, version: v.version },

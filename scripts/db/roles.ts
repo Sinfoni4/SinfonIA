@@ -106,6 +106,8 @@ export function roleStatements(
     `REVOKE UPDATE, DELETE ON public.grant_budget_snapshot FROM ${ident(app)}`,
     // Expenses of the applications (Fase 7A-2b): never deleted, only cancelled with a reason.
     `REVOKE DELETE ON public.grant_expense FROM ${ident(app)}`,
+    // Screenings of the waste of a site (Fase 7B-1): never deleted; only confirmed once (trigger).
+    `REVOKE DELETE ON public.waste_screening FROM ${ident(app)}`,
     // Migration history is for the owner only.
     `REVOKE ALL ON public._prisma_migrations FROM ${ident(app)}`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public
