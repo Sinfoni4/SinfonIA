@@ -105,7 +105,14 @@ export type FoodLotDetail = FoodLot & {
 };
 
 export type FoodTraceNode = {
-  lot: { id: string; code: string; product: string; state: FoodLotState; producedOn: string };
+  lot: {
+    id: string;
+    code: string;
+    product: string;
+    state: FoodLotState;
+    producedOn: string;
+    unit: FoodLotUnit;
+  };
   from: Array<
     | {
         kind: 'SUPPLIER';

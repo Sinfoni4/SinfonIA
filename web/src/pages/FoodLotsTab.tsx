@@ -148,8 +148,11 @@ export function BlockLotPrompt({
 
 // --- traceability ----------------------------------------------------------------------------------
 
-export function TraceTree({ node, unit }: { node: FoodTraceNode; unit?: FoodLotUnit }) {
-  const u = unit ? ` ${LOT_UNIT_LABELS[unit]}` : '';
+/** «450 L»: every level of the chain with the unit of its own lot. */
+const amount = (q: string, unit: FoodLotUnit) => `${qtyText(q)} ${LOT_UNIT_LABELS[unit]}`;
+
+export function TraceTree({ node }: { node: FoodTraceNode }) {
+  const unit = node.lot.unit;
   return (
     <div className="trace">
       <p>
@@ -176,7 +179,7 @@ export function TraceTree({ node, unit }: { node: FoodTraceNode; unit?: FoodLotU
                 </li>
               ) : (
                 <li key={i}>
-                  Lotto interno{f.quantity ? ` (${qtyText(f.quantity)})` : ''}:
+                  Lotto interno{f.quantity ? `, ${amount(f.quantity, f.node.lot.unit)}` : ''}:
                   <TraceTree node={f.node} />
                 </li>
               ),
@@ -191,7 +194,7 @@ export function TraceTree({ node, unit }: { node: FoodTraceNode; unit?: FoodLotU
             {node.to.map((t, i) =>
               t.kind === 'LOT' ? (
                 <li key={i}>
-                  Entrato nel lotto{t.quantity ? ` (${qtyText(t.quantity)})` : ''}:
+                  Entrato nel lotto{t.quantity ? `, ${amount(t.quantity, unit)}` : ''}:
                   <TraceTree node={t.node} />
                 </li>
               ) : (
@@ -199,8 +202,7 @@ export function TraceTree({ node, unit }: { node: FoodTraceNode; unit?: FoodLotU
                   {t.kind === 'DIRECT_SALE'
                     ? 'Vendita diretta'
                     : partner(t.customerName, t.customerVat)}{' '}
-                  · il {dayText(t.shippedOn)} · {qtyText(t.quantity)}
-                  {u}
+                  · il {dayText(t.shippedOn)} · {amount(t.quantity, unit)}
                 </li>
               ),
             )}
@@ -212,7 +214,7 @@ export function TraceTree({ node, unit }: { node: FoodTraceNode; unit?: FoodLotU
   );
 }
 
-function LotTrace({ lotId, unit }: { lotId: string; unit: FoodLotUnit }) {
+function LotTrace({ lotId }: { lotId: string }) {
   const { base } = useFoodScope();
   const { api } = useSession();
   const trace = useQuery({
@@ -222,7 +224,7 @@ function LotTrace({ lotId, unit }: { lotId: string; unit: FoodLotUnit }) {
   });
   if (trace.isError) return <Problem error={trace.error} />;
   if (!trace.data) return <p className="muted">Caricamento…</p>;
-  return <TraceTree node={trace.data} unit={unit} />;
+  return <TraceTree node={trace.data} />;
 }
 
 function SupplierLotSearch() {
@@ -897,7 +899,7 @@ function LotDetailView({
               ({r.viaDelegation ? 'tramite delega' : (r.by ?? '—')})
               {r.voided &&
                 ` · annullato il ${dateTimeText(r.voided.at)}${r.voided.reason ? `: ${r.voided.reason}` : ''}`}
-            </small>
+            </small>{' '}
             {canManage && !r.voided && voiding?.id !== r.id && (
               <button
                 type="button"
@@ -1082,7 +1084,7 @@ function LotDetailView({
               ({r.viaDelegation ? 'tramite delega' : (r.by ?? '—')})
               {r.voided &&
                 ` · annullata il ${dateTimeText(r.voided.at)}${r.voided.reason ? `: ${r.voided.reason}` : ''}`}
-            </small>
+            </small>{' '}
             {canManage && !r.voided && voiding?.id !== r.id && (
               <button
                 type="button"
@@ -1222,7 +1224,7 @@ function LotDetailView({
 
       <h3>Tracciabilità</h3>
       {showTrace ? (
-        <LotTrace lotId={l.id} unit={l.unit} />
+        <LotTrace lotId={l.id} />
       ) : (
         <button type="button" className="secondary" onClick={() => setShowTrace(true)}>
           Un passo indietro, un passo avanti

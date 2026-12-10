@@ -892,7 +892,15 @@ async function visibleDocs(db: PrismaLike, actor: FoodSafetyActor, ids: Array<st
 // --- traceability ----------------------------------------------------------------------------------
 
 export type TraceNode = {
-  lot: { id: string; code: string; product: string; state: FoodLotState; producedOn: string };
+  lot: {
+    id: string;
+    code: string;
+    product: string;
+    state: FoodLotState;
+    producedOn: string;
+    /** The unit of the quantities of this lot (out, and used in other lots). */
+    unit: FoodLotUnit;
+  };
   /** One step back: suppliers, and the lots of the company that went in (each with its own). */
   from: Array<
     | {
@@ -930,7 +938,7 @@ async function traceOf(
 ): Promise<TraceNode> {
   const lot = await db.foodLot.findUniqueOrThrow({
     where: { id: lotId },
-    select: { id: true, code: true, product: true, state: true, producedOn: true },
+    select: { id: true, code: true, product: true, state: true, producedOn: true, unit: true },
   });
   const node: TraceNode = {
     lot: { ...lot, producedOn: toIsoDate(lot.producedOn) },
