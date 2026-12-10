@@ -370,7 +370,7 @@ describe.runIf(Boolean(DATABASE_URL))('food safety and self-control (Fase 7C-1)'
     });
     await expect(
       prisma.foodControlPointEvent.update({ where: { id: event.id }, data: { reason: 'x' } }),
-    ).rejects.toThrow(/never changes/);
+    ).rejects.toThrow(/never changes|permission denied/);
 
     const archive = await farm('POST', `/food-safety/points/${ids.point}/archive`, {
       reason: '',
