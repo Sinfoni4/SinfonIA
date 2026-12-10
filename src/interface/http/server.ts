@@ -256,7 +256,10 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       ...(storage ? { storage } : {}),
     });
     // Fase 7C-1 (AGR-07): food safety and self-control (HACCP).
-    void app.register(foodSafetyRoutes, { prisma: deps.prisma });
+    void app.register(foodSafetyRoutes, {
+      prisma: deps.prisma,
+      maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
+    });
     void app.register(productRoutes, { prisma: deps.prisma });
     void app.register(equipmentRoutes, { prisma: deps.prisma });
     void app.register(sectorRoutes, {

@@ -1,3 +1,5 @@
+import type { FoodNcState, FoodProductDecision } from '@prisma/client';
+
 /**
  * Fase 7C-1 (AGR-07): the words of food safety SinfonIA offers to choose from. It names things,
  * never values: the limits of a control point are written by the responsible of the plan.
@@ -62,3 +64,19 @@ export const POINT_EXAMPLES: ReadonlyArray<{
 /** What a plant must still have before its self-control is in order, in words. */
 export const LIMITS_NOTE =
   'SinfonIA registra il piano approvato dal responsabile e i limiti che ha scritto: non genera piani HACCP e non propone limiti di legge. Conformità non verificata.';
+
+/** Fase 7C-2: the states of a non-conformity. */
+export const NC_STATE_LABELS: Record<FoodNcState, string> = {
+  OPEN: 'Da valutare',
+  IN_PROGRESS: 'Azione in corso',
+  CLOSED: 'Chiusa',
+};
+
+/** Fase 7C-2: what was decided about the product involved in a non-conformity. */
+export const PRODUCT_DECISION_LABELS: Record<FoodProductDecision, string> = {
+  NONE_INVOLVED: 'Nessun prodotto coinvolto',
+  DISCARDED: 'Prodotto scartato',
+  REWORKED: 'Prodotto rilavorato',
+  RELEASED_AFTER_CHECK: 'Prodotto liberato dopo verifica',
+  OTHER: 'Altro (descritto nelle note)',
+};

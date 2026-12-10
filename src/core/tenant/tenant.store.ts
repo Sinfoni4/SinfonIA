@@ -20,6 +20,8 @@ export const SCHEDULER_TASK_TYPES = [
   'CHECK_USAGE_QUOTAS',
   // Fase 5E-2: the dates of the requests on CAP campaigns (the day before, and on the day).
   'CHECK_PAC_REQUESTS_DUE',
+  // Fase 7C-2: the HACCP readings missed in the period just closed.
+  'CHECK_FOOD_READINGS_DUE',
 ] as const;
 export type SchedulerTaskType = (typeof SCHEDULER_TASK_TYPES)[number];
 

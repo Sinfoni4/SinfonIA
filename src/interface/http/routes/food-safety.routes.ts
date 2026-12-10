@@ -12,6 +12,21 @@ import {
   resolveDelegatedAccess,
 } from '../../../core/delegation/delegation.service.js';
 import {
+  closeNonConformity,
+  createNonConformity,
+  listNonConformities,
+  listReadings,
+  progressNonConformity,
+  recordReading,
+  voidReading,
+} from '../../../core/food-safety/food-readings.service.js';
+import {
+  exportNonConformities,
+  exportReadings,
+  listFoodExports,
+  verifyFoodFile,
+} from '../../../core/food-safety/food-safety-export.service.js';
+import {
   approvePlan,
   archiveControlPoint,
   archiveEstablishment,
@@ -31,6 +46,8 @@ import { requirePermission } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
 
+import { attachmentBodyLimit, readAttachmentUpload } from './attachment-upload.js';
+
 import type { Permission } from '../../../core/authz/permissions.js';
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
@@ -39,11 +56,18 @@ import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastif
  * Fase 7C-1 (AGR-07): food safety and self-control (src/core/food-safety/food-safety.service.ts).
  * Reading needs `food_safety.read`; writing `food_safety.manage` on the whole company. Every route
  * is also under /grants/:grantId/food-safety, for a delegation that covers «HACCP».
+ *
+ * Fase 7C-2: readings and non-conformities (food-readings.service.ts) and the registers that leave
+ * SinfonIA (food-safety-export.service.ts). A reading is recorded by who manages HACCP or by the
+ * person the point is given to (who only has `food_safety.read`); through a delegation UPDATE is
+ * needed, EXPORT for the files.
  */
 
-export type FoodSafetyRoutesDeps = { prisma: PrismaClient };
+export type FoodSafetyRoutesDeps = { prisma: PrismaClient; maxAttachmentBytes?: number };
 
-type Mode = 'read' | 'write';
+/** `record`: a reading (the assignee of the point may too); `export`: a file that leaves. */
+type Mode = 'read' | 'write' | 'record' | 'export';
+const DEFAULT_MAX_BYTES = 20 * 1024 * 1024;
 const GrantParams = z.object({ grantId: z.string().uuid() });
 const IdParams = z.object({ id: z.string().uuid() });
 const text = (max: number) => z.string().max(max).nullable().optional();
@@ -98,6 +122,99 @@ const PointBody = z
 
 const ReasonBody = z.object({ reason: z.string().max(2000) }).strict();
 
+const ReadingBody = z
+  .object({
+    pointId: z.string().uuid(),
+    measuredAt: z.string().max(40).nullable().optional(),
+    value: limit,
+    conform: z.boolean().nullable().optional(),
+    notes: text(2000),
+  })
+  .strict();
+
+const ReadingQuery = z
+  .object({
+    establishmentId: z.string().uuid().optional(),
+    pointId: z.string().uuid().optional(),
+    from: z.string().max(10).optional(),
+    to: z.string().max(10).optional(),
+  })
+  .strict();
+
+const NcBody = z
+  .object({
+    establishmentId: z.string().uuid(),
+    pointId: z.string().uuid().nullable().optional(),
+    description: z.string().max(2000),
+  })
+  .strict();
+
+const NcQuery = z
+  .object({
+    establishmentId: z.string().uuid().optional(),
+    state: z.enum(['OPEN', 'IN_PROGRESS', 'CLOSED']).optional(),
+    year: z.coerce.number().int().min(2000).max(2100).optional(),
+  })
+  .strict();
+
+const NoteBody = z.object({ note: z.string().max(2000) }).strict();
+
+const CloseBody = z
+  .object({
+    actionTaken: z.string().max(2000),
+    productDecision: z.enum([
+      'NONE_INVOLVED',
+      'DISCARDED',
+      'REWORKED',
+      'RELEASED_AFTER_CHECK',
+      'OTHER',
+    ]),
+    productNotes: text(2000),
+  })
+  .strict();
+
+const format = z.enum(['csv', 'pdf']);
+const ReadingsExportQuery = z
+  .object({
+    establishmentId: z.string().uuid(),
+    from: z.string().max(10).optional(),
+    to: z.string().max(10).optional(),
+    format,
+  })
+  .strict();
+const NcExportQuery = z
+  .object({
+    year: z.coerce.number().int().min(2000).max(2100),
+    establishmentId: z.string().uuid().optional(),
+    format,
+  })
+  .strict();
+
+function sendFile(
+  reply: FastifyReply,
+  file: { fileName: string; mimeType: string; content: Buffer; sha256: string },
+) {
+  return reply
+    .header('cache-control', 'no-store')
+    .header('x-content-type-options', 'nosniff')
+    .header('x-sha256', file.sha256)
+    .header(
+      'content-disposition',
+      `attachment; filename="${file.fileName.replace(/[^\w.-]+/g, '_')}"`,
+    )
+    .type(file.mimeType)
+    .send(file.content);
+}
+
+/** The scope a person has for a permission, or null when they do not have it. */
+function scopeOf(principal: Principal, permission: Permission): string | null {
+  try {
+    return authorize(principal, permission).scope;
+  } catch {
+    return null;
+  }
+}
+
 function sendError(reply: FastifyReply, err: unknown) {
   const mapped = mapErrorToHttp(err);
   return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
@@ -119,6 +236,7 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
   const db = deps.prisma;
   const read = { config: { permission: 'food_safety.read' as Permission } };
   const manage = { config: { permission: 'food_safety.manage' as Permission } };
+  const uploadLimit = attachmentBodyLimit(deps.maxAttachmentBytes ?? DEFAULT_MAX_BYTES);
   const own = (req: FastifyRequest, mode: Mode): FoodSafetyActor => {
     const permission = (mode === 'write' ? 'food_safety.manage' : 'food_safety.read') as Permission;
     const grant = requirePermission(req, permission);
@@ -127,6 +245,8 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
       orgId: grant.principal.tenantId,
       userId: grant.principal.userId,
       documents: documentsOf(grant.principal),
+      canManage: scopeOf(grant.principal, 'food_safety.manage') === 'tenant',
+      seesAll: scopeOf(grant.principal, 'food_safety.read') === 'tenant',
     };
   };
   /** A CAA or a consultant with a delegation that covers «HACCP» (UPDATE to change). */
@@ -137,7 +257,8 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
       grantId,
       userId: grant.principal.userId,
       currentOrgId: grant.principal.tenantId,
-      operation: mode === 'write' ? 'UPDATE' : 'READ',
+      operation:
+        mode === 'export' ? 'EXPORT' : mode === 'write' || mode === 'record' ? 'UPDATE' : 'READ',
     });
     if (!access.foodSafety) {
       throw new DelegationError(
@@ -150,13 +271,19 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
       db,
       access,
       grant.principal.userId,
-      mode === 'write' ? 'food_safety.update' : 'food_safety',
+      mode === 'export'
+        ? 'food_safety.export'
+        : mode === 'write' || mode === 'record'
+          ? 'food_safety.update'
+          : 'food_safety',
     );
     return {
       orgId: access.grantorOrgId,
       userId: grant.principal.userId,
       actorOrgId: grant.principal.tenantId,
       documents: access.documents ? 'organization' : 'none',
+      canManage: access.operations.includes('UPDATE'),
+      seesAll: true,
     };
   };
   const delegate = { config: { permission: 'grant.use' as Permission } };
@@ -304,6 +431,128 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
         return sendError(reply, err);
       }
     });
+
+    // --- Fase 7C-2: readings ---------------------------------------------------------------------
+
+    app.get(`${r.prefix}/readings`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'read');
+        return reply.send(ok(await listReadings(db, actor, ReadingQuery.parse(req.query))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/readings`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'record');
+        await requireFoodSafety(db, actor.orgId);
+        const body = ReadingBody.parse(req.body);
+        return reply.status(201).send(ok(await recordReading(db, actor, body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/readings/:id/void`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'record');
+        await requireFoodSafety(db, actor.orgId);
+        const body = ReasonBody.parse(req.body);
+        return reply.send(ok(await voidReading(db, actor, idOf(req), body.reason)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    // --- Fase 7C-2: non-conformities -------------------------------------------------------------
+
+    app.get(`${r.prefix}/non-conformities`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'read');
+        return reply.send(ok(await listNonConformities(db, actor, NcQuery.parse(req.query))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/non-conformities`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const body = NcBody.parse(req.body);
+        return reply.status(201).send(ok(await createNonConformity(db, actor, body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/non-conformities/:id/progress`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const body = NoteBody.parse(req.body);
+        return reply.send(ok(await progressNonConformity(db, actor, idOf(req), body.note)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/non-conformities/:id/close`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const body = CloseBody.parse(req.body);
+        return reply.send(ok(await closeNonConformity(db, actor, idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    // --- Fase 7C-2: the registers that leave SinfonIA (a delegation needs EXPORT) ----------------
+
+    app.get(`${r.prefix}/readings/export`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'export');
+        return sendFile(
+          reply,
+          await exportReadings(db, actor, ReadingsExportQuery.parse(req.query)),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/non-conformities/export`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'export');
+        return sendFile(
+          reply,
+          await exportNonConformities(db, actor, NcExportQuery.parse(req.query)),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/exports`, r.read, async (req, reply) => {
+      try {
+        return reply.send(ok(await listFoodExports(db, await r.actor(req, 'read'))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(
+      `${r.prefix}/exports/verify`,
+      { ...r.read, bodyLimit: uploadLimit },
+      async (req, reply) => {
+        try {
+          const actor = await r.actor(req, 'export');
+          const upload = await readAttachmentUpload(req);
+          return reply.send(ok(await verifyFoodFile(db, actor, upload.content)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
   }
 
   done();

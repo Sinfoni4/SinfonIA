@@ -7,13 +7,16 @@ import { parseIsoDate, todayInRome, toIsoDate } from '../compliance/compliance.d
 import { documentWhere, type DocumentReach } from '../land/land-tenure.js';
 import { personLabel } from '../sector/sector-records.service.js';
 
+import { pointStatus } from './food-periods.js';
 import {
   FOOD_ACTIVITIES,
   FOOD_ACTIVITY_IDS,
   LIMITS_NOTE,
+  NC_STATE_LABELS,
   POINT_EXAMPLES,
   POINT_FREQUENCY_LABELS,
   POINT_KIND_LABELS,
+  PRODUCT_DECISION_LABELS,
 } from './food-safety.catalog.js';
 
 import type { PrismaLike, PrismaTx } from '../../data/types/prisma.js';
@@ -57,6 +60,16 @@ export type FoodSafetyActor = {
   documents: DocumentReach;
   /** The organization a delegate acts from (a CAA, a consultant); people are not shown to it. */
   actorOrgId?: string;
+  /**
+   * Fase 7C-2: manages HACCP on the whole company (`food_safety.manage` there, or a delegation
+   * with UPDATE): records every reading and handles the non-conformities.
+   */
+  canManage?: boolean;
+  /**
+   * Fase 7C-2: sees every reading and non-conformity; otherwise (a member) only those of the
+   * points given to them.
+   */
+  seesAll?: boolean;
 };
 
 const MAX_ESTABLISHMENTS = 50;
@@ -257,6 +270,12 @@ export type FoodPointView = {
   version: number;
   archivedAt: Date | null;
   updatedAt: Date;
+  /** Fase 7C-2: the last valid reading (about the last 40 days). */
+  lastReading: { measuredAt: Date; conform: boolean; late: boolean } | null;
+  /** Fase 7C-2: a reading is still awaited in the current period (never for «a ogni lotto»). */
+  due: boolean;
+  /** Fase 7C-2: the person may record its readings (who manages HACCP, or its assignee). */
+  canRecord: boolean;
 };
 
 export type FoodEstablishmentView = {
@@ -279,6 +298,8 @@ export type FoodEstablishmentView = {
   points: FoodPointView[];
   /** What is still missing, in words. */
   warnings: string[];
+  /** Fase 7C-2: the non-conformities not closed yet. */
+  openNonConformities: number;
 };
 
 export type FoodSafetyOverview = {
@@ -290,8 +311,12 @@ export type FoodSafetyOverview = {
     kinds: typeof POINT_KIND_LABELS;
     frequencies: typeof POINT_FREQUENCY_LABELS;
     examples: typeof POINT_EXAMPLES;
+    ncStates: typeof NC_STATE_LABELS;
+    productDecisions: typeof PRODUCT_DECISION_LABELS;
   };
   limits: string;
+  /** Fase 7C-2: what the person may do. */
+  access: { canManage: boolean; seesAll: boolean };
 };
 
 export async function getFoodSafetyOverview(
@@ -322,6 +347,22 @@ export async function getFoodSafetyOverview(
         .map((m) => ({ id: m.user.id, label: personLabel(m.user) }))
         .sort((a, b) => a.label.localeCompare(b.label, 'it'));
   const labels = new Map(people.map((p) => [p.id, p.label]));
+  const status = await pointStatus(
+    db,
+    actor.orgId,
+    rows.flatMap((r) => r.points.filter((p) => !p.archivedAt)),
+    now,
+  );
+  const open = await db.foodNonConformity.groupBy({
+    by: ['establishmentId'],
+    where: {
+      orgId: actor.orgId,
+      state: { not: 'CLOSED' },
+      ...(actor.seesAll ? {} : { point: { assigneeId: actor.userId } }),
+    },
+    _count: { _all: true },
+  });
+  const openBy = new Map(open.map((o) => [o.establishmentId, o._count._all]));
 
   const planView = (p: (typeof rows)[number]['plans'][number]): FoodPlanView => ({
     id: p.id,
@@ -390,8 +431,15 @@ export async function getFoodSafetyOverview(
           version: p.version,
           archivedAt: p.archivedAt,
           updatedAt: p.updatedAt,
+          lastReading: status.get(p.id)?.last ?? null,
+          due: !p.archivedAt && !r.archivedAt && (status.get(p.id)?.due ?? false),
+          canRecord:
+            !p.archivedAt &&
+            !r.archivedAt &&
+            (Boolean(actor.canManage) || p.assigneeId === actor.userId),
         })),
         warnings,
+        openNonConformities: openBy.get(r.id) ?? 0,
       };
     }),
     people,
@@ -400,8 +448,11 @@ export async function getFoodSafetyOverview(
       kinds: POINT_KIND_LABELS,
       frequencies: POINT_FREQUENCY_LABELS,
       examples: POINT_EXAMPLES,
+      ncStates: NC_STATE_LABELS,
+      productDecisions: PRODUCT_DECISION_LABELS,
     },
     limits: LIMITS_NOTE,
+    access: { canManage: Boolean(actor.canManage), seesAll: Boolean(actor.seesAll) },
   };
 }
 

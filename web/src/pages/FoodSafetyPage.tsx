@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useState } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
 import {
@@ -17,6 +17,9 @@ import {
 import { italianDate } from '../api/land';
 import { useSession } from '../session/session';
 
+import { FoodScopeContext, useFoodScope, type FoodSafetyScope } from './food-safety-scope';
+import { FoodExportsTab, NonConformitiesTab, ReadingsTab } from './FoodSafetyRecords';
+
 import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
@@ -27,30 +30,18 @@ import type { ArchiveDocument } from '../api/documents';
  * responsible wrote. A delegation that covers «HACCP» opens the same page for a CAA or consultant.
  */
 
-type Scope = {
-  base: string;
-  archive: string | null;
-  docLink: (id: string) => string;
-  canManage: boolean;
-  delegatedFor: string | null;
-};
+type Scope = FoodSafetyScope;
+const ScopeContext = FoodScopeContext;
+const useScope = useFoodScope;
 
-const OWN_SCOPE: Scope = {
-  base: '/food-safety',
-  archive: '/documents',
-  docLink: (id) => `/archivio/${id}`,
-  canManage: true,
-  delegatedFor: null,
-};
-
-const ScopeContext = createContext<Scope>(OWN_SCOPE);
-const useScope = () => useContext(ScopeContext);
-
-type Tab = 'establishments' | 'plan' | 'points';
+type Tab = 'establishments' | 'plan' | 'points' | 'readings' | 'nc' | 'exports';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'establishments', label: 'Stabilimenti' },
   { id: 'plan', label: 'Piano di autocontrollo' },
   { id: 'points', label: 'Punti di controllo' },
+  { id: 'readings', label: 'Rilevazioni' },
+  { id: 'nc', label: 'Non conformità' },
+  { id: 'exports', label: 'Registri ed export' },
 ];
 
 function Problem({ error }: { error: unknown }) {
@@ -74,7 +65,7 @@ export function FoodSafetyPage({ me }: { me: Me }) {
   const { api } = useSession();
   // A delegate writes with UPDATE in the delegation; in the company, everyone but a member.
   const canManage = scope.delegatedFor ? scope.canManage : me.current.role !== 'MEMBER';
-  const [tab, setTab] = useState<Tab>('establishments');
+  const [chosen, setTab] = useState<Tab | null>(null);
   const [selected, setSelected] = useState('');
   const overview = useQuery({
     queryKey: ['food-safety', scope.base, 'overview'],
@@ -91,6 +82,10 @@ export function FoodSafetyPage({ me }: { me: Me }) {
   const data = overview.data;
   const active = data?.establishments.filter((e) => !e.archivedAt) ?? [];
   const current = active.find((e) => e.id === selected) ?? active[0] ?? null;
+  // Fase 7C-2: who only records readings starts from them; the others from the plants.
+  const tab: Tab = chosen ?? (data && !data.access.canManage ? 'readings' : 'establishments');
+  // A member sees the readings of their points, not the registers of the whole company.
+  const tabs = TABS.filter((t) => t.id !== 'exports' || (data?.access.seesAll ?? true));
 
   return (
     <ScopeContext.Provider value={{ ...scope, canManage }}>
@@ -105,7 +100,7 @@ export function FoodSafetyPage({ me }: { me: Me }) {
           'SinfonIA registra il piano approvato dal responsabile e i limiti che ha scritto.'}
       </p>
       <div className="actions section-tabs" role="group" aria-label="Sezioni HACCP">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
@@ -138,6 +133,9 @@ export function FoodSafetyPage({ me }: { me: Me }) {
           )}
           {tab === 'plan' && <PlanTab est={current} archive={archive} />}
           {tab === 'points' && <PointsTab est={current} data={data} />}
+          {tab === 'readings' && <ReadingsTab est={current} data={data} />}
+          {tab === 'nc' && <NonConformitiesTab est={current} data={data} />}
+          {tab === 'exports' && <FoodExportsTab est={current} />}
         </>
       )}
     </ScopeContext.Provider>
@@ -970,6 +968,7 @@ export function DelegatedFoodSafetyPage({ me }: { me: Me }) {
     docLink: (id) =>
       grant.documents ? `/deleghe/${grantId}/archivio/${id}` : `/deleghe/${grantId}/haccp`,
     canManage: grant.operations.includes('UPDATE'),
+    canExport: grant.operations.includes('EXPORT'),
     delegatedFor: grant.grantor.name,
   };
   return (

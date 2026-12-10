@@ -116,6 +116,10 @@ export function roleStatements(
     `REVOKE DELETE ON public.food_establishment FROM ${ident(app)}`,
     `REVOKE DELETE ON public.food_control_point FROM ${ident(app)}`,
     `REVOKE UPDATE, DELETE ON public.food_control_point_event FROM ${ident(app)}`,
+    // Fase 7C-2: readings (voided, not deleted) and non-conformities stay; their history too.
+    `REVOKE DELETE ON public.food_reading FROM ${ident(app)}`,
+    `REVOKE DELETE ON public.food_non_conformity FROM ${ident(app)}`,
+    `REVOKE UPDATE, DELETE ON public.food_nc_event FROM ${ident(app)}`,
     // Migration history is for the owner only.
     `REVOKE ALL ON public._prisma_migrations FROM ${ident(app)}`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public
