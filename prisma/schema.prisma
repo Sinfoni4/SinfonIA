@@ -124,6 +124,7 @@ model Tenant {
   foodRecallNotices      FoodRecallNotice[]
   foodRecallAuthorities  FoodRecallAuthority[]
   foodRecallEvents       FoodRecallEvent[]
+  foodReadingPhotos      FoodReadingPhoto[]
   wasteObligations       WasteObligation[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
@@ -1416,6 +1417,7 @@ model CompanyDocument {
   foodLotOutputDocs  FoodLotOutput[]            @relation("FoodLotOutputDocument")
   foodRecallNotices  FoodRecallNotice[]         @relation("FoodRecallNoticeDocument")
   foodRecallAuths    FoodRecallAuthority[]      @relation("FoodRecallAuthorityDocument")
+  foodReadingPhotos  FoodReadingPhoto[]         @relation("FoodReadingPhotoDocument")
   wasteDeliveryDocs  WasteDelivery[]            @relation("WasteDeliveryDocument")
   foodSafetyPlans    FoodSafetyPlan[]           @relation("FoodSafetyPlanDocument")
 
@@ -3683,6 +3685,7 @@ model FoodReading {
   point         FoodControlPoint   @relation(fields: [pointId], references: [id], onDelete: Cascade)
   lot           FoodLot?           @relation(fields: [lotId], references: [id], onDelete: NoAction)
   nonConformity FoodNonConformity?
+  photos        FoodReadingPhoto[]
 
   @@index([orgId, establishmentId, measuredAt])
   @@index([pointId, measuredAt])
@@ -4084,4 +4087,25 @@ model FoodRecallEvent {
 
   @@index([recallId, createdAt])
   @@map("food_recall_event")
+}
+
+/// Fase 7C-3b-2: a photo (or a PDF) of the archive attached to a reading. Only added: never changed
+/// nor removed (trigger); at most 5 per reading, within 7 days of the measure.
+model FoodReadingPhoto {
+  id         String   @id @default(uuid()) @db.Uuid
+  orgId      String   @map("org_id") @db.Uuid
+  readingId  String   @map("reading_id") @db.Uuid
+  documentId String   @map("document_id") @db.Uuid
+  notes      String?
+  addedBy    String?  @map("added_by") @db.Uuid
+  actorOrgId String?  @map("actor_org_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  tenant   Tenant          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  reading  FoodReading     @relation(fields: [readingId], references: [id], onDelete: Cascade)
+  document CompanyDocument @relation("FoodReadingPhotoDocument", fields: [documentId], references: [id], onDelete: NoAction)
+
+  @@unique([readingId, documentId])
+  @@index([documentId])
+  @@map("food_reading_photo")
 }

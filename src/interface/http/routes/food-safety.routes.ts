@@ -24,6 +24,7 @@ import {
   updateLot,
   voidLotMovement,
 } from '../../../core/food-safety/food-lots.service.js';
+import { addReadingPhotos } from '../../../core/food-safety/food-reading-photos.service.js';
 import {
   closeNonConformity,
   createNonConformity,
@@ -48,6 +49,7 @@ import {
   setRecallDeadline,
   voidRecallRow,
 } from '../../../core/food-safety/food-recalls.service.js';
+import { createFoodDossier } from '../../../core/food-safety/food-safety-dossier.service.js';
 import {
   exportNonConformities,
   exportReadings,
@@ -70,6 +72,7 @@ import {
   updatePlanDraft,
   type FoodSafetyActor,
 } from '../../../core/food-safety/food-safety.service.js';
+import { defaultStorageService } from '../../../data/storage/storage.service.js';
 import { requirePermission } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
@@ -77,6 +80,7 @@ import { fail, ok } from '../errors/http.errors.js';
 import { attachmentBodyLimit, readAttachmentUpload } from './attachment-upload.js';
 
 import type { Permission } from '../../../core/authz/permissions.js';
+import type { StorageService } from '../../../data/storage/storage.service.js';
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
@@ -91,7 +95,12 @@ import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastif
  * needed, EXPORT for the files.
  */
 
-export type FoodSafetyRoutesDeps = { prisma: PrismaClient; maxAttachmentBytes?: number };
+export type FoodSafetyRoutesDeps = {
+  prisma: PrismaClient;
+  maxAttachmentBytes?: number;
+  /** Fase 7C-3b-2: the files of the documents put in the dossier. */
+  storage?: StorageService;
+};
 
 /** `record`: a reading (the assignee of the point may too); `export`: a file that leaves. */
 type Mode = 'read' | 'write' | 'record' | 'export';
@@ -148,6 +157,15 @@ const PointBody = z
   })
   .strict();
 
+const DossierQuery = z.object({
+  establishmentId: z.string().uuid(),
+  from: z.string().max(10).optional(),
+  to: z.string().max(10).optional(),
+});
+const ReadingPhotosBody = z.object({
+  documentIds: z.array(z.string().uuid()).min(1).max(5),
+  notes: z.string().max(500).nullish(),
+});
 const ReasonBody = z.object({ reason: z.string().max(2000) }).strict();
 
 const ReadingBody = z
@@ -386,6 +404,7 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
   const read = { config: { permission: 'food_safety.read' as Permission } };
   const manage = { config: { permission: 'food_safety.manage' as Permission } };
   const uploadLimit = attachmentBodyLimit(deps.maxAttachmentBytes ?? DEFAULT_MAX_BYTES);
+  const storage = deps.storage ?? defaultStorageService;
   const own = (req: FastifyRequest, mode: Mode): FoodSafetyActor => {
     const permission = (mode === 'write' ? 'food_safety.manage' : 'food_safety.read') as Permission;
     const grant = requirePermission(req, permission);
@@ -609,6 +628,18 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
         await requireFoodSafety(db, actor.orgId);
         const body = ReasonBody.parse(req.body);
         return reply.send(ok(await voidReading(db, actor, idOf(req), body.reason)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    // Fase 7C-3b-2: photos of the archive attached to a reading (only added).
+    app.post(`${r.prefix}/readings/:id/photos`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'record');
+        await requireFoodSafety(db, actor.orgId);
+        const body = ReadingPhotosBody.parse(req.body);
+        return reply.status(201).send(ok(await addReadingPhotos(db, actor, idOf(req), body)));
       } catch (err: unknown) {
         return sendError(reply, err);
       }
@@ -914,6 +945,18 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
           reply,
           await exportNonConformities(db, actor, NcExportQuery.parse(req.query)),
         );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    // Fase 7C-3b-2: the dossier for an audit of a plant in a period (a ZIP with the PDF).
+    app.get(`${r.prefix}/dossier`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'export');
+        const q = DossierQuery.parse(req.query);
+        const file = await createFoodDossier(db, storage, actor, q);
+        return sendFile(reply, { ...file, mimeType: 'application/zip' });
       } catch (err: unknown) {
         return sendError(reply, err);
       }

@@ -32,7 +32,16 @@ import type { PrismaClient } from '@prisma/client';
 
 export const FOOD_READINGS_FEATURE = 'FOOD_READINGS';
 export const FOOD_NC_FEATURE = 'FOOD_NC';
-const FOOD_FEATURES = [FOOD_READINGS_FEATURE, FOOD_NC_FEATURE];
+/** Fase 7C-3b-2: the dossier for an audit (food-safety-dossier.service.ts), its PDF and ZIP. */
+const FOOD_DOSSIER = 'FOOD_DOSSIER';
+const FOOD_PACKAGE = 'FOOD_PACKAGE';
+const FOOD_FEATURES = [FOOD_READINGS_FEATURE, FOOD_NC_FEATURE, FOOD_DOSSIER, FOOD_PACKAGE];
+const KIND_OF: Record<string, FoodExportRow['kind']> = {
+  [FOOD_READINGS_FEATURE]: 'readings',
+  [FOOD_NC_FEATURE]: 'nc',
+  [FOOD_DOSSIER]: 'dossier',
+  [FOOD_PACKAGE]: 'package',
+};
 
 export type FoodFileFormat = 'csv' | 'pdf';
 export type FoodFile = { fileName: string; mimeType: string; content: Buffer; sha256: string };
@@ -348,7 +357,7 @@ export async function exportNonConformities(
 
 export type FoodExportRow = {
   id: string;
-  kind: 'readings' | 'nc';
+  kind: 'readings' | 'nc' | 'dossier' | 'package';
   fileName: string;
   format: string;
   sha256: string;
@@ -378,7 +387,7 @@ export async function listFoodExports(
     const filters = (r.filters ?? {}) as { actorOrgId?: unknown };
     return {
       id: r.id,
-      kind: r.feature === FOOD_NC_FEATURE ? 'nc' : 'readings',
+      kind: KIND_OF[r.feature] ?? 'readings',
       fileName: r.fileName,
       format: r.format,
       sha256: r.sha256,

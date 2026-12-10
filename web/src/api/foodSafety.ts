@@ -105,7 +105,40 @@ export type FoodReading = {
   nonConformity: { id: string; year: number; number: number; state: FoodNcState } | null;
   /** Fase 7C-3a: the lot of a point checked «a ogni lotto». */
   lot: { id: string; code: string } | null;
+  /** Fase 7C-3b-2: photos (or PDFs) of the archive, only added. */
+  photos: FoodReadingPhoto[];
 };
+
+/** A photo of a reading; a null title is a document the person may not see. */
+export type FoodReadingPhoto = {
+  id: string;
+  document: { id: string; title: string | null };
+  mimeType: string | null;
+  /** When the camera took it, as it wrote it (YYYY-MM-DDTHH:mm:ss). */
+  takenAt: string | null;
+  notes: string | null;
+  createdAt: string;
+};
+
+export const MAX_READING_PHOTOS = 5;
+export const PHOTO_DAYS = 7;
+
+/** «scattata il 12/03/2026, 08:15» from the camera's own local time. */
+export function takenText(takenAt: string): string {
+  const [day, time] = takenAt.split('T');
+  const [y, m, d] = day.split('-');
+  return `scattata il ${d}/${m}/${y}${time ? `, ${time.slice(0, 5)}` : ''}`;
+}
+
+/** Whether photos can still be added to a reading (the server checks again). */
+export function canAddPhotos(r: FoodReading, canManage: boolean, now = Date.now()): boolean {
+  return (
+    !r.voided &&
+    (canManage || r.mine) &&
+    r.photos.length < MAX_READING_PHOTOS &&
+    now - Date.parse(r.measuredAt) <= PHOTO_DAYS * 86_400_000
+  );
+}
 
 export type FoodReadingResult = {
   id: string;
@@ -151,7 +184,7 @@ export type FoodNonConformity = {
 
 export type FoodExport = {
   id: string;
-  kind: 'readings' | 'nc';
+  kind: 'readings' | 'nc' | 'dossier' | 'package';
   fileName: string;
   format: string;
   sha256: string;
@@ -167,6 +200,8 @@ export type FoodFileCheck = {
 export const FOOD_EXPORT_KIND_LABELS: Record<FoodExport['kind'], string> = {
   readings: 'Registro delle rilevazioni',
   nc: 'Registro delle non conformità',
+  dossier: 'Dossier per l’audit (PDF)',
+  package: 'Dossier per l’audit (pacchetto ZIP)',
 };
 
 /** «12/12/2026 08:30» in Rome. */

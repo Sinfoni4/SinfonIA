@@ -702,3 +702,94 @@ describe('Rifiuti in the Mini App (Fase 7B-3)', () => {
     expect(calls.some((c) => c.method === 'POST' && c.path === '/documents')).toBe(true);
   });
 });
+
+describe('HACCP in the Mini App: a photo of the reading (Fase 7C-3b-2)', () => {
+  const sectorFeatures = [
+    {
+      id: 'food_safety',
+      label: 'HACCP e autocontrollo',
+      description: 'HACCP.',
+      ready: true,
+      dashboard: true,
+      miniApp: true,
+    },
+  ];
+  const POINT = 'c0000000-0000-4000-8000-000000000001';
+  const READING = 'r0000000-0000-4000-8000-000000000001';
+
+  it('puts a photo from the camera in the archive and attaches it to the reading', async () => {
+    api({
+      'GET /auth/me': () =>
+        ok({
+          userId: 'u-1',
+          email: 'anna@collio.it',
+          organizations: [
+            { orgId: ORG, name: 'Azienda Agricola Collio', role: 'MEMBER', type: 'COMPANY' },
+          ],
+          platform: false,
+          current: { orgId: ORG, role: 'MEMBER', sectorFeatures },
+        }),
+      'GET /food-safety': () =>
+        ok({
+          establishments: [
+            {
+              id: 'e-1',
+              name: 'Caseificio (dato di prova)',
+              archivedAt: null,
+              points: [
+                {
+                  id: POINT,
+                  code: 'T1',
+                  name: 'Cella frigo (dato di prova)',
+                  kind: 'TEMPERATURE',
+                  minValue: null,
+                  maxValue: '4',
+                  unit: '°C',
+                  frequency: 'DAILY',
+                  archivedAt: null,
+                  lastReading: null,
+                  due: true,
+                  canRecord: true,
+                },
+              ],
+            },
+          ],
+          catalog: { ncStates: {} },
+          access: { canManage: false, seesAll: false },
+        }),
+      'GET /food-safety/non-conformities': () => ok([]),
+      'POST /food-safety/readings': () => ({
+        status: 201,
+        body: {
+          success: true,
+          data: {
+            id: READING,
+            conform: true,
+            late: false,
+            nonConformity: null,
+            lot: null,
+            proposeBlock: false,
+          },
+        },
+      }),
+      'POST /documents': () => ({ status: 201, body: { success: true, data: { id: 'doc-7' } } }),
+      [`POST /food-safety/readings/${READING}/photos`]: () => ({
+        status: 201,
+        body: { success: true, data: { added: 1 } },
+      }),
+    });
+    openFromTelegram('/tg/settore/food_safety');
+    await userEvent.click(await screen.findByRole('button', { name: /T1 · Cella frigo/ }));
+    await userEvent.type(await screen.findByLabelText(/Valore/), '3');
+    await userEvent.click(screen.getByRole('button', { name: 'Registra' }));
+    expect(await screen.findByText(/Registrata, conforme/)).toBeTruthy();
+    const photo = new File(['jpg'], 'cella.jpg', { type: 'image/jpeg' });
+    await userEvent.upload(screen.getByLabelText(/Aggiungi una foto alla rilevazione/), photo);
+    await userEvent.click(screen.getByRole('button', { name: 'Allega la foto' }));
+    expect(await screen.findByText(/Foto allegata alla rilevazione/)).toBeTruthy();
+    expect(calls.find((c) => c.path === `/food-safety/readings/${READING}/photos`)?.body).toEqual({
+      documentIds: ['doc-7'],
+    });
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/documents')).toBe(true);
+  });
+});

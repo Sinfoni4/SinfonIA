@@ -142,7 +142,7 @@ export function FoodSafetyPage({ me }: { me: Me }) {
           )}
           {tab === 'plan' && <PlanTab est={current} archive={archive} />}
           {tab === 'points' && <PointsTab est={current} data={data} />}
-          {tab === 'readings' && <ReadingsTab est={current} data={data} />}
+          {tab === 'readings' && <ReadingsTab est={current} data={data} archive={archive} />}
           {tab === 'nc' && <NonConformitiesTab est={current} data={data} />}
           {tab === 'lots' && (
             <LotsTab

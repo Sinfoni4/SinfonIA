@@ -8,6 +8,7 @@ import {
   dateTimeText,
   describeFoodSafetyError,
   limitText,
+  MAX_READING_PHOTOS,
   type FoodEstablishment,
   type FoodNonConformity,
   type FoodPoint,
@@ -20,6 +21,7 @@ import { useSession } from '../session/session';
 import { BackIcon } from './icons';
 
 import type { Me } from '../api/client';
+import type { ArchiveDocumentDetail } from '../api/documents';
 
 /**
  * Fase 7C-2 (AGR-07): HACCP in the Mini App. The points whose reading is still due, a reading in
@@ -30,6 +32,8 @@ import type { Me } from '../api/client';
  * lot by its code and sees where it comes from and where it went.
  * Fase 7C-3b-1: who sees the whole HACCP reads the open withdrawals and recalls and whom is still
  * to tell; they are recorded in the dashboard.
+ * Fase 7C-3b-2: right after a reading, a photo from the camera goes into the archive and is
+ * attached to it (only added, never removed).
  */
 
 type Item = { point: FoodPoint; est: FoodEstablishment };
@@ -69,6 +73,7 @@ export function FoodSafetyScreen({ me, label }: { me: Me; label: string }) {
   const key = ['miniapp', 'food-safety', me.current.orgId];
   const [chosen, setChosen] = useState<Item | null>(null);
   const [message, setMessage] = useState<{ text: string; warn: boolean } | null>(null);
+  const [last, setLast] = useState<{ id: string; name: string } | null>(null);
   const overview = useQuery({
     queryKey: [...key, 'overview'],
     queryFn: () => api<FoodSafetyOverview>('/food-safety'),
@@ -103,6 +108,7 @@ export function FoodSafetyScreen({ me, label }: { me: Me; label: string }) {
                   : `Registrata, conforme${r.late ? ' (in ritardo)' : ''}.`,
                 warn: !!r.nonConformity,
               });
+              setLast({ id: r.id, name: pointName(chosen.point) });
               setChosen(null);
               await queryClient.invalidateQueries({ queryKey: key });
             }}
@@ -127,6 +133,7 @@ export function FoodSafetyScreen({ me, label }: { me: Me; label: string }) {
       className="ma-row"
       onClick={() => {
         setMessage(null);
+        setLast(null);
         setChosen(i);
       }}
     >
@@ -151,6 +158,7 @@ export function FoodSafetyScreen({ me, label }: { me: Me; label: string }) {
           {message.text}
         </p>
       )}
+      {last && <ReadingPhoto key={last.id} reading={last} />}
       <section className="ma-list" aria-label="Rilevazioni da fare">
         <div className="ma-list-head">
           <h2>Da rilevare</h2>
@@ -199,6 +207,73 @@ export function FoodSafetyScreen({ me, label }: { me: Me; label: string }) {
       {overview.data?.access.seesAll && <OpenRecalls orgId={me.current.orgId} />}
       {overview.data?.access.seesAll && <LotSearch />}
     </>
+  );
+}
+
+/** Fase 7C-3b-2: a photo from the camera, into the archive and attached to the reading. */
+function ReadingPhoto({ reading }: { reading: { id: string; name: string } }) {
+  const { api } = useSession();
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [added, setAdded] = useState(0);
+  // A photo already in the archive is not uploaded again when attaching is tried once more.
+  const [uploaded, setUploaded] = useState<{ file: File; id: string } | null>(null);
+  const save = useMutation({
+    mutationFn: async (file: File) => {
+      let documentId: string;
+      if (uploaded?.file === file) {
+        documentId = uploaded.id;
+      } else {
+        const upload = new FormData();
+        upload.append('file', file);
+        upload.append('hint', `Foto della rilevazione ${reading.name}`);
+        documentId = (
+          await api<ArchiveDocumentDetail>('/documents', { method: 'POST', form: upload })
+        ).id;
+        setUploaded({ file, id: documentId });
+      }
+      return api(`/food-safety/readings/${reading.id}/photos`, {
+        method: 'POST',
+        body: { documentIds: [documentId] },
+      });
+    },
+    onSuccess: () => {
+      setAdded((n) => n + 1);
+      setPhoto(null);
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (photo) save.mutate(photo);
+  };
+  if (added >= MAX_READING_PHOTOS) {
+    return <p className="ma-muted">Allegate {added} foto: è il massimo per una rilevazione.</p>;
+  }
+  return (
+    <form className="ma-form" onSubmit={submit} aria-label="Foto della rilevazione">
+      {added > 0 && (
+        <p className="ma-message" role="status">
+          ✅ {added === 1 ? 'Foto allegata' : `${added} foto allegate`} alla rilevazione.
+        </p>
+      )}
+      <label>
+        {photo ? `📎 ${photo.name}` : '📷 Aggiungi una foto alla rilevazione (facoltativa)'}
+        <input
+          type="file"
+          accept="image/*,application/pdf"
+          capture="environment"
+          onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
+        />
+      </label>
+      {save.isError && <Problem error={save.error} />}
+      {photo && (
+        <button type="submit" className="ma-primary" disabled={save.isPending}>
+          {save.isPending ? 'Allego…' : 'Allega la foto'}
+        </button>
+      )}
+      <p className="ma-muted">
+        La foto va nell’archivio dei documenti, collegata alla rilevazione: non si toglie.
+      </p>
+    </form>
   );
 }
 

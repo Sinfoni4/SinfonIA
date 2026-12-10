@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 
 import {
+  canAddPhotos,
   dateTimeText,
   describeFoodSafetyError,
   FOOD_EXPORT_KIND_LABELS,
   limitText,
   readingText,
+  takenText,
   type FoodEstablishment,
   type FoodExport,
   type FoodFileCheck,
@@ -15,6 +17,7 @@ import {
   type FoodPoint,
   type FoodProductDecision,
   type FoodReading,
+  type FoodReadingPhoto,
   type FoodReadingResult,
   type FoodSafetyOverview,
 } from '../api/foodSafety';
@@ -23,6 +26,8 @@ import { useSession } from '../session/session';
 
 import { useFoodScope } from './food-safety-scope';
 import { BlockLotPrompt, LotPicker } from './FoodLotsTab';
+
+import type { ArchiveDocument } from '../api/documents';
 
 /**
  * Fase 7C-2 (AGR-07): the readings of the control points, the non-conformities and the registers
@@ -183,7 +188,107 @@ function resultText(point: FoodPoint, r: FoodReadingResult): string {
     : `${name}: rilevazione registrata, conforme${late}.`;
 }
 
-export function ReadingsTab({ est, data }: { est: FoodEstablishment; data: FoodSafetyOverview }) {
+/** The photos of a reading: title (or «documento riservato»), shooting date, note. */
+function ReadingPhotos({ photos }: { photos: FoodReadingPhoto[] }) {
+  if (photos.length === 0) return null;
+  return (
+    <details>
+      <summary>📷 {photos.length} foto</summary>
+      <ul>
+        {photos.map((p) => (
+          <li key={p.id}>
+            {p.document.title ?? 'documento riservato'}
+            {p.takenAt && ` · ${takenText(p.takenAt)}`}
+            {p.notes && ` · ${p.notes}`}
+            <small> · aggiunta il {dateTimeText(p.createdAt)}</small>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** Photos or PDFs of the archive, attached to a reading: only added, never removed. */
+function AddPhotos({
+  reading,
+  archive,
+  onClose,
+}: {
+  reading: FoodReading;
+  archive: ArchiveDocument[];
+  onClose: () => void;
+}) {
+  const { base } = useFoodScope();
+  const { api } = useSession();
+  const refresh = useRefresh();
+  const [documentId, setDocumentId] = useState('');
+  const [notes, setNotes] = useState('');
+  const present = new Set(reading.photos.map((p) => p.document.id));
+  const files = archive.filter(
+    (d) =>
+      !present.has(d.id) &&
+      d.file &&
+      (d.file.mimeType.startsWith('image/') || d.file.mimeType === 'application/pdf'),
+  );
+  const add = useMutation({
+    mutationFn: () =>
+      api(`${base}/readings/${reading.id}/photos`, {
+        method: 'POST',
+        body: { documentIds: [documentId], notes: orNull(notes) },
+      }),
+    onSuccess: async () => {
+      onClose();
+      await refresh();
+    },
+  });
+  return (
+    <div className="actions confirm">
+      {files.length === 0 ? (
+        <p className="muted">Nell’archivio non ci sono foto o PDF da allegare.</p>
+      ) : (
+        <>
+          <label>
+            Foto o PDF (dall’archivio)
+            <select value={documentId} onChange={(e) => setDocumentId(e.target.value)}>
+              <option value="">— scegli —</option>
+              {files.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Nota (facoltativa)
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
+          </label>
+          <button
+            type="button"
+            disabled={!documentId || add.isPending}
+            onClick={() => add.mutate()}
+          >
+            Allega
+          </button>
+        </>
+      )}
+      <button type="button" className="secondary" onClick={onClose}>
+        Lascia
+      </button>
+      {add.isError && <Problem error={add.error} />}
+    </div>
+  );
+}
+
+export function ReadingsTab({
+  est,
+  data,
+  archive = null,
+}: {
+  est: FoodEstablishment;
+  data: FoodSafetyOverview;
+  /** The archive, for the photos; null when the person cannot pick from it here. */
+  archive?: ArchiveDocument[] | null;
+}) {
   const { base, canManage } = useFoodScope();
   const { api } = useSession();
   const refresh = useRefresh();
@@ -193,6 +298,7 @@ export function ReadingsTab({ est, data }: { est: FoodEstablishment; data: FoodS
   const [toBlock, setToBlock] = useState<{ id: string; code: string } | null>(null);
   const [voiding, setVoiding] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const [attaching, setAttaching] = useState<string | null>(null);
   const recordable = est.points
     .filter((p) => !p.archivedAt && p.canRecord)
     .sort((a, b) => Number(b.due) - Number(a.due) || a.name.localeCompare(b.name, 'it'));
@@ -226,7 +332,7 @@ export function ReadingsTab({ est, data }: { est: FoodEstablishment; data: FoodS
         Il confronto è con i limiti scritti dal responsabile nel piano, nella versione del punto
         valida al momento della misura. Si registra fino a 7 giorni indietro: dopo il giorno della
         misura resta segnata «in ritardo». Un errore si annulla con il motivo e si registra di
-        nuovo.
+        nuovo. Le foto si aggiungono entro 7 giorni dalla misura, al massimo 5, e non si tolgono.
         {!data.access.seesAll && ' Vedi le rilevazioni dei punti affidati a te.'}
       </p>
       {!est.currentPlan && (
@@ -325,6 +431,7 @@ export function ReadingsTab({ est, data }: { est: FoodEstablishment; data: FoodS
                       <small>{r.notes}</small>
                     </>
                   )}
+                  <ReadingPhotos photos={r.photos} />
                 </td>
                 <td>{readingText(r)}</td>
                 <td>{limitText(r) ?? '—'}</td>
@@ -351,7 +458,22 @@ export function ReadingsTab({ est, data }: { est: FoodEstablishment; data: FoodS
                 </td>
                 <td>{r.viaDelegation ? 'tramite delega' : (r.by ?? '—')}</td>
                 <td>
-                  {!r.voided && voiding !== r.id && (canManage || r.mine) && (
+                  {archive &&
+                    attaching !== r.id &&
+                    voiding !== r.id &&
+                    canAddPhotos(r, canManage) && (
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => setAttaching(r.id)}
+                      >
+                        Aggiungi foto
+                      </button>
+                    )}{' '}
+                  {attaching === r.id && archive && (
+                    <AddPhotos reading={r} archive={archive} onClose={() => setAttaching(null)} />
+                  )}
+                  {!r.voided && voiding !== r.id && attaching !== r.id && (canManage || r.mine) && (
                     <button
                       type="button"
                       className="secondary"
@@ -706,6 +828,8 @@ export function FoodExportsTab({ est }: { est: FoodEstablishment }) {
   const [format, setFormat] = useState<Format>('pdf');
   const [year, setYear] = useState(thisYear);
   const [allPlants, setAllPlants] = useState(false);
+  const [dossierFrom, setDossierFrom] = useState(shift(today, -364));
+  const [dossierTo, setDossierTo] = useState(today);
   const [file, setFile] = useState<File | null>(null);
   const listKey = ['food-safety', base, 'exports'];
   const list = useQuery({
@@ -812,6 +936,49 @@ export function FoodExportsTab({ est }: { est: FoodEstablishment }) {
           }
         >
           Scarica il registro delle non conformità ({format.toUpperCase()})
+        </button>
+      </div>
+
+      <h3>Dossier per l’audit – {est.name}</h3>
+      <p className="muted">
+        Un pacchetto ZIP con il PDF (piano, punti e modifiche, rilevazioni con foto, non conformità,
+        lotti, ritiri e richiami) e i documenti citati che puoi vedere, con l’impronta SHA-256 di
+        ogni file. Al massimo 366 giorni; i documenti riservati sono contati ma non inclusi.
+      </p>
+      <div className="actions">
+        <label>
+          Dal
+          <input
+            type="date"
+            value={dossierFrom}
+            max={dossierTo}
+            onChange={(e) => setDossierFrom(e.target.value)}
+          />
+        </label>
+        <label>
+          Al
+          <input
+            type="date"
+            value={dossierTo}
+            min={dossierFrom}
+            max={today}
+            onChange={(e) => setDossierTo(e.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          disabled={!canExport || fetchFile.isPending}
+          onClick={() =>
+            fetchFile.mutate(
+              `${base}/dossier?${new URLSearchParams({
+                establishmentId: est.id,
+                from: dossierFrom,
+                to: dossierTo,
+              })}`,
+            )
+          }
+        >
+          Crea il dossier per l’audit
         </button>
       </div>
       {fetchFile.isError && <Problem error={fetchFile.error} />}
