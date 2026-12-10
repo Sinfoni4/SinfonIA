@@ -200,6 +200,7 @@ describe('HACCP e autocontrollo (Fase 7C-1)', () => {
     await user.click(screen.getByRole('button', { name: 'Aggiungi punto di controllo' }));
     await user.type(screen.getByLabelText('Nome'), 'Cella formaggi');
     await user.type(screen.getByLabelText('Limite massimo (dal piano)'), '4');
+    await user.type(screen.getByLabelText('Unità'), '°C');
     await user.selectOptions(screen.getByLabelText('Incaricato del controllo'), 'u-2');
     await user.click(screen.getByRole('button', { name: 'Salva' }));
     await waitFor(() =>

@@ -743,7 +743,8 @@ async function pointData(tx: PrismaTx, actor: FoodSafetyActor, input: PointInput
     hazard: textOf(input.hazard, 'Pericolo', 500),
     minValue,
     maxValue,
-    unit,
+    // A unit only means something next to a limit: without limits it is not kept.
+    unit: minValue === null && maxValue === null ? null : unit,
     frequency: input.frequency,
     correctiveAction,
     assigneeId: await assigneeOf(tx, actor, input.assigneeId),

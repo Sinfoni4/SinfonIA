@@ -327,6 +327,20 @@ describe.runIf(Boolean(DATABASE_URL))('food safety and self-control (Fase 7C-1)'
     });
     expect(stranger.status).toBe(400);
 
+    // A unit with no limit is not kept (the form used to send «°C» for every kind).
+    const cleaning = await farm('POST', '/food-safety/points', {
+      establishmentId: ids.est,
+      name: 'Pulizia banco (dato di prova)',
+      kind: 'CLEANING',
+      unit: '°C',
+      frequency: 'WEEKLY',
+    });
+    expect(cleaning.status, JSON.stringify(cleaning.body)).toBe(201);
+    const cleaningPoint = await prisma.foodControlPoint.findUniqueOrThrow({
+      where: { id: data<{ id: string }>(cleaning).id },
+    });
+    expect(cleaningPoint.unit).toBeNull();
+
     const base = {
       establishmentId: ids.est,
       name: 'Temperatura cella (dato di prova)',

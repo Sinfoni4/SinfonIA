@@ -282,6 +282,11 @@ button.link {
   margin-top: 0;
 }
 
+/* Buttons that switch the sections of a page: keep the section heading apart from them. */
+.section-tabs {
+  margin-bottom: 1.5rem;
+}
+
 @media (max-width: 36rem) {
   .facts {
     grid-template-columns: 1fr;
