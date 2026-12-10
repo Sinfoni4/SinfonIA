@@ -108,6 +108,10 @@ export function roleStatements(
     `REVOKE DELETE ON public.grant_expense FROM ${ident(app)}`,
     // Screenings of the waste of a site (Fase 7B-1): never deleted; only confirmed once (trigger).
     `REVOKE DELETE ON public.waste_screening FROM ${ident(app)}`,
+    // Fase 7B-2: the register, the FIRs and the deliveries are voided or cancelled, never deleted.
+    `REVOKE DELETE ON public.waste_register_entry FROM ${ident(app)}`,
+    `REVOKE DELETE ON public.waste_form FROM ${ident(app)}`,
+    `REVOKE DELETE ON public.waste_delivery FROM ${ident(app)}`,
     // Migration history is for the owner only.
     `REVOKE ALL ON public._prisma_migrations FROM ${ident(app)}`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public

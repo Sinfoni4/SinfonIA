@@ -10,7 +10,8 @@ export type DeadlineCategory =
   /** Fase 5C: from a rule of the CAP; never chosen by hand. */
   | 'PAC'
   /** Fase 7A-1: the closing date of a call the company follows; never chosen by hand. */
-  | 'BANDO';
+  | 'BANDO'
+  | 'RIFIUTI';
 
 export type Deadline = {
   id: string;
@@ -42,7 +43,8 @@ export type DeadlineSource = {
     | 'pac_review'
     | 'pac_action'
     | 'call'
-    | 'application';
+    | 'application'
+    | 'waste';
   id: string;
 };
 
@@ -72,6 +74,9 @@ export function sourceLink(source: DeadlineSource): { label: string; to: string 
         label: 'Dalla rendicontazione di una domanda di contributo',
         to: `/bandi/domande/${source.id}`,
       };
+    // Fase 7B-2: a FIR, a transporter or plant, a temporary storage, a yearly obligation.
+    case 'waste':
+      return { label: 'Dai rifiuti', to: '/rifiuti' };
   }
 }
 
@@ -112,6 +117,7 @@ export const CATEGORY_LABELS: Record<DeadlineCategory, string> = {
   ALTRO: 'Altro',
   PAC: 'PAC',
   BANDO: 'Bandi e contributi',
+  RIFIUTI: 'Rifiuti',
 };
 
 /**
