@@ -44,29 +44,37 @@ const MAX_LOTS = 2000;
 const MAX_TRACE_DEPTH = 10;
 const MAX_LIST = 500;
 
-// --- helpers ---------------------------------------------------------------------------------------
+// --- helpers (shared with the withdrawals and recalls of 7C-3b-1) ---------------------------------
 
-function textOf(value: string | null | undefined, label: string, max = 300): string | null {
+export function textOf(value: string | null | undefined, label: string, max = 300): string | null {
   const clean = (value ?? '').trim();
   if (clean.length > max) throw new FoodSafetyError(`${label}: al massimo ${max} caratteri`);
   return clean || null;
 }
 
-function requiredText(value: string | null | undefined, label: string, max = 300): string {
+export function requiredText(value: string | null | undefined, label: string, max = 300): string {
   const clean = textOf(value, label, max);
   if (!clean) throw new FoodSafetyError(`${label}: obbligatorio`);
   return clean;
 }
 
-function reasonOf(value: string | null | undefined, label = 'Motivo'): string {
+export function reasonOf(value: string | null | undefined, label = 'Motivo'): string {
   const clean = textOf(value, label, 2000);
   if (!clean || clean.length < 2) throw new FoodSafetyError(`${label}: obbligatorio`);
   return clean;
 }
 
-function dayOf(value: string | null | undefined, label: string, required: true): Date;
-function dayOf(value: string | null | undefined, label: string, required?: false): Date | null;
-function dayOf(value: string | null | undefined, label: string, required = false): Date | null {
+export function dayOf(value: string | null | undefined, label: string, required: true): Date;
+export function dayOf(
+  value: string | null | undefined,
+  label: string,
+  required?: false,
+): Date | null;
+export function dayOf(
+  value: string | null | undefined,
+  label: string,
+  required = false,
+): Date | null {
   if (value === null || value === undefined || value === '') {
     if (required) throw new FoodSafetyError(`${label}: obbligatoria`);
     return null;
@@ -94,7 +102,7 @@ function quantityOf(
 }
 
 /** A VAT number or tax code as written, without spaces, upper case; letters and digits only. */
-function vatOf(value: string | null | undefined): string | null {
+export function vatOf(value: string | null | undefined): string | null {
   const clean = (value ?? '').replace(/\s+/g, '').toUpperCase();
   if (!clean) return null;
   if (!/^[A-Z0-9]{8,16}$/.test(clean)) {
@@ -135,7 +143,7 @@ function requireAll(actor: FoodSafetyActor): void {
   }
 }
 
-async function peopleOf(db: PrismaLike, actor: FoodSafetyActor, ids: Array<string | null>) {
+export async function peopleOf(db: PrismaLike, actor: FoodSafetyActor, ids: Array<string | null>) {
   if (actor.actorOrgId) return new Map<string, string>();
   const wanted = [...new Set(ids.filter((x): x is string => Boolean(x)))];
   if (wanted.length === 0) return new Map<string, string>();
@@ -356,6 +364,24 @@ export async function moveLot(
     });
     return { id: lot.id, state: rule.to };
   });
+}
+
+/**
+ * Fase 7C-3b-1: blocks an active lot inside the transaction of a withdrawal or recall, after the
+ * person confirmed it; a lot already blocked or closed is left as it is. True when it was blocked.
+ */
+export async function blockLotInTx(
+  tx: PrismaTx,
+  actor: FoodSafetyActor,
+  lotId: string,
+  reason: string,
+): Promise<boolean> {
+  const lot = await lotOf(tx, actor, lotId);
+  if (lot.state !== 'ACTIVE') return false;
+  const updated = await tx.foodLot.update({ where: { id: lot.id }, data: { state: 'BLOCKED' } });
+  await logEvent(tx, actor, updated, 'BLOCKED', reason);
+  await audit(tx, actor, 'food_safety.lot.blocked', { lotId: lot.id, reason });
+  return true;
 }
 
 // --- inputs and outputs ----------------------------------------------------------------------------
@@ -875,7 +901,11 @@ export async function getLot(
   };
 }
 
-async function visibleDocs(db: PrismaLike, actor: FoodSafetyActor, ids: Array<string | null>) {
+export async function visibleDocs(
+  db: PrismaLike,
+  actor: FoodSafetyActor,
+  ids: Array<string | null>,
+) {
   const wanted = [...new Set(ids.filter((x): x is string => Boolean(x)))];
   const seen = new Set<string>();
   for (const id of wanted) {

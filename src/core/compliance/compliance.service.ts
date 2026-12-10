@@ -116,7 +116,8 @@ export type DeadlineSource = {
     | 'call'
     | 'application'
     | 'waste'
-    | 'food_safety';
+    | 'food_safety'
+    | 'food_recall';
   id: string;
 };
 
@@ -138,6 +139,8 @@ function sourceOf(row: ComplianceDeadlineDTO): DeadlineSource | null {
   if (waste) return { kind: 'waste', id: waste };
   // Fase 7C-1: the review of the self-control plan of a plant.
   if (row.foodPlanId) return { kind: 'food_safety', id: row.foodPlanId };
+  // Fase 7C-3b-1: the communication to the authority of a withdrawal or recall.
+  if (row.foodRecallId) return { kind: 'food_recall', id: row.foodRecallId };
   return null;
 }
 
@@ -337,6 +340,12 @@ export class ComplianceService {
     ) {
       throw new ComplianceValidationError(
         'La certezza di una scadenza PAC viene dalla regola: per chiudere un dubbio decidi l’adempimento nella checklist della campagna',
+      );
+    }
+    // Fase 7C-3b-1: the term of a withdrawal or recall is confirmed in the recall, with its source.
+    if (existing.foodRecallId && input.certainty === 'CONFIRMED') {
+      throw new ComplianceValidationError(
+        'Il termine di un ritiro o richiamo si conferma nel richiamo, scrivendo la data e la sua fonte (pagina «HACCP e autocontrollo»)',
       );
     }
     const now = this.clock();

@@ -10,6 +10,16 @@ import {
   type FoodNcPayload,
   type FoodReadingsMissedPayload,
 } from '../food-safety/food-readings.service.js';
+import {
+  FOOD_RECALL_CLOSED,
+  FOOD_RECALL_OPENED,
+  recallNumber,
+  type FoodRecallPayload,
+} from '../food-safety/food-recalls.service.js';
+import {
+  RECALL_DESTINATION_LABELS,
+  RECALL_KIND_LABELS,
+} from '../food-safety/food-safety.catalog.js';
 import { FOOD_SAFETY_FEATURE, requireFoodSafety } from '../food-safety/food-safety.service.js';
 
 import { chatDeliveriesTo } from './outbox.recipients.js';
@@ -169,6 +179,105 @@ export class FoodNcOpenedHandler extends FoodNcHandler {
 export class FoodNcClosedHandler extends FoodNcHandler {
   constructor(prisma: PrismaLike, channels: OutboxChannels, url?: string) {
     super(FOOD_NC_CLOSED, prisma, channels, url);
+  }
+}
+
+export function formatRecallOpened(input: {
+  kind: keyof typeof RECALL_KIND_LABELS;
+  year: number;
+  number: number;
+  reason: string;
+  lots: string[];
+  url?: string;
+}): string {
+  return [
+    `🚨 ${RECALL_KIND_LABELS[input.kind]} ${recallNumber(input)} aperto`,
+    `Motivo: ${input.reason}`,
+    `Lotti: ${input.lots.join(', ') || '—'}`,
+    'SinfonIA non avvisa clienti né autorità: registra chi hai avvisato e la comunicazione inviata.',
+    input.url
+      ? `Seguilo in SinfonIA: ${input.url}`
+      : 'Seguilo in SinfonIA, alla pagina «HACCP e autocontrollo».',
+  ].join('\n');
+}
+
+export function formatRecallClosed(input: {
+  kind: keyof typeof RECALL_KIND_LABELS;
+  year: number;
+  number: number;
+  outcome: string | null;
+  destination: string | null;
+  url?: string;
+}): string {
+  return [
+    `✅ ${RECALL_KIND_LABELS[input.kind]} ${recallNumber(input)} chiuso`,
+    ...(input.outcome ? [`Esito: ${input.outcome}`] : []),
+    ...(input.destination ? [`Prodotto: ${input.destination}`] : []),
+    ...(input.url ? [input.url] : []),
+  ].join('\n');
+}
+
+/** Fase 7C-3b-1: a withdrawal or recall opened or closed, to the administrators only. */
+class FoodRecallHandler implements OutboxEventHandler {
+  constructor(
+    readonly eventType: typeof FOOD_RECALL_OPENED | typeof FOOD_RECALL_CLOSED,
+    private readonly prisma: PrismaLike,
+    private readonly channels: OutboxChannels,
+    private readonly url?: string,
+  ) {}
+
+  async resolveDeliveries(message: ClaimedOutboxMessage): Promise<OutboxDelivery[]> {
+    if (!(await functionOn(this.prisma, message.tenantId))) return [];
+    const payload = message.payload as FoodRecallPayload;
+    const recall = await this.prisma.foodRecall.findFirst({
+      where: { id: payload.recallId, orgId: message.tenantId },
+      include: {
+        lots: { where: { voidedAt: null }, include: { lot: { select: { code: true } } } },
+      },
+    });
+    if (!recall) return [];
+    const opened = this.eventType === FOOD_RECALL_OPENED;
+    if (opened && recall.state === 'CLOSED') return [];
+    const text = opened
+      ? formatRecallOpened({
+          kind: recall.kind,
+          year: recall.year,
+          number: recall.number,
+          reason: recall.reason,
+          lots: recall.lots.map((l) => l.lot.code),
+          url: this.url,
+        })
+      : formatRecallClosed({
+          kind: recall.kind,
+          year: recall.year,
+          number: recall.number,
+          outcome: recall.outcome,
+          destination: recall.destination
+            ? `${RECALL_DESTINATION_LABELS[recall.destination]}${
+                recall.destinationNotes ? ` (${recall.destinationNotes})` : ''
+              }`
+            : null,
+          url: this.url,
+        });
+    return chatDeliveriesTo(
+      this.prisma,
+      message.tenantId,
+      this.channels,
+      (notifier, chatId) => notifier.sendMessage(chatId, text),
+      { roles: ['ADMIN'], userIds: [] },
+    );
+  }
+}
+
+export class FoodRecallOpenedHandler extends FoodRecallHandler {
+  constructor(prisma: PrismaLike, channels: OutboxChannels, url?: string) {
+    super(FOOD_RECALL_OPENED, prisma, channels, url);
+  }
+}
+
+export class FoodRecallClosedHandler extends FoodRecallHandler {
+  constructor(prisma: PrismaLike, channels: OutboxChannels, url?: string) {
+    super(FOOD_RECALL_CLOSED, prisma, channels, url);
   }
 }
 

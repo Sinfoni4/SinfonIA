@@ -46,7 +46,8 @@ export type DeadlineSource = {
     | 'call'
     | 'application'
     | 'waste'
-    | 'food_safety';
+    | 'food_safety'
+    | 'food_recall';
   id: string;
 };
 
@@ -82,6 +83,9 @@ export function sourceLink(source: DeadlineSource): { label: string; to: string 
     // Fase 7C-1: the review of a self-control plan.
     case 'food_safety':
       return { label: 'Revisione del piano di autocontrollo (interna)', to: '/haccp' };
+    // Fase 7C-3b-1: the communication to the authority of a withdrawal or recall.
+    case 'food_recall':
+      return { label: 'Da un ritiro o richiamo (termine da scrivere nel richiamo)', to: '/haccp' };
   }
 }
 

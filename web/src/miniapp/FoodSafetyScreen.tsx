@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
 import { LOT_STATE_LABELS, type FoodLot, type FoodTraceNode } from '../api/foodLots';
+import { recallName, type FoodRecallToNotify } from '../api/foodRecalls';
 import {
   dateTimeText,
   describeFoodSafetyError,
@@ -27,6 +28,8 @@ import type { Me } from '../api/client';
  * points, closing a non-conformity and the registers are in the dashboard.
  * Fase 7C-3a: a point checked «a ogni lotto» asks for the lot; who sees the whole HACCP finds a
  * lot by its code and sees where it comes from and where it went.
+ * Fase 7C-3b-1: who sees the whole HACCP reads the open withdrawals and recalls and whom is still
+ * to tell; they are recorded in the dashboard.
  */
 
 type Item = { point: FoodPoint; est: FoodEstablishment };
@@ -193,8 +196,43 @@ export function FoodSafetyScreen({ me, label }: { me: Me; label: string }) {
         ))}
         <p className="ma-muted">Si gestiscono e si chiudono dalla dashboard, pagina HACCP.</p>
       </section>
+      {overview.data?.access.seesAll && <OpenRecalls orgId={me.current.orgId} />}
       {overview.data?.access.seesAll && <LotSearch />}
     </>
+  );
+}
+
+/** Fase 7C-3b-1: the open withdrawals and recalls, and whom is still to tell (read only). */
+function OpenRecalls({ orgId }: { orgId: string }) {
+  const { api } = useSession();
+  const recalls = useQuery({
+    queryKey: ['miniapp', 'food-safety', orgId, 'recalls-to-notify'],
+    queryFn: () => api<FoodRecallToNotify[]>('/food-safety/recalls/to-notify'),
+    retry: false,
+  });
+  if (!recalls.data || recalls.data.length === 0) return null;
+  return (
+    <section className="ma-list" aria-label="Ritiri e richiami aperti">
+      <div className="ma-list-head">
+        <h2>Ritiri e richiami aperti ({recalls.data.length})</h2>
+      </div>
+      {recalls.data.map((r) => (
+        <div key={r.id} className="ma-row">
+          <span className="ma-row-title">
+            {recallName(r)} · {r.lots.join(', ')}
+            <small className="ma-row-sub">{r.reason}</small>
+            <small className="ma-row-sub">
+              {r.toNotify.length === 0
+                ? 'Tutti avvisati'
+                : `Da avvisare: ${r.toNotify
+                    .map((x) => (x.kind === 'PUBLIC' ? 'avviso al pubblico' : x.customerName))
+                    .join(', ')}`}
+            </small>
+          </span>
+        </div>
+      ))}
+      <p className="ma-muted">Gli avvisi si registrano dalla dashboard, pagina HACCP → Richiami.</p>
+    </section>
   );
 }
 

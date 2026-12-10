@@ -28,6 +28,7 @@ import { useSession } from '../session/session';
 import { useFoodScope } from './food-safety-scope';
 
 import type { ArchiveDocument } from '../api/documents';
+import type { FoodRecallStart } from '../api/foodRecalls';
 
 /**
  * Fase 7C-3a (AGR-07): the lots of a plant. Who manages HACCP writes a lot, what went into it (a
@@ -227,8 +228,8 @@ function LotTrace({ lotId }: { lotId: string }) {
   return <TraceTree node={trace.data} />;
 }
 
-function SupplierLotSearch() {
-  const { base } = useFoodScope();
+function SupplierLotSearch({ onRecall }: { onRecall?: (start: FoodRecallStart) => void }) {
+  const { base, canManage } = useFoodScope();
   const { api } = useSession();
   const [supplierLot, setSupplierLot] = useState('');
   const [supplierVat, setSupplierVat] = useState('');
@@ -288,6 +289,20 @@ function SupplierLotSearch() {
           <TraceTree node={m.node} />
         </article>
       ))}
+      {canManage && onRecall && search.data && search.data.matches.length > 0 && (
+        <button
+          type="button"
+          onClick={() =>
+            onRecall({
+              lotIds: [...new Set(search.data.matches.map((m) => m.node.lot.id))],
+              supplierLot: search.data.supplierLot,
+              supplierVat: supplierVat.trim() || null,
+            })
+          }
+        >
+          Apri un ritiro o richiamo da questo lotto
+        </button>
+      )}
     </form>
   );
 }
@@ -406,10 +421,13 @@ export function LotsTab({
   est,
   seesAll,
   archive,
+  onRecall,
 }: {
   est: FoodEstablishment;
   seesAll: boolean;
   archive: ArchiveDocument[] | null;
+  /** Fase 7C-3b-1: opens a withdrawal or recall from these lots (who sees the whole HACCP). */
+  onRecall?: (start: FoodRecallStart) => void;
 }) {
   const { base, canManage } = useFoodScope();
   const { api } = useSession();
@@ -446,7 +464,14 @@ export function LotsTab({
   });
 
   if (openId) {
-    return <LotDetailView id={openId} archive={archive} onBack={() => setOpenId(null)} />;
+    return (
+      <LotDetailView
+        id={openId}
+        archive={archive}
+        onBack={() => setOpenId(null)}
+        onRecall={seesAll ? onRecall : undefined}
+      />
+    );
   }
 
   return (
@@ -572,7 +597,7 @@ export function LotsTab({
           </tbody>
         </table>
       )}
-      {seesAll && <SupplierLotSearch />}
+      {seesAll && <SupplierLotSearch onRecall={onRecall} />}
     </section>
   );
 }
@@ -651,10 +676,12 @@ function LotDetailView({
   id,
   archive,
   onBack,
+  onRecall,
 }: {
   id: string;
   archive: ArchiveDocument[] | null;
   onBack: () => void;
+  onRecall?: (start: FoodRecallStart) => void;
 }) {
   const { base, canManage } = useFoodScope();
   const { api } = useSession();
@@ -1229,6 +1256,13 @@ function LotDetailView({
         <button type="button" className="secondary" onClick={() => setShowTrace(true)}>
           Un passo indietro, un passo avanti
         </button>
+      )}
+      {canManage && onRecall && (
+        <p>
+          <button type="button" onClick={() => onRecall({ lotIds: [l.id] })}>
+            Apri un ritiro o richiamo da questo lotto
+          </button>
+        </p>
       )}
 
       {l.readings.length > 0 && (
