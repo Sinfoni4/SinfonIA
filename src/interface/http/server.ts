@@ -249,7 +249,11 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       ...(storage ? { storage } : {}),
     });
     // Fase 7B-1 (AGR-09): waste and RENTRI.
-    void app.register(wasteRoutes, { prisma: deps.prisma });
+    void app.register(wasteRoutes, {
+      prisma: deps.prisma,
+      maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
+      ...(storage ? { storage } : {}),
+    });
     void app.register(productRoutes, { prisma: deps.prisma });
     void app.register(equipmentRoutes, { prisma: deps.prisma });
     void app.register(sectorRoutes, {

@@ -40,7 +40,7 @@ function safeCell(value: string): string {
   return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 }
 
-function csvText(rows: string[][]): string {
+export function csvText(rows: string[][]): string {
   const line = (row: string[]) =>
     row.map((cell) => `"${safeCell(cell).replace(/"/g, '""')}"`).join(';');
   // BOM and semicolons: Excel in Italian opens it with accents and columns right.

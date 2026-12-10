@@ -132,11 +132,12 @@ export const SECTOR_FEATURES = [
   },
   {
     // Fase 7B-1 (AGR-09): one function for farms and artisans: screening of the sites with the
-    // rules of the console, waste types, transporters and plants. Register, FIR and MUD in 7B-2/3.
+    // rules of the console, waste types, transporters and plants; register, FIR and deliveries
+    // (7B-2); exports, summary for the MUD, dossier, delegation and Mini App (7B-3).
     id: 'waste_records',
     label: 'Rifiuti e RENTRI',
     description:
-      'Verifica guidata degli obblighi (da confermare), sedi, tipologie con codice EER, trasportatori e impianti; poi registro, formulari e MUD.',
+      'Verifica guidata degli obblighi (da confermare), tipologie con codice EER, trasportatori e impianti, registro di carico e scarico, FIR, riepilogo per il MUD e fascicolo.',
     modules: ['artisan', 'agri'],
     ready: true,
   },

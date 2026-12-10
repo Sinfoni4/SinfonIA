@@ -4,7 +4,7 @@ import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { sectionsPdf, tableFileName, type PdfSection } from '../../shared/table-file.js';
 import { zip, type ZipEntry } from '../../shared/zip.js';
-import { documentWhere } from '../land/land-tenure.js';
+import { citedDocuments, italianDateTime, safeName } from '../documents/dossier-documents.js';
 import { personLabel } from '../sector/sector-records.service.js';
 
 import { requireGrants } from './call-company.service.js';
@@ -52,23 +52,6 @@ export type ReportDossier = {
 
 const it = (d: string | null) => (d ? d.split('-').reverse().join('/') : '');
 const euro = (value: string | null) => (value === null ? '' : italianEuro(centsOf(value)));
-const italianDateTime = (d: Date) => {
-  const [day = '', time = ''] = d
-    .toLocaleString('sv-SE', { timeZone: 'Europe/Rome', hour12: false })
-    .split(' ');
-  return `${it(day)} ${time.slice(0, 5)}`;
-};
-
-/** A name that is safe inside a ZIP on every system: no folders, no reserved characters. */
-function safeName(name: string): string {
-  const cleaned = [...name]
-    .map((ch) => (ch.charCodeAt(0) < 32 || '\\/:*?"<>|'.includes(ch) ? '_' : ch))
-    .join('')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 150);
-  return cleaned === '' || cleaned === '.' || cleaned === '..' ? 'file' : cleaned;
-}
 
 const EVENT_LABELS: Record<string, string> = {
   CREATED: 'Domanda creata',
@@ -97,69 +80,6 @@ function eventText(e: ApplicationView['events'][number]): string {
 }
 
 /** The documents cited, numbered in order of appearance; those the person may not see apart. */
-async function citedDocuments(
-  db: PrismaLike,
-  actor: ApplicationActor,
-  uses: Array<{ id: string | null; where: string }>,
-) {
-  const order: string[] = [];
-  const whereOf = new Map<string, Set<string>>();
-  for (const u of uses) {
-    if (!u.id) continue;
-    if (!whereOf.has(u.id)) {
-      order.push(u.id);
-      whereOf.set(u.id, new Set());
-    }
-    whereOf.get(u.id)?.add(u.where);
-  }
-  const filter = documentWhere(actor.documents);
-  const docs =
-    order.length > 0 && filter
-      ? await db.companyDocument.findMany({
-          where: { ...filter, orgId: actor.orgId, id: { in: order } },
-          select: { id: true, title: true, currentVersion: true, archivedAt: true },
-        })
-      : [];
-  const seen = new Map(docs.map((d) => [d.id, d]));
-  const files =
-    docs.length > 0
-      ? await db.companyDocumentVersion.findMany({
-          where: { orgId: actor.orgId, documentId: { in: docs.map((d) => d.id) } },
-          select: {
-            documentId: true,
-            version: true,
-            fileName: true,
-            mimeType: true,
-            fileSize: true,
-            contentHash: true,
-            storagePath: true,
-          },
-        })
-      : [];
-  const fileOf = new Map(
-    files
-      .filter((f) => seen.get(f.documentId)?.currentVersion === f.version)
-      .map((f) => [f.documentId, f]),
-  );
-  const visible = order.filter((id) => seen.has(id));
-  const listed = visible.map((id, i) => {
-    const d = seen.get(id);
-    return {
-      ref: `D${i + 1}`,
-      documentId: id,
-      title: `${d?.title ?? ''}${d?.archivedAt ? ' (archiviato)' : ''}`,
-      where: whereOf.get(id) ?? new Set<string>(),
-      file: fileOf.get(id) ?? null,
-    };
-  });
-  const refOf = new Map<string, string>(listed.map((l) => [l.documentId, l.ref]));
-  return {
-    listed,
-    reserved: order.length - visible.length,
-    /** «D3», or «documento riservato» for one the person may not see. */
-    label: (id: string | null) => (id ? (refOf.get(id) ?? 'documento riservato') : ''),
-  };
-}
 
 /** The sections of the PDF. */
 function sectionsOf(

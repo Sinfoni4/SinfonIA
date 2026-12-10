@@ -66,6 +66,11 @@ export type WasteActor = {
   orgId: string;
   userId: string;
   documents: DocumentReach;
+  /**
+   * Fase 7B-3: the organization a delegate acts from (a CAA, a consultant). The people of the
+   * company are never shown to a delegate, and the activity log says who acted for whom.
+   */
+  actorOrgId?: string;
 };
 
 type Db = PrismaClient;
@@ -157,7 +162,7 @@ async function audit(tx: PrismaTx, actor: WasteActor, eventType: string, payload
     tenantId: actor.orgId,
     userId: actor.userId,
     eventType,
-    payload,
+    payload: actor.actorOrgId ? { ...payload, actorOrgId: actor.actorOrgId } : payload,
   });
 }
 
@@ -348,7 +353,13 @@ export type WasteOverview = {
   regions: typeof ITALIAN_REGIONS;
 };
 
-async function emailsOf(db: PrismaLike, ids: Array<string | null>): Promise<Map<string, string>> {
+async function emailsOf(
+  db: PrismaLike,
+  actor: WasteActor,
+  ids: Array<string | null>,
+): Promise<Map<string, string>> {
+  // A delegate does not see who in the company did what.
+  if (actor.actorOrgId) return new Map();
   const wanted = [...new Set(ids.filter((i): i is string => Boolean(i)))];
   if (wanted.length === 0) return new Map();
   const users = await db.user.findMany({
@@ -505,7 +516,9 @@ export async function getWasteOverview(
     }),
   ]);
   const screenings = sites.flatMap((s) => s.screenings);
-  const emails = await emailsOf(db, [...screenings.flatMap((s) => [s.createdBy, s.confirmedBy])]);
+  const emails = await emailsOf(db, actor, [
+    ...screenings.flatMap((s) => [s.createdBy, s.confirmedBy]),
+  ]);
   const titles = await titlesOf(db, actor, [
     profile?.registrationDocumentId ?? null,
     ...screenings.map((s) => s.confirmDocumentId),
@@ -556,6 +569,7 @@ export async function listWasteTypes(db: Db, actor: WasteActor): Promise<WasteTy
   });
   const emails = await emailsOf(
     db,
+    actor,
     rows.map((r) => r.confirmedBy),
   );
   const titles = await titlesOf(
@@ -643,6 +657,7 @@ export async function listScreenings(
   });
   const emails = await emailsOf(
     db,
+    actor,
     rows.flatMap((s) => [s.createdBy, s.confirmedBy]),
   );
   const titles = await titlesOf(
@@ -1272,7 +1287,7 @@ export async function screenSite(
       suggested: regime,
       rules: results.length,
     });
-    const emails = await emailsOf(tx, [actor.userId]);
+    const emails = await emailsOf(tx, actor, [actor.userId]);
     return screeningView(row, emails, new Map());
   });
 }

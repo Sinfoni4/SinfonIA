@@ -117,7 +117,7 @@ async function audit(tx: PrismaTx, actor: WasteActor, eventType: string, payload
     tenantId: actor.orgId,
     userId: actor.userId,
     eventType,
-    payload,
+    payload: actor.actorOrgId ? { ...payload, actorOrgId: actor.actorOrgId } : payload,
   });
 }
 

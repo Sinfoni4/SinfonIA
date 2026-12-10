@@ -21,6 +21,8 @@ import {
 } from '../api/waste';
 import { useSession } from '../session/session';
 
+import { useWasteScope } from './waste-scope';
+
 import type { ArchiveDocument } from '../api/documents';
 
 /**
@@ -42,7 +44,8 @@ function Problem({ error }: { error: unknown }) {
 }
 
 function DocLink({ doc }: { doc: DocRef }) {
-  return doc ? <Link to={`/archivio/${doc.id}`}>{doc.title}</Link> : null;
+  const { docLink } = useWasteScope();
+  return doc ? <Link to={docLink(doc.id)}>{doc.title}</Link> : null;
 }
 
 function DocSelect({
@@ -74,28 +77,31 @@ function DocSelect({
 
 /** The types of waste with a confirmed EER code: the only ones the register takes. */
 function useConfirmedTypes() {
+  const { base } = useWasteScope();
   const { api } = useSession();
   return useQuery({
-    queryKey: ['waste', 'types'],
-    queryFn: () => api<WasteType[]>('/waste/types'),
+    queryKey: ['waste', base, 'types'],
+    queryFn: () => api<WasteType[]>(`${base}/types`),
     select: (types) => types.filter((t) => t.eerCode && t.confirmedAt && !t.archivedAt),
   });
 }
 
 function usePartners() {
+  const { base } = useWasteScope();
   const { api } = useSession();
   return useQuery({
-    queryKey: ['waste', 'partners'],
-    queryFn: () => api<WastePartner[]>('/waste/partners'),
+    queryKey: ['waste', base, 'partners'],
+    queryFn: () => api<WastePartner[]>(`${base}/partners`),
     select: (ps) => ps.filter((p) => !p.archivedAt),
   });
 }
 
 function useRefresh() {
+  const { base } = useWasteScope();
   const qc = useQueryClient();
   return () => {
     for (const key of ['register', 'stock', 'forms', 'deliveries', 'overview']) {
-      void qc.invalidateQueries({ queryKey: ['waste', key] });
+      void qc.invalidateQueries({ queryKey: ['waste', base, key] });
     }
   };
 }
@@ -225,14 +231,15 @@ function ReasonForm({
 // --- register -----------------------------------------------------------------------------------
 
 export function RegisterTab({ data, canManage }: { data: WasteOverview; canManage: boolean }) {
+  const { base } = useWasteScope();
   const { api } = useSession();
   const refresh = useRefresh();
   const types = useConfirmedTypes();
   const [siteFilter, setSiteFilter] = useState('');
   const register = useQuery({
-    queryKey: ['waste', 'register', siteFilter],
+    queryKey: ['waste', base, 'register', siteFilter],
     queryFn: () =>
-      api<RegisterEntry[]>(`/waste/register${siteFilter ? `?siteId=${siteFilter}` : ''}`),
+      api<RegisterEntry[]>(`${base}/register${siteFilter ? `?siteId=${siteFilter}` : ''}`),
   });
   const [draft, setDraft] = useState({
     siteId: '',
@@ -248,7 +255,7 @@ export function RegisterTab({ data, canManage }: { data: WasteOverview; canManag
     setDraft((d) => ({ ...d, [k]: v }));
   const add = useMutation({
     mutationFn: () =>
-      api('/waste/register', {
+      api(`${base}/register`, {
         method: 'POST',
         body: {
           ...draft,
@@ -264,7 +271,7 @@ export function RegisterTab({ data, canManage }: { data: WasteOverview; canManag
   const [voiding, setVoiding] = useState<string | null>(null);
   const voidEntry = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      api(`/waste/register/${id}/void`, { method: 'POST', body: { reason } }),
+      api(`${base}/register/${id}/void`, { method: 'POST', body: { reason } }),
     onSuccess: () => {
       setVoiding(null);
       refresh();
@@ -434,10 +441,11 @@ export function RegisterTab({ data, canManage }: { data: WasteOverview; canManag
 // --- stock --------------------------------------------------------------------------------------
 
 export function StockTab() {
+  const { base } = useWasteScope();
   const { api } = useSession();
   const stock = useQuery({
-    queryKey: ['waste', 'stock'],
-    queryFn: () => api<StockLine[]>('/waste/stock'),
+    queryKey: ['waste', base, 'stock'],
+    queryFn: () => api<StockLine[]>(`${base}/stock`),
   });
   return (
     <section>
@@ -489,6 +497,7 @@ function ReturnForm({
   archive: ArchiveDocument[] | null;
   onDone: () => void;
 }) {
+  const { base } = useWasteScope();
   const { api } = useSession();
   const refresh = useRefresh();
   const [returnedOn, setReturnedOn] = useState(today());
@@ -496,7 +505,7 @@ function ReturnForm({
   const [documentId, setDocumentId] = useState('');
   const save = useMutation({
     mutationFn: () =>
-      api(`/waste/forms/${form.id}/return`, {
+      api(`${base}/forms/${form.id}/return`, {
         method: 'POST',
         body: { returnedOn, acceptedQuantity: accepted || null, documentId: documentId || null },
       }),
@@ -549,13 +558,14 @@ export function FormsTab({
   canManage: boolean;
   archive: ArchiveDocument[] | null;
 }) {
+  const { base } = useWasteScope();
   const { api } = useSession();
   const refresh = useRefresh();
   const types = useConfirmedTypes();
   const partners = usePartners();
   const forms = useQuery({
-    queryKey: ['waste', 'forms'],
-    queryFn: () => api<WasteForm[]>('/waste/forms'),
+    queryKey: ['waste', base, 'forms'],
+    queryFn: () => api<WasteForm[]>(`${base}/forms`),
   });
   const empty = {
     siteId: '',
@@ -585,7 +595,7 @@ export function FormsTab({
   };
   const save = useMutation({
     mutationFn: () =>
-      api('/waste/forms', {
+      api(`${base}/forms`, {
         method: 'POST',
         body: {
           ...draft,
@@ -614,7 +624,7 @@ export function FormsTab({
   const [open, setOpen] = useState<{ id: string; what: 'return' | 'cancel' } | null>(null);
   const cancel = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      api(`/waste/forms/${id}/cancel`, { method: 'POST', body: { reason } }),
+      api(`${base}/forms/${id}/cancel`, { method: 'POST', body: { reason } }),
     onSuccess: () => {
       setOpen(null);
       refresh();
@@ -883,13 +893,14 @@ export function DeliveriesTab({
   canManage: boolean;
   archive: ArchiveDocument[] | null;
 }) {
+  const { base } = useWasteScope();
   const { api } = useSession();
   const refresh = useRefresh();
   const types = useConfirmedTypes();
   const partners = usePartners();
   const deliveries = useQuery({
-    queryKey: ['waste', 'deliveries'],
-    queryFn: () => api<WasteDelivery[]>('/waste/deliveries'),
+    queryKey: ['waste', base, 'deliveries'],
+    queryFn: () => api<WasteDelivery[]>(`${base}/deliveries`),
   });
   const empty = {
     siteId: '',
@@ -907,7 +918,7 @@ export function DeliveriesTab({
     setDraft((d) => ({ ...d, [k]: v }));
   const save = useMutation({
     mutationFn: () =>
-      api('/waste/deliveries', {
+      api(`${base}/deliveries`, {
         method: 'POST',
         body: {
           ...draft,
@@ -924,7 +935,7 @@ export function DeliveriesTab({
   const [cancelling, setCancelling] = useState<string | null>(null);
   const cancel = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      api(`/waste/deliveries/${id}/cancel`, { method: 'POST', body: { reason } }),
+      api(`${base}/deliveries/${id}/cancel`, { method: 'POST', body: { reason } }),
     onSuccess: () => {
       setCancelling(null);
       refresh();
