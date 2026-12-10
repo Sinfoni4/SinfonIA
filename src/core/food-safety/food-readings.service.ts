@@ -107,15 +107,18 @@ async function limitsAt(tx: PrismaLike, pointId: string, at: Date) {
   };
 }
 
+/** «6,8»: the decimal comma, as people write it. */
+const itNumber = (d: Prisma.Decimal) => d.toString().replace('.', ',');
+
 const limitWords = (
   min: Prisma.Decimal | null,
   max: Prisma.Decimal | null,
   unit: string | null,
 ) => {
   const u = unit ? ` ${unit}` : '';
-  if (min !== null && max !== null) return `${min.toString()}–${max.toString()}${u}`;
-  if (max !== null) return `≤ ${max.toString()}${u}`;
-  if (min !== null) return `≥ ${min.toString()}${u}`;
+  if (min !== null && max !== null) return `${itNumber(min)}–${itNumber(max)}${u}`;
+  if (max !== null) return `≤ ${itNumber(max)}${u}`;
+  if (min !== null) return `≥ ${itNumber(min)}${u}`;
   return '';
 };
 
@@ -277,7 +280,7 @@ export async function recordReading(
     if (!conform) {
       const name = `${point.code ? `${point.code} · ` : ''}${point.name}`;
       const description = hasLimits
-        ? `${name}: valore ${(value as Prisma.Decimal).toString()}${
+        ? `${name}: valore ${itNumber(value as Prisma.Decimal)}${
             limits.unit ? ` ${limits.unit}` : ''
           } fuori dai limiti (${limitWords(limits.minValue, limits.maxValue, limits.unit)}).`
         : `${name}: controllo non conforme.`;

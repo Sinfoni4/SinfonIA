@@ -234,7 +234,10 @@ describe.runIf(Boolean(DATABASE_URL))(
       });
       expect(tooOld.status).toBe(400);
 
-      const warm = await member('POST', '/food-safety/readings', { pointId: ids.cold, value: '7' });
+      const warm = await member('POST', '/food-safety/readings', {
+        pointId: ids.cold,
+        value: '7,5',
+      });
       expect(warm.status).toBe(201);
       const result = data<{ conform: boolean; nonConformity: { id: string; number: number } }>(
         warm,
@@ -246,6 +249,9 @@ describe.runIf(Boolean(DATABASE_URL))(
         where: { tenantId: org.farm, eventType: 'FOOD_NC_OPENED' },
       });
       expect(notice?.payload).toMatchObject({ ncId: ids.nc });
+      // Numbers with the decimal comma, as people write them.
+      const opened = await prisma.foodNonConformity.findUniqueOrThrow({ where: { id: ids.nc } });
+      expect(opened.description).toContain('valore 7,5 °C fuori dai limiti (≤ 4 °C)');
 
       const dirty = await farm('POST', '/food-safety/readings', {
         pointId: ids.clean,
@@ -394,6 +400,7 @@ describe.runIf(Boolean(DATABASE_URL))(
       const text = csv.raw.toString('utf8');
       expect(text).toMatch(/Termometro sbagliato/);
       expect(text).toMatch(/NON conforme/);
+      expect(text).toMatch(/7,5 °C/);
 
       const pdf = await farm(
         'GET',
