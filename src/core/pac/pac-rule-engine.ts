@@ -123,13 +123,14 @@ export function factDefinition(id: string): FactDefinition | undefined {
 }
 
 /** The facts of a case, checked against the list: unknown keys and wrong values are refused. */
-export function parseFacts(input: unknown): Facts {
+export function parseFacts(input: unknown, base?: readonly FactDefinition[]): Facts {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     throw new PacRuleError('I dati del caso non sono validi', 400, 'PAC_CASE_FACTS');
   }
+  const facts = base ? new Map(base.map((f) => [f.id, f])) : FACTS;
   const out: Facts = {};
   for (const [id, value] of Object.entries(input as Record<string, unknown>)) {
-    const def = FACTS.get(id);
+    const def = facts.get(id);
     if (!def) throw new PacRuleError(`Dato sconosciuto: ${id}`, 400, 'PAC_CASE_FACTS');
     if (value === null || value === undefined) continue;
     out[id] = checkValue(def, value, `il dato «${def.label}»`);
@@ -213,10 +214,18 @@ export function questionFacts(questions: readonly PacQuestion[]): FactDefinition
   return questions.map(questionFact);
 }
 
-function factLookup(questions: readonly PacQuestion[]): (id: string) => FactDefinition | undefined {
-  if (questions.length === 0) return (id) => FACTS.get(id);
+/**
+ * The facts a condition can read: those of the questions of the version, then the base list (the
+ * facts of the CAP unless another list is given, as for the rules on waste of Fase 7B).
+ */
+function factLookup(
+  questions: readonly PacQuestion[],
+  base?: readonly FactDefinition[],
+): (id: string) => FactDefinition | undefined {
+  const facts = base ? new Map(base.map((f) => [f.id, f])) : FACTS;
+  if (questions.length === 0) return (id) => facts.get(id);
   const own = new Map(questions.map((q) => [answerFactId(q.id), questionFact(q)]));
-  return (id) => own.get(id) ?? FACTS.get(id);
+  return (id) => own.get(id) ?? facts.get(id);
 }
 
 /** The questions sent by a person, checked: ids, kinds, options, and «only if» on an earlier one. */
@@ -403,8 +412,9 @@ const MAX_LEAVES = 40;
 export function parseCondition(
   input: unknown,
   questions: readonly PacQuestion[] = [],
+  base?: readonly FactDefinition[],
 ): ConditionNode {
-  const lookup = factLookup(questions);
+  const lookup = factLookup(questions, base);
   let leaves = 0;
   const fail = (message: string) => new PacRuleError(message, 400, 'PAC_RULE_CONDITION');
   const walk = (node: unknown, depth: number): ConditionNode => {
@@ -455,6 +465,7 @@ export function parseCondition(
 export function parseExceptions(
   input: unknown,
   questions: readonly PacQuestion[] = [],
+  base?: readonly FactDefinition[],
 ): RuleException[] {
   if (!Array.isArray(input) || input.length > 20) {
     throw new PacRuleError('Eccezioni non valide', 400, 'PAC_RULE_CONDITION');
@@ -465,7 +476,7 @@ export function parseExceptions(
     if (!label || label.length > 300) {
       throw new PacRuleError('Ogni eccezione ha un nome', 400, 'PAC_RULE_CONDITION');
     }
-    return { label, when: parseCondition(x.when, questions) };
+    return { label, when: parseCondition(x.when, questions, base) };
   });
 }
 
@@ -546,8 +557,9 @@ function valueText(def: FactDefinition | undefined, value: FactValue | undefined
 export function describeCondition(
   node: ConditionNode,
   questions: readonly PacQuestion[] = [],
+  base?: readonly FactDefinition[],
 ): string {
-  const lookup = factLookup(questions);
+  const lookup = factLookup(questions, base);
   const walk = (n: ConditionNode): string => describeWith(n, lookup);
   return walk(node);
 }
@@ -584,6 +596,8 @@ export type RuleContent = {
   certainty: PacRuleCertainty;
   /** Fase 5D-1: the questions of the version (the conditions read them as `answer.<id>`). */
   questions?: readonly PacQuestion[];
+  /** Fase 7B: the facts the conditions read, when they are not those of the CAP. */
+  facts?: readonly FactDefinition[];
 };
 
 export type PacOutcome = 'APPLIES' | 'NOT_APPLICABLE' | 'TO_VERIFY';
@@ -621,7 +635,7 @@ export function evaluateRule(rule: RuleContent, facts: Facts, onDate: string): R
   const missing = new Set<string>();
   const day = onDate.slice(0, 10);
   const questions = rule.questions ?? [];
-  const lookup = factLookup(questions);
+  const lookup = factLookup(questions, rule.facts);
 
   if (rule.validFrom || rule.validTo) {
     const inForce =
@@ -680,7 +694,7 @@ export function evaluateRule(rule: RuleContent, facts: Facts, onDate: string): R
 
   if (rule.conditions) {
     reasons.push({
-      text: `Condizioni: ${describeCondition(rule.conditions, questions)}`,
+      text: `Condizioni: ${describeCondition(rule.conditions, questions, rule.facts)}`,
       value: evalCondition(rule.conditions, facts, missing),
     });
   }
@@ -689,7 +703,7 @@ export function evaluateRule(rule: RuleContent, facts: Facts, onDate: string): R
     const hit = evalCondition(e.when, facts, missing);
     // An exception that is true makes the rule not apply: the step is false.
     reasons.push({
-      text: `Eccezione «${e.label}»: ${describeCondition(e.when, questions)}`,
+      text: `Eccezione «${e.label}»: ${describeCondition(e.when, questions, rule.facts)}`,
       value: hit === null ? null : !hit,
     });
   }

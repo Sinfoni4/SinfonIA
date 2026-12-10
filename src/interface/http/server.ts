@@ -36,6 +36,7 @@ import { platformRoutes } from './routes/platform.routes.js';
 import { practiceRoutes } from './routes/practice.routes.js';
 import { platformProductRoutes, productRoutes } from './routes/products.routes.js';
 import { sectorRoutes } from './routes/sector.routes.js';
+import { wasteRoutes } from './routes/waste.routes.js';
 import { webRoutes } from './routes/web.routes.js';
 import { whatsappRoutes, type WhatsAppRoutesOptions } from './routes/whatsapp.routes.js';
 
@@ -247,6 +248,8 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
       ...(storage ? { storage } : {}),
     });
+    // Fase 7B-1 (AGR-09): waste and RENTRI.
+    void app.register(wasteRoutes, { prisma: deps.prisma });
     void app.register(productRoutes, { prisma: deps.prisma });
     void app.register(equipmentRoutes, { prisma: deps.prisma });
     void app.register(sectorRoutes, {

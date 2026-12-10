@@ -67,7 +67,12 @@ export type FactCatalog = {
   facts: FactDefinition[];
   ops: Record<FactType, ConditionOp[]>;
   regions: Option[];
+  /** Fase 7B-1: the scopes a rule of this kind can have. */
+  scopes?: Array<{ value: PacRuleScope; label: string }>;
 };
+
+/** Fase 7B-1: the console keeps the rules of the CAP and those on waste. */
+export type RuleDomain = 'PAC' | 'WASTE';
 
 export type RuleSource = {
   url: string | null;

@@ -11,6 +11,7 @@ import {
   Landmark,
   LogOut,
   Plus,
+  Recycle,
   Scale,
   ScrollText,
   ShieldCheck,
@@ -90,6 +91,8 @@ export function PlatformApp({ admin }: { admin: PlatformAdmin }) {
         <Route path="piattaforma/interventi-pac" element={<PlatformPacInterventionsPage />} />
         <Route path="piattaforma/regole-pac" element={<PacRulesPage />} />
         <Route path="piattaforma/regole-pac/:id" element={<PacRulePage />} />
+        <Route path="piattaforma/regole-rifiuti" element={<PacRulesPage domain="WASTE" />} />
+        <Route path="piattaforma/regole-rifiuti/:id" element={<PacRulePage domain="WASTE" />} />
         <Route path="piattaforma/bandi" element={<ManagedCallsPage {...PLATFORM_CALLS} />} />
         <Route path="piattaforma/bandi/:callId" element={<ManagedCallPage {...PLATFORM_CALLS} />} />
         <Route path="piattaforma/registro" element={<AuditPage />} />
@@ -163,6 +166,11 @@ function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
               to: '/piattaforma/regole-pac',
               label: 'Regole PAC',
               icon: <Scale aria-hidden />,
+            },
+            {
+              to: '/piattaforma/regole-rifiuti',
+              label: 'Regole rifiuti',
+              icon: <Recycle aria-hidden />,
             },
             { to: '/piattaforma/bandi', label: 'Bandi', icon: <Landmark aria-hidden /> },
             { to: '/piattaforma/registro', label: 'Registro', icon: <ScrollText aria-hidden /> },
