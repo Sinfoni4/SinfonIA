@@ -177,7 +177,9 @@ export function FoodSafetyScreen({ me, label }: { me: Me; label: string }) {
                 {overview.data?.catalog.ncStates[n.state] ?? n.state}
               </small>
             </span>
-            <span className="ma-row-when error">{dateTimeText(n.openedAt)}</span>
+            <span className="ma-row-when error">
+              {dateTimeText(n.reading?.measuredAt ?? n.openedAt)}
+            </span>
           </div>
         ))}
         <p className="ma-muted">Si gestiscono e si chiudono dalla dashboard, pagina HACCP.</p>

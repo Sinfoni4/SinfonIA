@@ -256,6 +256,8 @@ describe('HACCP: rilevazioni e non conformità (Fase 7C-2)', () => {
     openAt('/haccp');
     await user.click(await screen.findByRole('button', { name: 'Non conformità' }));
     await screen.findByText(/Azione correttiva prevista dal piano: Spostare il prodotto/);
+    // Opened from a reading: when it was measured comes first.
+    expect(screen.getByText(/Misura del .* · aperta il /)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Chiudi' }));
     await user.type(screen.getByLabelText('Azione fatta'), 'Riparata la cella');
     await user.selectOptions(screen.getByLabelText('Cosa si è deciso del prodotto'), 'DISCARDED');

@@ -39,11 +39,14 @@ export type FoodFile = { fileName: string; mimeType: string; content: Buffer; sh
 
 const DISCLAIMER = 'Registro tenuto con SinfonIA — conformità non verificata.';
 const it = (d: string) => d.split('-').reverse().join('/');
+/** «6,8»: the decimal comma, as people write it. */
+const num = (v: string) => v.replace('.', ',');
 const limits = (r: { minValue: string | null; maxValue: string | null; unit: string | null }) => {
   const u = r.unit ? ` ${r.unit}` : '';
-  if (r.minValue !== null && r.maxValue !== null) return `${r.minValue}–${r.maxValue}${u}`;
-  if (r.maxValue !== null) return `≤ ${r.maxValue}${u}`;
-  if (r.minValue !== null) return `≥ ${r.minValue}${u}`;
+  if (r.minValue !== null && r.maxValue !== null)
+    return `${num(r.minValue)}–${num(r.maxValue)}${u}`;
+  if (r.maxValue !== null) return `≤ ${num(r.maxValue)}${u}`;
+  if (r.minValue !== null) return `≥ ${num(r.minValue)}${u}`;
   return '';
 };
 const pointName = (p: { code: string | null; name: string }) =>
@@ -168,7 +171,7 @@ function readingRow(r: ReadingView, withPoint: boolean): string[] {
   const row = [
     italianDateTime(r.measuredAt),
     pointName(r.point),
-    r.value !== null ? `${r.value}${r.unit ? ` ${r.unit}` : ''}` : '',
+    r.value !== null ? `${num(r.value)}${r.unit ? ` ${r.unit}` : ''}` : '',
     limits(r),
     r.conform ? 'conforme' : 'NON conforme',
     r.late ? `sì (il ${italianDateTime(r.createdAt)})` : 'no',
@@ -265,7 +268,10 @@ const NC_HEADER = [
 function ncRow(nc: NcView): string[] {
   return [
     `${nc.number}/${nc.year}`,
-    italianDateTime(nc.openedAt),
+    // Opened from a reading: when it was measured, then when it was recorded.
+    nc.reading
+      ? `${italianDateTime(nc.reading.measuredAt)} (misura; registrata il ${italianDateTime(nc.openedAt)})`
+      : italianDateTime(nc.openedAt),
     nc.point ? pointName(nc.point) : '',
     nc.description,
     NC_STATE_LABELS[nc.state],

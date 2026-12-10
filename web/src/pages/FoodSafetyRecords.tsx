@@ -524,7 +524,9 @@ export function NonConformitiesTab({
           </h3>
           <p>{nc.description}</p>
           <p className="muted">
-            Aperta il {dateTimeText(nc.openedAt)}
+            {nc.reading
+              ? `Misura del ${dateTimeText(nc.reading.measuredAt)} · aperta il ${dateTimeText(nc.openedAt)}`
+              : `Aperta il ${dateTimeText(nc.openedAt)}`}
             {nc.point ? ` · ${pointName(nc.point)}${nc.point.ccp ? ' (CCP)' : ''}` : ''}
             {nc.reading?.voided ? ' · la rilevazione è stata annullata' : ''}
           </p>
