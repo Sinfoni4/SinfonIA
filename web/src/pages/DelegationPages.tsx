@@ -154,6 +154,7 @@ function IssuedTab({ me }: { me: Me }) {
             {g.land && <p className="muted">Comprende i terreni</p>}
             {g.pac && <p className="muted">Comprende le campagne PAC</p>}
             {g.calls && <p className="muted">Comprende i bandi</p>}
+            {g.waste && <p className="muted">Comprende i rifiuti e il RENTRI</p>}
             {/* Fase 6A-2: two choices the company can change while the delegation lasts. */}
             {g.pac && g.state !== 'REVOKED' && (
               <label className="check">
@@ -296,6 +297,9 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
   // Fase 7A-1: the calls for grants, with whether they may suit the company.
   const offersCalls = dashboardSectorFeatures(me).some((f) => f.id === 'grants');
   const [calls, setCalls] = useState(false);
+  // Fase 7B-3: waste and RENTRI, read or changed with the operations chosen.
+  const offersWaste = dashboardSectorFeatures(me).some((f) => f.id === 'waste_records');
+  const [waste, setWaste] = useState(false);
   // Fase 6A-2: off until the company turns it on, also for a CAA.
   const [remindOverdue, setRemindOverdue] = useState(false);
   const [registers, setRegisters] = useState<string[]>([]);
@@ -349,6 +353,7 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           ...(land ? { land: true } : {}),
           ...(pac ? { pac: true } : {}),
           ...(calls ? { calls: true } : {}),
+          ...(waste ? { waste: true } : {}),
           ...(pac && remindOverdue ? { remindOverdue: true } : {}),
         },
       }),
@@ -483,6 +488,13 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           Comprende i bandi e la loro compatibilità indicativa con l’azienda (solo lettura)
         </label>
       )}
+      {offersWaste && (
+        <label className="check">
+          <input type="checkbox" checked={waste} onChange={() => setWaste((w) => !w)} />
+          Comprende i rifiuti e il RENTRI (registro, FIR, conferimenti, fascicolo), con le
+          operazioni scelte
+        </label>
+      )}
       <label htmlFor="grant-months">Durata</label>
       <select
         id="grant-months"
@@ -610,6 +622,11 @@ function ReceivedTab({ me }: { me: Me }) {
                   {(g.calls || g.profile) && (
                     <Link to={`/deleghe/${g.id}/bandi`} className="button secondary">
                       Bandi
+                    </Link>
+                  )}
+                  {g.waste && (
+                    <Link to={`/deleghe/${g.id}/rifiuti`} className="button secondary">
+                      Rifiuti
                     </Link>
                   )}
                 </div>

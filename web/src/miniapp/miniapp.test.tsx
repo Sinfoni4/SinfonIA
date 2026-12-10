@@ -597,3 +597,108 @@ describe('communications in the Mini App (Fase 2E)', () => {
     expect(screen.queryByRole('link', { name: /comunicazion/ })).toBeNull();
   });
 });
+
+describe('Rifiuti in the Mini App (Fase 7B-3)', () => {
+  const sectorFeatures = [
+    {
+      id: 'waste_records',
+      label: 'Rifiuti e RENTRI',
+      description: 'Rifiuti.',
+      ready: true,
+      dashboard: true,
+      miniApp: true,
+    },
+  ];
+  const me = (role: 'ADMIN' | 'MEMBER') => () =>
+    ok({
+      userId: 'u-1',
+      email: 'anna@collio.it',
+      organizations: [{ orgId: ORG, name: 'Azienda Agricola Collio', role, type: 'COMPANY' }],
+      platform: false,
+      current: { orgId: ORG, role, sectorFeatures },
+    });
+  const FORM = 'f0000000-0000-4000-8000-000000000001';
+  const routes = {
+    'GET /waste/stock': () =>
+      ok([
+        {
+          siteId: 's',
+          siteName: 'Centro aziendale',
+          typeId: 't',
+          typeDescription: 'Olio esausto',
+          eerCode: '13 02 05*',
+          hazardous: true,
+          unit: 'L',
+          unitLabel: 'litri',
+          loaded: '240',
+          unloaded: '170',
+          balance: '70',
+          oldestOn: '2026-09-15',
+          leaveBy: '2026-12-15',
+          warnings: [],
+        },
+      ]),
+    'GET /waste/forms': () =>
+      ok([
+        {
+          id: FORM,
+          number: 'FIR-0001',
+          typeDescription: 'Olio esausto',
+          quantity: '150',
+          unitLabel: 'litri',
+          transportOn: '2026-12-02',
+          plant: { id: 'p', name: 'Impianto di prova' },
+          state: 'OPEN',
+          returnDueOn: '2027-03-02',
+          overdue: false,
+        },
+      ]),
+    'GET /compliance/deadlines': () =>
+      ok([
+        {
+          id: 'd-w',
+          title: 'Deposito temporaneo: Centro aziendale',
+          category: 'RIFIUTI',
+          dueDate: inDays(5),
+          daysLeft: 5,
+          status: 'OPEN',
+        },
+      ]),
+  };
+
+  it('shows the stock, the deadlines and the FIRs awaited, read only for a member', async () => {
+    api({ 'GET /auth/me': me('MEMBER'), ...routes });
+    openFromTelegram('/tg/settore/waste_records');
+    expect(await screen.findByText('Olio esausto', { selector: 'span' })).toBeTruthy();
+    expect(screen.getByText('70 litri')).toBeTruthy();
+    expect(screen.getByText('Deposito temporaneo: Centro aziendale')).toBeTruthy();
+    expect(await screen.findByText('FIR n. FIR-0001')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Nuovo carico' })).toBeNull();
+    // The register of the sector functions is not used for waste.
+    expect(calls.some((c) => c.path.startsWith('/miniapp/sector/'))).toBe(false);
+  });
+
+  it('registers the fourth copy with a photo put in the archive', async () => {
+    api({
+      'GET /auth/me': me('ADMIN'),
+      ...routes,
+      'POST /documents': () => ({
+        status: 201,
+        body: { success: true, data: { id: 'doc-4' } },
+      }),
+      [`POST /waste/forms/${FORM}/return`]: () => ok({ quantityDiffers: false }),
+    });
+    openFromTelegram('/tg/settore/waste_records');
+    await userEvent.click(await screen.findByRole('button', { name: /FIR n\. FIR-0001/ }));
+    expect(await screen.findByRole('heading', { name: 'FIR n. FIR-0001' })).toBeTruthy();
+    const photo = new File(['jpg'], 'quarta.jpg', { type: 'image/jpeg' });
+    await userEvent.upload(screen.getByLabelText('Foto o PDF della quarta copia'), photo);
+    await userEvent.click(screen.getByRole('button', { name: 'Registra la quarta copia' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === `/waste/forms/${FORM}/return`)?.body).toMatchObject({
+        documentId: 'doc-4',
+      }),
+    );
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/documents')).toBe(true);
+  });
+});

@@ -110,6 +110,8 @@ const IssueBodySchema = z
     /** Fase 5A: the CAP campaigns of the grantor too. */
     pac: z.boolean().optional(),
     calls: z.boolean().optional(),
+    /** Fase 7B-3: waste and RENTRI of the grantor too. */
+    waste: z.boolean().optional(),
     /** Fase 6A-2: overdue CAP deadlines reminded to the delegate too. */
     remindOverdue: z.boolean().optional(),
   })
@@ -215,6 +217,7 @@ export const delegationRoutes: FastifyPluginCallback<DelegationRoutesDeps> = (ap
         land: body.land,
         pac: body.pac,
         calls: body.calls,
+        waste: body.waste,
         remindOverdue: body.remindOverdue,
       });
       return reply.status(201).send(ok(created));

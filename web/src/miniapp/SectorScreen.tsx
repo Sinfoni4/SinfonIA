@@ -32,6 +32,7 @@ import {
 import { useSession } from '../session/session';
 
 import { BackIcon, DocIcon, PlusIcon } from './icons';
+import { WasteScreen } from './WasteScreen';
 
 type View = { mode: 'list' } | { mode: 'new' } | { mode: 'edit'; record: SectorRecord };
 
@@ -56,6 +57,10 @@ export function SectorScreen({ me }: { me: Me }) {
   const { featureId } = useParams();
   const feature = miniAppSectorFeatures(me).find((f) => f.id === featureId);
   if (!feature) return <Navigate to="/tg" replace />;
+  // Fase 7B-3: waste has a screen of its own (stock, deadlines, loads, fourth copies).
+  if (feature.ready && feature.id === 'waste_records') {
+    return <WasteScreen me={me} label={feature.label} />;
+  }
   if (feature.ready)
     return <SectorRegisterScreen key={feature.id} me={me} featureId={feature.id} />;
   return (

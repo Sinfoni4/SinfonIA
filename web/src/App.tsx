@@ -50,7 +50,7 @@ import { ReviewPage } from './pages/ReviewPage';
 import { DelegatedRegisterPage, SectorFeaturePage } from './pages/SectorFeaturePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { OrganizationUsagePage } from './pages/UsagePages';
-import { WastePage } from './pages/WastePage';
+import { DelegatedWastePage, WastePage } from './pages/WastePage';
 import { WorkDashboardPage } from './pages/WorkDashboardPage';
 import { useSession } from './session/session';
 
@@ -111,6 +111,7 @@ export function App() {
         <Route path="rifiuti" element={<WastePage me={me} />} />
         <Route path="bandi/domande/:applicationId" element={<CompanyApplicationPage me={me} />} />
         <Route path="deleghe/:grantId/bandi" element={<DelegatedCallsPage />} />
+        <Route path="deleghe/:grantId/rifiuti" element={<DelegatedWastePage me={me} />} />
         <Route
           path="deleghe/:grantId/domande/:applicationId"
           element={<DelegatedApplicationPage />}

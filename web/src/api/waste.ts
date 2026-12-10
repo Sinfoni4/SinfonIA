@@ -287,6 +287,61 @@ export type WasteDelivery = {
   createdAt: string;
 };
 
+// --- Fase 7B-3: exports, the summary for the MUD, the dossier --------------------------------------
+
+export type WasteSummaryLine = {
+  eerCode: string;
+  hazardous: boolean;
+  description: string;
+  unit: WasteUnit;
+  unitLabel: string;
+  stockAtStart: string;
+  produced: string;
+  withForms: string;
+  withDeliveries: string;
+  otherUnloads: string;
+  stockAtEnd: string;
+  destinations: Array<{
+    name: string;
+    operation: string | null;
+    quantity: string;
+    via: 'FIR' | 'CONFERIMENTO';
+  }>;
+};
+
+export type WasteSummary = {
+  year: number;
+  lines: WasteSummaryLine[];
+  forms: number;
+  deliveries: number;
+  notes: string[];
+};
+
+export type WasteExportKind = 'register' | 'summary' | 'dossier' | 'package';
+
+export const WASTE_EXPORT_KIND_LABELS: Record<WasteExportKind, string> = {
+  register: 'Registro',
+  summary: 'Riepilogo per il MUD',
+  dossier: 'Fascicolo (PDF)',
+  package: 'Fascicolo (ZIP)',
+};
+
+export type WasteExport = {
+  id: string;
+  kind: WasteExportKind;
+  fileName: string;
+  format: string;
+  sha256: string;
+  year: number | null;
+  createdAt: string;
+  by: string | null;
+};
+
+export type WasteFileCheck = {
+  sha256: string;
+  match: { fileName: string; createdAt: string } | null;
+};
+
 /** The backend explains its own refusals in Italian. */
 export function describeWasteError(err: unknown): string {
   return err instanceof ApiError &&

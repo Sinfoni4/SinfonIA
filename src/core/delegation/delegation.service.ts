@@ -171,6 +171,14 @@ export function coversCalls(scope: unknown): boolean {
   return Array.isArray(types) && types.includes(CALLS_TYPE);
 }
 
+/** Fase 7B-3: waste and RENTRI of the grantor (read, or read and change, and its exports). */
+const WASTE_TYPE = 'waste';
+
+export function coversWaste(scope: unknown): boolean {
+  const types = (scope as { types?: unknown } | null)?.types;
+  return Array.isArray(types) && types.includes(WASTE_TYPE);
+}
+
 export function coversDocuments(scope: unknown): boolean {
   const types = (scope as { types?: unknown } | null)?.types;
   return Array.isArray(types) && types.includes(DOCUMENTS_TYPE);
@@ -211,6 +219,8 @@ export type IssuedGrant = {
   pac: boolean;
   /** Whether the calls for grants of the grantor are covered (Fase 7A-1). */
   calls: boolean;
+  /** Whether waste and RENTRI of the grantor are covered (Fase 7B-3). */
+  waste: boolean;
   /** Fase 6A-2: overdue CAP deadlines are reminded to the delegate too. */
   remindOverdue: boolean;
   /** Fase 6A-2: for a CAA, whether its informative communications arrive; else null. */
@@ -260,6 +270,7 @@ function toIssued(g: GrantRow, now: Date): IssuedGrant {
     land: coversLand(g.scope),
     pac: coversPac(g.scope),
     calls: coversCalls(g.scope),
+    waste: coversWaste(g.scope),
     remindOverdue: g.remindOverdue,
     infoCommunications: g.granteeOrg?.type === 'CAA' ? true : null,
     validFrom: g.validFrom,
@@ -340,6 +351,8 @@ export async function issueGrant(
     pac?: boolean;
     /** Whether the calls for grants of the grantor are covered too (Fase 7A-1). */
     calls?: boolean;
+    /** Whether waste and RENTRI of the grantor are covered too (Fase 7B-3). */
+    waste?: boolean;
     /** Fase 6A-2: remind the overdue CAP deadlines to the delegate too (needs `pac`). */
     remindOverdue?: boolean;
   },
@@ -361,6 +374,9 @@ export async function issueGrant(
       where: { id: input.grantorOrgId },
       select: { name: true, module: true, type: true },
     });
+    if (input.waste && !sectorFeatureApplies('waste_records', getModule(grantor.module).id)) {
+      throw new DelegationError('Rifiuti e RENTRI non sono previsti per questa organizzazione');
+    }
     if (input.profile && !profileApplies(grantor)) {
       throw new DelegationError('Il profilo aziendale non è previsto per questa organizzazione');
     }
@@ -416,6 +432,7 @@ export async function issueGrant(
             ...(input.land ? [LAND_TYPE] : []),
             ...(input.pac ? [PAC_TYPE] : []),
             ...(input.calls ? [CALLS_TYPE] : []),
+            ...(input.waste ? [WASTE_TYPE] : []),
           ],
         },
         operations,
@@ -686,6 +703,8 @@ export type ReceivedGrant = {
   pac: boolean;
   /** Whether the calls for grants of the grantor are covered (Fase 7A-1). */
   calls: boolean;
+  /** Whether waste and RENTRI of the grantor are covered (Fase 7B-3). */
+  waste: boolean;
   /** Fase 6A-2: overdue CAP deadlines of the grantor are reminded to its people. */
   remindOverdue: boolean;
   validUntil: Date;
@@ -728,6 +747,7 @@ export async function listReceivedGrants(
       land: coversLand(g.scope),
       pac: coversPac(g.scope),
       calls: coversCalls(g.scope),
+      waste: coversWaste(g.scope),
       remindOverdue: g.remindOverdue,
       validUntil: g.validUntil,
       state,
@@ -824,6 +844,8 @@ export type DelegatedAccess = {
   pac: boolean;
   /** Whether it covers the calls for grants of the grantor (Fase 7A-1). */
   calls: boolean;
+  /** Whether it covers waste and RENTRI of the grantor (Fase 7B-3). */
+  waste: boolean;
   validUntil: Date;
 };
 
@@ -886,6 +908,7 @@ export async function resolveDelegatedAccess(
     land: coversLand(grant.scope),
     pac: coversPac(grant.scope),
     calls: coversCalls(grant.scope),
+    waste: coversWaste(grant.scope),
     validUntil: grant.validUntil,
   };
 }

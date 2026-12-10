@@ -63,10 +63,13 @@ export const SECTOR_PAGES: Record<string, string> = {
   waste_records: '/rifiuti',
 };
 
-/** The functions of the sector on in the Telegram Mini App (not the pages of their own yet). */
+/** Fase 7B-3: the pages of their own that have a screen in the Mini App too. */
+const MINIAPP_SCREENS = new Set(['waste_records']);
+
+/** The functions of the sector on in the Telegram Mini App (a page of its own only with a screen). */
 export function miniAppSectorFeatures(me: Me): SectorFeatureInfo[] {
   return (me.current.sectorFeatures ?? []).filter(
-    (f) => f.miniApp !== false && !(f.id in SECTOR_PAGES),
+    (f) => f.miniApp !== false && (!(f.id in SECTOR_PAGES) || MINIAPP_SCREENS.has(f.id)),
   );
 }
 

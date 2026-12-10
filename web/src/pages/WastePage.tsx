@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useParams } from 'react-router';
 
 import { italianDate } from '../api/land';
 import {
@@ -20,9 +20,12 @@ import {
 } from '../api/waste';
 import { useSession } from '../session/session';
 
+import { useWasteScope, WasteScopeContext, type WasteScope } from './waste-scope';
+import { WasteExportsTab as ExportsTab } from './WasteExports';
 import { DeliveriesTab, FormsTab, RegisterTab, StockTab } from './WasteMovements';
 
 import type { Me } from '../api/client';
+import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
 import type { FactDefinition, FactValue, Facts } from '../api/pacRules';
 
@@ -33,7 +36,16 @@ import type { FactDefinition, FactValue, Facts } from '../api/pacRules';
  * register, the stock, the FIRs and the deliveries (WasteMovements.tsx).
  */
 
-type Tab = 'check' | 'sites' | 'types' | 'partners' | 'register' | 'stock' | 'forms' | 'deliveries';
+type Tab =
+  | 'check'
+  | 'sites'
+  | 'types'
+  | 'partners'
+  | 'register'
+  | 'stock'
+  | 'forms'
+  | 'deliveries'
+  | 'exports';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'check', label: 'Verifica e iscrizione' },
   { id: 'sites', label: 'Sedi' },
@@ -44,6 +56,8 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'stock', label: 'Giacenze' },
   { id: 'forms', label: 'FIR' },
   { id: 'deliveries', label: 'Conferimenti' },
+  // Fase 7B-3
+  { id: 'exports', label: 'Export e fascicolo' },
 ];
 
 const REGIMES = Object.keys(WASTE_REGIME_LABELS) as WasteRegime[];
@@ -68,7 +82,8 @@ function Problem({ error }: { error: unknown }) {
 }
 
 function DocLink({ doc }: { doc: DocRef }) {
-  return doc ? <Link to={`/archivio/${doc.id}`}>{doc.title}</Link> : null;
+  const { docLink } = useWasteScope();
+  return doc ? <Link to={docLink(doc.id)}>{doc.title}</Link> : null;
 }
 
 function regimeBadge(regime: WasteRegime | null) {
@@ -81,11 +96,12 @@ function regimeBadge(regime: WasteRegime | null) {
 }
 
 function useArchive(enabled: boolean) {
+  const { base, archive } = useWasteScope();
   const { api } = useSession();
   return useQuery({
-    queryKey: ['waste', 'documents'],
-    queryFn: () => api<{ items: ArchiveDocument[] }>('/documents?state=active&limit=100'),
-    enabled,
+    queryKey: ['waste', base, 'documents', archive],
+    queryFn: () => api<{ items: ArchiveDocument[] }>(`${archive ?? ''}?state=active&limit=100`),
+    enabled: enabled && archive !== null,
     retry: false,
   });
 }
@@ -118,18 +134,26 @@ function DocSelect({
 }
 
 export function WastePage({ me }: { me: Me }) {
+  const scope = useWasteScope();
+  const { base } = scope;
   const { api } = useSession();
-  const canManage = me.current.role !== 'MEMBER';
+  // A delegate writes with UPDATE in the delegation; in the company, everyone but a member.
+  const canManage = scope.delegatedFor ? scope.canManage : me.current.role !== 'MEMBER';
   const [tab, setTab] = useState<Tab>('check');
   const overview = useQuery({
-    queryKey: ['waste', 'overview'],
-    queryFn: () => api<WasteOverview>('/waste'),
+    queryKey: ['waste', base, 'overview'],
+    queryFn: () => api<WasteOverview>(base),
   });
   const docs = useArchive(canManage);
   const archive = docs.isSuccess ? docs.data.items : null;
   return (
     <>
-      <h1>Rifiuti e RENTRI</h1>
+      {scope.delegatedFor && (
+        <p>
+          <Link to="/deleghe">← Deleghe</Link>
+        </p>
+      )}
+      <h1>Rifiuti e RENTRI{scope.delegatedFor ? ` per ${scope.delegatedFor}` : ''}</h1>
       <p className="muted">
         La verifica guidata usa le regole pubblicate dalla piattaforma e dà solo indicazioni con i
         loro motivi: il regime di ogni sede lo conferma una persona. SinfonIA non fa l’iscrizione al
@@ -169,6 +193,7 @@ export function WastePage({ me }: { me: Me }) {
       {overview.data && tab === 'deliveries' && (
         <DeliveriesTab data={overview.data} canManage={canManage} archive={archive} />
       )}
+      {overview.data && tab === 'exports' && <ExportsTab data={overview.data} />}
     </>
   );
 }
@@ -288,6 +313,7 @@ function ProfileForm({
   canManage: boolean;
   archive: ArchiveDocument[] | null;
 }) {
+  const { base } = useWasteScope();
   const { api } = useSession();
   const queryClient = useQueryClient();
   const p = data.profile;
@@ -305,7 +331,7 @@ function ProfileForm({
   const [saved, setSaved] = useState(false);
   const save = useMutation({
     mutationFn: () =>
-      api('/waste/profile', {
+      api(`${base}/profile`, {
         method: 'PUT',
         body: {
           answers,
@@ -323,7 +349,7 @@ function ProfileForm({
       }),
     onSuccess: async () => {
       setSaved(true);
-      await queryClient.invalidateQueries({ queryKey: ['waste'] });
+      await queryClient.invalidateQueries({ queryKey: ['waste', base] });
     },
   });
   const set = (k: keyof typeof reg) => (e: { target: { value: string } }) => {
@@ -506,16 +532,17 @@ function SiteCheck({
   canManage: boolean;
   archive: ArchiveDocument[] | null;
 }) {
+  const { base } = useWasteScope();
   const { api } = useSession();
   const queryClient = useQueryClient();
   const s = site.lastScreening;
   const [regime, setRegime] = useState<WasteRegime>(s?.suggested ?? 'TO_VERIFY');
   const [note, setNote] = useState('');
   const [documentId, setDocumentId] = useState('');
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['waste'] });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['waste', base] });
   const run = useMutation({
     mutationFn: () =>
-      api<Screening>(`/waste/sites/${site.id}/screenings`, { method: 'POST', body: {} }),
+      api<Screening>(`${base}/sites/${site.id}/screenings`, { method: 'POST', body: {} }),
     onSuccess: async (r) => {
       setRegime(r.suggested);
       await refresh();
@@ -523,7 +550,7 @@ function SiteCheck({
   });
   const confirm = useMutation({
     mutationFn: (id: string) =>
-      api(`/waste/screenings/${id}/confirm`, {
+      api(`${base}/screenings/${id}/confirm`, {
         method: 'POST',
         body: { regime, note, documentId: documentId || null },
       }),
@@ -659,14 +686,15 @@ function siteDraft(s: WasteSite): SiteDraft {
 }
 
 function SitesTab({ data, canManage }: { data: WasteOverview; canManage: boolean }) {
+  const { base } = useWasteScope();
   const { api } = useSession();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<string | null>(null);
   const [d, setD] = useState<SiteDraft>(EMPTY_SITE);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['waste'] });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['waste', base] });
   const save = useMutation({
     mutationFn: () =>
-      api(editing ? `/waste/sites/${editing}` : '/waste/sites', {
+      api(editing ? `${base}/sites/${editing}` : `${base}/sites`, {
         method: editing ? 'PUT' : 'POST',
         body: {
           name: d.name,
@@ -688,7 +716,7 @@ function SitesTab({ data, canManage }: { data: WasteOverview; canManage: boolean
     },
   });
   const archive = useMutation({
-    mutationFn: (id: string) => api(`/waste/sites/${id}/archive`, { method: 'POST', body: {} }),
+    mutationFn: (id: string) => api(`${base}/sites/${id}/archive`, { method: 'POST', body: {} }),
     onSuccess: refresh,
   });
   const set = (k: keyof SiteDraft) => (e: { target: { value: string } }) =>
@@ -859,19 +887,20 @@ function TypesTab({
   canManage: boolean;
   archive: ArchiveDocument[] | null;
 }) {
+  const { base } = useWasteScope();
   const { api } = useSession();
   const queryClient = useQueryClient();
   const types = useQuery({
-    queryKey: ['waste', 'types'],
-    queryFn: () => api<WasteType[]>('/waste/types'),
+    queryKey: ['waste', base, 'types'],
+    queryFn: () => api<WasteType[]>(`${base}/types`),
   });
   const [d, setD] = useState<TypeDraft>(EMPTY_TYPE);
   const [editing, setEditing] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['waste'] });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['waste', base] });
   const save = useMutation({
     mutationFn: () =>
-      api(editing ? `/waste/types/${editing}` : '/waste/types', {
+      api(editing ? `${base}/types/${editing}` : `${base}/types`, {
         method: editing ? 'PUT' : 'POST',
         body: {
           ...(editing ? {} : { catalogId: d.catalogId || null }),
@@ -890,7 +919,7 @@ function TypesTab({
     },
   });
   const remove = useMutation({
-    mutationFn: (id: string) => api(`/waste/types/${id}/archive`, { method: 'POST', body: {} }),
+    mutationFn: (id: string) => api(`${base}/types/${id}/archive`, { method: 'POST', body: {} }),
     onSuccess: refresh,
   });
   const set = (k: keyof TypeDraft) => (e: { target: { value: string } }) =>
@@ -1112,6 +1141,7 @@ function ConfirmType({
   archive: ArchiveDocument[] | null;
   onDone: () => void;
 }) {
+  const { base } = useWasteScope();
   const { api } = useSession();
   const queryClient = useQueryClient();
   const [eer, setEer] = useState(t.eerCode ?? t.proposedEer ?? '');
@@ -1121,7 +1151,7 @@ function ConfirmType({
   const [analysisOn, setAnalysisOn] = useState(t.analysisOn ?? '');
   const confirm = useMutation({
     mutationFn: () =>
-      api(`/waste/types/${t.id}/confirm`, {
+      api(`${base}/types/${t.id}/confirm`, {
         method: 'POST',
         body: {
           eerCode: eer,
@@ -1132,7 +1162,7 @@ function ConfirmType({
         },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['waste'] });
+      await queryClient.invalidateQueries({ queryKey: ['waste', base] });
       onDone();
     },
   });
@@ -1254,19 +1284,20 @@ function PartnersTab({
   canManage: boolean;
   archive: ArchiveDocument[] | null;
 }) {
+  const { base } = useWasteScope();
   const { api } = useSession();
   const queryClient = useQueryClient();
   const partners = useQuery({
-    queryKey: ['waste', 'partners'],
-    queryFn: () => api<WastePartner[]>('/waste/partners'),
+    queryKey: ['waste', base, 'partners'],
+    queryFn: () => api<WastePartner[]>(`${base}/partners`),
   });
   const [d, setD] = useState<PartnerDraft>(EMPTY_PARTNER);
   const [editing, setEditing] = useState<string | null>(null);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['waste'] });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['waste', base] });
   const opt = (v: string) => v.trim() || null;
   const save = useMutation({
     mutationFn: () =>
-      api(editing ? `/waste/partners/${editing}` : '/waste/partners', {
+      api(editing ? `${base}/partners/${editing}` : `${base}/partners`, {
         method: editing ? 'PUT' : 'POST',
         body: {
           kind: d.kind,
@@ -1294,7 +1325,7 @@ function PartnersTab({
     },
   });
   const remove = useMutation({
-    mutationFn: (id: string) => api(`/waste/partners/${id}/archive`, { method: 'POST', body: {} }),
+    mutationFn: (id: string) => api(`${base}/partners/${id}/archive`, { method: 'POST', body: {} }),
     onSuccess: refresh,
   });
   const set = (k: keyof PartnerDraft) => (e: { target: { value: string } }) =>
@@ -1512,5 +1543,44 @@ function PartnersTab({
         </form>
       )}
     </>
+  );
+}
+
+// --- Fase 7B-3: through a delegation ------------------------------------------------------------
+
+/** The waste of a company assisted by a CAA or a consultant, with the delegation «rifiuti». */
+export function DelegatedWastePage({ me }: { me: Me }) {
+  const { grantId = '' } = useParams();
+  const { api } = useSession();
+  const grants = useQuery({
+    queryKey: ['grants', 'received'],
+    queryFn: () => api<ReceivedGrant[]>('/grants/received'),
+  });
+  const grant = grants.data?.find((g) => g.id === grantId);
+  if (grants.isError) return <Problem error={grants.error} />;
+  if (!grants.data) return <p className="muted">Carico la delega…</p>;
+  if (!grant?.waste) {
+    return (
+      <>
+        <p>
+          <Link to="/deleghe">← Deleghe</Link>
+        </p>
+        <p className="muted">Questa delega non comprende i rifiuti.</p>
+      </>
+    );
+  }
+  const scope: WasteScope = {
+    base: `/grants/${grantId}/waste`,
+    archive: grant.documents ? `/grants/${grantId}/documents` : null,
+    docLink: (id) =>
+      grant.documents ? `/deleghe/${grantId}/archivio/${id}` : `/deleghe/${grantId}/rifiuti`,
+    canManage: grant.operations.includes('UPDATE'),
+    canExport: grant.operations.includes('EXPORT'),
+    delegatedFor: grant.grantor.name,
+  };
+  return (
+    <WasteScopeContext.Provider value={scope}>
+      <WastePage me={me} />
+    </WasteScopeContext.Provider>
   );
 }
