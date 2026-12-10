@@ -107,6 +107,10 @@ model Tenant {
   wasteRegisterEntries   WasteRegisterEntry[]
   wasteForms             WasteForm[]
   wasteDeliveries        WasteDelivery[]
+  foodEstablishments     FoodEstablishment[]
+  foodSafetyPlans        FoodSafetyPlan[]
+  foodControlPoints      FoodControlPoint[]
+  foodControlPointEvents FoodControlPointEvent[]
   wasteObligations       WasteObligation[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
@@ -219,6 +223,7 @@ model User {
   pacActions          PacCorrectiveAction[]    @relation("PacActionResponsible")
   /// Fase 5F-2A: the anomaly cases of CAP campaigns assigned to the person.
   pacCases            PacAnomalyCase[]         @relation("PacCaseAssignee")
+  foodControlPoints   FoodControlPoint[]       @relation("FoodControlPointAssignee")
 
   @@map("user")
 }
@@ -444,6 +449,8 @@ enum ComplianceCategory {
   BANDO
   /// Fase 7B-2: waste (FIR copy back, Albo or authorization expiry, temporary storage, MUD…).
   RIFIUTI
+  /// Fase 7C-1: food safety (review of the self-control plan; readings missed in 7C-2).
+  HACCP
 }
 
 enum ComplianceDeadlineStatus {
@@ -509,6 +516,8 @@ model ComplianceDeadline {
   wasteSiteId        String? @unique @map("waste_site_id") @db.Uuid
   /// Fase 7B-2: the yearly obligation of a published rule on waste (MUD, RENTRI fee…), if any.
   wasteObligationId  String? @unique @map("waste_obligation_id") @db.Uuid
+  /// Fase 7C-1: the review of an approved self-control plan, if any.
+  foodPlanId         String? @unique @map("food_plan_id") @db.Uuid
 
   tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   landTenure       LandTenure?          @relation(fields: [landTenureId], references: [id], onDelete: Cascade)
@@ -522,6 +531,7 @@ model ComplianceDeadline {
   wastePartner     WastePartner?        @relation(fields: [wastePartnerId], references: [id], onDelete: Cascade)
   wasteSite        WasteSite?           @relation(fields: [wasteSiteId], references: [id], onDelete: Cascade)
   wasteObligation  WasteObligation?     @relation(fields: [wasteObligationId], references: [id], onDelete: Cascade)
+  foodPlan         FoodSafetyPlan?      @relation(fields: [foodPlanId], references: [id], onDelete: Cascade)
   grantApplication GrantApplication?    @relation(fields: [grantApplicationId], references: [id], onDelete: Cascade)
   user             User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   sectorRecord     SectorRecord?        @relation(fields: [sectorRecordId], references: [id], onDelete: Cascade)
@@ -1387,6 +1397,7 @@ model CompanyDocument {
   wasteFormDocs      WasteForm[]                @relation("WasteFormDocument")
   wasteFormReturns   WasteForm[]                @relation("WasteFormReturn")
   wasteDeliveryDocs  WasteDelivery[]            @relation("WasteDeliveryDocument")
+  foodSafetyPlans    FoodSafetyPlan[]           @relation("FoodSafetyPlanDocument")
 
   @@index([orgId, archivedAt, createdAt])
   @@index([orgId, category])
@@ -3452,4 +3463,146 @@ model WasteObligation {
 
   @@unique([orgId, ruleId, year])
   @@map("waste_obligation")
+}
+
+// --- Fase 7C-1 (AGR-07): food safety and self-control (HACCP) ------------------------------------
+
+/// Fase 7C-1: a plant where food is made, kept or sold (stabilimento), registered under Reg. CE
+/// 852/2004 or approved under Reg. CE 853/2004.
+model FoodEstablishment {
+  id                 String    @id @default(uuid()) @db.Uuid
+  orgId              String    @map("org_id") @db.Uuid
+  name               String
+  address            String?
+  municipality       String?
+  province           String?
+  /// The registration (notifica / SCIA sanitaria), as written by the company.
+  registrationNumber String?   @map("registration_number")
+  /// The approval number (riconoscimento CE), only for the plants that need it.
+  approvalNumber     String?   @map("approval_number")
+  /// Ids of FOOD_ACTIVITIES in src/core/food-safety/food-safety.catalog.ts.
+  activities         String[]  @default([])
+  notes              String?
+  archivedAt         DateTime? @map("archived_at")
+  createdBy          String?   @map("created_by") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  tenant Tenant             @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  plans  FoodSafetyPlan[]
+  points FoodControlPoint[]
+
+  @@index([orgId])
+  @@map("food_establishment")
+}
+
+/// Fase 7C-1: a version of the self-control plan is written while a draft, then recorded as
+/// approved by its responsible; an approved version never changes (trigger), it is only replaced.
+enum FoodPlanState {
+  DRAFT
+  APPROVED
+  SUPERSEDED
+}
+
+/// Fase 7C-1: the self-control plan of a plant as its responsible approved it. SinfonIA keeps the
+/// document and who approved it; it never writes the plan.
+model FoodSafetyPlan {
+  id              String        @id @default(uuid()) @db.Uuid
+  orgId           String        @map("org_id") @db.Uuid
+  establishmentId String        @map("establishment_id") @db.Uuid
+  version         Int
+  state           FoodPlanState @default(DRAFT)
+  documentId      String?       @map("document_id") @db.Uuid
+  responsibleName String?       @map("responsible_name")
+  responsibleRole String?       @map("responsible_role")
+  approvedOn      DateTime?     @map("approved_on") @db.Date
+  reviewDueOn     DateTime?     @map("review_due_on") @db.Date
+  notes           String?
+  recordedBy      String?       @map("recorded_by") @db.Uuid
+  recordedAt      DateTime?     @map("recorded_at")
+  createdBy       String?       @map("created_by") @db.Uuid
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  tenant        Tenant              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  establishment FoodEstablishment   @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  document      CompanyDocument?    @relation("FoodSafetyPlanDocument", fields: [documentId], references: [id], onDelete: NoAction)
+  deadline      ComplianceDeadline?
+
+  @@unique([establishmentId, version])
+  @@index([orgId])
+  @@map("food_safety_plan")
+}
+
+/// Fase 7C-1: what a control point watches.
+enum FoodPointKind {
+  TEMPERATURE
+  CLEANING
+  PEST
+  RECEIPT
+  OTHER
+}
+
+/// Fase 7C-1: how often a control point is checked.
+enum FoodPointFrequency {
+  SHIFT
+  DAILY
+  WEEKLY
+  MONTHLY
+  BATCH
+}
+
+/// Fase 7C-1: a control point of a plant as the responsible defined it: a CCP or a prerequisite,
+/// with the limits the responsible wrote (never proposed by SinfonIA). Every change is kept.
+model FoodControlPoint {
+  id               String             @id @default(uuid()) @db.Uuid
+  orgId            String             @map("org_id") @db.Uuid
+  establishmentId  String             @map("establishment_id") @db.Uuid
+  code             String?
+  name             String
+  kind             FoodPointKind
+  /// A critical control point (CCP); otherwise a prerequisite check.
+  ccp              Boolean            @default(false)
+  hazard           String?
+  minValue         Decimal?           @map("min_value") @db.Decimal(10, 2)
+  maxValue         Decimal?           @map("max_value") @db.Decimal(10, 2)
+  unit             String?
+  frequency        FoodPointFrequency
+  correctiveAction String?            @map("corrective_action")
+  /// The person of the company who checks it.
+  assigneeId       String?            @map("assignee_id") @db.Uuid
+  notes            String?
+  version          Int                @default(1)
+  archivedAt       DateTime?          @map("archived_at")
+  createdBy        String?            @map("created_by") @db.Uuid
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @default(now()) @updatedAt @map("updated_at")
+
+  tenant        Tenant                  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  establishment FoodEstablishment       @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  assignee      User?                   @relation("FoodControlPointAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  events        FoodControlPointEvent[]
+
+  @@index([orgId, establishmentId])
+  @@map("food_control_point")
+}
+
+/// Fase 7C-1: the history of a control point, one row per version, never changed (trigger).
+model FoodControlPointEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  orgId      String   @map("org_id") @db.Uuid
+  pointId    String   @map("point_id") @db.Uuid
+  version    Int
+  /// CREATED, UPDATED, ARCHIVED.
+  eventType  String   @map("event_type")
+  snapshot   Json
+  reason     String?
+  userId     String?  @map("user_id") @db.Uuid
+  actorOrgId String?  @map("actor_org_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  tenant Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  point  FoodControlPoint @relation(fields: [pointId], references: [id], onDelete: Cascade)
+
+  @@index([pointId, version])
+  @@map("food_control_point_event")
 }

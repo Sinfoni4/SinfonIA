@@ -48,6 +48,7 @@ export const COMPLIANCE_CATEGORY_LABELS: Record<ComplianceCategory, string> = {
   PAC: 'PAC',
   BANDO: 'Bandi e contributi',
   RIFIUTI: 'Rifiuti',
+  HACCP: 'HACCP e autocontrollo',
 };
 
 export const DEADLINE_CERTAINTIES = [
@@ -114,7 +115,8 @@ export type DeadlineSource = {
     | 'pac_action'
     | 'call'
     | 'application'
-    | 'waste';
+    | 'waste'
+    | 'food_safety';
   id: string;
 };
 
@@ -134,6 +136,8 @@ function sourceOf(row: ComplianceDeadlineDTO): DeadlineSource | null {
   // Fase 7B-2: a FIR, a transporter or plant, a temporary storage or a yearly obligation of waste.
   const waste = row.wasteFormId ?? row.wastePartnerId ?? row.wasteSiteId ?? row.wasteObligationId;
   if (waste) return { kind: 'waste', id: waste };
+  // Fase 7C-1: the review of the self-control plan of a plant.
+  if (row.foodPlanId) return { kind: 'food_safety', id: row.foodPlanId };
   return null;
 }
 

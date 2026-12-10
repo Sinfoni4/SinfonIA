@@ -112,7 +112,7 @@ export const AGRI_CATALOG: AgriCatalog = {
       code: 'AGR-07',
       title: 'HACCP e autocontrollo alimentare',
       description: 'Registri di temperature e pulizie, controlli, non conformità e richiami.',
-      features: [],
+      features: ['food_safety'],
       technical: 'DESIGNED',
       compliance: 'NOT_VERIFIED',
       limits: 'Non genera piani HACCP «certificati»: le procedure le predispone un responsabile.',

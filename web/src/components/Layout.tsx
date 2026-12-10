@@ -25,6 +25,7 @@ import {
   Megaphone,
   Network,
   Recycle,
+  ThermometerSnowflake,
   Settings,
   ShieldCheck,
   SquareKanban,
@@ -114,6 +115,8 @@ function sections(me: Me): NavGroup[] {
             <Landmark aria-hidden />
           ) : f.id === 'waste_records' ? (
             <Recycle aria-hidden />
+          ) : f.id === 'food_safety' ? (
+            <ThermometerSnowflake aria-hidden />
           ) : (
             <Layers aria-hidden />
           ),

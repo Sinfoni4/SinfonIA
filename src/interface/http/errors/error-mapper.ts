@@ -27,6 +27,7 @@ import {
 } from '../../../core/documents/company-document.service.js';
 import { FeatureDisabledError } from '../../../core/features/features.js';
 import { ProductError } from '../../../core/field-book/products.js';
+import { FoodSafetyError } from '../../../core/food-safety/food-safety.service.js';
 import { ChannelLinkError } from '../../../core/identity/channel-link.service.js';
 import { ChatInviteError } from '../../../core/identity/chat-invite.service.js';
 import { InvitationError, LoginError } from '../../../core/identity/login.service.js';
@@ -113,6 +114,7 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
     err instanceof PacRuleError ||
     err instanceof CallError ||
     err instanceof WasteError ||
+    err instanceof FoodSafetyError ||
     err instanceof ProductError ||
     err instanceof AreaError ||
     err instanceof DelegationError ||
