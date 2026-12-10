@@ -34,6 +34,21 @@ import {
   voidReading,
 } from '../../../core/food-safety/food-readings.service.js';
 import {
+  addRecallAuthority,
+  addRecallLots,
+  addRecallNotice,
+  blockRecallLots,
+  closeRecall,
+  escalateRecall,
+  getRecall,
+  listRecalls,
+  openRecall,
+  openRecallsToNotify,
+  recallCandidates,
+  setRecallDeadline,
+  voidRecallRow,
+} from '../../../core/food-safety/food-recalls.service.js';
+import {
   exportNonConformities,
   exportReadings,
   listFoodExports,
@@ -216,6 +231,71 @@ const LotOutputBody = z
   .strict();
 const SupplierTraceQuery = z
   .object({ supplierLot: z.string().max(60), supplierVat: z.string().max(20).optional() })
+  .strict();
+
+// --- Fase 7C-3b-1: withdrawals and recalls -------------------------------------------------------
+
+const RecallLots = z
+  .array(
+    z
+      .object({ lotId: z.string().uuid(), viaLotId: z.string().uuid().nullable().optional() })
+      .strict(),
+  )
+  .min(1)
+  .max(50);
+const LotIds = z.array(z.string().uuid()).max(50);
+const RecallBody = z
+  .object({
+    kind: z.enum(['WITHDRAWAL', 'RECALL']),
+    reason: z.string().max(2000),
+    lots: RecallLots,
+    blockLotIds: LotIds.optional(),
+    supplierLot: text(60),
+    supplierVat: text(20),
+  })
+  .strict();
+const RecallQuery = z.object({ state: z.enum(['OPEN', 'CLOSED']).optional() }).strict();
+const CandidatesQuery = z
+  .object({
+    lotIds: z
+      .string()
+      .max(50 * 37)
+      .transform((v) => v.split(',').filter(Boolean))
+      .pipe(LotIds),
+  })
+  .strict();
+const RecallLotsBody = z.object({ lots: RecallLots, blockLotIds: LotIds.optional() }).strict();
+const BlockBody = z.object({ lotIds: LotIds.min(1) }).strict();
+const DeadlineBody = z
+  .object({ deadlineOn: z.string().max(10), source: z.string().max(500) })
+  .strict();
+const NoticeBody = z
+  .object({
+    kind: z.enum(['CUSTOMER', 'PUBLIC']),
+    customerName: text(200),
+    customerVat: text(20),
+    notifiedOn: z.string().max(10),
+    notifiedBy: z.string().max(200),
+    channel: z.enum(['PHONE', 'EMAIL', 'PEC', 'IN_PERSON', 'OTHER']).nullable().optional(),
+    documentId: z.string().uuid().nullable().optional(),
+    notes: text(2000),
+  })
+  .strict();
+const AuthorityBody = z
+  .object({
+    authority: z.string().max(300),
+    sentOn: z.string().max(10),
+    sentBy: z.string().max(200),
+    documentId: z.string().uuid().nullable().optional(),
+    notes: text(2000),
+  })
+  .strict();
+const RecallCloseBody = z
+  .object({
+    outcome: z.string().max(2000),
+    destination: z.enum(['DESTROYED', 'RETURNED_TO_SUPPLIER', 'REWORKED', 'OTHER']),
+    destinationNotes: text(2000),
+  })
   .strict();
 
 const NcQuery = z
@@ -678,6 +758,135 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
           const actor = await writer(r, req);
           const body = ReasonBody.parse(req.body);
           return reply.send(ok(await voidLotMovement(db, actor, kind, idOf(req), body.reason)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      });
+    }
+
+    // --- Fase 7C-3b-1: withdrawals and recalls -----------------------------------------------
+
+    app.get(`${r.prefix}/recalls`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'read');
+        return reply.send(ok(await listRecalls(db, actor, RecallQuery.parse(req.query))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/recalls`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        return reply.status(201).send(ok(await openRecall(db, actor, RecallBody.parse(req.body))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/recalls/candidates`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'read');
+        const { lotIds } = CandidatesQuery.parse(req.query);
+        return reply.send(ok(await recallCandidates(db, actor, lotIds)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/recalls/to-notify`, r.read, async (req, reply) => {
+      try {
+        return reply.send(ok(await openRecallsToNotify(db, await r.actor(req, 'read'))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/recalls/:id`, r.read, async (req, reply) => {
+      try {
+        return reply.send(ok(await getRecall(db, await r.actor(req, 'read'), idOf(req))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/recalls/:id/lots`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const body = RecallLotsBody.parse(req.body);
+        return reply.send(ok(await addRecallLots(db, actor, idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/recalls/:id/block`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const body = BlockBody.parse(req.body);
+        return reply.send(ok(await blockRecallLots(db, actor, idOf(req), body.lotIds)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/recalls/:id/escalate`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const body = ReasonBody.parse(req.body);
+        return reply.send(ok(await escalateRecall(db, actor, idOf(req), body.reason)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.put(`${r.prefix}/recalls/:id/deadline`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const body = DeadlineBody.parse(req.body);
+        return reply.send(ok(await setRecallDeadline(db, actor, idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/recalls/:id/notices`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const body = NoticeBody.parse(req.body);
+        return reply.status(201).send(ok(await addRecallNotice(db, actor, idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/recalls/:id/authorities`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const body = AuthorityBody.parse(req.body);
+        return reply.status(201).send(ok(await addRecallAuthority(db, actor, idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/recalls/:id/close`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const body = RecallCloseBody.parse(req.body);
+        return reply.send(ok(await closeRecall(db, actor, idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    for (const kind of ['lot', 'notice', 'authority'] as const) {
+      const path = kind === 'authority' ? 'recall-authorities' : `recall-${kind}s`;
+      app.post(`${r.prefix}/${path}/:id/void`, r.write, async (req, reply) => {
+        try {
+          const actor = await writer(r, req);
+          const body = ReasonBody.parse(req.body);
+          return reply.send(ok(await voidRecallRow(db, actor, kind, idOf(req), body.reason)));
         } catch (err: unknown) {
           return sendError(reply, err);
         }

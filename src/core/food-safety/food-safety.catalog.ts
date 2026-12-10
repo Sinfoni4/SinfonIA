@@ -4,6 +4,10 @@ import type {
   FoodLotUnit,
   FoodNcState,
   FoodProductDecision,
+  FoodRecallChannel,
+  FoodRecallDestination,
+  FoodRecallKind,
+  FoodRecallState,
 } from '@prisma/client';
 
 /**
@@ -106,4 +110,32 @@ export const LOT_UNIT_LABELS: Record<FoodLotUnit, string> = {
 export const LOT_DATE_KIND_LABELS: Record<FoodLotDateKind, string> = {
   EXPIRY: 'Da consumarsi entro (scadenza)',
   TMC: 'Da consumarsi preferibilmente entro (TMC)',
+};
+
+/** Fase 7C-3b-1: «ritiro» (not yet at the consumer) or «richiamo» (already at the consumer). */
+export const RECALL_KIND_LABELS: Record<FoodRecallKind, string> = {
+  WITHDRAWAL: 'Ritiro',
+  RECALL: 'Richiamo',
+};
+
+export const RECALL_STATE_LABELS: Record<FoodRecallState, string> = {
+  OPEN: 'Aperto',
+  CLOSED: 'Chiuso',
+};
+
+/** Fase 7C-3b-1: where the product that came back went. */
+export const RECALL_DESTINATION_LABELS: Record<FoodRecallDestination, string> = {
+  DESTROYED: 'Distrutto',
+  RETURNED_TO_SUPPLIER: 'Reso al fornitore',
+  REWORKED: 'Rilavorato',
+  OTHER: 'Altro (descritto nelle note)',
+};
+
+/** Fase 7C-3b-1: how a customer was told. */
+export const RECALL_CHANNEL_LABELS: Record<FoodRecallChannel, string> = {
+  PHONE: 'Telefono',
+  EMAIL: 'Email',
+  PEC: 'PEC',
+  IN_PERSON: 'Di persona',
+  OTHER: 'Altro',
 };

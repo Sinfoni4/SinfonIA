@@ -61,6 +61,8 @@ import {
   FoodNcClosedHandler,
   FoodNcOpenedHandler,
   FoodReadingsMissedHandler,
+  FoodRecallClosedHandler,
+  FoodRecallOpenedHandler,
 } from './core/outbox/food-safety.handler.js';
 import { GrantApplicationStateHandler } from './core/outbox/grant-application.handler.js';
 import { GrantCallPublishedHandler } from './core/outbox/grant-call.handler.js';
@@ -632,8 +634,14 @@ async function main() {
         config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,
         true,
       ),
-      // Fase 7C-2: HACCP non-conformities and readings missed.
-      ...[FoodNcOpenedHandler, FoodNcClosedHandler, FoodReadingsMissedHandler].map(
+      // Fase 7C-2: HACCP non-conformities and readings missed; 7C-3b-1: withdrawals and recalls.
+      ...[
+        FoodNcOpenedHandler,
+        FoodNcClosedHandler,
+        FoodReadingsMissedHandler,
+        FoodRecallOpenedHandler,
+        FoodRecallClosedHandler,
+      ].map(
         (Handler) =>
           new Handler(
             prisma,

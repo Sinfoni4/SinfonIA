@@ -119,6 +119,11 @@ model Tenant {
   foodLotEvents          FoodLotEvent[]
   foodLotInputs          FoodLotInput[]
   foodLotOutputs         FoodLotOutput[]
+  foodRecalls            FoodRecall[]
+  foodRecallLots         FoodRecallLot[]
+  foodRecallNotices      FoodRecallNotice[]
+  foodRecallAuthorities  FoodRecallAuthority[]
+  foodRecallEvents       FoodRecallEvent[]
   wasteObligations       WasteObligation[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
@@ -526,6 +531,8 @@ model ComplianceDeadline {
   wasteObligationId  String? @unique @map("waste_obligation_id") @db.Uuid
   /// Fase 7C-1: the review of an approved self-control plan, if any.
   foodPlanId         String? @unique @map("food_plan_id") @db.Uuid
+  /// Fase 7C-3b-1: the communication to the authority of a withdrawal or recall, if any.
+  foodRecallId       String? @unique @map("food_recall_id") @db.Uuid
 
   tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   landTenure       LandTenure?          @relation(fields: [landTenureId], references: [id], onDelete: Cascade)
@@ -540,6 +547,7 @@ model ComplianceDeadline {
   wasteSite        WasteSite?           @relation(fields: [wasteSiteId], references: [id], onDelete: Cascade)
   wasteObligation  WasteObligation?     @relation(fields: [wasteObligationId], references: [id], onDelete: Cascade)
   foodPlan         FoodSafetyPlan?      @relation(fields: [foodPlanId], references: [id], onDelete: Cascade)
+  foodRecall       FoodRecall?          @relation(fields: [foodRecallId], references: [id], onDelete: Cascade)
   grantApplication GrantApplication?    @relation(fields: [grantApplicationId], references: [id], onDelete: Cascade)
   user             User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   sectorRecord     SectorRecord?        @relation(fields: [sectorRecordId], references: [id], onDelete: Cascade)
@@ -1406,6 +1414,8 @@ model CompanyDocument {
   wasteFormReturns   WasteForm[]                @relation("WasteFormReturn")
   foodLotInputDocs   FoodLotInput[]             @relation("FoodLotInputDocument")
   foodLotOutputDocs  FoodLotOutput[]            @relation("FoodLotOutputDocument")
+  foodRecallNotices  FoodRecallNotice[]         @relation("FoodRecallNoticeDocument")
+  foodRecallAuths    FoodRecallAuthority[]      @relation("FoodRecallAuthorityDocument")
   wasteDeliveryDocs  WasteDelivery[]            @relation("WasteDeliveryDocument")
   foodSafetyPlans    FoodSafetyPlan[]           @relation("FoodSafetyPlanDocument")
 
@@ -3810,6 +3820,7 @@ model FoodLot {
   outputs         FoodLotOutput[]
   readings        FoodReading[]
   nonConformities FoodNonConformity[]
+  recalls         FoodRecallLot[]
 
   @@unique([orgId, code])
   @@index([orgId, establishmentId, producedOn])
@@ -3898,4 +3909,179 @@ model FoodLotOutput {
   @@index([lotId])
   @@index([orgId, customerVat])
   @@map("food_lot_output")
+}
+
+/// Fase 7C-3b-1: «ritiro» (the product has not reached the consumer) or «richiamo» (it has).
+enum FoodRecallKind {
+  WITHDRAWAL
+  RECALL
+}
+
+enum FoodRecallState {
+  OPEN
+  CLOSED
+}
+
+/// Where the product that came back went.
+enum FoodRecallDestination {
+  DESTROYED
+  RETURNED_TO_SUPPLIER
+  REWORKED
+  OTHER
+}
+
+enum FoodRecallChannel {
+  PHONE
+  EMAIL
+  PEC
+  IN_PERSON
+  OTHER
+}
+
+/// A customer told, or the notice to the public for the direct sale.
+enum FoodRecallNoticeKind {
+  CUSTOMER
+  PUBLIC
+}
+
+/// Fase 7C-3b-1: a withdrawal or recall of lots of the company. Numbered per year; never deleted;
+/// a withdrawal can become a recall (never back), a closed one is never reopened (trigger).
+/// SinfonIA tells nobody: people record whom they told and what they sent to the authority.
+model FoodRecall {
+  id               String                 @id @default(uuid()) @db.Uuid
+  orgId            String                 @map("org_id") @db.Uuid
+  year             Int
+  number           Int
+  kind             FoodRecallKind
+  state            FoodRecallState        @default(OPEN)
+  reason           String
+  /// When it starts from a lot of a supplier: that lot, as written.
+  supplierLot      String?                @map("supplier_lot")
+  supplierVat      String?                @map("supplier_vat")
+  /// The term written by a person, with where it comes from (never proposed by SinfonIA).
+  deadlineOn       DateTime?              @map("deadline_on") @db.Date
+  deadlineSource   String?                @map("deadline_source")
+  outcome          String?
+  destination      FoodRecallDestination?
+  destinationNotes String?                @map("destination_notes")
+  openedAt         DateTime               @default(now()) @map("opened_at")
+  openedBy         String?                @map("opened_by") @db.Uuid
+  closedAt         DateTime?              @map("closed_at")
+  closedBy         String?                @map("closed_by") @db.Uuid
+  actorOrgId       String?                @map("actor_org_id") @db.Uuid
+  updatedAt        DateTime               @default(now()) @updatedAt @map("updated_at")
+
+  tenant      Tenant                @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  lots        FoodRecallLot[]
+  notices     FoodRecallNotice[]
+  authorities FoodRecallAuthority[]
+  events      FoodRecallEvent[]
+  deadline    ComplianceDeadline?
+
+  @@unique([orgId, year, number])
+  @@index([orgId, state])
+  @@map("food_recall")
+}
+
+/// Fase 7C-3b-1: a lot in a withdrawal or recall, chosen or proposed through the lots it went into
+/// (and confirmed). Never changed: voided once with a reason.
+model FoodRecallLot {
+  id         String    @id @default(uuid()) @db.Uuid
+  orgId      String    @map("org_id") @db.Uuid
+  recallId   String    @map("recall_id") @db.Uuid
+  lotId      String    @map("lot_id") @db.Uuid
+  /// The lot of the recall it went into this one from, when proposed by the traceability.
+  viaLotId   String?   @map("via_lot_id") @db.Uuid
+  createdBy  String?   @map("created_by") @db.Uuid
+  actorOrgId String?   @map("actor_org_id") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at")
+  voidedAt   DateTime? @map("voided_at")
+  voidedBy   String?   @map("voided_by") @db.Uuid
+  voidReason String?   @map("void_reason")
+
+  tenant Tenant     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  recall FoodRecall @relation(fields: [recallId], references: [id], onDelete: Cascade)
+  lot    FoodLot    @relation(fields: [lotId], references: [id], onDelete: NoAction)
+
+  @@index([recallId])
+  @@index([lotId])
+  @@map("food_recall_lot")
+}
+
+/// Fase 7C-3b-1: a customer told («avvisato il … da …»), or the notice to the public exposed for the
+/// direct sale. Never changed: voided once with a reason.
+model FoodRecallNotice {
+  id           String               @id @default(uuid()) @db.Uuid
+  orgId        String               @map("org_id") @db.Uuid
+  recallId     String               @map("recall_id") @db.Uuid
+  kind         FoodRecallNoticeKind
+  customerName String?              @map("customer_name")
+  customerVat  String?              @map("customer_vat")
+  notifiedOn   DateTime             @map("notified_on") @db.Date
+  /// Who told the customer or exposed the notice, as written.
+  notifiedBy   String               @map("notified_by")
+  channel      FoodRecallChannel?
+  documentId   String?              @map("document_id") @db.Uuid
+  notes        String?
+  createdBy    String?              @map("created_by") @db.Uuid
+  actorOrgId   String?              @map("actor_org_id") @db.Uuid
+  createdAt    DateTime             @default(now()) @map("created_at")
+  voidedAt     DateTime?            @map("voided_at")
+  voidedBy     String?              @map("voided_by") @db.Uuid
+  voidReason   String?              @map("void_reason")
+
+  tenant   Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  recall   FoodRecall       @relation(fields: [recallId], references: [id], onDelete: Cascade)
+  document CompanyDocument? @relation("FoodRecallNoticeDocument", fields: [documentId], references: [id], onDelete: NoAction)
+
+  @@index([recallId])
+  @@map("food_recall_notice")
+}
+
+/// Fase 7C-3b-1: what was sent to the authority, as recorded by a person (SinfonIA sends nothing and
+/// suggests no authority). Never changed: voided once with a reason.
+model FoodRecallAuthority {
+  id         String    @id @default(uuid()) @db.Uuid
+  orgId      String    @map("org_id") @db.Uuid
+  recallId   String    @map("recall_id") @db.Uuid
+  authority  String
+  sentOn     DateTime  @map("sent_on") @db.Date
+  sentBy     String    @map("sent_by")
+  documentId String?   @map("document_id") @db.Uuid
+  notes      String?
+  createdBy  String?   @map("created_by") @db.Uuid
+  actorOrgId String?   @map("actor_org_id") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at")
+  voidedAt   DateTime? @map("voided_at")
+  voidedBy   String?   @map("voided_by") @db.Uuid
+  voidReason String?   @map("void_reason")
+
+  tenant   Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  recall   FoodRecall       @relation(fields: [recallId], references: [id], onDelete: Cascade)
+  document CompanyDocument? @relation("FoodRecallAuthorityDocument", fields: [documentId], references: [id], onDelete: NoAction)
+
+  @@index([recallId])
+  @@map("food_recall_authority")
+}
+
+/// Fase 7C-3b-1: a step of a withdrawal or recall; never changed nor deleted (trigger).
+model FoodRecallEvent {
+  id         String          @id @default(uuid()) @db.Uuid
+  orgId      String          @map("org_id") @db.Uuid
+  recallId   String          @map("recall_id") @db.Uuid
+  /// OPENED, LOT_ADDED, LOT_VOIDED, LOT_BLOCKED, ESCALATED, NOTICE, NOTICE_VOIDED, AUTHORITY,
+  /// AUTHORITY_VOIDED, DEADLINE, CLOSED.
+  eventType  String          @map("event_type")
+  kind       FoodRecallKind
+  state      FoodRecallState
+  note       String?
+  userId     String?         @map("user_id") @db.Uuid
+  actorOrgId String?         @map("actor_org_id") @db.Uuid
+  createdAt  DateTime        @default(now()) @map("created_at")
+
+  tenant Tenant     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  recall FoodRecall @relation(fields: [recallId], references: [id], onDelete: Cascade)
+
+  @@index([recallId, createdAt])
+  @@map("food_recall_event")
 }

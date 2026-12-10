@@ -36,6 +36,10 @@ function certaintiesFor(d: {
   certainty?: DeadlineCertainty | null;
   source?: { kind: string } | null;
 }): DeadlineCertainty[] {
+  // Fase 7C-3b-1: the term of a recall is confirmed in the recall, with its source.
+  if (d.source?.kind === 'food_recall') {
+    return d.certainty === 'CONFIRMED' ? CERTAINTIES : ['TO_VERIFY', 'INFORMATIONAL'];
+  }
   if (d.source?.kind !== 'pac') return CERTAINTIES;
   const now = d.certainty ?? 'CONFIRMED';
   return now === 'INFORMATIONAL' ? ['TO_VERIFY', 'INFORMATIONAL'] : [now, 'INFORMATIONAL'];
@@ -198,7 +202,8 @@ export function DeadlinesPage({ me }: { me: Me }) {
                   <td>
                     {d.status === 'OPEN' &&
                       d.certainty === 'TO_VERIFY' &&
-                      d.source?.kind !== 'pac' && (
+                      d.source?.kind !== 'pac' &&
+                      d.source?.kind !== 'food_recall' && (
                         <button
                           type="button"
                           aria-label={`Conferma ${d.title}`}

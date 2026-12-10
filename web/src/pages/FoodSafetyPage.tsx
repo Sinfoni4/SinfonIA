@@ -19,11 +19,13 @@ import { useSession } from '../session/session';
 
 import { FoodScopeContext, useFoodScope, type FoodSafetyScope } from './food-safety-scope';
 import { LotsTab } from './FoodLotsTab';
+import { RecallsTab } from './FoodRecallsTab';
 import { FoodExportsTab, NonConformitiesTab, ReadingsTab } from './FoodSafetyRecords';
 
 import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
+import type { FoodRecallStart } from '../api/foodRecalls';
 
 /**
  * Fase 7C-1 (AGR-07): food safety and self-control. SinfonIA keeps the plants, the plan as its
@@ -35,7 +37,8 @@ type Scope = FoodSafetyScope;
 const ScopeContext = FoodScopeContext;
 const useScope = useFoodScope;
 
-type Tab = 'establishments' | 'plan' | 'points' | 'readings' | 'nc' | 'lots' | 'exports';
+type Tab =
+  'establishments' | 'plan' | 'points' | 'readings' | 'nc' | 'lots' | 'recalls' | 'exports';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'establishments', label: 'Stabilimenti' },
   { id: 'plan', label: 'Piano di autocontrollo' },
@@ -43,6 +46,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'readings', label: 'Rilevazioni' },
   { id: 'nc', label: 'Non conformità' },
   { id: 'lots', label: 'Lotti' },
+  { id: 'recalls', label: 'Richiami' },
   { id: 'exports', label: 'Registri ed export' },
 ];
 
@@ -69,6 +73,7 @@ export function FoodSafetyPage({ me }: { me: Me }) {
   const canManage = scope.delegatedFor ? scope.canManage : me.current.role !== 'MEMBER';
   const [chosen, setTab] = useState<Tab | null>(null);
   const [selected, setSelected] = useState('');
+  const [recallStart, setRecallStart] = useState<FoodRecallStart | null>(null);
   const overview = useQuery({
     queryKey: ['food-safety', scope.base, 'overview'],
     queryFn: () => api<FoodSafetyOverview>(scope.base),
@@ -86,8 +91,10 @@ export function FoodSafetyPage({ me }: { me: Me }) {
   const current = active.find((e) => e.id === selected) ?? active[0] ?? null;
   // Fase 7C-2: who only records readings starts from them; the others from the plants.
   const tab: Tab = chosen ?? (data && !data.access.canManage ? 'readings' : 'establishments');
-  // A member sees the readings of their points, not the registers of the whole company.
-  const tabs = TABS.filter((t) => t.id !== 'exports' || (data?.access.seesAll ?? true));
+  // A member sees the readings of their points, not the registers (nor the recalls) of the company.
+  const tabs = TABS.filter(
+    (t) => (t.id !== 'exports' && t.id !== 'recalls') || (data?.access.seesAll ?? true),
+  );
 
   return (
     <ScopeContext.Provider value={{ ...scope, canManage }}>
@@ -138,7 +145,22 @@ export function FoodSafetyPage({ me }: { me: Me }) {
           {tab === 'readings' && <ReadingsTab est={current} data={data} />}
           {tab === 'nc' && <NonConformitiesTab est={current} data={data} />}
           {tab === 'lots' && (
-            <LotsTab est={current} seesAll={data.access.seesAll} archive={archive} />
+            <LotsTab
+              est={current}
+              seesAll={data.access.seesAll}
+              archive={archive}
+              onRecall={(start) => {
+                setRecallStart(start);
+                setTab('recalls');
+              }}
+            />
+          )}
+          {tab === 'recalls' && (
+            <RecallsTab
+              archive={archive}
+              start={recallStart}
+              onStarted={() => setRecallStart(null)}
+            />
           )}
           {tab === 'exports' && <FoodExportsTab est={current} />}
         </>
