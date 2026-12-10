@@ -26,6 +26,7 @@ import { complianceRoutes } from './routes/compliance.routes.js';
 import { delegationRoutes } from './routes/delegation.routes.js';
 import { documentRoutes } from './routes/document.routes.js';
 import { equipmentRoutes } from './routes/equipment.routes.js';
+import { foodSafetyRoutes } from './routes/food-safety.routes.js';
 import { landRoutes } from './routes/land.routes.js';
 import { membersRoutes } from './routes/members.routes.js';
 import { networkRoutes } from './routes/network.routes.js';
@@ -254,6 +255,8 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
       ...(storage ? { storage } : {}),
     });
+    // Fase 7C-1 (AGR-07): food safety and self-control (HACCP).
+    void app.register(foodSafetyRoutes, { prisma: deps.prisma });
     void app.register(productRoutes, { prisma: deps.prisma });
     void app.register(equipmentRoutes, { prisma: deps.prisma });
     void app.register(sectorRoutes, {

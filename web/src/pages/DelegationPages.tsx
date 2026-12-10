@@ -155,6 +155,7 @@ function IssuedTab({ me }: { me: Me }) {
             {g.pac && <p className="muted">Comprende le campagne PAC</p>}
             {g.calls && <p className="muted">Comprende i bandi</p>}
             {g.waste && <p className="muted">Comprende i rifiuti e il RENTRI</p>}
+            {g.foodSafety && <p className="muted">Comprende HACCP e autocontrollo</p>}
             {/* Fase 6A-2: two choices the company can change while the delegation lasts. */}
             {g.pac && g.state !== 'REVOKED' && (
               <label className="check">
@@ -300,6 +301,9 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
   // Fase 7B-3: waste and RENTRI, read or changed with the operations chosen.
   const offersWaste = dashboardSectorFeatures(me).some((f) => f.id === 'waste_records');
   const [waste, setWaste] = useState(false);
+  // Fase 7C-1: food safety and self-control.
+  const offersFoodSafety = dashboardSectorFeatures(me).some((f) => f.id === 'food_safety');
+  const [foodSafety, setFoodSafety] = useState(false);
   // Fase 6A-2: off until the company turns it on, also for a CAA.
   const [remindOverdue, setRemindOverdue] = useState(false);
   const [registers, setRegisters] = useState<string[]>([]);
@@ -354,6 +358,7 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           ...(pac ? { pac: true } : {}),
           ...(calls ? { calls: true } : {}),
           ...(waste ? { waste: true } : {}),
+          ...(foodSafety ? { foodSafety: true } : {}),
           ...(pac && remindOverdue ? { remindOverdue: true } : {}),
         },
       }),
@@ -495,6 +500,13 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           operazioni scelte
         </label>
       )}
+      {offersFoodSafety && (
+        <label className="check">
+          <input type="checkbox" checked={foodSafety} onChange={() => setFoodSafety((f) => !f)} />
+          Comprende HACCP e autocontrollo (stabilimenti, piano, punti di controllo), con le
+          operazioni scelte
+        </label>
+      )}
       <label htmlFor="grant-months">Durata</label>
       <select
         id="grant-months"
@@ -627,6 +639,11 @@ function ReceivedTab({ me }: { me: Me }) {
                   {g.waste && (
                     <Link to={`/deleghe/${g.id}/rifiuti`} className="button secondary">
                       Rifiuti
+                    </Link>
+                  )}
+                  {g.foodSafety && (
+                    <Link to={`/deleghe/${g.id}/haccp`} className="button secondary">
+                      HACCP
                     </Link>
                   )}
                 </div>

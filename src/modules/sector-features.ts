@@ -141,6 +141,16 @@ export const SECTOR_FEATURES = [
     modules: ['artisan', 'agri'],
     ready: true,
   },
+  {
+    // Fase 7C-1 (AGR-07): a page of its own, for farms that process food and for food crafts:
+    // plants, the self-control plan as its responsible approved it, the control points.
+    id: 'food_safety',
+    label: 'HACCP e autocontrollo',
+    description:
+      'Stabilimenti, piano di autocontrollo approvato dal responsabile e punti di controllo con i loro limiti; poi registrazioni, non conformità e lotti.',
+    modules: ['artisan', 'agri'],
+    ready: true,
+  },
 ] as const satisfies readonly SectorFeatureDefinition[];
 
 export type SectorFeature = (typeof SECTOR_FEATURES)[number]['id'];

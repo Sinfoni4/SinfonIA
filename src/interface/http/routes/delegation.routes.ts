@@ -112,6 +112,8 @@ const IssueBodySchema = z
     calls: z.boolean().optional(),
     /** Fase 7B-3: waste and RENTRI of the grantor too. */
     waste: z.boolean().optional(),
+    /** Fase 7C-1: food safety (HACCP) of the grantor too. */
+    foodSafety: z.boolean().optional(),
     /** Fase 6A-2: overdue CAP deadlines reminded to the delegate too. */
     remindOverdue: z.boolean().optional(),
   })
@@ -218,6 +220,7 @@ export const delegationRoutes: FastifyPluginCallback<DelegationRoutesDeps> = (ap
         pac: body.pac,
         calls: body.calls,
         waste: body.waste,
+        foodSafety: body.foodSafety,
         remindOverdue: body.remindOverdue,
       });
       return reply.status(201).send(ok(created));

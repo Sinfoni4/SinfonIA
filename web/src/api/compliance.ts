@@ -11,7 +11,8 @@ export type DeadlineCategory =
   | 'PAC'
   /** Fase 7A-1: the closing date of a call the company follows; never chosen by hand. */
   | 'BANDO'
-  | 'RIFIUTI';
+  | 'RIFIUTI'
+  | 'HACCP';
 
 export type Deadline = {
   id: string;
@@ -44,7 +45,8 @@ export type DeadlineSource = {
     | 'pac_action'
     | 'call'
     | 'application'
-    | 'waste';
+    | 'waste'
+    | 'food_safety';
   id: string;
 };
 
@@ -77,6 +79,9 @@ export function sourceLink(source: DeadlineSource): { label: string; to: string 
     // Fase 7B-2: a FIR, a transporter or plant, a temporary storage, a yearly obligation.
     case 'waste':
       return { label: 'Dai rifiuti', to: '/rifiuti' };
+    // Fase 7C-1: the review of a self-control plan.
+    case 'food_safety':
+      return { label: 'Revisione del piano di autocontrollo (interna)', to: '/haccp' };
   }
 }
 
@@ -118,6 +123,7 @@ export const CATEGORY_LABELS: Record<DeadlineCategory, string> = {
   PAC: 'PAC',
   BANDO: 'Bandi e contributi',
   RIFIUTI: 'Rifiuti',
+  HACCP: 'HACCP e autocontrollo',
 };
 
 /**

@@ -1,0 +1,64 @@
+/**
+ * Fase 7C-1 (AGR-07): the words of food safety SinfonIA offers to choose from. It names things,
+ * never values: the limits of a control point are written by the responsible of the plan.
+ *
+ * Reference (cited from memory, to be checked): Reg. CE 852/2004 (hygiene, HACCP-based
+ * self-control, registration of the plants), Reg. CE 853/2004 (plants that need an approval),
+ * Reg. CE 178/2002 artt. 18–19 (traceability, withdrawal and recall). Compliance not verified.
+ */
+
+export const FOOD_ACTIVITIES = [
+  { value: 'PRIMARY', label: 'Produzione primaria (coltivazione, allevamento, raccolta)' },
+  { value: 'PROCESSING', label: 'Trasformazione (conserve, formaggi, salumi, olio, vino…)' },
+  { value: 'BAKERY', label: 'Panificio, pasticceria, laboratorio' },
+  { value: 'BREWING', label: 'Birrificio' },
+  { value: 'PACKAGING', label: 'Confezionamento ed etichettatura' },
+  { value: 'STORAGE', label: 'Deposito e magazzino' },
+  { value: 'DIRECT_SALE', label: 'Vendita diretta (spaccio, mercati)' },
+  { value: 'CATERING', label: 'Somministrazione, agriturismo, degustazioni' },
+  { value: 'TRANSPORT', label: 'Trasporto di alimenti' },
+] as const;
+
+export type FoodActivity = (typeof FOOD_ACTIVITIES)[number]['value'];
+
+export const FOOD_ACTIVITY_IDS: ReadonlySet<string> = new Set(FOOD_ACTIVITIES.map((a) => a.value));
+
+export const POINT_KIND_LABELS = {
+  TEMPERATURE: 'Temperatura',
+  CLEANING: 'Pulizia e sanificazione',
+  PEST: 'Infestanti',
+  RECEIPT: 'Controllo merci in arrivo',
+  OTHER: 'Altro',
+} as const;
+
+export const POINT_FREQUENCY_LABELS = {
+  SHIFT: 'A ogni turno',
+  DAILY: 'Ogni giorno',
+  WEEKLY: 'Ogni settimana',
+  MONTHLY: 'Ogni mese',
+  BATCH: 'A ogni lotto',
+} as const;
+
+/**
+ * Typical control points, as examples of names only: the responsible chooses what applies and
+ * writes the limits. Nothing here is a legal limit.
+ */
+export const POINT_EXAMPLES: ReadonlyArray<{
+  kind: keyof typeof POINT_KIND_LABELS;
+  name: string;
+}> = [
+  { kind: 'TEMPERATURE', name: 'Temperatura frigorifero / cella' },
+  { kind: 'TEMPERATURE', name: 'Temperatura congelatore' },
+  { kind: 'TEMPERATURE', name: 'Cottura o pastorizzazione' },
+  { kind: 'TEMPERATURE', name: 'Abbattimento' },
+  { kind: 'CLEANING', name: 'Pulizia superfici e attrezzature di lavoro' },
+  { kind: 'CLEANING', name: 'Pulizia locali e servizi' },
+  { kind: 'PEST', name: 'Controllo trappole e infestanti' },
+  { kind: 'RECEIPT', name: 'Merci in arrivo: temperatura, integrità, etichetta, scadenza' },
+  { kind: 'OTHER', name: 'Acqua: controllo potabilità' },
+  { kind: 'OTHER', name: 'Formazione e igiene del personale' },
+];
+
+/** What a plant must still have before its self-control is in order, in words. */
+export const LIMITS_NOTE =
+  'SinfonIA registra il piano approvato dal responsabile e i limiti che ha scritto: non genera piani HACCP e non propone limiti di legge. Conformità non verificata.';

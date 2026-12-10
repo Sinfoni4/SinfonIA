@@ -112,6 +112,10 @@ export function roleStatements(
     `REVOKE DELETE ON public.waste_register_entry FROM ${ident(app)}`,
     `REVOKE DELETE ON public.waste_form FROM ${ident(app)}`,
     `REVOKE DELETE ON public.waste_delivery FROM ${ident(app)}`,
+    // Fase 7C-1: plants and control points are archived; the history of a point never changes.
+    `REVOKE DELETE ON public.food_establishment FROM ${ident(app)}`,
+    `REVOKE DELETE ON public.food_control_point FROM ${ident(app)}`,
+    `REVOKE UPDATE, DELETE ON public.food_control_point_event FROM ${ident(app)}`,
     // Migration history is for the owner only.
     `REVOKE ALL ON public._prisma_migrations FROM ${ident(app)}`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public

@@ -29,6 +29,7 @@ import {
 } from './pages/DelegationPages';
 import { EquipmentPage } from './pages/EquipmentPage';
 import { ExportPage } from './pages/ExportPage';
+import { DelegatedFoodSafetyPage, FoodSafetyPage } from './pages/FoodSafetyPage';
 import { CompanyApplicationPage, DelegatedApplicationPage } from './pages/GrantApplicationPages';
 import { HomePage } from './pages/HomePage';
 import { InvitationPage } from './pages/InvitationPage';
@@ -112,6 +113,9 @@ export function App() {
         <Route path="bandi/domande/:applicationId" element={<CompanyApplicationPage me={me} />} />
         <Route path="deleghe/:grantId/bandi" element={<DelegatedCallsPage />} />
         <Route path="deleghe/:grantId/rifiuti" element={<DelegatedWastePage me={me} />} />
+        {/* Fase 7C-1: food safety and self-control (HACCP). */}
+        <Route path="haccp" element={<FoodSafetyPage me={me} />} />
+        <Route path="deleghe/:grantId/haccp" element={<DelegatedFoodSafetyPage me={me} />} />
         <Route
           path="deleghe/:grantId/domande/:applicationId"
           element={<DelegatedApplicationPage />}

@@ -39,6 +39,8 @@ const SECTOR_FUNCTIONS = [
   'grants',
   'business_startup',
   'waste_records',
+  // Fase 7C-1: «HACCP e autocontrollo», a page of its own: a member only reads.
+  'food_safety',
 ] as const;
 const SECTOR_EXPECTED = Object.fromEntries(
   SECTOR_FUNCTIONS.flatMap((f) =>
