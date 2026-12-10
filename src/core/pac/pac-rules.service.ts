@@ -189,7 +189,10 @@ async function cleanContent(tx: Tx, input: RuleContentInput, domain: RuleDomain)
       throw fail('Le regole sui rifiuti non hanno interventi PAC');
     }
     if (input.reviewEveryMonths) throw fail('Le regole sui rifiuti non hanno verifiche periodiche');
-    if (input.deadline) throw fail('Le scadenze sui rifiuti arrivano con il registro (Fase 7B-2)');
+    // Fase 7B-2: a deadline of a rule on waste comes back every year (MUD, RENTRI fee…).
+    if (input.deadline && (input.deadline.yearShift ?? 0) !== 0) {
+      throw fail('Una scadenza sui rifiuti vale ogni anno: niente anno prima o dopo');
+    }
     if ((input.criticalEvidence ?? []).length > 0) {
       throw fail('Le regole sui rifiuti non hanno evidenze critiche di campagna');
     }
@@ -367,9 +370,18 @@ async function emailsOf(db: Db | Tx, ids: Array<string | null>): Promise<Map<str
   return new Map(users.map((u) => [u.id, u.email]));
 }
 
-function deadlineWithText(v: PacRuleVersion): (RuleDeadline & { text: string }) | null {
+function deadlineWithText(
+  v: PacRuleVersion,
+  domain: RuleDomain = 'PAC',
+): (RuleDeadline & { text: string }) | null {
   const d = deadlineOf(v);
-  return d ? { ...d, text: describeDeadline(d) } : null;
+  if (!d) return null;
+  // Fase 7B-2: a deadline on waste is a day of every year, not of a campaign.
+  const text =
+    domain === 'WASTE'
+      ? describeDeadline(d).replace('dell’anno della campagna', 'di ogni anno')
+      : describeDeadline(d);
+  return { ...d, text };
 }
 
 function versionView(
@@ -411,7 +423,7 @@ function versionView(
     reference: v.reference,
     questions: [...(content.questions ?? [])],
     reviewEveryMonths: v.reviewEveryMonths,
-    deadline: deadlineWithText(v),
+    deadline: deadlineWithText(v, domain),
     certainty: v.certainty,
     reviewedOn: v.reviewedOn ? toIsoDate(v.reviewedOn) : null,
     copiedFrom: v.copiedFromId ? (numbers.get(v.copiedFromId) ?? null) : null,

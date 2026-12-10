@@ -409,10 +409,10 @@ function VersionView({ version: v }: { version: RuleVersion }) {
                 .join(' · ')
             : 'nessuna'}
         </dd>
+        <dt>Scadenza</dt>
+        <dd>{v.deadline ? v.deadline.text : 'nessuna'}</dd>
         {pac && (
           <>
-            <dt>Scadenza</dt>
-            <dd>{v.deadline ? v.deadline.text : 'nessuna'}</dd>
             <dt>Verifica periodica</dt>
             <dd>
               {v.reviewEveryMonths
@@ -614,7 +614,7 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
                 label: d.deadlineLabel.trim(),
                 day: Number(d.deadlineDay),
                 month: Number(d.deadlineMonth),
-                yearShift: Number(d.deadlineShift),
+                yearShift: pac ? Number(d.deadlineShift) : 0,
               }
             : null,
           certainty: d.certainty,
@@ -1066,45 +1066,46 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
           ))}
         </fieldset>
       )}
-      {pac && (
-        <>
-          <fieldset>
-            <legend>Scadenza (facoltativa)</legend>
-            <p className="muted">
-              Un giorno dell’anno, non una data fissa: vale per ogni campagna della regola. Una
-              proroga è una nuova versione.
-            </p>
-            <label htmlFor="pr-deadline-label">Nome della scadenza</label>
+      <fieldset>
+        <legend>Scadenza (facoltativa)</legend>
+        <p className="muted">
+          {pac
+            ? 'Un giorno dell’anno, non una data fissa: vale per ogni campagna della regola. Una proroga è una nuova versione.'
+            : 'Un giorno di ogni anno (per esempio il MUD): entra nelle scadenze delle aziende a cui la regola si applica, quando confermano la verifica. Una proroga è una nuova versione.'}
+        </p>
+        <label htmlFor="pr-deadline-label">Nome della scadenza</label>
+        <input
+          id="pr-deadline-label"
+          maxLength={200}
+          placeholder="es. Presentazione della domanda unica"
+          value={d.deadlineLabel}
+          onChange={(e) => set('deadlineLabel', e.target.value)}
+        />
+        {d.deadlineLabel.trim() && (
+          <>
+            <label htmlFor="pr-deadline-day">Giorno</label>
             <input
-              id="pr-deadline-label"
-              maxLength={200}
-              placeholder="es. Presentazione della domanda unica"
-              value={d.deadlineLabel}
-              onChange={(e) => set('deadlineLabel', e.target.value)}
+              id="pr-deadline-day"
+              inputMode="numeric"
+              maxLength={2}
+              value={d.deadlineDay}
+              onChange={(e) => set('deadlineDay', e.target.value)}
             />
-            {d.deadlineLabel.trim() && (
+            <label htmlFor="pr-deadline-month">Mese</label>
+            <select
+              id="pr-deadline-month"
+              value={d.deadlineMonth}
+              onChange={(e) => set('deadlineMonth', e.target.value)}
+            >
+              <option value="">Scegli…</option>
+              {MONTHS.map((m, i) => (
+                <option key={m} value={String(i + 1)}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            {pac && (
               <>
-                <label htmlFor="pr-deadline-day">Giorno</label>
-                <input
-                  id="pr-deadline-day"
-                  inputMode="numeric"
-                  maxLength={2}
-                  value={d.deadlineDay}
-                  onChange={(e) => set('deadlineDay', e.target.value)}
-                />
-                <label htmlFor="pr-deadline-month">Mese</label>
-                <select
-                  id="pr-deadline-month"
-                  value={d.deadlineMonth}
-                  onChange={(e) => set('deadlineMonth', e.target.value)}
-                >
-                  <option value="">Scegli…</option>
-                  {MONTHS.map((m, i) => (
-                    <option key={m} value={String(i + 1)}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
                 <label htmlFor="pr-deadline-shift">Anno</label>
                 <select
                   id="pr-deadline-shift"
@@ -1117,7 +1118,11 @@ function VersionEditor({ version, onSaved }: { version: RuleVersion; onSaved: ()
                 </select>
               </>
             )}
-          </fieldset>
+          </>
+        )}
+      </fieldset>
+      {pac && (
+        <>
           <label htmlFor="pr-review">Verifica periodica dell’azienda (facoltativa)</label>
           <select
             id="pr-review"

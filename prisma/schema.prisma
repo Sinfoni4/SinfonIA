@@ -104,6 +104,10 @@ model Tenant {
   wasteTypes             WasteType[]
   wastePartners          WastePartner[]
   wasteScreenings        WasteScreening[]
+  wasteRegisterEntries   WasteRegisterEntry[]
+  wasteForms             WasteForm[]
+  wasteDeliveries        WasteDelivery[]
+  wasteObligations       WasteObligation[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
   documents              CompanyDocument[]
@@ -438,6 +442,8 @@ enum ComplianceCategory {
   PAC
   /// Fase 7A-1: the closing date of a call for grants the company follows.
   BANDO
+  /// Fase 7B-2: waste (FIR copy back, Albo or authorization expiry, temporary storage, MUD…).
+  RIFIUTI
 }
 
 enum ComplianceDeadlineStatus {
@@ -495,6 +501,14 @@ model ComplianceDeadline {
   grantInterestId    String? @unique @map("grant_interest_id") @db.Uuid
   /// Fase 7A-2a: the application for a grant whose reporting deadline it is, if any.
   grantApplicationId String? @unique @map("grant_application_id") @db.Uuid
+  /// Fase 7B-2: the FIR whose fourth copy is awaited, if any.
+  wasteFormId        String? @unique @map("waste_form_id") @db.Uuid
+  /// Fase 7B-2: the transporter, plant or intermediary whose Albo or authorization expires, if any.
+  wastePartnerId     String? @unique @map("waste_partner_id") @db.Uuid
+  /// Fase 7B-2: the site whose temporary storage has to leave by this date, if any.
+  wasteSiteId        String? @unique @map("waste_site_id") @db.Uuid
+  /// Fase 7B-2: the yearly obligation of a published rule on waste (MUD, RENTRI fee…), if any.
+  wasteObligationId  String? @unique @map("waste_obligation_id") @db.Uuid
 
   tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   landTenure       LandTenure?          @relation(fields: [landTenureId], references: [id], onDelete: Cascade)
@@ -504,6 +518,10 @@ model ComplianceDeadline {
   pacAction        PacCorrectiveAction? @relation(fields: [pacActionId], references: [id], onDelete: Cascade)
   pacCase          PacAnomalyCase?      @relation(fields: [pacCaseId], references: [id], onDelete: Cascade)
   grantInterest    GrantInterest?       @relation(fields: [grantInterestId], references: [id], onDelete: Cascade)
+  wasteForm        WasteForm?           @relation(fields: [wasteFormId], references: [id], onDelete: Cascade)
+  wastePartner     WastePartner?        @relation(fields: [wastePartnerId], references: [id], onDelete: Cascade)
+  wasteSite        WasteSite?           @relation(fields: [wasteSiteId], references: [id], onDelete: Cascade)
+  wasteObligation  WasteObligation?     @relation(fields: [wasteObligationId], references: [id], onDelete: Cascade)
   grantApplication GrantApplication?    @relation(fields: [grantApplicationId], references: [id], onDelete: Cascade)
   user             User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   sectorRecord     SectorRecord?        @relation(fields: [sectorRecordId], references: [id], onDelete: Cascade)
@@ -1366,6 +1384,9 @@ model CompanyDocument {
   wasteAnalyses      WasteType[]                @relation("WasteTypeAnalysis")
   wastePartnerDocs   WastePartner[]             @relation("WastePartnerDocument")
   wasteScreeningDocs WasteScreening[]           @relation("WasteScreeningDocument")
+  wasteFormDocs      WasteForm[]                @relation("WasteFormDocument")
+  wasteFormReturns   WasteForm[]                @relation("WasteFormReturn")
+  wasteDeliveryDocs  WasteDelivery[]            @relation("WasteDeliveryDocument")
 
   @@index([orgId, archivedAt, createdAt])
   @@index([orgId, category])
@@ -3133,9 +3154,13 @@ model WasteSite {
   createdAt         DateTime     @default(now()) @map("created_at")
   updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at")
 
-  tenant     Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  tenant     Tenant               @relation(fields: [orgId], references: [id], onDelete: Cascade)
   types      WasteType[]
   screenings WasteScreening[]
+  entries    WasteRegisterEntry[]
+  forms      WasteForm[]
+  deliveries WasteDelivery[]
+  deadline   ComplianceDeadline?
 
   @@index([orgId])
   @@map("waste_site")
@@ -3178,9 +3203,12 @@ model WasteType {
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at")
 
-  tenant   Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  site     WasteSite?       @relation(fields: [siteId], references: [id], onDelete: SetNull)
-  analysis CompanyDocument? @relation("WasteTypeAnalysis", fields: [analysisDocumentId], references: [id], onDelete: SetNull)
+  tenant     Tenant               @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  site       WasteSite?           @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  analysis   CompanyDocument?     @relation("WasteTypeAnalysis", fields: [analysisDocumentId], references: [id], onDelete: SetNull)
+  entries    WasteRegisterEntry[]
+  forms      WasteForm[]
+  deliveries WasteDelivery[]
 
   @@index([orgId])
   @@map("waste_type")
@@ -3222,8 +3250,13 @@ model WastePartner {
   createdAt              DateTime         @default(now()) @map("created_at")
   updatedAt              DateTime         @default(now()) @updatedAt @map("updated_at")
 
-  tenant   Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  document CompanyDocument? @relation("WastePartnerDocument", fields: [documentId], references: [id], onDelete: SetNull)
+  tenant            Tenant              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  document          CompanyDocument?    @relation("WastePartnerDocument", fields: [documentId], references: [id], onDelete: SetNull)
+  deadline          ComplianceDeadline?
+  formsTransported  WasteForm[]         @relation("WasteFormTransporter")
+  formsReceived     WasteForm[]         @relation("WasteFormPlant")
+  formsIntermediary WasteForm[]         @relation("WasteFormIntermediary")
+  deliveries        WasteDelivery[]
 
   @@index([orgId, kind])
   @@map("waste_partner")
@@ -3256,4 +3289,167 @@ model WasteScreening {
   @@index([siteId, createdAt])
   @@index([orgId])
   @@map("waste_screening")
+}
+
+/// Fase 7B-2: a movement of the register: load (the waste is produced and goes into the temporary
+/// storage) or unload (it leaves, with a FIR or a delivery).
+enum WasteMovement {
+  LOAD
+  UNLOAD
+}
+
+enum WasteUnit {
+  KG
+  L
+}
+
+/// Fase 7B-2: one line of the chronological register of loads and unloads of a site. Numbered by
+/// site and year; never changed or deleted (DB trigger): a wrong line is voided, with a reason.
+/// The EER code, hazard and physical state are copied from the confirmed type when written.
+model WasteRegisterEntry {
+  id            String              @id @default(uuid()) @db.Uuid
+  orgId         String              @map("org_id") @db.Uuid
+  siteId        String              @map("site_id") @db.Uuid
+  typeId        String              @map("type_id") @db.Uuid
+  year          Int
+  number        Int
+  movement      WasteMovement
+  operationOn   DateTime            @map("operation_on") @db.Date
+  quantity      Decimal             @db.Decimal(12, 3)
+  unit          WasteUnit
+  eerCode       String              @map("eer_code")
+  hazardous     Boolean
+  physicalState WastePhysicalState? @map("physical_state")
+  /// R1…R13, D1…D15, for an unload.
+  destinationOp String?             @map("destination_op")
+  formId        String?             @map("form_id") @db.Uuid
+  deliveryId    String?             @map("delivery_id") @db.Uuid
+  notes         String?
+  createdBy     String?             @map("created_by") @db.Uuid
+  createdAt     DateTime            @default(now()) @map("created_at")
+  voidedAt      DateTime?           @map("voided_at")
+  voidedBy      String?             @map("voided_by") @db.Uuid
+  voidReason    String?             @map("void_reason")
+
+  tenant   Tenant         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  site     WasteSite      @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  type     WasteType      @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  form     WasteForm?     @relation(fields: [formId], references: [id], onDelete: Restrict)
+  delivery WasteDelivery? @relation(fields: [deliveryId], references: [id], onDelete: Restrict)
+
+  @@unique([siteId, year, number])
+  @@index([orgId])
+  @@index([siteId, typeId])
+  @@map("waste_register_entry")
+}
+
+/// Fase 7B-2: OPEN while the fourth copy has not come back, RETURNED when it has, CANCELLED when
+/// the transport did not happen.
+enum WasteFormState {
+  OPEN
+  RETURNED
+  CANCELLED
+}
+
+/// Fase 7B-2: a FIR (formulario di identificazione) as written by the company: SinfonIA neither
+/// issues nor stamps it. Checked against the transporter and the plant when saved.
+model WasteForm {
+  id               String              @id @default(uuid()) @db.Uuid
+  orgId            String              @map("org_id") @db.Uuid
+  siteId           String              @map("site_id") @db.Uuid
+  typeId           String              @map("type_id") @db.Uuid
+  /// The number printed on the FIR.
+  number           String
+  transportOn      DateTime            @map("transport_on") @db.Date
+  quantity         Decimal             @db.Decimal(12, 3)
+  unit             WasteUnit
+  /// The weight is to be checked at destination.
+  estimated        Boolean             @default(false)
+  eerCode          String              @map("eer_code")
+  hazardous        Boolean
+  physicalState    WastePhysicalState? @map("physical_state")
+  hazardClasses    String[]            @default([]) @map("hazard_classes")
+  destinationOp    String              @map("destination_op")
+  transporterId    String?             @map("transporter_id") @db.Uuid
+  /// The company carries its own waste (conto proprio).
+  ownTransport     Boolean             @default(false) @map("own_transport")
+  plantId          String              @map("plant_id") @db.Uuid
+  intermediaryId   String?             @map("intermediary_id") @db.Uuid
+  vehiclePlate     String?             @map("vehicle_plate")
+  /// The warnings shown when it was saved, accepted by the person who saved it.
+  warnings         String[]            @default([])
+  state            WasteFormState      @default(OPEN)
+  returnDueOn      DateTime            @map("return_due_on") @db.Date
+  returnedOn       DateTime?           @map("returned_on") @db.Date
+  acceptedQuantity Decimal?            @map("accepted_quantity") @db.Decimal(12, 3)
+  returnDocumentId String?             @map("return_document_id") @db.Uuid
+  documentId       String?             @map("document_id") @db.Uuid
+  notes            String?
+  cancelReason     String?             @map("cancel_reason")
+  createdBy        String?             @map("created_by") @db.Uuid
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @default(now()) @updatedAt @map("updated_at")
+
+  tenant         Tenant               @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  site           WasteSite            @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  type           WasteType            @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  transporter    WastePartner?        @relation("WasteFormTransporter", fields: [transporterId], references: [id], onDelete: Restrict)
+  plant          WastePartner         @relation("WasteFormPlant", fields: [plantId], references: [id], onDelete: Restrict)
+  intermediary   WastePartner?        @relation("WasteFormIntermediary", fields: [intermediaryId], references: [id], onDelete: Restrict)
+  document       CompanyDocument?     @relation("WasteFormDocument", fields: [documentId], references: [id], onDelete: SetNull)
+  returnDocument CompanyDocument?     @relation("WasteFormReturn", fields: [returnDocumentId], references: [id], onDelete: SetNull)
+  entries        WasteRegisterEntry[]
+  deadline       ComplianceDeadline?
+
+  @@unique([orgId, number])
+  @@index([siteId])
+  @@map("waste_form")
+}
+
+/// Fase 7B-2: a delivery without FIR: to an organized collection circuit, a collection centre or
+/// a cooperative, with its receipt.
+model WasteDelivery {
+  id            String    @id @default(uuid()) @db.Uuid
+  orgId         String    @map("org_id") @db.Uuid
+  siteId        String    @map("site_id") @db.Uuid
+  typeId        String    @map("type_id") @db.Uuid
+  partnerId     String    @map("partner_id") @db.Uuid
+  deliveredOn   DateTime  @map("delivered_on") @db.Date
+  quantity      Decimal   @db.Decimal(12, 3)
+  unit          WasteUnit
+  receiptNumber String?   @map("receipt_number")
+  documentId    String?   @map("document_id") @db.Uuid
+  notes         String?
+  cancelledAt   DateTime? @map("cancelled_at")
+  cancelReason  String?   @map("cancel_reason")
+  createdBy     String?   @map("created_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  tenant   Tenant               @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  site     WasteSite            @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  type     WasteType            @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  partner  WastePartner         @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  document CompanyDocument?     @relation("WasteDeliveryDocument", fields: [documentId], references: [id], onDelete: SetNull)
+  entries  WasteRegisterEntry[]
+
+  @@index([siteId])
+  @@index([orgId])
+  @@map("waste_delivery")
+}
+
+/// Fase 7B-2: a yearly obligation of a published rule on waste that applies to the company (MUD,
+/// RENTRI fee…), with the deadline of its year. Written when a person confirms a screening.
+model WasteObligation {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  ruleId    String   @map("rule_id") @db.Uuid
+  versionId String   @map("version_id") @db.Uuid
+  year      Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant   Tenant              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  deadline ComplianceDeadline?
+
+  @@unique([orgId, ruleId, year])
+  @@map("waste_obligation")
 }

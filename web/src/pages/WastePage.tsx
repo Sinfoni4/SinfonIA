@@ -20,6 +20,8 @@ import {
 } from '../api/waste';
 import { useSession } from '../session/session';
 
+import { DeliveriesTab, FormsTab, RegisterTab, StockTab } from './WasteMovements';
+
 import type { Me } from '../api/client';
 import type { ArchiveDocument } from '../api/documents';
 import type { FactDefinition, FactValue, Facts } from '../api/pacRules';
@@ -27,15 +29,21 @@ import type { FactDefinition, FactValue, Facts } from '../api/pacRules';
 /**
  * Fase 7B-1 (AGR-09): waste and RENTRI for farms and artisans. The guided check gives only
  * suggestions with their reasons: a person confirms the regime of each site. SinfonIA never
- * registers the company to RENTRI and never decides an EER code on its own.
+ * registers the company to RENTRI and never decides an EER code on its own. Fase 7B-2: the
+ * register, the stock, the FIRs and the deliveries (WasteMovements.tsx).
  */
 
-type Tab = 'check' | 'sites' | 'types' | 'partners';
+type Tab = 'check' | 'sites' | 'types' | 'partners' | 'register' | 'stock' | 'forms' | 'deliveries';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'check', label: 'Verifica e iscrizione' },
   { id: 'sites', label: 'Sedi' },
   { id: 'types', label: 'Tipologie di rifiuto' },
   { id: 'partners', label: 'Trasportatori e impianti' },
+  // Fase 7B-2
+  { id: 'register', label: 'Registro' },
+  { id: 'stock', label: 'Giacenze' },
+  { id: 'forms', label: 'FIR' },
+  { id: 'deliveries', label: 'Conferimenti' },
 ];
 
 const REGIMES = Object.keys(WASTE_REGIME_LABELS) as WasteRegime[];
@@ -150,6 +158,16 @@ export function WastePage({ me }: { me: Me }) {
       )}
       {overview.data && tab === 'partners' && (
         <PartnersTab canManage={canManage} archive={archive} />
+      )}
+      {overview.data && tab === 'register' && (
+        <RegisterTab data={overview.data} canManage={canManage} />
+      )}
+      {overview.data && tab === 'stock' && <StockTab />}
+      {overview.data && tab === 'forms' && (
+        <FormsTab data={overview.data} canManage={canManage} archive={archive} />
+      )}
+      {overview.data && tab === 'deliveries' && (
+        <DeliveriesTab data={overview.data} canManage={canManage} archive={archive} />
       )}
     </>
   );

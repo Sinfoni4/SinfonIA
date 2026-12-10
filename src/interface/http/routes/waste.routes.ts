@@ -7,6 +7,19 @@ import {
   type Principal,
 } from '../../../core/authz/authorization.service.js';
 import {
+  addWasteRegisterEntry,
+  cancelWasteDelivery,
+  cancelWasteForm,
+  createWasteDelivery,
+  createWasteForm,
+  getWasteStock,
+  listWasteDeliveries,
+  listWasteForms,
+  listWasteRegister,
+  returnWasteForm,
+  voidWasteRegisterEntry,
+} from '../../../core/waste/waste-register.service.js';
+import {
   archiveWastePartner,
   archiveWasteSite,
   archiveWasteType,
@@ -37,7 +50,7 @@ import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastif
 
 /**
  * Fase 7B-1 (AGR-09): the waste of the company (src/core/waste/waste.service.ts), for farms and
- * artisans alike. Reading needs `waste_records.read`; writing `waste_records.manage` on the whole
+ * artisans alike; Fase 7B-2: its register, stock, FIRs and deliveries (waste-register.service.ts). Reading needs `waste_records.read`; writing `waste_records.manage` on the whole
  * company.
  */
 
@@ -48,6 +61,72 @@ const text = (max: number) => z.string().max(max).nullable().optional();
 const day = z.string().max(10).nullable().optional();
 const uuid = z.string().uuid().nullable().optional();
 const codes = z.array(z.string().max(20)).max(200).optional();
+const quantity = z.union([z.string().max(20), z.number()]);
+const ReasonBody = z.object({ reason: z.string().max(2000) }).strict();
+
+const RegisterQuery = z
+  .object({
+    siteId: z.string().uuid().optional(),
+    year: z.coerce.number().int().min(2000).max(2100).optional(),
+  })
+  .strict();
+
+const EntryBody = z
+  .object({
+    siteId: z.string().uuid(),
+    typeId: z.string().uuid(),
+    movement: z.string().max(10),
+    operationOn: z.string().max(10),
+    quantity,
+    unit: z.string().max(5),
+    destinationOp: text(5),
+    notes: text(2000),
+  })
+  .strict();
+
+const FormBody = z
+  .object({
+    siteId: z.string().uuid(),
+    typeId: z.string().uuid(),
+    number: z.string().max(60),
+    transportOn: z.string().max(10),
+    quantity,
+    unit: z.string().max(5),
+    estimated: z.boolean().optional(),
+    hazardClasses: z.array(z.string().max(5)).max(15).optional(),
+    destinationOp: z.string().max(5),
+    transporterId: uuid,
+    ownTransport: z.boolean().optional(),
+    plantId: z.string().uuid(),
+    intermediaryId: uuid,
+    vehiclePlate: text(20),
+    documentId: uuid,
+    notes: text(2000),
+    acceptWarnings: z.boolean().optional(),
+  })
+  .strict();
+
+const ReturnBody = z
+  .object({
+    returnedOn: z.string().max(10),
+    acceptedQuantity: quantity.nullable().optional(),
+    documentId: uuid,
+  })
+  .strict();
+
+const DeliveryBody = z
+  .object({
+    siteId: z.string().uuid(),
+    typeId: z.string().uuid(),
+    partnerId: z.string().uuid(),
+    deliveredOn: z.string().max(10),
+    quantity,
+    unit: z.string().max(5),
+    receiptNumber: text(60),
+    documentId: uuid,
+    notes: text(2000),
+  })
+  .strict();
 
 const ProfileBody = z
   .object({
@@ -327,6 +406,116 @@ export const wasteRoutes: FastifyPluginCallback<WasteRoutesDeps> = (app, deps, d
   app.post('/waste/partners/:id/archive', manage, async (req, reply) => {
     try {
       return reply.send(ok(await archiveWastePartner(db, actorOf(req, true), idOf(req))));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // --- Fase 7B-2: register, stock, FIRs, deliveries --------------------------------------------
+
+  app.get('/waste/register', read, async (req, reply) => {
+    try {
+      const q = RegisterQuery.parse(req.query);
+      return reply.send(ok(await listWasteRegister(db, actorOf(req, false), q)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/waste/register', manage, async (req, reply) => {
+    try {
+      const actor = await writer(req);
+      return reply
+        .status(201)
+        .send(ok(await addWasteRegisterEntry(db, actor, EntryBody.parse(req.body))));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/waste/register/:id/void', manage, async (req, reply) => {
+    try {
+      const actor = await writer(req);
+      return reply.send(
+        ok(await voidWasteRegisterEntry(db, actor, idOf(req), ReasonBody.parse(req.body))),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.get('/waste/stock', read, async (req, reply) => {
+    try {
+      return reply.send(ok(await getWasteStock(db, actorOf(req, false))));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.get('/waste/forms', read, async (req, reply) => {
+    try {
+      return reply.send(ok(await listWasteForms(db, actorOf(req, false))));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/waste/forms', manage, async (req, reply) => {
+    try {
+      const actor = await writer(req);
+      return reply.status(201).send(ok(await createWasteForm(db, actor, FormBody.parse(req.body))));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/waste/forms/:id/return', manage, async (req, reply) => {
+    try {
+      const actor = await writer(req);
+      return reply.send(
+        ok(await returnWasteForm(db, actor, idOf(req), ReturnBody.parse(req.body))),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/waste/forms/:id/cancel', manage, async (req, reply) => {
+    try {
+      const actor = await writer(req);
+      return reply.send(
+        ok(await cancelWasteForm(db, actor, idOf(req), ReasonBody.parse(req.body))),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.get('/waste/deliveries', read, async (req, reply) => {
+    try {
+      return reply.send(ok(await listWasteDeliveries(db, actorOf(req, false))));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/waste/deliveries', manage, async (req, reply) => {
+    try {
+      const actor = await writer(req);
+      return reply
+        .status(201)
+        .send(ok(await createWasteDelivery(db, actor, DeliveryBody.parse(req.body))));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/waste/deliveries/:id/cancel', manage, async (req, reply) => {
+    try {
+      const actor = await writer(req);
+      return reply.send(
+        ok(await cancelWasteDelivery(db, actor, idOf(req), ReasonBody.parse(req.body))),
+      );
     } catch (err: unknown) {
       return sendError(reply, err);
     }

@@ -116,7 +116,15 @@ export type WasteOverview = {
   questions: FactDefinition[];
   sites: WasteSite[];
   catalog: WasteCatalogEntry[];
-  counts: { types: number; toConfirm: number; partners: number; partnerWarnings: number };
+  counts: {
+    types: number;
+    toConfirm: number;
+    partners: number;
+    partnerWarnings: number;
+    /** Fase 7B-2: absent on an older server. */
+    openForms?: number;
+    overdueForms?: number;
+  };
   rules: number;
   regions: Array<{ value: string; label: string }>;
 };
@@ -167,6 +175,116 @@ export type WastePartner = {
   notes: string | null;
   warnings: string[];
   archivedAt: string | null;
+};
+
+// --- Fase 7B-2: register, stock, FIRs and deliveries ----------------------------------------
+
+export type WasteMovement = 'LOAD' | 'UNLOAD';
+export type WasteUnit = 'KG' | 'L';
+export type WasteFormState = 'OPEN' | 'RETURNED' | 'CANCELLED';
+
+export const WASTE_MOVEMENT_LABELS: Record<WasteMovement, string> = {
+  LOAD: 'Carico',
+  UNLOAD: 'Scarico',
+};
+export const WASTE_UNIT_LABELS: Record<WasteUnit, string> = { KG: 'kg', L: 'litri' };
+
+export type RegisterEntry = {
+  id: string;
+  siteId: string;
+  siteName: string;
+  typeId: string;
+  typeDescription: string;
+  year: number;
+  number: number;
+  movement: WasteMovement;
+  movementLabel: string;
+  operationOn: string;
+  quantity: string;
+  unit: WasteUnit;
+  unitLabel: string;
+  eerCode: string;
+  hazardous: boolean;
+  physicalStateLabel: string | null;
+  destinationOp: string | null;
+  form: { id: string; number: string } | null;
+  deliveryId: string | null;
+  notes: string | null;
+  createdAt: string;
+  voided: { at: string; reason: string } | null;
+};
+
+export type StockLine = {
+  siteId: string;
+  siteName: string;
+  typeId: string;
+  typeDescription: string;
+  eerCode: string | null;
+  hazardous: boolean | null;
+  unit: WasteUnit;
+  unitLabel: string;
+  loaded: string;
+  unloaded: string;
+  balance: string;
+  oldestOn: string | null;
+  leaveBy: string | null;
+  warnings: string[];
+};
+
+export type WasteForm = {
+  id: string;
+  siteId: string;
+  siteName: string;
+  typeId: string;
+  typeDescription: string;
+  number: string;
+  transportOn: string;
+  quantity: string;
+  unit: WasteUnit;
+  unitLabel: string;
+  estimated: boolean;
+  eerCode: string;
+  hazardous: boolean;
+  physicalStateLabel: string | null;
+  hazardClasses: string[];
+  destinationOp: string;
+  transporter: { id: string; name: string } | null;
+  ownTransport: boolean;
+  plant: { id: string; name: string };
+  intermediary: { id: string; name: string } | null;
+  vehiclePlate: string | null;
+  warnings: string[];
+  state: WasteFormState;
+  stateLabel: string;
+  returnDueOn: string;
+  returnedOn: string | null;
+  acceptedQuantity: string | null;
+  quantityDiffers: boolean;
+  overdue: boolean;
+  document: DocRef;
+  returnDocument: DocRef;
+  notes: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+};
+
+export type WasteDelivery = {
+  id: string;
+  siteId: string;
+  siteName: string;
+  typeId: string;
+  typeDescription: string;
+  eerCode: string | null;
+  partner: { id: string; name: string; kind: string };
+  deliveredOn: string;
+  quantity: string;
+  unit: WasteUnit;
+  unitLabel: string;
+  receiptNumber: string | null;
+  document: DocRef;
+  notes: string | null;
+  cancelled: { at: string; reason: string } | null;
+  createdAt: string;
 };
 
 /** The backend explains its own refusals in Italian. */

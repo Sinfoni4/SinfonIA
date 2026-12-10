@@ -346,7 +346,9 @@ describe('rules on waste in the same console (Fase 7B-1)', () => {
     );
     expect(screen.queryByLabelText('Dalla campagna (facoltativo)')).toBeNull();
     expect(screen.queryByLabelText(/Interventi del catalogo/)).toBeNull();
-    expect(screen.queryByText('Scadenza (facoltativa)')).toBeNull();
+    // Fase 7B-2: a rule on waste may have a deadline of every year, without the campaign year.
+    expect(screen.getByText('Scadenza (facoltativa)')).toBeTruthy();
+    expect(screen.queryByLabelText('Anno')).toBeNull();
     const urls = vi.mocked(fetch).mock.calls.map((c) => c[0] as string);
     expect(urls.some((u) => u.endsWith('/platform/pac-rules/facts?domain=WASTE'))).toBe(true);
   });

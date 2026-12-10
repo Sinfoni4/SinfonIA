@@ -22,7 +22,9 @@ import {
 } from '../pac/pac-rule-engine.js';
 import { contentOf, PAC_RULE_SCOPE_LABELS } from '../pac/pac-rules.service.js';
 
+import { syncObligations, syncPartnerDeadline } from './waste-deadlines.js';
 import { WASTE_ANSWER_FACTS, WASTE_FACTS } from './waste-facts.js';
+import { refreshSite } from './waste-stock.js';
 
 import type { PrismaLike, PrismaTx } from '../../data/types/prisma.js';
 import type {
@@ -43,7 +45,8 @@ import type {
  * - An EER code is first proposed (typical list or by hand) and counts only when a person
  *   confirms it; its «*» says whether it is hazardous.
  * - Transporters, plants and collection circuits keep the data to check before a shipment; a date
- *   gone or near is shown, nothing is blocked here (the shipments come in Fase 7B-2).
+ *   gone or near is shown, and the first expiry is a deadline in the calendar (Fase 7B-2). The
+ *   shipments (FIR, deliveries) and the register are in waste-register.service.ts.
  */
 
 export const WASTE_FEATURE = 'waste_records';
@@ -330,7 +333,15 @@ export type WasteOverview = {
   questions: typeof WASTE_ANSWER_FACTS;
   sites: WasteSiteView[];
   catalog: Array<WasteCatalogEntry & { hazardous: boolean }>;
-  counts: { types: number; toConfirm: number; partners: number; partnerWarnings: number };
+  counts: {
+    types: number;
+    toConfirm: number;
+    partners: number;
+    partnerWarnings: number;
+    /** Fase 7B-2: the FIRs whose fourth copy is awaited, and those past their 3 months. */
+    openForms: number;
+    overdueForms: number;
+  };
   /** How many published rules on waste the screening uses. */
   rules: number;
   /** The regions a site can be in. */
@@ -472,7 +483,7 @@ export async function getWasteOverview(
 ): Promise<WasteOverview> {
   const { module } = await requireWaste(db, actor.orgId);
   const today = todayInRome(now);
-  const [profile, sites, types, partners, rules] = await Promise.all([
+  const [profile, sites, types, partners, rules, openForms] = await Promise.all([
     db.wasteProfile.findUnique({ where: { orgId: actor.orgId } }),
     db.wasteSite.findMany({
       where: { orgId: actor.orgId },
@@ -488,6 +499,10 @@ export async function getWasteOverview(
     }),
     db.wastePartner.findMany({ where: { orgId: actor.orgId, archivedAt: null } }),
     db.pacRuleVersion.count({ where: { state: 'PUBLISHED', rule: { domain: 'WASTE' } } }),
+    db.wasteForm.findMany({
+      where: { orgId: actor.orgId, state: 'OPEN' },
+      select: { returnDueOn: true },
+    }),
   ]);
   const screenings = sites.flatMap((s) => s.screenings);
   const emails = await emailsOf(db, [...screenings.flatMap((s) => [s.createdBy, s.confirmedBy])]);
@@ -524,6 +539,8 @@ export async function getWasteOverview(
       toConfirm: types.filter((t) => !t.eerCode).length,
       partners: partners.length,
       partnerWarnings: partners.filter((p) => partnerWarnings(p, today).length > 0).length,
+      openForms: openForms.length,
+      overdueForms: openForms.filter((f) => toIsoDate(f.returnDueOn) < today).length,
     },
     rules,
     regions: ITALIAN_REGIONS,
@@ -766,6 +783,7 @@ export async function updateWasteSite(
   actor: WasteActor,
   id: string,
   input: WasteSiteInput,
+  now: Date = new Date(),
 ): Promise<{ id: string }> {
   await requireWaste(db, actor.orgId);
   const data = siteData(input);
@@ -773,6 +791,8 @@ export async function updateWasteSite(
     const site = await siteOf(tx, actor, id);
     if (site.archivedAt) throw new WasteError('La sede è archiviata', 409, 'WASTE_ARCHIVED');
     await tx.wasteSite.update({ where: { id }, data });
+    // Fase 7B-2: the storage deadline follows the criterion of the site.
+    await refreshSite(tx, actor, id, now);
     await audit(tx, actor, 'WASTE_SITE_UPDATED', { siteId: id, name: data.name });
     return { id };
   });
@@ -789,6 +809,7 @@ export async function archiveWasteSite(
     const site = await siteOf(tx, actor, id);
     if (site.archivedAt) throw new WasteError('La sede è già archiviata', 409, 'WASTE_ARCHIVED');
     await tx.wasteSite.update({ where: { id }, data: { archivedAt: now } });
+    await refreshSite(tx, actor, id, now);
     await audit(tx, actor, 'WASTE_SITE_ARCHIVED', { siteId: id, name: site.name });
     return { id };
   });
@@ -1068,6 +1089,7 @@ export async function createWastePartner(
     const p = await tx.wastePartner.create({
       data: { ...data, orgId: actor.orgId, createdBy: actor.userId },
     });
+    await syncPartnerDeadline(tx, actor, p, new Date());
     await audit(tx, actor, 'WASTE_PARTNER_CREATED', {
       partnerId: p.id,
       kind: p.kind,
@@ -1088,7 +1110,8 @@ export async function updateWastePartner(
     const before = await partnerOf(tx, actor, id);
     if (before.archivedAt) throw new WasteError('Il soggetto è archiviato', 409, 'WASTE_ARCHIVED');
     const data = await partnerData(tx, actor, input);
-    await tx.wastePartner.update({ where: { id }, data });
+    const p = await tx.wastePartner.update({ where: { id }, data });
+    await syncPartnerDeadline(tx, actor, p, new Date());
     await audit(tx, actor, 'WASTE_PARTNER_UPDATED', { partnerId: id, name: data.name });
     return { id };
   });
@@ -1104,7 +1127,8 @@ export async function archiveWastePartner(
   return db.$transaction(async (tx) => {
     const p = await partnerOf(tx, actor, id);
     if (p.archivedAt) throw new WasteError('Il soggetto è già archiviato', 409, 'WASTE_ARCHIVED');
-    await tx.wastePartner.update({ where: { id }, data: { archivedAt: now } });
+    const archived = await tx.wastePartner.update({ where: { id }, data: { archivedAt: now } });
+    await syncPartnerDeadline(tx, actor, archived, now);
     await audit(tx, actor, 'WASTE_PARTNER_ARCHIVED', { partnerId: id, name: p.name });
     return { id };
   });
@@ -1314,12 +1338,21 @@ export async function confirmScreening(
       where: { id: s.siteId },
       data: { regime, regimeConfirmedAt: now },
     });
+    // Fase 7B-2: the yearly deadlines of the published rules that apply (MUD, RENTRI fee…).
+    const obligations = await syncObligations(
+      tx,
+      actor,
+      (s.results as Array<{ versionId: string; outcome: string }>) ?? [],
+      todayInRome(now),
+      now,
+    );
     await audit(tx, actor, 'WASTE_REGIME_CONFIRMED', {
       siteId: s.siteId,
       screeningId: s.id,
       suggested: s.suggested,
       confirmed: regime,
       differsFromSuggestion: regime !== s.suggested,
+      obligations,
     });
     return { id: s.id, regime };
   });

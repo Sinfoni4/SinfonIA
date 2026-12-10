@@ -47,6 +47,7 @@ export const COMPLIANCE_CATEGORY_LABELS: Record<ComplianceCategory, string> = {
   ALTRO: 'Altro',
   PAC: 'PAC',
   BANDO: 'Bandi e contributi',
+  RIFIUTI: 'Rifiuti',
 };
 
 export const DEADLINE_CERTAINTIES = [
@@ -112,7 +113,8 @@ export type DeadlineSource = {
     | 'pac_review'
     | 'pac_action'
     | 'call'
-    | 'application';
+    | 'application'
+    | 'waste';
   id: string;
 };
 
@@ -129,6 +131,9 @@ function sourceOf(row: ComplianceDeadlineDTO): DeadlineSource | null {
   if (row.grantInterestId) return { kind: 'call', id: row.grantInterestId };
   // Fase 7A-2a: the reporting deadline of an application for a grant.
   if (row.grantApplicationId) return { kind: 'application', id: row.grantApplicationId };
+  // Fase 7B-2: a FIR, a transporter or plant, a temporary storage or a yearly obligation of waste.
+  const waste = row.wasteFormId ?? row.wastePartnerId ?? row.wasteSiteId ?? row.wasteObligationId;
+  if (waste) return { kind: 'waste', id: waste };
   return null;
 }
 
