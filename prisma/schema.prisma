@@ -129,6 +129,8 @@ model Tenant {
   wineVessels            WineVessel[]
   wineProducts           WineProduct[]
   wineOpeningStocks      WineOpeningStock[]
+  wineOperations         WineOperation[]
+  wineMovements          WineMovement[]
   wasteObligations       WasteObligation[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
@@ -1422,6 +1424,7 @@ model CompanyDocument {
   foodRecallNotices  FoodRecallNotice[]         @relation("FoodRecallNoticeDocument")
   foodRecallAuths    FoodRecallAuthority[]      @relation("FoodRecallAuthorityDocument")
   foodReadingPhotos  FoodReadingPhoto[]         @relation("FoodReadingPhotoDocument")
+  wineOperations     WineOperation[]            @relation("WineOperationDocument")
   wasteDeliveryDocs  WasteDelivery[]            @relation("WasteDeliveryDocument")
   foodSafetyPlans    FoodSafetyPlan[]           @relation("FoodSafetyPlanDocument")
 
@@ -4137,6 +4140,7 @@ model Winery {
   tenant        Tenant             @relation(fields: [orgId], references: [id], onDelete: Cascade)
   vessels       WineVessel[]
   openingStocks WineOpeningStock[]
+  operations    WineOperation[]
 
   @@index([orgId])
   @@map("winery")
@@ -4171,6 +4175,8 @@ model WineVessel {
   tenant        Tenant             @relation(fields: [orgId], references: [id], onDelete: Cascade)
   winery        Winery             @relation(fields: [wineryId], references: [id], onDelete: Cascade)
   openingStocks WineOpeningStock[]
+  movements     WineMovement[]
+  practices     WineOperation[]    @relation("WinePracticeVessel")
 
   @@unique([wineryId, code])
   @@index([orgId])
@@ -4213,6 +4219,7 @@ model WineProduct {
 
   tenant        Tenant             @relation(fields: [orgId], references: [id], onDelete: Cascade)
   openingStocks WineOpeningStock[]
+  movements     WineMovement[]
 
   @@index([orgId])
   @@map("wine_product")
@@ -4246,4 +4253,100 @@ model WineOpeningStock {
   @@index([vesselId])
   @@index([productId])
   @@map("wine_opening_stock")
+}
+
+/// Fase 7D-2a: the kinds of cellar operation (grapes, crushing and bottling come in 7D-2b).
+enum WineOperationKind {
+  PURCHASE_IN
+  TRANSFER
+  BLEND
+  PRACTICE
+  EXIT
+  LOSS
+}
+
+/// Fase 7D-2a: the document of an entry or an exit, as written by the company.
+enum WineDocumentType {
+  MVV_E
+  DDT
+  INVOICE
+  DIRECT_SALE
+  OTHER
+}
+
+enum WineMovementDirection {
+  IN
+  OUT
+}
+
+/// Fase 7D-2a: an operation of the cellar register, numbered per cellar and year. It never changes
+/// (trigger): it is only voided whole, once, with a reason. Its movements say what entered and
+/// left which vessel (or the packaged stock).
+model WineOperation {
+  id                String            @id @default(uuid()) @db.Uuid
+  orgId             String            @map("org_id") @db.Uuid
+  wineryId          String            @map("winery_id") @db.Uuid
+  year              Int
+  number            Int
+  kind              WineOperationKind
+  occurredOn        DateTime          @map("occurred_on") @db.Date
+  /// Supplier of an entry or recipient of an exit, as written (name and VAT number).
+  counterpartyName  String?           @map("counterparty_name")
+  counterpartyVat   String?           @map("counterparty_vat")
+  documentType      WineDocumentType? @map("document_type")
+  documentNumber    String?           @map("document_number")
+  /// A document of the archive, when the person attaches one.
+  documentId        String?           @map("document_id") @db.Uuid
+  /// The vessel of an oenological practice (also when its volume does not change).
+  practiceVesselId  String?           @map("practice_vessel_id") @db.Uuid
+  /// An oenological practice as the person wrote it: SinfonIA never evaluates it.
+  practiceSubstance String?           @map("practice_substance")
+  practiceQuantity  String?           @map("practice_quantity")
+  /// The reason of a loss.
+  reason            String?
+  notes             String?
+  /// The warnings the person read and accepted when saving.
+  warnings          String[]          @default([])
+  recordedBy        String?           @map("recorded_by") @db.Uuid
+  actorOrgId        String?           @map("actor_org_id") @db.Uuid
+  createdAt         DateTime          @default(now()) @map("created_at")
+  voidedAt          DateTime?         @map("voided_at")
+  voidReason        String?           @map("void_reason")
+  voidedBy          String?           @map("voided_by") @db.Uuid
+
+  tenant         Tenant           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  winery         Winery           @relation(fields: [wineryId], references: [id], onDelete: Cascade)
+  document       CompanyDocument? @relation("WineOperationDocument", fields: [documentId], references: [id], onDelete: NoAction)
+  practiceVessel WineVessel?      @relation("WinePracticeVessel", fields: [practiceVesselId], references: [id], onDelete: Cascade)
+  movements      WineMovement[]
+
+  @@unique([wineryId, year, number])
+  @@index([orgId])
+  @@index([wineryId, occurredOn])
+  @@index([documentId])
+  @@map("wine_operation")
+}
+
+/// Fase 7D-2a: a line of an operation: liters of a product in or out of a vessel (no vessel: the
+/// packaged stock). Never changed nor removed (trigger): it goes only with its operation.
+model WineMovement {
+  id          String                @id @default(uuid()) @db.Uuid
+  orgId       String                @map("org_id") @db.Uuid
+  operationId String                @map("operation_id") @db.Uuid
+  vesselId    String?               @map("vessel_id") @db.Uuid
+  productId   String                @map("product_id") @db.Uuid
+  direction   WineMovementDirection
+  liters      Decimal               @db.Decimal(12, 2)
+  position    Int
+
+  tenant    Tenant        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  operation WineOperation @relation(fields: [operationId], references: [id], onDelete: Cascade)
+  vessel    WineVessel?   @relation(fields: [vesselId], references: [id], onDelete: Cascade)
+  product   WineProduct   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([operationId])
+  @@index([vesselId])
+  @@index([productId])
+  @@map("wine_movement")
 }

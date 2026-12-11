@@ -98,3 +98,81 @@ export function litersText(value: string): string {
   const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return `${grouped}${dec === '00' ? '' : `,${dec}`} L`;
 }
+
+// --- Fase 7D-2a: operations and balances -------------------------------------------------------------
+
+export type WineOperationKind = 'PURCHASE_IN' | 'TRANSFER' | 'BLEND' | 'PRACTICE' | 'EXIT' | 'LOSS';
+export type WineDocumentType = 'MVV_E' | 'DDT' | 'INVOICE' | 'DIRECT_SALE' | 'OTHER';
+export type WineDirection = 'IN' | 'OUT';
+
+export const OPERATION_KIND_LABELS: Record<WineOperationKind, string> = {
+  PURCHASE_IN: 'Entrata di mosto o vino da terzi',
+  TRANSFER: 'Travaso',
+  BLEND: 'Taglio o assemblaggio',
+  PRACTICE: 'Pratica enologica',
+  EXIT: 'Uscita',
+  LOSS: 'Calo o perdita',
+};
+
+export const DOCUMENT_TYPE_LABELS: Record<WineDocumentType, string> = {
+  MVV_E: 'MVV-E',
+  DDT: 'DDT',
+  INVOICE: 'Fattura',
+  DIRECT_SALE: 'Vendita diretta (riga del giorno)',
+  OTHER: 'Altro documento',
+};
+
+export type WineMovement = {
+  direction: WineDirection;
+  vesselId: string | null;
+  vesselCode: string | null;
+  productId: string;
+  productName: string;
+  liters: string;
+};
+
+export type WineOperation = {
+  id: string;
+  number: number;
+  year: number;
+  kind: WineOperationKind;
+  occurredOn: string;
+  counterpartyName: string | null;
+  counterpartyVat: string | null;
+  documentType: WineDocumentType | null;
+  documentNumber: string | null;
+  documentId: string | null;
+  practiceVesselId: string | null;
+  practiceSubstance: string | null;
+  practiceQuantity: string | null;
+  reason: string | null;
+  notes: string | null;
+  acceptedWarnings: string[];
+  warnings: string[];
+  movements: WineMovement[];
+  viaDelegation: boolean;
+  createdAt: string;
+  recordedOn: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+};
+
+export type VesselBalance = {
+  vesselId: string;
+  code: string;
+  capacityLiters: string;
+  retired: boolean;
+  productId: string | null;
+  productName: string | null;
+  liters: string;
+};
+
+export type WineryLedger = {
+  winery: { id: string; name: string; registerStartOn: string | null };
+  balances: {
+    vessels: VesselBalance[];
+    packaged: { productId: string; productName: string; liters: string }[];
+  };
+  operations: WineOperation[];
+  truncated: boolean;
+};

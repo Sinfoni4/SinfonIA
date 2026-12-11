@@ -5,6 +5,8 @@ import { withTransaction } from '../../data/transactions/transaction.js';
 import { sectorFeatureApplies } from '../../modules/sector-features.js';
 import { parseIsoDate, todayInRome, toIsoDate } from '../compliance/compliance.dates.js';
 
+import { ledgerOf } from './winery-balances.js';
+import { contentOf } from './winery-ledger.js';
 import {
   PRODUCT_CATEGORY_LABELS,
   WINERY_CATALOG,
@@ -13,6 +15,7 @@ import {
 } from './winery.catalog.js';
 
 import type { PrismaLike, PrismaTx } from '../../data/types/prisma.js';
+import type { DocumentReach } from '../land/land-tenure.js';
 import type { PrismaClient, WineColor, WineProductCategory, WineVesselKind } from '@prisma/client';
 
 /**
@@ -49,6 +52,8 @@ export type WineryActor = {
   actorOrgId?: string;
   /** Writes in the cellar (`winery.manage` on the company, or a delegation with UPDATE). */
   canManage?: boolean;
+  /** Which documents of the archive can be attached to an operation (Fase 7D-2a). */
+  documents?: DocumentReach;
 };
 
 const MAX_WINERIES = 20;
@@ -58,19 +63,19 @@ const MAX_VARIETIES = 10;
 
 // --- helpers ---------------------------------------------------------------------------------------
 
-function textOf(value: string | null | undefined, label: string, max = 300): string | null {
+export function textOf(value: string | null | undefined, label: string, max = 300): string | null {
   const clean = (value ?? '').trim();
   if (clean.length > max) throw new WineryError(`${label}: al massimo ${max} caratteri`);
   return clean || null;
 }
 
-function requiredText(value: string | null | undefined, label: string, max = 300): string {
+export function requiredText(value: string | null | undefined, label: string, max = 300): string {
   const clean = textOf(value, label, max);
   if (!clean) throw new WineryError(`${label}: obbligatorio`);
   return clean;
 }
 
-function dayOf(value: string | null | undefined, label: string): Date | null {
+export function dayOf(value: string | null | undefined, label: string): Date | null {
   if (value === null || value === undefined || value === '') return null;
   const day = parseIsoDate(value);
   if (!day) throw new WineryError(`${label}: data non valida`);
@@ -78,7 +83,7 @@ function dayOf(value: string | null | undefined, label: string): Date | null {
 }
 
 /** Liters with at most two decimals, more than zero (a comma is a decimal point). */
-function litersOf(value: string | number | null | undefined, label: string): string {
+export function litersOf(value: string | number | null | undefined, label: string): string {
   const text = String(value ?? '')
     .trim()
     .replace(',', '.');
@@ -96,7 +101,7 @@ function litersText(d: Prisma.Decimal | string): string {
   return `${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${dec === '00' ? '' : `,${dec}`} L`;
 }
 
-async function audit(tx: PrismaTx, actor: WineryActor, eventType: string, payload: object) {
+export async function audit(tx: PrismaTx, actor: WineryActor, eventType: string, payload: object) {
   await new AuditService(tx).logEvent({
     tenantId: actor.orgId,
     userId: actor.userId,
@@ -124,25 +129,25 @@ export async function requireWinery(db: PrismaLike, orgId: string): Promise<void
   }
 }
 
-async function wineryOf(tx: PrismaTx, actor: WineryActor, id: string) {
+export async function wineryOf(tx: PrismaLike, actor: WineryActor, id: string) {
   const found = await tx.winery.findFirst({ where: { id, orgId: actor.orgId } });
   if (!found) throw new WineryError('Cantina non trovata', 404, 'WINERY_NOT_FOUND');
   return found;
 }
 
-async function activeWineryOf(tx: PrismaTx, actor: WineryActor, id: string) {
+export async function activeWineryOf(tx: PrismaTx, actor: WineryActor, id: string) {
   const found = await wineryOf(tx, actor, id);
   if (found.archivedAt) throw new WineryError('La cantina è archiviata', 409);
   return found;
 }
 
-async function vesselOf(tx: PrismaTx, actor: WineryActor, id: string) {
+export async function vesselOf(tx: PrismaTx, actor: WineryActor, id: string) {
   const found = await tx.wineVessel.findFirst({ where: { id, orgId: actor.orgId } });
   if (!found) throw new WineryError('Vaso non trovato', 404, 'WINERY_NOT_FOUND');
   return found;
 }
 
-async function productOf(tx: PrismaTx, actor: WineryActor, id: string) {
+export async function productOf(tx: PrismaTx, actor: WineryActor, id: string) {
   const found = await tx.wineProduct.findFirst({ where: { id, orgId: actor.orgId } });
   if (!found) throw new WineryError('Prodotto non trovato', 404, 'WINERY_NOT_FOUND');
   return found;
@@ -508,10 +513,10 @@ export async function retireVessel(
   return withTransaction(db, async (tx) => {
     const found = await vesselOf(tx, actor, id);
     if (found.retiredAt) return { id };
-    const stock = await tx.wineOpeningStock.count({ where: { vesselId: id, voidedAt: null } });
-    if (stock > 0) {
+    const { state } = await ledgerOf(tx, actor.orgId, found.wineryId);
+    if (contentOf(state, id).cents !== 0) {
       throw new WineryError(
-        'Il vaso ha una giacenza iniziale: annullala prima di dismetterlo',
+        'Il vaso non è vuoto nel registro: svuotalo (o annulla la giacenza) prima di dismetterlo',
         409,
       );
     }
