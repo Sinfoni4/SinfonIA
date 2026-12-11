@@ -248,40 +248,62 @@ export async function createLot(
   await requireFoodSafety(db, actor.orgId);
   requireManager(actor);
   const data = lotData(input, now);
-  return withTransaction(db, async (tx) => {
-    const est = await tx.foodEstablishment.findFirst({
-      where: { id: input.establishmentId, orgId: actor.orgId },
-      select: { id: true, archivedAt: true },
-    });
-    if (!est) throw new FoodSafetyError('Stabilimento non trovato', 404, 'FOOD_SAFETY_NOT_FOUND');
-    if (est.archivedAt) throw new FoodSafetyError('Lo stabilimento è archiviato', 409);
-    if ((await tx.foodLot.count({ where: { orgId: actor.orgId } })) >= MAX_LOTS) {
-      throw new FoodSafetyError(`Al massimo ${MAX_LOTS} lotti per azienda`, 409);
-    }
-    const taken = await tx.foodLot.findFirst({
-      where: { orgId: actor.orgId, code: { equals: data.code, mode: 'insensitive' } },
-      select: { id: true },
-    });
-    if (taken) {
-      throw new FoodSafetyError(
-        `C’è già un lotto con il codice «${data.code}»`,
-        409,
-        'FOOD_LOT_CODE_TAKEN',
-      );
-    }
-    const lot = await tx.foodLot.create({
-      data: {
-        ...data,
-        orgId: actor.orgId,
-        establishmentId: est.id,
-        createdBy: actor.userId,
-        actorOrgId: actor.actorOrgId ?? null,
-      },
-    });
-    await logEvent(tx, actor, lot, 'CREATED', null);
-    await audit(tx, actor, 'food_safety.lot.created', { lotId: lot.id, code: lot.code });
-    return { id: lot.id, code: lot.code };
+  return withTransaction(db, (tx) => insertLot(tx, actor, input.establishmentId, data));
+}
+
+/**
+ * Fase 7D-2b: a lot created inside another transaction (the bottling of the cellar), with the same
+ * checks: HACCP on, a manager, an establishment not archived, a code not taken.
+ */
+export async function createLotIn(
+  tx: PrismaTx,
+  actor: FoodSafetyActor,
+  input: LotInput,
+  now = new Date(),
+): Promise<{ id: string; code: string }> {
+  await requireFoodSafety(tx, actor.orgId);
+  requireManager(actor);
+  return insertLot(tx, actor, input.establishmentId, lotData(input, now));
+}
+
+async function insertLot(
+  tx: PrismaTx,
+  actor: FoodSafetyActor,
+  establishmentId: string,
+  data: ReturnType<typeof lotData>,
+): Promise<{ id: string; code: string }> {
+  const est = await tx.foodEstablishment.findFirst({
+    where: { id: establishmentId, orgId: actor.orgId },
+    select: { id: true, archivedAt: true },
   });
+  if (!est) throw new FoodSafetyError('Stabilimento non trovato', 404, 'FOOD_SAFETY_NOT_FOUND');
+  if (est.archivedAt) throw new FoodSafetyError('Lo stabilimento è archiviato', 409);
+  if ((await tx.foodLot.count({ where: { orgId: actor.orgId } })) >= MAX_LOTS) {
+    throw new FoodSafetyError(`Al massimo ${MAX_LOTS} lotti per azienda`, 409);
+  }
+  const taken = await tx.foodLot.findFirst({
+    where: { orgId: actor.orgId, code: { equals: data.code, mode: 'insensitive' } },
+    select: { id: true },
+  });
+  if (taken) {
+    throw new FoodSafetyError(
+      `C’è già un lotto con il codice «${data.code}»`,
+      409,
+      'FOOD_LOT_CODE_TAKEN',
+    );
+  }
+  const lot = await tx.foodLot.create({
+    data: {
+      ...data,
+      orgId: actor.orgId,
+      establishmentId: est.id,
+      createdBy: actor.userId,
+      actorOrgId: actor.actorOrgId ?? null,
+    },
+  });
+  await logEvent(tx, actor, lot, 'CREATED', null);
+  await audit(tx, actor, 'food_safety.lot.created', { lotId: lot.id, code: lot.code });
+  return { id: lot.id, code: lot.code };
 }
 
 /** A correction of the data of a lot (not closed), with its reason; the history keeps both. */

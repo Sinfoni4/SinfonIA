@@ -89,6 +89,7 @@ const ProductBody = z
     color: z.enum(['RED', 'WHITE', 'ROSE']).nullable().optional(),
     organic: z.boolean().optional(),
     notes: text(2000),
+    yieldThreshold: amount.nullable().optional(),
   })
   .strict();
 
@@ -104,7 +105,17 @@ const OpeningBody = z
 
 const ReasonBody = z.object({ reason: z.string().max(500) }).strict();
 
-const KIND = z.enum(['PURCHASE_IN', 'TRANSFER', 'BLEND', 'PRACTICE', 'EXIT', 'LOSS']);
+const KIND = z.enum([
+  'PURCHASE_IN',
+  'TRANSFER',
+  'BLEND',
+  'PRACTICE',
+  'EXIT',
+  'LOSS',
+  'GRAPES_IN',
+  'VINIFICATION',
+  'BOTTLING',
+]);
 const uuid = z.string().uuid().nullable().optional();
 
 const OperationBody = z
@@ -131,6 +142,21 @@ const OperationBody = z
     documentId: uuid,
     reason: text(500),
     notes: text(2000),
+    kg: amount.nullable().optional(),
+    grapesProductId: uuid,
+    fieldPlotId: uuid,
+    vineyard: text(200),
+    grapeVariety: text(120),
+    sugarContent: text(60),
+    targets: z
+      .array(z.object({ vesselId: z.string().uuid(), liters: amount }).strict())
+      .max(10)
+      .nullable()
+      .optional(),
+    containers: z.number().int().nullable().optional(),
+    containerLiters: amount.nullable().optional(),
+    lotCode: text(60),
+    haccpEstablishmentId: uuid,
     acceptWarnings: z.boolean().optional(),
   })
   .strict();
@@ -176,6 +202,7 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
       userId: grant.principal.userId,
       canManage: scopeOf(grant.principal, 'winery.manage') === 'tenant',
       documents: documentsOf(grant.principal),
+      haccp: scopeOf(grant.principal, 'food_safety.manage') === 'tenant',
     };
   };
   /** A CAA or a consultant with a delegation that covers «Cantina» (UPDATE to change). */
@@ -207,6 +234,7 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
       actorOrgId: grant.principal.tenantId,
       canManage: access.operations.includes('UPDATE'),
       documents: access.documents ? 'organization' : 'none',
+      haccp: access.foodSafety && access.operations.includes('UPDATE'),
     };
   };
   const delegate = { config: { permission: 'grant.use' as Permission } };

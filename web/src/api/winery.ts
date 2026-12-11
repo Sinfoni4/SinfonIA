@@ -65,6 +65,8 @@ export type WineProduct = {
   color: WineColor | null;
   organic: boolean;
   notes: string | null;
+  /** Fase 7D-2b: liters per quintal of grapes the person wrote. */
+  yieldThreshold: string | null;
   archivedAt: string | null;
 };
 
@@ -99,9 +101,23 @@ export function litersText(value: string): string {
   return `${grouped}${dec === '00' ? '' : `,${dec}`} L`;
 }
 
+/** «1.200 kg», «500,50 kg». */
+export function kgText(value: string): string {
+  return litersText(value).replace(/ L$/, ' kg');
+}
+
 // --- Fase 7D-2a: operations and balances -------------------------------------------------------------
 
-export type WineOperationKind = 'PURCHASE_IN' | 'TRANSFER' | 'BLEND' | 'PRACTICE' | 'EXIT' | 'LOSS';
+export type WineOperationKind =
+  | 'PURCHASE_IN'
+  | 'TRANSFER'
+  | 'BLEND'
+  | 'PRACTICE'
+  | 'EXIT'
+  | 'LOSS'
+  | 'GRAPES_IN'
+  | 'VINIFICATION'
+  | 'BOTTLING';
 export type WineDocumentType = 'MVV_E' | 'DDT' | 'INVOICE' | 'DIRECT_SALE' | 'OTHER';
 export type WineDirection = 'IN' | 'OUT';
 
@@ -112,6 +128,9 @@ export const OPERATION_KIND_LABELS: Record<WineOperationKind, string> = {
   PRACTICE: 'Pratica enologica',
   EXIT: 'Uscita',
   LOSS: 'Calo o perdita',
+  GRAPES_IN: 'Entrata delle uve',
+  VINIFICATION: 'Pigiatura o vinificazione',
+  BOTTLING: 'Imbottigliamento',
 };
 
 export const DOCUMENT_TYPE_LABELS: Record<WineDocumentType, string> = {
@@ -128,7 +147,9 @@ export type WineMovement = {
   vesselCode: string | null;
   productId: string;
   productName: string;
+  /** Liters, or kilograms for grapes. */
   liters: string;
+  unit: 'L' | 'KG';
 };
 
 export type WineOperation = {
@@ -147,6 +168,16 @@ export type WineOperation = {
   practiceQuantity: string | null;
   reason: string | null;
   notes: string | null;
+  fieldPlotId: string | null;
+  fieldPlotName: string | null;
+  vineyard: string | null;
+  grapeVariety: string | null;
+  sugarContent: string | null;
+  yieldPerQuintal: string | null;
+  containers: number | null;
+  containerLiters: string | null;
+  lotCode: string | null;
+  foodLotId: string | null;
   acceptedWarnings: string[];
   warnings: string[];
   movements: WineMovement[];
@@ -172,6 +203,12 @@ export type WineryLedger = {
   balances: {
     vessels: VesselBalance[];
     packaged: { productId: string; productName: string; liters: string }[];
+    grapes: { productId: string; productName: string; kg: string }[];
+  };
+  /** Plots of «Terreni» (null when off), HACCP establishments (null when not usable). */
+  options: {
+    plots: { id: string; name: string }[] | null;
+    establishments: { id: string; name: string }[] | null;
   };
   operations: WineOperation[];
   truncated: boolean;

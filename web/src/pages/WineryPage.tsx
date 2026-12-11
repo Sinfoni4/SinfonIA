@@ -545,6 +545,7 @@ type ProductForm = {
   color: WineColor | '';
   organic: boolean;
   notes: string;
+  yieldThreshold: string;
 };
 
 const emptyProduct: ProductForm = {
@@ -556,6 +557,7 @@ const emptyProduct: ProductForm = {
   color: '',
   organic: false,
   notes: '',
+  yieldThreshold: '',
 };
 
 function productForm(p: WineProduct): ProductForm {
@@ -568,6 +570,7 @@ function productForm(p: WineProduct): ProductForm {
     color: p.color ?? '',
     organic: p.organic,
     notes: p.notes ?? '',
+    yieldThreshold: p.yieldThreshold ? p.yieldThreshold.replace(/\.00$/, '').replace('.', ',') : '',
   };
 }
 
@@ -593,6 +596,7 @@ function ProductsTab({ data }: { data: WineryOverview }) {
         color: form.color || null,
         organic: form.organic,
         notes: orNull(form.notes),
+        yieldThreshold: form.category === 'GRAPES' ? null : orNull(form.yieldThreshold),
       };
       return editing && editing !== 'new'
         ? api(`${base}/products/${editing}`, { method: 'PUT', body })
@@ -627,6 +631,8 @@ function ProductsTab({ data }: { data: WineryOverview }) {
             {p.vintage !== null && ` · annata ${p.vintage}`}
             {p.color && ` · ${colors.get(p.color) ?? p.color}`}
             {p.organic && ' · biologico'}
+            {p.yieldThreshold &&
+              ` · soglia di resa ${p.yieldThreshold.replace(/\.00$/, '').replace('.', ',')} L/q`}
           </p>
           {p.varieties.length > 0 && <p className="muted">Vitigni: {p.varieties.join(', ')}</p>}
           {canManage && !p.archivedAt && (
@@ -730,6 +736,17 @@ function ProductsTab({ data }: { data: WineryOverview }) {
             />
             Biologico
           </label>
+          {form.category !== 'GRAPES' && (
+            <label>
+              Soglia di resa (litri per quintale di uve, facoltativa)
+              <input
+                value={form.yieldThreshold}
+                onChange={set('yieldThreshold')}
+                inputMode="decimal"
+                maxLength={6}
+              />
+            </label>
+          )}
           <label>
             Note
             <textarea value={form.notes} onChange={set('notes')} maxLength={2000} />
