@@ -151,6 +151,16 @@ export const SECTOR_FEATURES = [
     modules: ['artisan', 'agri'],
     ready: true,
   },
+  {
+    // Fase 7D-1 (AGR-04): a page of its own, for farms with a cellar: the cellar, its vessels, the
+    // products and the stock the register starts from; then operations, balances and registers.
+    id: 'winery',
+    label: 'Cantina e registri vitivinicoli',
+    description:
+      'Cantina, vasi vinari, prodotti e giacenza iniziale; poi operazioni di cantina, saldi e registri da riportare nel SIAN.',
+    modules: ['agri'],
+    ready: true,
+  },
 ] as const satisfies readonly SectorFeatureDefinition[];
 
 export type SectorFeature = (typeof SECTOR_FEATURES)[number]['id'];

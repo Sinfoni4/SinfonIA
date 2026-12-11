@@ -34,6 +34,8 @@ export type IssuedGrant = {
   waste?: boolean;
   /** Fase 7C-1: food safety (HACCP) is covered. */
   foodSafety?: boolean;
+  /** Fase 7D-1: the cellar is covered. */
+  winery?: boolean;
   /** Fase 6A-2: overdue CAP deadlines are reminded to the delegate too. */
   remindOverdue?: boolean;
   /** Fase 6A-2: for a CAA, whether its informative communications arrive; else null. */
@@ -58,6 +60,7 @@ export type ReceivedGrant = {
   calls?: boolean;
   waste?: boolean;
   foodSafety?: boolean;
+  winery?: boolean;
   validUntil: string;
   state: GrantState;
   usable: boolean;

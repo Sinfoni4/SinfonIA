@@ -125,6 +125,10 @@ model Tenant {
   foodRecallAuthorities  FoodRecallAuthority[]
   foodRecallEvents       FoodRecallEvent[]
   foodReadingPhotos      FoodReadingPhoto[]
+  wineries               Winery[]
+  wineVessels            WineVessel[]
+  wineProducts           WineProduct[]
+  wineOpeningStocks      WineOpeningStock[]
   wasteObligations       WasteObligation[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
@@ -4108,4 +4112,138 @@ model FoodReadingPhoto {
   @@unique([readingId, documentId])
   @@index([documentId])
   @@map("food_reading_photo")
+}
+
+/// Fase 7D-1 (AGR-04): a cellar of the company. SinfonIA keeps an internal cellar register that
+/// prepares the data for the official telematic registers (SIAN); it never sends anything.
+model Winery {
+  id              String    @id @default(uuid()) @db.Uuid
+  orgId           String    @map("org_id") @db.Uuid
+  name            String
+  address         String?
+  municipality    String?
+  province        String?
+  /// The codes of the cellar as written by the company (ICQRF, SIAN): never checked by SinfonIA.
+  icqrfCode       String?   @map("icqrf_code")
+  sianCode        String?   @map("sian_code")
+  /// The day the register kept in SinfonIA starts from.
+  registerStartOn DateTime? @map("register_start_on") @db.Date
+  notes           String?
+  archivedAt      DateTime? @map("archived_at")
+  createdBy       String?   @map("created_by") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  tenant        Tenant             @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  vessels       WineVessel[]
+  openingStocks WineOpeningStock[]
+
+  @@index([orgId])
+  @@map("winery")
+}
+
+/// Fase 7D-1: the kinds of wine vessel.
+enum WineVesselKind {
+  TANK
+  BARREL
+  BARRIQUE
+  AUTOCLAVE
+  AMPHORA
+  OTHER
+}
+
+/// Fase 7D-1: a wine vessel of a cellar, with its capacity. Never deleted: retired with a reason.
+model WineVessel {
+  id             String         @id @default(uuid()) @db.Uuid
+  orgId          String         @map("org_id") @db.Uuid
+  wineryId       String         @map("winery_id") @db.Uuid
+  code           String
+  kind           WineVesselKind
+  material       String?
+  capacityLiters Decimal        @map("capacity_liters") @db.Decimal(12, 2)
+  notes          String?
+  retiredAt      DateTime?      @map("retired_at")
+  retiredReason  String?        @map("retired_reason")
+  createdBy      String?        @map("created_by") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at")
+
+  tenant        Tenant             @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  winery        Winery             @relation(fields: [wineryId], references: [id], onDelete: Cascade)
+  openingStocks WineOpeningStock[]
+
+  @@unique([wineryId, code])
+  @@index([orgId])
+  @@map("wine_vessel")
+}
+
+/// Fase 7D-1: what a product of the cellar is.
+enum WineProductCategory {
+  GRAPES
+  MUST
+  WINE
+  WINE_PDO
+  WINE_PGI
+  OTHER
+}
+
+enum WineColor {
+  RED
+  WHITE
+  ROSE
+}
+
+/// Fase 7D-1: a product of the cellar (grapes, must, wine). Never deleted: archived.
+model WineProduct {
+  id           String              @id @default(uuid()) @db.Uuid
+  orgId        String              @map("org_id") @db.Uuid
+  name         String
+  category     WineProductCategory
+  /// The PDO or PGI name, as written by the company (only for WINE_PDO and WINE_PGI).
+  denomination String?
+  vintage      Int?
+  varieties    String[]            @default([])
+  color        WineColor?
+  organic      Boolean             @default(false)
+  notes        String?
+  archivedAt   DateTime?           @map("archived_at")
+  createdBy    String?             @map("created_by") @db.Uuid
+  createdAt    DateTime            @default(now()) @map("created_at")
+  updatedAt    DateTime            @default(now()) @updatedAt @map("updated_at")
+
+  tenant        Tenant             @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  openingStocks WineOpeningStock[]
+
+  @@index([orgId])
+  @@map("wine_product")
+}
+
+/// Fase 7D-1: the stock the register starts from, in a vessel or packaged (no vessel). Recorded
+/// once; it never changes (trigger), it is only voided with a reason and recorded again.
+model WineOpeningStock {
+  id         String    @id @default(uuid()) @db.Uuid
+  orgId      String    @map("org_id") @db.Uuid
+  wineryId   String    @map("winery_id") @db.Uuid
+  vesselId   String?   @map("vessel_id") @db.Uuid
+  productId  String    @map("product_id") @db.Uuid
+  liters     Decimal   @db.Decimal(12, 2)
+  onDate     DateTime  @map("on_date") @db.Date
+  notes      String?
+  recordedBy String?   @map("recorded_by") @db.Uuid
+  actorOrgId String?   @map("actor_org_id") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at")
+  voidedAt   DateTime? @map("voided_at")
+  voidReason String?   @map("void_reason")
+  voidedBy   String?   @map("voided_by") @db.Uuid
+
+  tenant  Tenant      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  winery  Winery      @relation(fields: [wineryId], references: [id], onDelete: Cascade)
+  vessel  WineVessel? @relation(fields: [vesselId], references: [id], onDelete: Cascade)
+  product WineProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([wineryId])
+  @@index([vesselId])
+  @@index([productId])
+  @@map("wine_opening_stock")
 }

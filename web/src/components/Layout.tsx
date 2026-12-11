@@ -26,6 +26,7 @@ import {
   Network,
   Recycle,
   ThermometerSnowflake,
+  Wine,
   Settings,
   ShieldCheck,
   SquareKanban,
@@ -117,6 +118,8 @@ function sections(me: Me): NavGroup[] {
             <Recycle aria-hidden />
           ) : f.id === 'food_safety' ? (
             <ThermometerSnowflake aria-hidden />
+          ) : f.id === 'winery' ? (
+            <Wine aria-hidden />
           ) : (
             <Layers aria-hidden />
           ),

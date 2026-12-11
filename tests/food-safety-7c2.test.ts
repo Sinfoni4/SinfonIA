@@ -13,6 +13,7 @@ import { ExecutorService } from '../src/ai/execution/executor.service.js';
 import { InterpreterService } from '../src/ai/interpreter/interpreter.service.js';
 import { NormalizerService } from '../src/ai/normalization/normalizer.service.js';
 import { loadConfig } from '../src/config/config.js';
+import { todayInRome } from '../src/core/compliance/compliance.dates.js';
 import { recordReading } from '../src/core/food-safety/food-readings.service.js';
 import { verifyFoodFile } from '../src/core/food-safety/food-safety-export.service.js';
 import { FoodReadingsDueTask } from '../src/core/outbox/food-safety.handler.js';
@@ -383,7 +384,8 @@ describe.runIf(Boolean(DATABASE_URL))(
 
     it('exports the registers with their SHA-256, not to a member', async () => {
       const from = iso(Date.now() - 2 * DAY);
-      const to = iso(Date.now());
+      // The day in Rome: right after midnight it is already tomorrow there, not yet in UTC.
+      const to = todayInRome();
       const denied = await member(
         'GET',
         `/food-safety/readings/export?establishmentId=${ids.est}&format=csv`,

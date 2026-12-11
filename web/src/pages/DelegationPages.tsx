@@ -156,6 +156,7 @@ function IssuedTab({ me }: { me: Me }) {
             {g.calls && <p className="muted">Comprende i bandi</p>}
             {g.waste && <p className="muted">Comprende i rifiuti e il RENTRI</p>}
             {g.foodSafety && <p className="muted">Comprende HACCP e autocontrollo</p>}
+            {g.winery && <p className="muted">Comprende la cantina</p>}
             {/* Fase 6A-2: two choices the company can change while the delegation lasts. */}
             {g.pac && g.state !== 'REVOKED' && (
               <label className="check">
@@ -304,6 +305,9 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
   // Fase 7C-1: food safety and self-control.
   const offersFoodSafety = dashboardSectorFeatures(me).some((f) => f.id === 'food_safety');
   const [foodSafety, setFoodSafety] = useState(false);
+  // Fase 7D-1: the cellar.
+  const offersWinery = dashboardSectorFeatures(me).some((f) => f.id === 'winery');
+  const [winery, setWinery] = useState(false);
   // Fase 6A-2: off until the company turns it on, also for a CAA.
   const [remindOverdue, setRemindOverdue] = useState(false);
   const [registers, setRegisters] = useState<string[]>([]);
@@ -359,6 +363,7 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           ...(calls ? { calls: true } : {}),
           ...(waste ? { waste: true } : {}),
           ...(foodSafety ? { foodSafety: true } : {}),
+          ...(winery ? { winery: true } : {}),
           ...(pac && remindOverdue ? { remindOverdue: true } : {}),
         },
       }),
@@ -507,6 +512,12 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           operazioni scelte
         </label>
       )}
+      {offersWinery && (
+        <label className="check">
+          <input type="checkbox" checked={winery} onChange={() => setWinery((w) => !w)} />
+          Comprende la cantina (cantine, vasi, prodotti, giacenze), con le operazioni scelte
+        </label>
+      )}
       <label htmlFor="grant-months">Durata</label>
       <select
         id="grant-months"
@@ -644,6 +655,11 @@ function ReceivedTab({ me }: { me: Me }) {
                   {g.foodSafety && (
                     <Link to={`/deleghe/${g.id}/haccp`} className="button secondary">
                       HACCP
+                    </Link>
+                  )}
+                  {g.winery && (
+                    <Link to={`/deleghe/${g.id}/cantina`} className="button secondary">
+                      Cantina
                     </Link>
                   )}
                 </div>

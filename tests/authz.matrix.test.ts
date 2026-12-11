@@ -41,6 +41,8 @@ const SECTOR_FUNCTIONS = [
   'waste_records',
   // Fase 7C-1: «HACCP e autocontrollo», a page of its own: a member only reads.
   'food_safety',
+  // Fase 7D-1: «Cantina e registri vitivinicoli», a page of its own: a member only reads.
+  'winery',
 ] as const;
 const SECTOR_EXPECTED = Object.fromEntries(
   SECTOR_FUNCTIONS.flatMap((f) =>

@@ -63,6 +63,8 @@ export const SECTOR_PAGES: Record<string, string> = {
   waste_records: '/rifiuti',
   // Fase 7C-1
   food_safety: '/haccp',
+  // Fase 7D-1
+  winery: '/cantina',
 };
 
 /** Fase 7B-3 / 7C-2: the pages of their own that have a screen in the Mini App too. */

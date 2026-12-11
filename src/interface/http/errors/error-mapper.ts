@@ -63,6 +63,7 @@ import { SectorRecordError } from '../../../core/sector/sector-records.service.j
 import { UsageQuotaError } from '../../../core/usage/usage-quotas.js';
 import { UsageReversalError } from '../../../core/usage/usage.service.js';
 import { WasteError } from '../../../core/waste/waste.service.js';
+import { WineryError } from '../../../core/winery/winery.service.js';
 import { NotFoundError, UnauthorizedTenantAccessError } from '../../../data/errors/errors.js';
 import { AuthError } from '../auth/auth.errors.js';
 
@@ -115,6 +116,7 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
     err instanceof CallError ||
     err instanceof WasteError ||
     err instanceof FoodSafetyError ||
+    err instanceof WineryError ||
     err instanceof ProductError ||
     err instanceof AreaError ||
     err instanceof DelegationError ||
