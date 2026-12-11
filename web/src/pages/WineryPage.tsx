@@ -1,10 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
 import { italianDate } from '../api/land';
 import {
-  describeWineryError,
   litersText,
   WITH_DENOMINATION,
   type OpeningStock,
@@ -18,6 +17,17 @@ import {
 } from '../api/winery';
 import { useSession } from '../session/session';
 
+import {
+  orNull,
+  Problem,
+  useWineryRefresh,
+  useWineryScope,
+  Warnings,
+  WineryScopeContext,
+  type WineryScope,
+} from './winery-scope';
+import { OperationsTab, useLedger } from './WineryOperations';
+
 import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
 
@@ -27,50 +37,17 @@ import type { ReceivedGrant } from '../api/delegations';
  * or a consultant (UPDATE to write).
  */
 
-type Scope = { base: string; canManage: boolean; delegatedFor: string | null };
-const OWN: Scope = { base: '/winery', canManage: true, delegatedFor: null };
-const ScopeContext = createContext<Scope>(OWN);
-const useScope = () => useContext(ScopeContext);
-
-type Tab = 'wineries' | 'vessels' | 'products' | 'opening';
+type Tab = 'wineries' | 'vessels' | 'products' | 'opening' | 'operations';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'wineries', label: 'Cantine' },
   { id: 'vessels', label: 'Vasi vinari' },
   { id: 'products', label: 'Prodotti' },
   { id: 'opening', label: 'Giacenza iniziale' },
+  { id: 'operations', label: 'Operazioni' },
 ];
 
-const orNull = (v: string) => v.trim() || null;
-
-function Problem({ error }: { error: unknown }) {
-  return (
-    <p className="error" role="alert">
-      {describeWineryError(error)}
-    </p>
-  );
-}
-
-function Warnings({ items }: { items: string[] }) {
-  if (items.length === 0) return null;
-  return (
-    <ul>
-      {items.map((w) => (
-        <li key={w} className="warn">
-          {w}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function useRefresh() {
-  const qc = useQueryClient();
-  const { base } = useScope();
-  return () => qc.invalidateQueries({ queryKey: ['winery', base] });
-}
-
 export function WineryPage({ me }: { me: Me }) {
-  const scope = useScope();
+  const scope = useWineryScope();
   const { api } = useSession();
   const canManage = scope.delegatedFor ? scope.canManage : me.current.role !== 'MEMBER';
   const [tab, setTab] = useState<Tab>('wineries');
@@ -84,7 +61,7 @@ export function WineryPage({ me }: { me: Me }) {
   const current = active.find((w) => w.id === selected) ?? active[0] ?? null;
 
   return (
-    <ScopeContext.Provider value={{ ...scope, canManage }}>
+    <WineryScopeContext.Provider value={{ ...scope, canManage }}>
       {scope.delegatedFor && (
         <p>
           <Link to="/deleghe">← Deleghe</Link>
@@ -112,10 +89,10 @@ export function WineryPage({ me }: { me: Me }) {
       {overview.isError && <Problem error={overview.error} />}
       {data && tab === 'wineries' && <WineriesTab data={data} />}
       {data && tab === 'products' && <ProductsTab data={data} />}
-      {data && (tab === 'vessels' || tab === 'opening') && !current && (
+      {data && tab !== 'wineries' && tab !== 'products' && !current && (
         <p className="muted">Aggiungi prima una cantina.</p>
       )}
-      {data && (tab === 'vessels' || tab === 'opening') && current && (
+      {data && tab !== 'wineries' && tab !== 'products' && current && (
         <>
           {active.length > 1 && (
             <label>
@@ -131,9 +108,10 @@ export function WineryPage({ me }: { me: Me }) {
           )}
           {tab === 'vessels' && <VesselsTab winery={current} data={data} />}
           {tab === 'opening' && <OpeningTab winery={current} data={data} />}
+          {tab === 'operations' && <OperationsTab winery={current} data={data} />}
         </>
       )}
-    </ScopeContext.Provider>
+    </WineryScopeContext.Provider>
   );
 }
 
@@ -175,9 +153,9 @@ function wineryForm(w: Winery): WineryForm {
 }
 
 function WineriesTab({ data }: { data: WineryOverview }) {
-  const { base, canManage } = useScope();
+  const { base, canManage } = useWineryScope();
   const { api } = useSession();
-  const refresh = useRefresh();
+  const refresh = useWineryRefresh();
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<WineryForm>(emptyWinery);
   const save = useMutation({
@@ -340,14 +318,16 @@ const emptyVessel: VesselForm = {
 };
 
 function VesselsTab({ winery, data }: { winery: Winery; data: WineryOverview }) {
-  const { base, canManage } = useScope();
+  const { base, canManage } = useWineryScope();
   const { api } = useSession();
-  const refresh = useRefresh();
+  const refresh = useWineryRefresh();
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<VesselForm>(emptyVessel);
   const [retiring, setRetiring] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const kinds = new Map(data.catalog.vesselKinds.map((k) => [k.value, k.label]));
+  const ledger = useLedger(winery.id);
+  const balance = new Map(ledger.data?.balances.vessels.map((b) => [b.vesselId, b]) ?? []);
   const save = useMutation({
     mutationFn: () => {
       const body = {
@@ -400,6 +380,7 @@ function VesselsTab({ winery, data }: { winery: Winery; data: WineryOverview }) 
               <th>Tipo</th>
               <th>Capacità</th>
               <th>Giacenza iniziale</th>
+              <th>Contenuto oggi</th>
               <th />
             </tr>
           </thead>
@@ -418,6 +399,19 @@ function VesselsTab({ winery, data }: { winery: Winery; data: WineryOverview }) 
                 <td>
                   {v.opening ? `${litersText(v.opening.liters)} · ${v.opening.productName}` : '—'}
                   <Warnings items={v.warnings} />
+                </td>
+                <td>
+                  {(() => {
+                    const b = balance.get(v.id);
+                    if (!b) return '—';
+                    if (b.liters === '0.00') return <span className="muted">Vuoto</span>;
+                    return (
+                      <span className={b.liters.startsWith('-') ? 'warn' : undefined}>
+                        {litersText(b.liters)}
+                        {b.productName ? ` · ${b.productName}` : ''}
+                      </span>
+                    );
+                  })()}
                 </td>
                 <td>
                   {canManage && !v.retiredAt && (
@@ -578,9 +572,9 @@ function productForm(p: WineProduct): ProductForm {
 }
 
 function ProductsTab({ data }: { data: WineryOverview }) {
-  const { base, canManage } = useScope();
+  const { base, canManage } = useWineryScope();
   const { api } = useSession();
-  const refresh = useRefresh();
+  const refresh = useWineryRefresh();
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<ProductForm>(emptyProduct);
   const categories = new Map(data.catalog.categories.map((c) => [c.value, c.label]));
@@ -768,9 +762,9 @@ function StockLine({ s, label }: { s: OpeningStock; label: string }) {
 }
 
 function OpeningTab({ winery, data }: { winery: Winery; data: WineryOverview }) {
-  const { base, canManage } = useScope();
+  const { base, canManage } = useWineryScope();
   const { api } = useSession();
-  const refresh = useRefresh();
+  const refresh = useWineryRefresh();
   const [open, setOpen] = useState(false);
   const [vesselId, setVesselId] = useState('');
   const [productId, setProductId] = useState('');
@@ -991,14 +985,17 @@ export function DelegatedWineryPage({ me }: { me: Me }) {
       </>
     );
   }
-  const scope: Scope = {
+  const scope: WineryScope = {
     base: `/grants/${grantId}/winery`,
     canManage: grant.operations.includes('UPDATE'),
     delegatedFor: grant.grantor.name,
+    archive: grant.documents ? `/grants/${grantId}/documents` : null,
+    docLink: (id) =>
+      grant.documents ? `/deleghe/${grantId}/archivio/${id}` : `/deleghe/${grantId}/cantina`,
   };
   return (
-    <ScopeContext.Provider value={scope}>
+    <WineryScopeContext.Provider value={scope}>
       <WineryPage me={me} />
-    </ScopeContext.Provider>
+    </WineryScopeContext.Provider>
   );
 }

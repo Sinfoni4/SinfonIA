@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   authorize,
   PermissionDeniedError,
+  permits,
   type Principal,
 } from '../../../core/authz/authorization.service.js';
 import {
@@ -10,6 +11,11 @@ import {
   DelegationError,
   resolveDelegatedAccess,
 } from '../../../core/delegation/delegation.service.js';
+import {
+  getWineryLedger,
+  recordOperation,
+  voidOperation,
+} from '../../../core/winery/winery-operations.service.js';
 import {
   archiveProduct,
   archiveWinery,
@@ -31,6 +37,7 @@ import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
 
 import type { Permission } from '../../../core/authz/permissions.js';
+import type { DocumentReach } from '../../../core/land/land-tenure.js';
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
@@ -97,6 +104,46 @@ const OpeningBody = z
 
 const ReasonBody = z.object({ reason: z.string().max(500) }).strict();
 
+const KIND = z.enum(['PURCHASE_IN', 'TRANSFER', 'BLEND', 'PRACTICE', 'EXIT', 'LOSS']);
+const uuid = z.string().uuid().nullable().optional();
+
+const OperationBody = z
+  .object({
+    kind: KIND,
+    occurredOn: z.string().max(10),
+    vesselId: uuid,
+    productId: uuid,
+    liters: amount.nullable().optional(),
+    fromVesselId: uuid,
+    toVesselId: uuid,
+    sources: z
+      .array(z.object({ vesselId: z.string().uuid(), liters: amount }).strict())
+      .max(20)
+      .nullable()
+      .optional(),
+    practiceDirection: z.enum(['IN', 'OUT']).nullable().optional(),
+    practiceSubstance: text(200),
+    practiceQuantity: text(100),
+    counterpartyName: text(200),
+    counterpartyVat: text(30),
+    documentType: z.enum(['MVV_E', 'DDT', 'INVOICE', 'DIRECT_SALE', 'OTHER']).nullable().optional(),
+    documentNumber: text(60),
+    documentId: uuid,
+    reason: text(500),
+    notes: text(2000),
+    acceptWarnings: z.boolean().optional(),
+  })
+  .strict();
+
+const LedgerQuery = z
+  .object({
+    from: z.string().max(10).optional(),
+    to: z.string().max(10).optional(),
+    vesselId: z.string().uuid().optional(),
+    kind: KIND.optional(),
+  })
+  .strict();
+
 function sendError(reply: FastifyReply, err: unknown) {
   const mapped = mapErrorToHttp(err);
   return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
@@ -108,6 +155,12 @@ function scopeOf(principal: Principal, permission: Permission): string | null {
   } catch {
     return null;
   }
+}
+
+/** The documents of the archive the person may attach to an operation. */
+function documentsOf(principal: Principal): DocumentReach {
+  if (scopeOf(principal, 'document.read') !== 'tenant') return 'none';
+  return permits(principal, 'document.confidential') ? 'all' : 'organization';
 }
 
 export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps, done) => {
@@ -122,6 +175,7 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
       orgId: grant.principal.tenantId,
       userId: grant.principal.userId,
       canManage: scopeOf(grant.principal, 'winery.manage') === 'tenant',
+      documents: documentsOf(grant.principal),
     };
   };
   /** A CAA or a consultant with a delegation that covers «Cantina» (UPDATE to change). */
@@ -152,6 +206,7 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
       userId: grant.principal.userId,
       actorOrgId: grant.principal.tenantId,
       canManage: access.operations.includes('UPDATE'),
+      documents: access.documents ? 'organization' : 'none',
     };
   };
   const delegate = { config: { permission: 'grant.use' as Permission } };
@@ -293,6 +348,38 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
         const actor = await writer(r, req);
         const { reason } = ReasonBody.parse(req.body);
         return reply.send(ok(await voidOpeningStock(db, actor, idOf(req), reason)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    // --- operations and balances (Fase 7D-2a) ----------------------------------------------------
+
+    app.get(`${r.prefix}/wineries/:id/ledger`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'read');
+        const query = LedgerQuery.parse(req.query);
+        return reply.send(ok(await getWineryLedger(db, actor, idOf(req), query)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/wineries/:id/operations`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const body = OperationBody.parse(req.body);
+        return reply.status(201).send(ok(await recordOperation(db, actor, idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/operations/:id/void`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(r, req);
+        const { reason } = ReasonBody.parse(req.body);
+        return reply.send(ok(await voidOperation(db, actor, idOf(req), reason)));
       } catch (err: unknown) {
         return sendError(reply, err);
       }
