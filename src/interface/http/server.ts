@@ -263,7 +263,10 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       ...(storage ? { storage } : {}),
     });
     // Fase 7D-1 (AGR-04): the cellar and its registers.
-    void app.register(wineryRoutes, { prisma: deps.prisma });
+    void app.register(wineryRoutes, {
+      prisma: deps.prisma,
+      maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
+    });
     void app.register(productRoutes, { prisma: deps.prisma });
     void app.register(equipmentRoutes, { prisma: deps.prisma });
     void app.register(sectorRoutes, {

@@ -26,6 +26,7 @@ import {
   WineryScopeContext,
   type WineryScope,
 } from './winery-scope';
+import { ExportsTab } from './WineryExports';
 import { OperationsTab, useLedger } from './WineryOperations';
 
 import type { Me } from '../api/client';
@@ -37,13 +38,14 @@ import type { ReceivedGrant } from '../api/delegations';
  * or a consultant (UPDATE to write).
  */
 
-type Tab = 'wineries' | 'vessels' | 'products' | 'opening' | 'operations';
+type Tab = 'wineries' | 'vessels' | 'products' | 'opening' | 'operations' | 'exports';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'wineries', label: 'Cantine' },
   { id: 'vessels', label: 'Vasi vinari' },
   { id: 'products', label: 'Prodotti' },
   { id: 'opening', label: 'Giacenza iniziale' },
   { id: 'operations', label: 'Operazioni' },
+  { id: 'exports', label: 'Export' },
 ];
 
 export function WineryPage({ me }: { me: Me }) {
@@ -109,6 +111,7 @@ export function WineryPage({ me }: { me: Me }) {
           {tab === 'vessels' && <VesselsTab winery={current} data={data} />}
           {tab === 'opening' && <OpeningTab winery={current} data={data} />}
           {tab === 'operations' && <OperationsTab winery={current} data={data} />}
+          {tab === 'exports' && <ExportsTab winery={current} />}
         </>
       )}
     </WineryScopeContext.Provider>
@@ -1005,6 +1008,7 @@ export function DelegatedWineryPage({ me }: { me: Me }) {
   const scope: WineryScope = {
     base: `/grants/${grantId}/winery`,
     canManage: grant.operations.includes('UPDATE'),
+    canExport: grant.operations.includes('EXPORT'),
     delegatedFor: grant.grantor.name,
     archive: grant.documents ? `/grants/${grantId}/documents` : null,
     docLink: (id) =>
