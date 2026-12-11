@@ -213,3 +213,84 @@ export type WineryLedger = {
   operations: WineOperation[];
   truncated: boolean;
 };
+
+// --- Fase 7D-3a: what leaves the register -------------------------------------------------------
+
+export type WineStock = {
+  winery: { id: string; name: string; registerStartOn: string | null };
+  on: string;
+  beforeStart: boolean;
+  vessels: Array<{
+    vesselId: string;
+    code: string;
+    capacityLiters: string;
+    retired: boolean;
+    productName: string | null;
+    liters: string;
+  }>;
+  packaged: Array<{ productName: string; liters: string }>;
+  grapes: Array<{ productName: string; kg: string }>;
+};
+
+export type WineHarvest = {
+  winery: { id: string; name: string };
+  campaign: number;
+  from: string;
+  to: string;
+  grapes: Array<{
+    origin: string;
+    kind: 'plot' | 'vineyard' | 'grower';
+    productName: string;
+    kg: string;
+    operations: number;
+  }>;
+  grapesKg: string;
+  vinifications: Array<{
+    productName: string;
+    kg: string;
+    liters: string;
+    yieldPerQuintal: string;
+    threshold: string | null;
+    operations: number;
+    overThreshold: number;
+  }>;
+  totals: { kg: string; liters: string; yieldPerQuintal: string | null };
+};
+
+export type WineExport = {
+  id: string;
+  kind: 'register' | 'stock' | 'harvest';
+  fileName: string;
+  format: string;
+  sha256: string;
+  createdAt: string;
+  by: string | null;
+};
+
+export const WINE_EXPORT_KIND_LABELS: Record<WineExport['kind'], string> = {
+  register: 'Registro di cantina',
+  stock: 'Giacenza a una data',
+  harvest: 'Riepilogo della vendemmia',
+};
+
+export const HARVEST_ORIGIN_LABELS: Record<WineHarvest['grapes'][number]['kind'], string> = {
+  plot: 'Appezzamento',
+  vineyard: 'Vigneto',
+  grower: 'Conferitore',
+};
+
+export type WineFileCheck = {
+  sha256: string;
+  match: { fileName: string; createdAt: string } | null;
+};
+
+/** The campaign that holds a day: from 1 August of its year to 31 July of the next. */
+export function campaignOf(day: string): number {
+  const year = Number(day.slice(0, 4));
+  return Number(day.slice(5, 7)) >= 8 ? year : year - 1;
+}
+
+/** «1,5»: a number from the API with the decimal comma, without trailing zeros. */
+export function decimalText(value: string): string {
+  return Number(value).toLocaleString('it-IT', { maximumFractionDigits: 2 });
+}

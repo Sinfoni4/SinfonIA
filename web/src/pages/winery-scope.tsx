@@ -11,6 +11,8 @@ import { describeWineryError } from '../api/winery';
 export type WineryScope = {
   base: string;
   canManage: boolean;
+  /** Fase 7D-3a: the files can be downloaded (a delegation needs «Esportare»). */
+  canExport: boolean;
   delegatedFor: string | null;
   /** The API path of the archive to choose documents from, or null when it is not reachable. */
   archive: string | null;
@@ -21,6 +23,7 @@ export type WineryScope = {
 export const OWN_WINERY_SCOPE: WineryScope = {
   base: '/winery',
   canManage: true,
+  canExport: true,
   delegatedFor: null,
   archive: '/documents',
   docLink: (id) => `/archivio/${id}`,

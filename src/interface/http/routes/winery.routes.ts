@@ -12,6 +12,15 @@ import {
   resolveDelegatedAccess,
 } from '../../../core/delegation/delegation.service.js';
 import {
+  exportHarvest,
+  exportRegister,
+  exportStock,
+  harvestSummary,
+  listWineExports,
+  stockAt,
+  verifyWineFile,
+} from '../../../core/winery/winery-export.service.js';
+import {
   getWineryLedger,
   recordOperation,
   voidOperation,
@@ -36,6 +45,8 @@ import { requirePermission } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
 
+import { attachmentBodyLimit, readAttachmentUpload } from './attachment-upload.js';
+
 import type { Permission } from '../../../core/authz/permissions.js';
 import type { DocumentReach } from '../../../core/land/land-tenure.js';
 import type { PrismaClient } from '@prisma/client';
@@ -48,9 +59,11 @@ import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastif
  * read, UPDATE to write.
  */
 
-export type WineryRoutesDeps = { prisma: PrismaClient };
+export type WineryRoutesDeps = { prisma: PrismaClient; maxAttachmentBytes?: number };
 
-type Mode = 'read' | 'write';
+const DEFAULT_MAX_BYTES = 20 * 1024 * 1024;
+
+type Mode = 'read' | 'write' | 'export';
 const GrantParams = z.object({ grantId: z.string().uuid() });
 const IdParams = z.object({ id: z.string().uuid() });
 const text = (max: number) => z.string().max(max).nullable().optional();
@@ -170,6 +183,35 @@ const LedgerQuery = z
   })
   .strict();
 
+const format = z.enum(['csv', 'pdf']).default('pdf');
+const RegisterExportQuery = z
+  .object({ from: z.string().max(10).optional(), to: z.string().max(10).optional(), format })
+  .strict();
+const StockQuery = z.object({ on: z.string().max(10).optional() }).strict();
+const StockExportQuery = z.object({ on: z.string().max(10).optional(), format }).strict();
+const HarvestQuery = z
+  .object({ campaign: z.coerce.number().int().min(2000).max(2100).optional() })
+  .strict();
+const HarvestExportQuery = z
+  .object({ campaign: z.coerce.number().int().min(2000).max(2100).optional(), format })
+  .strict();
+
+function sendFile(
+  reply: FastifyReply,
+  file: { fileName: string; mimeType: string; content: Buffer; sha256: string },
+) {
+  return reply
+    .header('cache-control', 'no-store')
+    .header('x-content-type-options', 'nosniff')
+    .header('x-sha256', file.sha256)
+    .header(
+      'content-disposition',
+      `attachment; filename="${file.fileName.replace(/[^\w.-]+/g, '_')}"`,
+    )
+    .type(file.mimeType)
+    .send(file.content);
+}
+
 function sendError(reply: FastifyReply, err: unknown) {
   const mapped = mapErrorToHttp(err);
   return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
@@ -191,6 +233,7 @@ function documentsOf(principal: Principal): DocumentReach {
 
 export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps, done) => {
   const db = deps.prisma;
+  const uploadLimit = attachmentBodyLimit(deps.maxAttachmentBytes ?? DEFAULT_MAX_BYTES);
   const read = { config: { permission: 'winery.read' as Permission } };
   const manage = { config: { permission: 'winery.manage' as Permission } };
   const own = (req: FastifyRequest, mode: Mode): WineryActor => {
@@ -213,7 +256,7 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
       grantId,
       userId: grant.principal.userId,
       currentOrgId: grant.principal.tenantId,
-      operation: mode === 'write' ? 'UPDATE' : 'READ',
+      operation: mode === 'write' ? 'UPDATE' : mode === 'export' ? 'EXPORT' : 'READ',
     });
     if (!access.winery) {
       throw new DelegationError(
@@ -226,7 +269,7 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
       db,
       access,
       grant.principal.userId,
-      mode === 'write' ? 'winery.update' : 'winery',
+      mode === 'write' ? 'winery.update' : mode === 'export' ? 'winery.export' : 'winery',
     );
     return {
       orgId: access.grantorOrgId,
@@ -412,6 +455,80 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
         return sendError(reply, err);
       }
     });
+
+    // --- Fase 7D-3a: what leaves the register (a delegation needs EXPORT for the files) ----------
+
+    app.get(`${r.prefix}/wineries/:id/stock`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'read');
+        const { on } = StockQuery.parse(req.query);
+        return reply.send(ok(await stockAt(db, actor, idOf(req), on)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/wineries/:id/harvest`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'read');
+        const { campaign } = HarvestQuery.parse(req.query);
+        return reply.send(ok(await harvestSummary(db, actor, idOf(req), campaign)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/wineries/:id/register/export`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'export');
+        const q = RegisterExportQuery.parse(req.query);
+        return sendFile(reply, await exportRegister(db, actor, idOf(req), q));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/wineries/:id/stock/export`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'export');
+        const q = StockExportQuery.parse(req.query);
+        return sendFile(reply, await exportStock(db, actor, idOf(req), q));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/wineries/:id/harvest/export`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'export');
+        const q = HarvestExportQuery.parse(req.query);
+        return sendFile(reply, await exportHarvest(db, actor, idOf(req), q));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/exports`, r.read, async (req, reply) => {
+      try {
+        return reply.send(ok(await listWineExports(db, await r.actor(req, 'read'))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(
+      `${r.prefix}/exports/verify`,
+      { ...r.read, bodyLimit: uploadLimit },
+      async (req, reply) => {
+        try {
+          const actor = await r.actor(req, 'export');
+          const upload = await readAttachmentUpload(req);
+          return reply.send(ok(await verifyWineFile(db, actor, upload.content)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
   }
 
   done();
