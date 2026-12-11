@@ -1,15 +1,18 @@
 import { withTransaction } from '../../data/transactions/transaction.js';
+import { sectorFeatureApplies } from '../../modules/sector-features.js';
 import {
   formatItalianDate,
   parseIsoDate,
   todayInRome,
   toIsoDate,
 } from '../compliance/compliance.dates.js';
+import { createLotIn } from '../food-safety/food-lots.service.js';
 import { documentWhere } from '../land/land-tenure.js';
 
 import { loadLedger, MOVING_KINDS, replayLedger, type CellarLedger } from './winery-balances.js';
 import {
   applyOperation,
+  centsText,
   centsToLiters,
   contentOf,
   toCents,
@@ -46,7 +49,12 @@ import type {
  * force (src/core/winery/winery-ledger.ts): the checks warn and a person accepts the warnings
  * before saving; only a product mixed into a vessel that holds another one is refused.
  *
- * Grapes, crushing and bottling come in 7D-2b. SinfonIA sends nothing to the SIAN.
+ * Fase 7D-2b: grapes in (kg, from a plot of the company or a grower) in a balance of their own,
+ * the crushing or vinification (kg out, liters in, with the yield and the threshold the person
+ * wrote), and the bottling (liters out of a vessel into the packaged stock, with containers, size
+ * and lot code; the HACCP lot only when the person asks for it).
+ *
+ * SinfonIA sends nothing to the SIAN.
  */
 
 const MAX_SOURCES = 20;
@@ -59,7 +67,14 @@ export const OPERATION_KINDS: readonly WineOperationKind[] = [
   'PRACTICE',
   'EXIT',
   'LOSS',
+  'GRAPES_IN',
+  'VINIFICATION',
+  'BOTTLING',
 ];
+
+const MAX_TARGETS = 10;
+/** Containers × liters each may differ from the liters bottled by this much before a warning. */
+const BOTTLING_TOLERANCE = 0.005;
 
 export type OperationInput = {
   kind: WineOperationKind;
@@ -86,9 +101,58 @@ export type OperationInput = {
   documentId?: string | null;
   reason?: string | null;
   notes?: string | null;
+  /** Fase 7D-2b: grapes in and vinification: the kilograms of grapes. */
+  kg?: string | number | null;
+  /** Grapes in: the grapes product; vinification: the grapes crushed. */
+  grapesProductId?: string | null;
+  /** Grapes in from the company: a plot (Terreni) or the vineyard as written. */
+  fieldPlotId?: string | null;
+  vineyard?: string | null;
+  grapeVariety?: string | null;
+  sugarContent?: string | null;
+  /** Vinification: the vessels the must or wine goes into. */
+  targets?: { vesselId: string; liters: string | number }[] | null;
+  /** Bottling. */
+  containers?: number | null;
+  containerLiters?: string | number | null;
+  lotCode?: string | null;
+  /** Bottling: create the HACCP lot too, in this establishment. */
+  haccpEstablishmentId?: string | null;
   /** The person read the warnings and saves anyway. */
   acceptWarnings?: boolean;
 };
+
+/** Kilograms with at most two decimals, more than zero (a comma is a decimal point). */
+function kgOf(value: string | number | null | undefined, label: string): number {
+  const text = String(value ?? '')
+    .trim()
+    .replace(',', '.');
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(text) || Number(text) <= 0) {
+    throw new WineryError(`${label}: numero di chili non valido`);
+  }
+  return toCents(text);
+}
+
+/** Liters of one container (0,75; 1,5; 5): up to three decimals, from 0,05 to 1.000. */
+function containerLitersOf(value: string | number | null | undefined): number {
+  const text = String(value ?? '')
+    .trim()
+    .replace(',', '.');
+  const n = Number(text);
+  if (!/^\d{1,4}(\.\d{1,3})?$/.test(text) || n < 0.05 || n > 1000) {
+    throw new WineryError('Formato del contenitore: litri non validi (per esempio 0,75)');
+  }
+  return n;
+}
+
+const LOT_CODE = /^[\p{L}\p{N}][\p{L}\p{N} ./_-]*$/u;
+
+/** «78,5 L/q»: liters per quintal (100 kg) of grapes. */
+function yieldOf(literCents: number, kgCents: number): number {
+  return kgCents > 0 ? Math.round((literCents / kgCents) * 100 * 100) / 100 : 0;
+}
+
+const yieldText = (v: number) => `${String(v).replace('.', ',')} L/q`;
 
 type Line = Omit<LedgerMovement, 'cents'> & { cents: number };
 
@@ -124,7 +188,17 @@ async function usableProduct(tx: PrismaTx, actor: WineryActor, id: string | null
   const product = await productOf(tx, actor, id);
   if (product.archivedAt) throw new WineryError(`Il prodotto ${product.name} è archiviato`, 409);
   if (product.category === 'GRAPES') {
-    throw new WineryError('Le uve entrano con la vendemmia (in arrivo), non con queste operazioni');
+    throw new WineryError('Le uve entrano con l’entrata delle uve, in chili');
+  }
+  return product;
+}
+
+async function grapesOf(tx: PrismaTx, actor: WineryActor, id: string | null | undefined) {
+  if (!id) throw new WineryError('Uve: scegli il prodotto');
+  const product = await productOf(tx, actor, id);
+  if (product.archivedAt) throw new WineryError(`Il prodotto ${product.name} è archiviato`, 409);
+  if (product.category !== 'GRAPES') {
+    throw new WineryError(`${product.name} non è un prodotto di categoria «Uve»`);
   }
   return product;
 }
@@ -213,7 +287,17 @@ export async function recordOperation(
       practiceSubstance?: string | null;
       practiceQuantity?: string | null;
       reason?: string | null;
+      fieldPlotId?: string | null;
+      vineyard?: string | null;
+      grapeVariety?: string | null;
+      sugarContent?: string | null;
+      containers?: number | null;
+      containerLiters?: string | null;
+      lotCode?: string | null;
     } = {};
+    const extra: string[] = [];
+    /** Bottling: the HACCP lot to create once the warnings are accepted. */
+    let haccpLot: { establishmentId: string; product: string; liters: string } | null = null;
 
     const single = async (direction: WineMovementDirection) => {
       const cents = toCents(litersOf(input.liters, 'Quantità'));
@@ -348,6 +432,115 @@ export async function recordOperation(
         data.reason = requiredText(input.reason, 'Motivo del calo', 500);
         break;
       }
+      case 'GRAPES_IN': {
+        const grapes = await grapesOf(tx, actor, input.grapesProductId ?? input.productId);
+        const cents = kgOf(input.kg, 'Uve');
+        data.grapeVariety = textOf(input.grapeVariety, 'Vitigno', 120);
+        data.sugarContent = textOf(input.sugarContent, 'Grado zuccherino', 60);
+        const grower = textOf(input.counterpartyName, 'Conferitore', 200);
+        if (grower) {
+          data.counterpartyName = grower;
+          data.counterpartyVat = vatOf(input.counterpartyVat);
+          if (input.documentType === 'DIRECT_SALE') {
+            throw new WineryError('Un’entrata non è una vendita diretta: scegli il documento');
+          }
+          data.documentType = input.documentType ?? null;
+          data.documentNumber = textOf(input.documentNumber, 'Numero del documento', 60);
+          data.documentId = await documentOf(tx, actor, input.documentId);
+        } else if (input.fieldPlotId) {
+          const plot = await tx.fieldPlot.findFirst({
+            where: { id: input.fieldPlotId, orgId: actor.orgId },
+            select: { id: true, archivedAt: true },
+          });
+          if (!plot) throw new WineryError('Appezzamento non trovato', 404, 'WINERY_NOT_FOUND');
+          if (plot.archivedAt) throw new WineryError('L’appezzamento è archiviato', 409);
+          data.fieldPlotId = plot.id;
+        } else {
+          data.vineyard = requiredText(
+            input.vineyard,
+            'Vigneto (o l’appezzamento, o il conferitore)',
+            200,
+          );
+        }
+        lines.push({ direction: 'IN', vesselId: null, productId: grapes.id, cents, unit: 'KG' });
+        break;
+      }
+      case 'VINIFICATION': {
+        const grapes = await grapesOf(tx, actor, input.grapesProductId);
+        const kg = kgOf(input.kg, 'Uve lavorate');
+        const product = await usableProduct(tx, actor, input.productId);
+        const targets = input.targets ?? [];
+        if (targets.length < 1 || targets.length > MAX_TARGETS) {
+          throw new WineryError(`Vinificazione: da 1 a ${MAX_TARGETS} vasi`);
+        }
+        if (new Set(targets.map((t) => t.vesselId)).size !== targets.length) {
+          throw new WineryError('Vinificazione: ogni vaso una volta sola');
+        }
+        lines.push({
+          direction: 'OUT',
+          vesselId: null,
+          productId: grapes.id,
+          cents: kg,
+          unit: 'KG',
+        });
+        let total = 0;
+        for (const t of targets) {
+          const to = await cellarVessel(tx, actor, wineryId, t.vesselId);
+          const cents = toCents(litersOf(t.liters, `Litri nel vaso ${to.code}`));
+          total += cents;
+          lines.push({ direction: 'IN', vesselId: to.id, productId: product.id, cents });
+        }
+        const resa = yieldOf(total, kg);
+        if (product.yieldThreshold && resa > Number(product.yieldThreshold.toString())) {
+          extra.push(
+            `Resa ${yieldText(resa)} oltre la soglia scritta di ${yieldText(Number(product.yieldThreshold.toString()))} per ${product.name}.`,
+          );
+        }
+        break;
+      }
+      case 'BOTTLING': {
+        if (!input.vesselId) throw new WineryError('Scegli il vaso da cui imbottigli');
+        const vessel = await cellarVessel(tx, actor, wineryId, input.vesselId);
+        const product = await usableProduct(tx, actor, input.productId);
+        const liters = litersOf(input.liters, 'Litri imbottigliati');
+        const cents = toCents(liters);
+        const containers = Number(input.containers);
+        if (!Number.isInteger(containers) || containers < 1 || containers > 10_000_000) {
+          throw new WineryError('Numero di contenitori non valido');
+        }
+        const size = containerLitersOf(input.containerLiters);
+        const lotCode = requiredText(input.lotCode, 'Codice del lotto', 60);
+        if (!LOT_CODE.test(lotCode)) {
+          throw new WineryError('Codice del lotto: lettere, cifre, spazi e . / _ - soltanto');
+        }
+        data.containers = containers;
+        data.containerLiters = String(size);
+        data.lotCode = lotCode;
+        const filled = Math.round(containers * size * 100);
+        if (Math.abs(filled - cents) > cents * BOTTLING_TOLERANCE) {
+          extra.push(
+            `${containers} contenitori da ${String(size).replace('.', ',')} L fanno ${centsText(filled)}, non ${centsText(cents)}.`,
+          );
+        }
+        lines.push({
+          direction: 'OUT',
+          vesselId: vessel.id,
+          productId: await productIn(vessel.id, product.id),
+          cents,
+        });
+        lines.push({ direction: 'IN', vesselId: null, productId: product.id, cents });
+        if (input.haccpEstablishmentId) {
+          if (!actor.haccp) {
+            throw new WineryError(
+              'Il lotto HACCP lo crea chi gestisce l’HACCP dell’azienda',
+              403,
+              'WINERY_HACCP_DENIED',
+            );
+          }
+          haccpLot = { establishmentId: input.haccpEstablishmentId, product: product.name, liters };
+        }
+        break;
+      }
     }
 
     const year = Number(occurredOn.slice(0, 4));
@@ -367,6 +560,7 @@ export async function recordOperation(
     const own = applyOperation(new Map(state), draft, ledger.vessels, ledger.productName);
     if (own.mixing.length > 0) throw new WineryError(own.mixing.join(' '), 409);
     const warnings = [
+      ...extra,
       ...own.warnings,
       ...laterEffects(ledger, ledger.operations, [...ledger.operations, draft], draft.id),
     ];
@@ -378,9 +572,31 @@ export async function recordOperation(
       );
     }
 
+    const foodLot = haccpLot
+      ? await createLotIn(
+          tx,
+          {
+            orgId: actor.orgId,
+            userId: actor.userId,
+            documents: actor.documents ?? 'none',
+            actorOrgId: actor.actorOrgId,
+            canManage: true,
+          },
+          {
+            establishmentId: haccpLot.establishmentId,
+            code: data.lotCode ?? '',
+            product: haccpLot.product,
+            producedOn: occurredOn,
+            quantity: haccpLot.liters,
+            unit: 'L',
+          },
+          now,
+        )
+      : null;
     const created = await tx.wineOperation.create({
       data: {
         orgId: actor.orgId,
+        foodLotId: foodLot?.id ?? null,
         wineryId,
         year,
         number,
@@ -399,6 +615,7 @@ export async function recordOperation(
             productId: l.productId,
             direction: l.direction,
             liters: centsToLiters(l.cents),
+            unit: l.unit ?? 'L',
             position,
           })),
         },
@@ -412,6 +629,7 @@ export async function recordOperation(
       number: `${number}/${year}`,
       occurredOn,
       warnings: warnings.length,
+      ...(foodLot ? { foodLotId: foodLot.id } : {}),
     });
     return { id: created.id, number, year, warnings };
   });
@@ -439,6 +657,15 @@ export async function voidOperation(
       ledger.operations.filter((o) => o.id !== id),
       id,
     );
+    if (fresh.foodLotId) {
+      const lot = await tx.foodLot.findUnique({
+        where: { id: fresh.foodLotId },
+        select: { code: true },
+      });
+      warnings.push(
+        `Il lotto HACCP «${lot?.code ?? fresh.lotCode ?? ''}» resta: gestiscilo nella pagina HACCP.`,
+      );
+    }
     await tx.wineOperation.update({
       where: { id },
       data: { voidedAt: now, voidReason: why, voidedBy: actor.userId },
@@ -461,7 +688,9 @@ export type MovementView = {
   vesselCode: string | null;
   productId: string;
   productName: string;
+  /** Liters, or kilograms for grapes. */
   liters: string;
+  unit: 'L' | 'KG';
 };
 
 export type OperationView = {
@@ -480,6 +709,19 @@ export type OperationView = {
   practiceQuantity: string | null;
   reason: string | null;
   notes: string | null;
+  /** Fase 7D-2b: grapes in. */
+  fieldPlotId: string | null;
+  fieldPlotName: string | null;
+  vineyard: string | null;
+  grapeVariety: string | null;
+  sugarContent: string | null;
+  /** Vinification: liters per quintal of grapes. */
+  yieldPerQuintal: string | null;
+  /** Bottling. */
+  containers: number | null;
+  containerLiters: string | null;
+  lotCode: string | null;
+  foodLotId: string | null;
   /** The warnings accepted when it was saved. */
   acceptedWarnings: string[];
   /** The warnings as things stand now (after later operations and voids). */
@@ -504,6 +746,14 @@ export type BalanceView = {
     liters: string;
   }[];
   packaged: { productId: string; productName: string; liters: string }[];
+  /** Fase 7D-2b: grapes received and not crushed yet, in kilograms. */
+  grapes: { productId: string; productName: string; kg: string }[];
+};
+
+/** Fase 7D-2b: what the forms offer: plots of «Terreni», HACCP establishments. */
+export type LedgerOptions = {
+  plots: { id: string; name: string }[] | null;
+  establishments: { id: string; name: string }[] | null;
 };
 
 export type LedgerFilters = {
@@ -516,6 +766,7 @@ export type LedgerFilters = {
 export type WineryLedgerView = {
   winery: { id: string; name: string; registerStartOn: string | null };
   balances: BalanceView;
+  options: LedgerOptions;
   operations: OperationView[];
   /** More operations match than those shown. */
   truncated: boolean;
@@ -562,17 +813,30 @@ export async function getWineryLedger(
     }),
   ]);
   const codes = new Map(vessels.map((v) => [v.id, v.code]));
-  const packaged = [...state.entries()]
-    .filter(([key, c]) => key.startsWith('pk:') && c.cents !== 0)
-    .map(([key, c]) => {
-      const productId = key.slice(3);
-      return {
-        productId,
-        productName: ledger.productName(productId),
-        liters: centsToLiters(c.cents),
-      };
-    })
-    .sort((a, b) => a.productName.localeCompare(b.productName, 'it'));
+  const stocks = (prefix: 'pk:' | 'gr:') =>
+    [...state.entries()]
+      .filter(([key, c]) => key.startsWith(prefix) && c.cents !== 0)
+      .map(([key, c]) => {
+        const productId = key.slice(3);
+        return { productId, productName: ledger.productName(productId), amount: c.cents };
+      })
+      .sort((a, b) => a.productName.localeCompare(b.productName, 'it'));
+  const packaged = stocks('pk:').map(({ amount, ...p }) => ({
+    ...p,
+    liters: centsToLiters(amount),
+  }));
+  const grapes = stocks('gr:').map(({ amount, ...p }) => ({ ...p, kg: centsToLiters(amount) }));
+  const options = await optionsOf(db, actor);
+  const plotIds = [...new Set(operations.map((o) => o.fieldPlotId).filter(Boolean))] as string[];
+  const plotNames = new Map(
+    (plotIds.length > 0
+      ? await db.fieldPlot.findMany({
+          where: { orgId: actor.orgId, id: { in: plotIds } },
+          select: { id: true, name: true },
+        })
+      : []
+    ).map((p) => [p.id, p.name]),
+  );
 
   return {
     winery: {
@@ -594,7 +858,9 @@ export async function getWineryLedger(
         };
       }),
       packaged,
+      grapes,
     },
+    options,
     operations: operations.slice(0, MAX_LIST).map((o) => {
       const found = findings.get(o.id);
       const recordedOn = todayInRome(o.createdAt);
@@ -614,6 +880,16 @@ export async function getWineryLedger(
         practiceQuantity: o.practiceQuantity,
         reason: o.reason,
         notes: o.notes,
+        fieldPlotId: o.fieldPlotId,
+        fieldPlotName: o.fieldPlotId ? (plotNames.get(o.fieldPlotId) ?? null) : null,
+        vineyard: o.vineyard,
+        grapeVariety: o.grapeVariety,
+        sugarContent: o.sugarContent,
+        yieldPerQuintal: o.kind === 'VINIFICATION' ? yieldView(o.movements) : null,
+        containers: o.containers,
+        containerLiters: o.containerLiters ? o.containerLiters.toString() : null,
+        lotCode: o.lotCode,
+        foodLotId: o.foodLotId,
         acceptedWarnings: o.warnings,
         warnings: o.voidedAt ? [] : [...(found?.warnings ?? []), ...(found?.mixing ?? [])],
         movements: o.movements.map((m) => ({
@@ -623,6 +899,7 @@ export async function getWineryLedger(
           productId: m.productId,
           productName: ledger.productName(m.productId),
           liters: m.liters.toFixed(2),
+          unit: m.unit,
         })),
         viaDelegation: o.actorOrgId !== null,
         createdAt: o.createdAt,
@@ -633,4 +910,48 @@ export async function getWineryLedger(
     }),
     truncated: operations.length > MAX_LIST,
   };
+}
+
+function yieldView(
+  movements: {
+    direction: WineMovementDirection;
+    unit: 'L' | 'KG';
+    liters: { toString(): string };
+  }[],
+): string {
+  const sum = (pick: (m: (typeof movements)[number]) => boolean) =>
+    movements.filter(pick).reduce((t, m) => t + toCents(m.liters), 0);
+  return yieldOf(
+    sum((m) => m.direction === 'IN' && m.unit === 'L'),
+    sum((m) => m.direction === 'OUT' && m.unit === 'KG'),
+  ).toFixed(2);
+}
+
+/** The plots of «Terreni» when it is on; the HACCP establishments when the person may use them. */
+async function optionsOf(db: PrismaClient, actor: WineryActor): Promise<LedgerOptions> {
+  const org = await db.tenant.findUnique({
+    where: { id: actor.orgId },
+    select: { module: true, enabledFeatures: true },
+  });
+  const on = (feature: string) =>
+    !!org &&
+    org.enabledFeatures.includes(feature) &&
+    sectorFeatureApplies(feature, org.module ?? '');
+  const [plots, establishments] = await Promise.all([
+    on('land')
+      ? db.fieldPlot.findMany({
+          where: { orgId: actor.orgId, archivedAt: null },
+          select: { id: true, name: true },
+          orderBy: { name: 'asc' },
+        })
+      : null,
+    on('food_safety') && actor.haccp && actor.canManage
+      ? db.foodEstablishment.findMany({
+          where: { orgId: actor.orgId, archivedAt: null },
+          select: { id: true, name: true },
+          orderBy: { name: 'asc' },
+        })
+      : null,
+  ]);
+  return { plots, establishments };
 }

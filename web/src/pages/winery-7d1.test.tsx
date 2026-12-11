@@ -180,6 +180,7 @@ const overview = (canManage = true): WineryOverview => ({
       color: 'WHITE',
       organic: false,
       notes: null,
+      yieldThreshold: null,
       archivedAt: null,
     },
     {
@@ -192,6 +193,7 @@ const overview = (canManage = true): WineryOverview => ({
       color: null,
       organic: false,
       notes: null,
+      yieldThreshold: null,
       archivedAt: null,
     },
   ],

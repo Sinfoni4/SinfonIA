@@ -50,7 +50,7 @@ export async function loadLedger(
         number: true,
         kind: true,
         movements: {
-          select: { direction: true, vesselId: true, productId: true, liters: true },
+          select: { direction: true, vesselId: true, productId: true, liters: true, unit: true },
           orderBy: { position: 'asc' },
         },
       },
@@ -79,6 +79,7 @@ export async function loadLedger(
         vesselId: m.vesselId,
         productId: m.productId,
         cents: toCents(m.liters),
+        unit: m.unit,
       })),
     })),
   };

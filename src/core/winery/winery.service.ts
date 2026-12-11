@@ -54,6 +54,11 @@ export type WineryActor = {
   canManage?: boolean;
   /** Which documents of the archive can be attached to an operation (Fase 7D-2a). */
   documents?: DocumentReach;
+  /**
+   * Fase 7D-2b: manages HACCP on the company too (`food_safety.manage`, or a delegation with
+   * UPDATE that covers HACCP): may create the HACCP lot of a bottling.
+   */
+  haccp?: boolean;
 };
 
 const MAX_WINERIES = 20;
@@ -215,6 +220,8 @@ export type ProductView = {
   color: WineColor | null;
   organic: boolean;
   notes: string | null;
+  /** Fase 7D-2b: liters per quintal of grapes the person wrote; a vinification above it warns. */
+  yieldThreshold: string | null;
   archivedAt: Date | null;
 };
 
@@ -333,6 +340,7 @@ export async function getWineryOverview(
       color: p.color,
       organic: p.organic,
       notes: p.notes,
+      yieldThreshold: p.yieldThreshold ? p.yieldThreshold.toFixed(2) : null,
       archivedAt: p.archivedAt,
     })),
   };
@@ -540,6 +548,8 @@ export type ProductInput = {
   color?: WineColor | null;
   organic?: boolean;
   notes?: string | null;
+  /** Liters per quintal (not for grapes). */
+  yieldThreshold?: string | number | null;
 };
 
 function productData(input: ProductInput, now: Date) {
@@ -570,7 +580,23 @@ function productData(input: ProductInput, now: Date) {
     color: input.color ?? null,
     organic: input.organic ?? false,
     notes: textOf(input.notes, 'Note', 2000),
+    yieldThreshold:
+      input.category === 'GRAPES' ||
+      input.yieldThreshold === null ||
+      input.yieldThreshold === undefined ||
+      String(input.yieldThreshold).trim() === ''
+        ? null
+        : thresholdOf(input.yieldThreshold),
   };
+}
+
+/** A yield threshold in liters per quintal: more than zero, at most 100 (100 kg give ≤ 100 L). */
+function thresholdOf(value: string | number): string {
+  const text = String(value).trim().replace(',', '.');
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(text) || Number(text) <= 0 || Number(text) > 100) {
+    throw new WineryError('Soglia di resa: litri per quintale non validi (da 0,01 a 100)');
+  }
+  return text;
 }
 
 export async function createProduct(

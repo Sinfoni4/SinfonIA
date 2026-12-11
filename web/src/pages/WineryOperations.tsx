@@ -6,6 +6,7 @@ import { ApiError } from '../api/client';
 import { italianDate } from '../api/land';
 import {
   DOCUMENT_TYPE_LABELS,
+  kgText,
   litersText,
   OPERATION_KIND_LABELS,
   type WineDirection,
@@ -26,10 +27,17 @@ import type { ArchiveDocument } from '../api/documents';
  * Fase 7D-2a (AGR-04): the operations of the cellar register in liters and the balances replayed
  * from them. An operation never changes: it is voided whole with a reason. The warnings stop the
  * saving until the person reads them and saves anyway.
+ *
+ * Fase 7D-2b: grapes in kilograms (a balance of their own), the vinification with its yield, the
+ * bottling with containers and lot code, and the HACCP lot only when the person asks for it.
  */
 
 const KINDS = Object.keys(OPERATION_KIND_LABELS) as WineOperationKind[];
 const WITH_DOCUMENT: readonly WineOperationKind[] = ['PURCHASE_IN', 'EXIT'];
+const MAX_TARGETS = 10;
+
+/** «78,5 L/q». */
+const yieldText = (value: string) => `${String(Number(value)).replace('.', ',')} L/q`;
 
 const todayInRome = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 
@@ -59,6 +67,14 @@ function useArchive(enabled: boolean) {
 }
 
 function MovementLine({ m }: { m: WineOperation['movements'][number] }) {
+  if (m.unit === 'KG') {
+    return (
+      <li>
+        {m.direction === 'IN' ? '+' : '−'} {kgText(m.liters)}{' '}
+        {m.direction === 'IN' ? 'nelle' : 'dalle'} uve in carico · {m.productName}
+      </li>
+    );
+  }
   const where = m.vesselId ? `vaso ${m.vesselCode ?? '?'}` : 'confezionato';
   return (
     <li>
@@ -123,6 +139,27 @@ function OperationItem({
           {op.practiceVesselId ? (vesselCodes.get(op.practiceVesselId) ?? '?') : '—'}:{' '}
           {op.practiceSubstance}
           {op.practiceQuantity ? ` (${op.practiceQuantity})` : ''}
+        </div>
+      )}
+      {op.kind === 'GRAPES_IN' && (op.fieldPlotName || op.vineyard) && (
+        <div>Provenienza: {op.fieldPlotName ?? op.vineyard}</div>
+      )}
+      {(op.grapeVariety || op.sugarContent) && (
+        <div className="muted">
+          {[
+            op.grapeVariety && `Vitigno: ${op.grapeVariety}`,
+            op.sugarContent && `Grado zuccherino: ${op.sugarContent}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </div>
+      )}
+      {op.yieldPerQuintal && <div>Resa: {yieldText(op.yieldPerQuintal)}</div>}
+      {op.lotCode && (
+        <div>
+          {op.containers} contenitori da {litersText(op.containerLiters ?? '0')} · lotto{' '}
+          {op.lotCode}
+          {op.foodLotId && <span className="muted"> · lotto HACCP creato</span>}
         </div>
       )}
       {(op.counterpartyName || op.documentType) && (
@@ -202,6 +239,8 @@ function OperationItem({
 
 type Source = { vesselId: string; liters: string };
 
+type Origin = 'plot' | 'vineyard' | 'grower';
+
 type Draft = {
   kind: WineOperationKind;
   occurredOn: string;
@@ -221,6 +260,19 @@ type Draft = {
   documentId: string;
   reason: string;
   notes: string;
+  kg: string;
+  grapesProductId: string;
+  origin: Origin;
+  fieldPlotId: string;
+  vineyard: string;
+  grapeVariety: string;
+  sugarContent: string;
+  targets: Source[];
+  containers: string;
+  containerLiters: string;
+  lotCode: string;
+  haccp: boolean;
+  haccpEstablishmentId: string;
 };
 
 const emptyDraft = (): Draft => ({
@@ -245,6 +297,19 @@ const emptyDraft = (): Draft => ({
   documentId: '',
   reason: '',
   notes: '',
+  kg: '',
+  grapesProductId: '',
+  origin: 'vineyard',
+  fieldPlotId: '',
+  vineyard: '',
+  grapeVariety: '',
+  sugarContent: '',
+  targets: [{ vesselId: '', liters: '' }],
+  containers: '',
+  containerLiters: '0,75',
+  lotCode: '',
+  haccp: false,
+  haccpEstablishmentId: '',
 });
 
 function bodyOf(d: Draft, acceptWarnings: boolean) {
@@ -298,6 +363,41 @@ function bodyOf(d: Draft, acceptWarnings: boolean) {
         practiceDirection: d.practiceDirection || null,
         liters: d.practiceDirection ? d.liters : null,
       };
+    case 'GRAPES_IN':
+      return {
+        ...common,
+        grapesProductId: d.grapesProductId || null,
+        kg: d.kg,
+        grapeVariety: orNull(d.grapeVariety),
+        sugarContent: orNull(d.sugarContent),
+        ...(d.origin === 'plot' ? { fieldPlotId: d.fieldPlotId || null } : {}),
+        ...(d.origin === 'vineyard' ? { vineyard: orNull(d.vineyard) } : {}),
+        ...(d.origin === 'grower'
+          ? {
+              ...document,
+              counterpartyName: orNull(d.counterpartyName),
+            }
+          : {}),
+      };
+    case 'VINIFICATION':
+      return {
+        ...common,
+        grapesProductId: d.grapesProductId || null,
+        kg: d.kg,
+        productId: d.productId || null,
+        targets: d.targets.filter((t) => t.vesselId),
+      };
+    case 'BOTTLING':
+      return {
+        ...common,
+        vesselId: d.vesselId || null,
+        productId: d.productId || null,
+        liters: d.liters,
+        containers: Number(d.containers),
+        containerLiters: d.containerLiters,
+        lotCode: orNull(d.lotCode),
+        haccpEstablishmentId: d.haccp ? d.haccpEstablishmentId || null : null,
+      };
   }
 }
 
@@ -314,11 +414,16 @@ function OperationForm({
   const { api } = useSession();
   const refresh = useWineryRefresh();
   const [d, setD] = useState<Draft>(emptyDraft);
+  const options = useLedger(winery.id).data?.options;
+  const plots = options?.plots ?? null;
+  const establishments = options?.establishments ?? [];
   const [warnings, setWarnings] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
-  const documents = useArchive(WITH_DOCUMENT.includes(d.kind));
+  const grower = d.kind === 'GRAPES_IN' && d.origin === 'grower';
+  const documents = useArchive(WITH_DOCUMENT.includes(d.kind) || grower);
   const vessels = winery.vessels.filter((v) => !v.retiredAt);
   const products = data.products.filter((p) => !p.archivedAt && p.category !== 'GRAPES');
+  const grapes = data.products.filter((p) => !p.archivedAt && p.category === 'GRAPES');
   const save = useMutation({
     mutationFn: () =>
       api<{ id: string; warnings: string[] }>(`${base}/wineries/${winery.id}/operations`, {
@@ -392,6 +497,25 @@ function OperationForm({
   );
   const docTypes = (Object.keys(DOCUMENT_TYPE_LABELS) as WineDocumentType[]).filter(
     (t) => d.kind === 'EXIT' || t !== 'DIRECT_SALE',
+  );
+  const grapesSelect = (label: string) => (
+    <label>
+      {label}
+      <select value={d.grapesProductId} onChange={set('grapesProductId')} required>
+        <option value="">Scegli…</option>
+        {grapes.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const kgInput = (label: string) => (
+    <label>
+      {label}
+      <input value={d.kg} onChange={set('kg')} required inputMode="decimal" maxLength={14} />
+    </label>
   );
   const directSale = d.kind === 'EXIT' && d.documentType === 'DIRECT_SALE';
 
@@ -534,6 +658,224 @@ function OperationForm({
           <p className="muted">SinfonIA registra la pratica come la scrivi: non la valuta.</p>
         </>
       )}
+      {d.kind === 'GRAPES_IN' && (
+        <>
+          {grapesSelect('Uve')}
+          {grapes.length === 0 && (
+            <p className="warn">
+              Crea prima un prodotto di categoria «Uve» nella scheda «Prodotti».
+            </p>
+          )}
+          {kgInput('Chili')}
+          <label>
+            Provenienza
+            <select
+              value={d.origin}
+              onChange={(e) => change({ origin: e.target.value as Origin, documentType: '' })}
+            >
+              {plots !== null && <option value="plot">Un appezzamento dei Terreni</option>}
+              <option value="vineyard">Un vigneto dell’azienda (scritto)</option>
+              <option value="grower">Uve conferite da terzi</option>
+            </select>
+          </label>
+          {d.origin === 'plot' && plots !== null && (
+            <label>
+              Appezzamento
+              <select value={d.fieldPlotId} onChange={set('fieldPlotId')} required>
+                <option value="">Scegli…</option>
+                {plots.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {d.origin === 'vineyard' && (
+            <label>
+              Vigneto
+              <input value={d.vineyard} onChange={set('vineyard')} required maxLength={200} />
+            </label>
+          )}
+          <label>
+            Vitigno
+            <input value={d.grapeVariety} onChange={set('grapeVariety')} maxLength={120} />
+          </label>
+          <label>
+            Grado zuccherino (come lo scrivi, per esempio «19,5 °Babo»)
+            <input value={d.sugarContent} onChange={set('sugarContent')} maxLength={60} />
+          </label>
+        </>
+      )}
+      {d.kind === 'VINIFICATION' && (
+        <>
+          {grapesSelect('Uve lavorate')}
+          {kgInput('Chili di uve')}
+          {productSelect('Prodotto ottenuto (mosto o vino)', true)}
+          <fieldset>
+            <legend>Vasi in cui va</legend>
+            {d.targets.map((t, i) => (
+              <div key={i} className="actions">
+                <label>
+                  Vaso di destinazione
+                  <select
+                    value={t.vesselId}
+                    required={i === 0}
+                    onChange={(e) =>
+                      change({
+                        targets: d.targets.map((x, j) =>
+                          j === i ? { ...x, vesselId: e.target.value } : x,
+                        ),
+                      })
+                    }
+                  >
+                    <option value="">—</option>
+                    {vessels.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.code}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Litri nel vaso
+                  <input
+                    value={t.liters}
+                    inputMode="decimal"
+                    maxLength={14}
+                    required={Boolean(t.vesselId)}
+                    onChange={(e) =>
+                      change({
+                        targets: d.targets.map((x, j) =>
+                          j === i ? { ...x, liters: e.target.value } : x,
+                        ),
+                      })
+                    }
+                  />
+                </label>
+              </div>
+            ))}
+            {d.targets.length < MAX_TARGETS && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => change({ targets: [...d.targets, { vesselId: '', liters: '' }] })}
+              >
+                Aggiungi un vaso
+              </button>
+            )}
+          </fieldset>
+          <p className="muted">
+            SinfonIA calcola la resa in litri per quintale e avvisa se supera la soglia che hai
+            scritto sul prodotto.
+          </p>
+        </>
+      )}
+      {d.kind === 'BOTTLING' && (
+        <>
+          {vesselSelect('Dal vaso', 'vesselId', false)}
+          {productSelect('Prodotto imbottigliato', true)}
+          {litersInput('Litri imbottigliati')}
+          <label>
+            Numero di contenitori
+            <input
+              value={d.containers}
+              onChange={set('containers')}
+              required
+              inputMode="numeric"
+              maxLength={8}
+            />
+          </label>
+          <label>
+            Litri per contenitore
+            <input
+              value={d.containerLiters}
+              onChange={set('containerLiters')}
+              required
+              inputMode="decimal"
+              maxLength={9}
+            />
+          </label>
+          <label>
+            Codice del lotto
+            <input value={d.lotCode} onChange={set('lotCode')} required maxLength={60} />
+          </label>
+          {establishments.length > 0 && (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={d.haccp}
+                  onChange={(e) => change({ haccp: e.target.checked })}
+                />
+                Crea anche il lotto HACCP
+              </label>
+              {d.haccp && (
+                <label>
+                  Stabilimento HACCP
+                  <select
+                    value={d.haccpEstablishmentId}
+                    onChange={set('haccpEstablishmentId')}
+                    required
+                  >
+                    <option value="">Scegli…</option>
+                    {establishments.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </>
+          )}
+        </>
+      )}
+      {grower && (
+        <>
+          <label>
+            Conferitore
+            <input
+              value={d.counterpartyName}
+              onChange={set('counterpartyName')}
+              required
+              maxLength={200}
+            />
+          </label>
+          <label>
+            Partita IVA
+            <input value={d.counterpartyVat} onChange={set('counterpartyVat')} maxLength={30} />
+          </label>
+          <label>
+            Documento (facoltativo)
+            <select value={d.documentType} onChange={set('documentType')}>
+              <option value="">Nessuno</option>
+              {docTypes.map((t) => (
+                <option key={t} value={t}>
+                  {DOCUMENT_TYPE_LABELS[t]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Numero del documento (facoltativo)
+            <input value={d.documentNumber} onChange={set('documentNumber')} maxLength={60} />
+          </label>
+          {archive !== null && (
+            <label>
+              Documento dell’archivio (facoltativo)
+              <select value={d.documentId} onChange={set('documentId')}>
+                <option value="">Nessuno</option>
+                {(documents.data?.items ?? []).map((doc) => (
+                  <option key={doc.id} value={doc.id}>
+                    {doc.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </>
+      )}
       {WITH_DOCUMENT.includes(d.kind) && (
         <>
           <label>
@@ -671,6 +1013,18 @@ export function OperationsTab({ winery, data }: { winery: Winery; data: WineryOv
         />
       )}
 
+      {view && view.balances.grapes.length > 0 && (
+        <>
+          <h3>Uve in carico</h3>
+          <ul className="list">
+            {view.balances.grapes.map((g) => (
+              <li key={g.productId} className={g.kg.startsWith('-') ? 'warn' : undefined}>
+                {g.productName}: {kgText(g.kg)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {view && view.balances.packaged.length > 0 && (
         <>
           <h3>Confezionato</h3>
