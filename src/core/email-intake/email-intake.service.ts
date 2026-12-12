@@ -18,7 +18,7 @@ import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser';
 import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
 
-import { authVerdict, isAutomatic, sentTo, shortSubject } from './email-intake.checks.js';
+import { authVerdict, domainOf, isAutomatic, sentTo, shortSubject } from './email-intake.checks.js';
 
 import type { StorageService } from '../../data/storage/storage.service.js';
 import type { Principal, PrincipalResolver } from '../authz/authorization.service.js';
@@ -179,8 +179,14 @@ export class EmailIntakeService {
       return { action: 'delete', status: 'rejected', reason: await reject('automatica') };
     }
     const verdict = authVerdict(
-      headerLines(mail, 'authentication-results'),
-      this.deps.settings.authservId,
+      {
+        authenticationResults: headerLines(mail, 'authentication-results'),
+        arcAuthenticationResults: headerLines(mail, 'arc-authentication-results'),
+      },
+      {
+        authservId: this.deps.settings.authservId,
+        intakeDomain: domainOf(this.deps.settings.address),
+      },
       from,
     );
     if (!verdict.pass) {
