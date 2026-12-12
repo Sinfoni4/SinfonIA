@@ -73,6 +73,8 @@ export type WineProduct = {
 type Option<T extends string> = { value: T; label: string };
 
 export type WineryOverview = {
+  /** Fase 7D-3b: the open deadlines of the rules on the cellar. */
+  deadlines?: WineDeadline[];
   limits: string;
   catalog: {
     vesselKinds: Option<WineVesselKind>[];
@@ -259,7 +261,7 @@ export type WineHarvest = {
 
 export type WineExport = {
   id: string;
-  kind: 'register' | 'stock' | 'harvest';
+  kind: 'register' | 'stock' | 'harvest' | 'dossier' | 'package';
   fileName: string;
   format: string;
   sha256: string;
@@ -271,6 +273,8 @@ export const WINE_EXPORT_KIND_LABELS: Record<WineExport['kind'], string> = {
   register: 'Registro di cantina',
   stock: 'Giacenza a una data',
   harvest: 'Riepilogo della vendemmia',
+  dossier: 'Fascicolo (PDF)',
+  package: 'Fascicolo (ZIP)',
 };
 
 export const HARVEST_ORIGIN_LABELS: Record<WineHarvest['grapes'][number]['kind'], string> = {
@@ -294,3 +298,13 @@ export function campaignOf(day: string): number {
 export function decimalText(value: string): string {
   return Number(value).toLocaleString('it-IT', { maximumFractionDigits: 2 });
 }
+
+// --- Fase 7D-3b: the deadlines of the published rules on the cellar -----------------------------
+
+export type WineDeadline = {
+  id: string;
+  title: string;
+  dueDate: string;
+  certainty: 'CONFIRMED' | 'TO_VERIFY' | 'INFORMATIONAL';
+  notes: string | null;
+};

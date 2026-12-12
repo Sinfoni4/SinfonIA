@@ -64,6 +64,12 @@ const DOMAINS: Record<RuleDomain, { base: string; query: string; title: string }
     query: '?domain=WASTE',
     title: 'Regole sui rifiuti',
   },
+  // Fase 7D-3b: the obligations of the cellar.
+  WINE: {
+    base: '/piattaforma/regole-vitivinicole',
+    query: '?domain=WINE',
+    title: 'Regole vitivinicole',
+  },
 };
 const DomainContext = createContext<RuleDomain>('PAC');
 
@@ -129,7 +135,9 @@ function RulesList() {
         verificare», mai «non applicabile».
         {domain === 'WASTE'
           ? ' Le regole pubblicate fanno la verifica guidata delle sedi delle aziende: un suggerimento che una persona conferma, mai un’iscrizione automatica.'
-          : ''}
+          : domain === 'WINE'
+            ? ' Le regole pubblicate con una data danno la scadenza dell’anno, «da verificare», alle aziende che tengono il registro di cantina. SinfonIA non invia nulla al SIAN.'
+            : ''}
       </p>
       {rules.isError && <Problem error={rules.error} />}
       {rules.isSuccess && rows.length === 0 && <p className="muted">Nessuna regola ancora.</p>}

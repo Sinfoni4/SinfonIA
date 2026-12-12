@@ -11,6 +11,8 @@ import {
   DelegationError,
   resolveDelegatedAccess,
 } from '../../../core/delegation/delegation.service.js';
+import { openWineDeadlines, syncWineObligations } from '../../../core/winery/winery-deadlines.js';
+import { createWineDossier } from '../../../core/winery/winery-dossier.service.js';
 import {
   exportHarvest,
   exportRegister,
@@ -41,6 +43,7 @@ import {
   voidOpeningStock,
   type WineryActor,
 } from '../../../core/winery/winery.service.js';
+import { defaultStorageService } from '../../../data/storage/storage.service.js';
 import { requirePermission } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
@@ -49,6 +52,7 @@ import { attachmentBodyLimit, readAttachmentUpload } from './attachment-upload.j
 
 import type { Permission } from '../../../core/authz/permissions.js';
 import type { DocumentReach } from '../../../core/land/land-tenure.js';
+import type { StorageService } from '../../../data/storage/storage.service.js';
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
@@ -59,7 +63,12 @@ import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastif
  * read, UPDATE to write.
  */
 
-export type WineryRoutesDeps = { prisma: PrismaClient; maxAttachmentBytes?: number };
+export type WineryRoutesDeps = {
+  prisma: PrismaClient;
+  maxAttachmentBytes?: number;
+  /** Fase 7D-3b: the files of the documents put in the dossier. */
+  storage?: StorageService;
+};
 
 const DEFAULT_MAX_BYTES = 20 * 1024 * 1024;
 
@@ -188,6 +197,9 @@ const RegisterExportQuery = z
   .object({ from: z.string().max(10).optional(), to: z.string().max(10).optional(), format })
   .strict();
 const StockQuery = z.object({ on: z.string().max(10).optional() }).strict();
+const DossierQuery = z
+  .object({ from: z.string().max(10).optional(), to: z.string().max(10).optional() })
+  .strict();
 const StockExportQuery = z.object({ on: z.string().max(10).optional(), format }).strict();
 const HarvestQuery = z
   .object({ campaign: z.coerce.number().int().min(2000).max(2100).optional() })
@@ -234,6 +246,7 @@ function documentsOf(principal: Principal): DocumentReach {
 export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps, done) => {
   const db = deps.prisma;
   const uploadLimit = attachmentBodyLimit(deps.maxAttachmentBytes ?? DEFAULT_MAX_BYTES);
+  const storage = deps.storage ?? defaultStorageService;
   const read = { config: { permission: 'winery.read' as Permission } };
   const manage = { config: { permission: 'winery.manage' as Permission } };
   const own = (req: FastifyRequest, mode: Mode): WineryActor => {
@@ -301,7 +314,10 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
   for (const r of routes) {
     app.get(r.prefix, r.read, async (req, reply) => {
       try {
-        return reply.send(ok(await getWineryOverview(db, await r.actor(req, 'read'))));
+        const actor = await r.actor(req, 'read');
+        const overview = await getWineryOverview(db, actor);
+        // Fase 7D-3b: the open deadlines of the published rules on the cellar.
+        return reply.send(ok({ ...overview, deadlines: await openWineDeadlines(db, actor.orgId) }));
       } catch (err: unknown) {
         return sendError(reply, err);
       }
@@ -312,9 +328,9 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
     app.post(`${r.prefix}/wineries`, r.write, async (req, reply) => {
       try {
         const actor = await writer(r, req);
-        return reply
-          .status(201)
-          .send(ok(await createWinery(db, actor, WineryBody.parse(req.body))));
+        const created = await createWinery(db, actor, WineryBody.parse(req.body));
+        await syncWineObligations(db, actor.orgId, new Date(), actor.userId);
+        return reply.status(201).send(ok(created));
       } catch (err: unknown) {
         return sendError(reply, err);
       }
@@ -324,7 +340,10 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
       try {
         const actor = await writer(r, req);
         const body = WineryBody.parse(req.body);
-        return reply.send(ok(await updateWinery(db, actor, idOf(req), body)));
+        const updated = await updateWinery(db, actor, idOf(req), body);
+        // Fase 7D-3b: a register that starts brings the deadlines of the rules on the cellar.
+        await syncWineObligations(db, actor.orgId, new Date(), actor.userId);
+        return reply.send(ok(updated));
       } catch (err: unknown) {
         return sendError(reply, err);
       }
@@ -503,6 +522,18 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
         const actor = await r.actor(req, 'export');
         const q = HarvestExportQuery.parse(req.query);
         return sendFile(reply, await exportHarvest(db, actor, idOf(req), q));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    // Fase 7D-3b: the dossier of a cellar in a period (a ZIP with the PDF and the documents).
+    app.get(`${r.prefix}/wineries/:id/dossier`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'export');
+        const q = DossierQuery.parse(req.query);
+        const file = await createWineDossier(db, storage, actor, idOf(req), q);
+        return sendFile(reply, { ...file, mimeType: 'application/zip' });
       } catch (err: unknown) {
         return sendError(reply, err);
       }

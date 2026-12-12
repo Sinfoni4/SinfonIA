@@ -72,7 +72,7 @@ export type FactCatalog = {
 };
 
 /** Fase 7B-1: the console keeps the rules of the CAP and those on waste. */
-export type RuleDomain = 'PAC' | 'WASTE';
+export type RuleDomain = 'PAC' | 'WASTE' | 'WINE';
 
 export type RuleSource = {
   url: string | null;

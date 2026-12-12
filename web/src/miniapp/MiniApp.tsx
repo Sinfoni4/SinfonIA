@@ -224,7 +224,9 @@ function MiniAppHome({ me }: { me: Me }) {
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as DeadlineCategory[];
 /** «PAC» comes from the rules of the CAP (5C), «BANDO» from a call followed (7A-1): never by hand. */
-const CHOOSABLE = CATEGORIES.filter((c) => !['PAC', 'BANDO', 'RIFIUTI', 'HACCP'].includes(c));
+const CHOOSABLE = CATEGORIES.filter(
+  (c) => !['PAC', 'BANDO', 'RIFIUTI', 'HACCP', 'VITIVINICOLO'].includes(c),
+);
 
 /** The «+» sheet: the actions of the bot, as buttons and short forms. */
 function Sheet({

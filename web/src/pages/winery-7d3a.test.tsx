@@ -349,3 +349,40 @@ describe('Export della cantina (Fase 7D-3a)', () => {
     expect(calls.some((c) => c.path.startsWith('/winery'))).toBe(false);
   });
 });
+
+describe('Fascicolo e scadenze della cantina (Fase 7D-3b)', () => {
+  it('shows the deadlines of the rules and downloads the dossier of the period', async () => {
+    const created = vi.fn(() => 'blob:x');
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() });
+    stub('ADMIN', {
+      ...routesAt('/winery'),
+      'GET /winery': () =>
+        ok({
+          ...overview(),
+          deadlines: [
+            {
+              id: 'd-1',
+              title: 'Dichiarazione di vendemmia (V-1)',
+              dueDate: '2027-01-15',
+              certainty: 'TO_VERIFY',
+              notes: 'Non è certo che si applichi (dato di prova).',
+            },
+          ],
+        }),
+      [`GET /winery/wineries/${WIN}/dossier`]: file,
+    });
+    openAt('/cantina');
+    const box = await screen.findByRole('region', { name: 'Scadenze vitivinicole' });
+    expect(box.textContent).toContain(
+      '15/01/2027 · Dichiarazione di vendemmia (V-1) · da verificare',
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    await user.click(await screen.findByRole('button', { name: 'Scarica il fascicolo (ZIP)' }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/dossier'))).toBe(true));
+    const q = new URLSearchParams(calls.find((c) => c.path.endsWith('/dossier'))!.query);
+    expect(q.get('from')).toMatch(/^\d{4}-08-01$/);
+    await waitFor(() => expect(created).toHaveBeenCalledTimes(1));
+  });
+});

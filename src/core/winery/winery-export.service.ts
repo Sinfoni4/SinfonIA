@@ -32,11 +32,22 @@ import type { PrismaClient } from '@prisma/client';
 export const WINE_REGISTER_FEATURE = 'WINE_REGISTER';
 export const WINE_STOCK_FEATURE = 'WINE_STOCK';
 export const WINE_HARVEST_FEATURE = 'WINE_HARVEST';
-const WINE_FEATURES = [WINE_REGISTER_FEATURE, WINE_STOCK_FEATURE, WINE_HARVEST_FEATURE];
+/** Fase 7D-3b: the dossier of a cellar (winery-dossier.service.ts), its PDF and ZIP. */
+export const WINE_DOSSIER_FEATURE = 'WINE_DOSSIER';
+export const WINE_PACKAGE_FEATURE = 'WINE_PACKAGE';
+const WINE_FEATURES = [
+  WINE_REGISTER_FEATURE,
+  WINE_STOCK_FEATURE,
+  WINE_HARVEST_FEATURE,
+  WINE_DOSSIER_FEATURE,
+  WINE_PACKAGE_FEATURE,
+];
 const KIND_OF: Record<string, WineExportRow['kind']> = {
   [WINE_REGISTER_FEATURE]: 'register',
   [WINE_STOCK_FEATURE]: 'stock',
   [WINE_HARVEST_FEATURE]: 'harvest',
+  [WINE_DOSSIER_FEATURE]: 'dossier',
+  [WINE_PACKAGE_FEATURE]: 'package',
 };
 const MAX_DAYS = 366;
 const MAX_OPERATIONS = 20_000;
@@ -49,14 +60,19 @@ const it = (d: string) => d.split('-').reverse().join('/');
 const amount = (cents: number) => centsText(cents).replace(/ L$/, '');
 const unitOf = (u: 'L' | 'KG') => (u === 'KG' ? 'kg' : 'L');
 
-async function companyName(db: PrismaLike, orgId: string): Promise<string> {
+export async function companyName(db: PrismaLike, orgId: string): Promise<string> {
   const t = await db.tenant.findUnique({ where: { id: orgId }, select: { name: true } });
   return t?.name ?? '';
 }
 
 type Cellar = Awaited<ReturnType<typeof wineryOf>>;
 
-function coverOf(company: string, winery: Cellar, period: string, createdAt: string): string[] {
+export function coverOf(
+  company: string,
+  winery: Cellar,
+  period: string,
+  createdAt: string,
+): string[] {
   return [
     WINERY_LIMITS,
     `Azienda: ${company}`,
@@ -180,8 +196,8 @@ function balanceLines(
   return [...lines, ...others('pk:', 'Confezionato', 'L'), ...others('gr:', 'Uve in carico', 'KG')];
 }
 
-const BALANCE_HEADER = ['Dove', 'Prodotto', 'Quantità', 'Unità'];
-const balanceRows = (lines: StockLine[]) =>
+export const BALANCE_HEADER = ['Dove', 'Prodotto', 'Quantità', 'Unità'];
+export const balanceRows = (lines: StockLine[]) =>
   lines.map((l) => [l.where, l.productName, l.amount, unitOf(l.unit)]);
 
 async function vesselCodes(db: PrismaLike, orgId: string, wineryId: string) {
@@ -194,7 +210,7 @@ async function vesselCodes(db: PrismaLike, orgId: string, wineryId: string) {
 
 // --- the register --------------------------------------------------------------------------------
 
-const REGISTER_HEADER = [
+export const REGISTER_HEADER = [
   'N.',
   'Data',
   'Operazione',
@@ -220,21 +236,27 @@ const REGISTER_HEADER = [
   'Avvisi accettati',
 ];
 
-export async function exportRegister(
-  db: PrismaClient,
-  actor: WineryActor,
-  wineryId: string,
-  input: { from?: string; to?: string; format: WineFileFormat },
-  now = new Date(),
-): Promise<WineFile> {
-  await requireWinery(db, actor.orgId);
-  const winery = await wineryOf(db, actor, wineryId);
+/** The period of a register or a dossier: at most 366 days, never in the future. */
+export function periodOf(input: { from?: string; to?: string }, now: Date) {
   const to = dayOrToday(input.to, 'Fine del periodo', now);
   const from = input.from ? dayOrToday(input.from, 'Inizio del periodo', now) : shiftDay(to, -29);
   if (from > to) throw new WineryError('Il periodo finisce prima di cominciare');
   const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
   if (days >= MAX_DAYS) throw new WineryError(`Al massimo ${MAX_DAYS} giorni per volta`);
+  return { from, to };
+}
 
+/**
+ * The register of a cellar in a period: one row per movement (the voided operations too), the
+ * operations themselves, the balances the day before and on the last day.
+ */
+export async function buildRegister(
+  db: PrismaLike,
+  actor: WineryActor,
+  wineryId: string,
+  from: string,
+  to: string,
+) {
   const ledger = await loadLedger(db, actor.orgId, wineryId);
   const [vessels, operations] = await Promise.all([
     vesselCodes(db, actor.orgId, wineryId),
@@ -267,6 +289,8 @@ export async function exportRegister(
   const closing = replayLedger(ledger, ledger.operations, to).state;
 
   const rows: string[][] = [];
+  /** The archive document of the operation of each row (Fase 7D-3b, for the dossier). */
+  const docOf: Array<string | null> = [];
   for (const o of operations) {
     const day = toIsoDate(o.occurredOn);
     const recorded = todayInRome(o.createdAt);
@@ -310,9 +334,11 @@ export async function exportRegister(
     const head = [`${o.number}/${o.year}`, it(day), OPERATION_KIND_LABELS[o.kind]];
     if (o.movements.length === 0) {
       rows.push([...head, '', '', '', '', '', ...common]);
+      docOf.push(o.documentId);
       continue;
     }
     for (const m of o.movements) {
+      docOf.push(o.documentId);
       rows.push([
         ...head,
         m.direction === 'IN' ? 'Entrata' : 'Uscita',
@@ -329,11 +355,36 @@ export async function exportRegister(
     }
   }
 
+  return {
+    rows,
+    docOf,
+    operations,
+    startLines: balanceLines(opening, ledger, vessels),
+    endLines: balanceLines(closing, ledger, vessels),
+    productName: (id: string) => ledger.productName(id),
+  };
+}
+
+export async function exportRegister(
+  db: PrismaClient,
+  actor: WineryActor,
+  wineryId: string,
+  input: { from?: string; to?: string; format: WineFileFormat },
+  now = new Date(),
+): Promise<WineFile> {
+  await requireWinery(db, actor.orgId);
+  const winery = await wineryOf(db, actor, wineryId);
+  const { from, to } = periodOf(input, now);
+  const { rows, operations, startLines, endLines } = await buildRegister(
+    db,
+    actor,
+    wineryId,
+    from,
+    to,
+  );
   const company = await companyName(db, actor.orgId);
   const title = `Registro di cantina ${winery.name} dal ${it(from)} al ${it(to)}`;
   const createdAt = italianDateTime(now);
-  const startLines = balanceLines(opening, ledger, vessels);
-  const endLines = balanceLines(closing, ledger, vessels);
   return deliver(db, actor, {
     title,
     format: input.format,
@@ -763,7 +814,7 @@ export async function exportHarvest(
 
 export type WineExportRow = {
   id: string;
-  kind: 'register' | 'stock' | 'harvest';
+  kind: 'register' | 'stock' | 'harvest' | 'dossier' | 'package';
   fileName: string;
   format: string;
   sha256: string;

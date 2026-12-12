@@ -132,6 +132,7 @@ model Tenant {
   wineOperations         WineOperation[]
   wineMovements          WineMovement[]
   wasteObligations       WasteObligation[]
+  wineObligations        WineObligation[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
   documents              CompanyDocument[]
@@ -471,6 +472,8 @@ enum ComplianceCategory {
   RIFIUTI
   /// Fase 7C-1: food safety (review of the self-control plan; readings missed in 7C-2).
   HACCP
+  /// Fase 7D-3b: the yearly obligations of the cellar from published rules.
+  VITIVINICOLO
 }
 
 enum ComplianceDeadlineStatus {
@@ -540,6 +543,8 @@ model ComplianceDeadline {
   foodPlanId         String? @unique @map("food_plan_id") @db.Uuid
   /// Fase 7C-3b-1: the communication to the authority of a withdrawal or recall, if any.
   foodRecallId       String? @unique @map("food_recall_id") @db.Uuid
+  /// Fase 7D-3b: the yearly obligation of a published rule on the cellar, if any.
+  wineObligationId   String? @unique @map("wine_obligation_id") @db.Uuid
 
   tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   landTenure       LandTenure?          @relation(fields: [landTenureId], references: [id], onDelete: Cascade)
@@ -555,6 +560,7 @@ model ComplianceDeadline {
   wasteObligation  WasteObligation?     @relation(fields: [wasteObligationId], references: [id], onDelete: Cascade)
   foodPlan         FoodSafetyPlan?      @relation(fields: [foodPlanId], references: [id], onDelete: Cascade)
   foodRecall       FoodRecall?          @relation(fields: [foodRecallId], references: [id], onDelete: Cascade)
+  wineObligation   WineObligation?      @relation(fields: [wineObligationId], references: [id], onDelete: Cascade)
   grantApplication GrantApplication?    @relation(fields: [grantApplicationId], references: [id], onDelete: Cascade)
   user             User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   sectorRecord     SectorRecord?        @relation(fields: [sectorRecordId], references: [id], onDelete: Cascade)
@@ -2249,12 +2255,20 @@ enum PacRuleScope {
   WASTE_FIR
   WASTE_MUD
   WASTE_OTHER
+  /// Fase 7D-3b: the obligations of the cellar.
+  WINE_REGISTER
+  WINE_HARVEST
+  WINE_PRODUCTION
+  WINE_STOCK
+  WINE_OTHER
 }
 
 /// Fase 7B-1: what a rule of the console is about.
 enum RuleDomain {
   PAC
   WASTE
+  /// Fase 7D-3b: the obligations of the cellar (register, harvest, production and stock declarations).
+  WINE
 }
 
 enum PacRuleCertainty {
@@ -3493,6 +3507,25 @@ model WasteObligation {
 
   @@unique([orgId, ruleId, year])
   @@map("waste_obligation")
+}
+
+/// Fase 7D-3b (AGR-04): the yearly obligation of a published rule on the cellar for a company,
+/// once per rule and year; its deadline is in «Scadenze».
+model WineObligation {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  ruleId    String   @map("rule_id") @db.Uuid
+  versionId String   @map("version_id") @db.Uuid
+  year      Int
+  /// The rule could not be evaluated (a fact is missing): the deadline says so.
+  unsure    Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant   Tenant              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  deadline ComplianceDeadline?
+
+  @@unique([orgId, ruleId, year])
+  @@map("wine_obligation")
 }
 
 // --- Fase 7C-1 (AGR-07): food safety and self-control (HACCP) ------------------------------------
