@@ -44,7 +44,12 @@ const ListQuery = z
       .optional(),
     verification: z.enum(['TO_REVIEW', 'VERIFIED', 'REJECTED']).optional(),
     state: z.enum(['active', 'archived', 'all']).optional(),
-    source: z.enum(['dashboard', 'telegram', 'whatsapp', 'delegate']).optional(),
+    source: z.enum(['dashboard', 'telegram', 'whatsapp', 'delegate', 'email']).optional(),
+    // Upload by email: only the files of «Da smistare».
+    toSort: z
+      .enum(['true', '1'])
+      .transform(() => true)
+      .optional(),
     expiringWithinDays: z.coerce.number().int().min(0).max(3650).optional(),
     search: z.string().max(200).optional(),
     page: z.coerce.number().int().min(1).max(10_000).optional(),

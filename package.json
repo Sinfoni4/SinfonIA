@@ -77,6 +77,8 @@
     "dotenv": "17.4.2",
     "exceljs": "4.4.0",
     "fastify": "5.12.7",
+    "imapflow": "2.12.2",
+    "mailparser": "3.15.4",
     "nodemailer": "10.4.0",
     "pdf-lib": "1.17.1",
     "pg": "8.23.1",
@@ -87,6 +89,7 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
+    "@types/mailparser": "3.10.0",
     "@types/node": "25.9.9",
     "dotenv-cli": "8.0.0",
     "eslint": "9.39.5",

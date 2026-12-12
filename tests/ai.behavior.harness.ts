@@ -322,6 +322,8 @@ async function main(): Promise<void> {
         OCR_MAX_ATTEMPTS: 3,
         WHATSAPP_API_VERSION: 'v21.0',
         SMTP_PORT: 465,
+        EMAIL_INTAKE_INTERVAL_MS: 120_000,
+        IMAP_PORT: 993,
         SMTP_SECURE: undefined,
         RATE_LIMIT_PER_MINUTE: 120,
         RATE_LIMIT_AI_PER_MINUTE: 20,

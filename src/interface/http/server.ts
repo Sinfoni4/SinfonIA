@@ -25,6 +25,7 @@ import { communicationRoutes } from './routes/communications.routes.js';
 import { complianceRoutes } from './routes/compliance.routes.js';
 import { delegationRoutes } from './routes/delegation.routes.js';
 import { documentRoutes } from './routes/document.routes.js';
+import { emailIntakeRoutes } from './routes/email-intake.routes.js';
 import { equipmentRoutes } from './routes/equipment.routes.js';
 import { foodSafetyRoutes } from './routes/food-safety.routes.js';
 import { landRoutes } from './routes/land.routes.js';
@@ -52,6 +53,7 @@ import type { PrincipalResolver } from '../../core/authz/authorization.service.j
 import type { Permission } from '../../core/authz/permissions.js';
 import type { ComplianceService } from '../../core/compliance/compliance.service.js';
 import type { CompanyDocumentService } from '../../core/documents/company-document.service.js';
+import type { EmailIntakeService } from '../../core/email-intake/email-intake.service.js';
 import type { ChannelLinkService } from '../../core/identity/channel-link.service.js';
 import type { ChatInviteService } from '../../core/identity/chat-invite.service.js';
 import type { LoginService } from '../../core/identity/login.service.js';
@@ -106,6 +108,8 @@ export type ServerDeps = {
   storage?: StorageService;
   /** Fase 2A: the archive of documents (the one shared with the chat); built here otherwise. */
   documentService?: CompanyDocumentService;
+  /** Upload by email (documenti@), when configured. */
+  emailIntake?: EmailIntakeService;
 };
 
 /** Access tokens issued by a login session last 10 minutes (§5, D7). */
@@ -286,6 +290,15 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       ...(storage ? { storage } : {}),
       maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
       ...(deps.documentService ? { documentService: deps.documentService } : {}),
+    });
+    // Upload by email: emails waiting for an organization and the files of «Da smistare».
+    void app.register(emailIntakeRoutes, {
+      prisma: deps.prisma,
+      ...(storage ? { storage } : {}),
+      maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
+      ...(deps.documentService ? { documentService: deps.documentService } : {}),
+      ...(deps.emailIntake ? { emailIntake: deps.emailIntake } : {}),
+      ...(config.EMAIL_INTAKE_ADDRESS ? { address: config.EMAIL_INTAKE_ADDRESS } : {}),
     });
     void app.register(organizationRoutes, {
       prisma: deps.prisma,

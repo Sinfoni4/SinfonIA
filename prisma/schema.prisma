@@ -133,6 +133,7 @@ model Tenant {
   wineMovements          WineMovement[]
   wasteObligations       WasteObligation[]
   wineObligations        WineObligation[]
+  emailIntakes           EmailIntake[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
   documents              CompanyDocument[]
@@ -232,6 +233,8 @@ model User {
   whatsappIdentity    WhatsappIdentity?
   conversationState   ConversationState?
   memberships         Membership[]
+  /// Upload by email: the emails this person sent to the upload address.
+  emailIntakes        EmailIntake[]
   channelIdentities   ChannelIdentity[]
   sessions            Session[]
   authChallenges      AuthChallenge[]
@@ -1390,10 +1393,15 @@ model CompanyDocument {
   archivedAt      DateTime?            @map("archived_at")
   archivedBy      String?              @map("archived_by") @db.Uuid
   archiveReason   String?              @map("archive_reason")
+  /// Upload by email: the email it came from, and when a person sorted it out of «Da smistare».
+  emailIntakeId   String?              @map("email_intake_id") @db.Uuid
+  sortedAt        DateTime?            @map("sorted_at")
+  sortedBy        String?              @map("sorted_by") @db.Uuid
   createdAt       DateTime             @default(now()) @map("created_at")
   updatedAt       DateTime             @updatedAt @map("updated_at")
 
   org                Tenant                     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  emailIntake        EmailIntake?               @relation(fields: [emailIntakeId], references: [id], onDelete: SetNull)
   uploader           User?                      @relation("DocumentUploader", fields: [uploadedBy], references: [id], onDelete: SetNull)
   practice           Practice?                  @relation(fields: [practiceId], references: [id], onDelete: SetNull)
   versions           CompanyDocumentVersion[]
@@ -1438,7 +1446,50 @@ model CompanyDocument {
   @@index([orgId, category])
   @@index([orgId, expiresOn])
   @@index([orgId, uploadedBy])
+  @@index([orgId, source, sortedAt])
   @@map("company_document")
+}
+
+/// What happened to an email sent to the upload address. The email itself is deleted from the
+/// mailbox once read: only the sender, a short subject, the date and a hash of its Message-ID stay.
+enum EmailIntakeStatus {
+  /// The files went into the archive of an organization.
+  IMPORTED
+  /// The sender belongs to several organizations: they choose one from the dashboard.
+  PENDING_ORG
+  /// Refused: not verified, unknown sender, no files, too large (`reason`).
+  REJECTED
+  /// Waiting for an organization for too long: the files were deleted.
+  EXPIRED
+  /// Discarded by the sender before choosing an organization.
+  DISCARDED
+}
+
+model EmailIntake {
+  id           String            @id @default(uuid()) @db.Uuid
+  /// SHA-256 of the Message-ID (or of the whole email): the same email is never read twice.
+  messageHash  String            @unique @map("message_hash")
+  userId       String?           @map("user_id") @db.Uuid
+  orgId        String?           @map("org_id") @db.Uuid
+  status       EmailIntakeStatus
+  reason       String?
+  subject      String?
+  receivedAt   DateTime?         @map("received_at")
+  /// Files imported, and those refused with their reason ([{name, reason}]).
+  imported     Int               @default(0)
+  refused      Json              @default("[]")
+  /// While PENDING_ORG: the files kept aside ([{name, path, size}]).
+  pendingFiles Json              @default("[]") @map("pending_files")
+  decidedAt    DateTime?         @map("decided_at")
+  createdAt    DateTime          @default(now()) @map("created_at")
+
+  user      User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  org       Tenant?           @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  documents CompanyDocument[]
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+  @@map("email_intake")
 }
 
 /// Fase 2A: one file of a document of the archive. A new file is a new version; the earlier ones

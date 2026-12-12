@@ -123,6 +123,16 @@ const ConfigSchema = z
     SMTP_PASSWORD: unsetIfEmpty(z.string().min(1).optional()),
     // Sender shown to the person, e.g. "SinfonIA <noreply@synfonia.it>".
     EMAIL_FROM: unsetIfEmpty(z.string().trim().min(3).optional()),
+    // Upload by email: the address people send files to (an alias delivered to the IMAP mailbox),
+    // the IMAP server, and the authserv-id our provider writes in «Authentication-Results». On only
+    // with the address, the host and the authserv-id; user and password default to the SMTP ones.
+    EMAIL_INTAKE_ADDRESS: unsetIfEmpty(z.string().trim().toLowerCase().email().optional()),
+    EMAIL_INTAKE_AUTHSERV_ID: unsetIfEmpty(z.string().trim().min(1).optional()),
+    EMAIL_INTAKE_INTERVAL_MS: z.coerce.number().int().min(30_000).default(120_000),
+    IMAP_HOST: unsetIfEmpty(z.string().trim().min(1).optional()),
+    IMAP_PORT: z.coerce.number().int().min(1).max(65535).default(993),
+    IMAP_USER: unsetIfEmpty(z.string().trim().min(1).optional()),
+    IMAP_PASSWORD: unsetIfEmpty(z.string().min(1).optional()),
     // Maximum size of a single practice attachment (default 10 MB).
     ATTACHMENT_MAX_BYTES: z.coerce
       .number()
@@ -211,6 +221,21 @@ const ConfigSchema = z
     message: 'DEMO_ACCESS is allowed only outside production',
     path: ['DEMO_ACCESS'],
   })
+  .refine(
+    (c) =>
+      !c.EMAIL_INTAKE_ADDRESS ||
+      Boolean(
+        c.EMAIL_INTAKE_AUTHSERV_ID &&
+        c.IMAP_HOST &&
+        (c.IMAP_USER ?? c.SMTP_USER) &&
+        (c.IMAP_PASSWORD ?? c.SMTP_PASSWORD),
+      ),
+    {
+      message:
+        'EMAIL_INTAKE_ADDRESS needs EMAIL_INTAKE_AUTHSERV_ID, IMAP_HOST and an IMAP (or SMTP) user and password',
+      path: ['EMAIL_INTAKE_ADDRESS'],
+    },
+  )
   .refine((c) => !(c.AUTH_EMAIL_LOGIN && c.NODE_ENV === 'production' && !c.SMTP_HOST), {
     // Without SMTP the login codes would go nowhere (the simulated sender keeps them in memory).
     message:
@@ -266,6 +291,32 @@ export type SmtpSettings = {
   password: string;
   from: string;
 };
+
+export type EmailIntakeSettings = {
+  address: string;
+  authservId: string;
+  intervalMs: number;
+  imap: { host: string; port: number; user: string; password: string };
+};
+
+/**
+ * Upload by email, when configured: the address, the authserv-id, the IMAP server and its account
+ * (the SMTP one when not given). Undefined: off.
+ */
+export function emailIntakeSettings(config: AppConfig): EmailIntakeSettings | undefined {
+  const address = config.EMAIL_INTAKE_ADDRESS;
+  const authservId = config.EMAIL_INTAKE_AUTHSERV_ID;
+  const host = config.IMAP_HOST;
+  const user = config.IMAP_USER ?? config.SMTP_USER;
+  const password = config.IMAP_PASSWORD ?? config.SMTP_PASSWORD;
+  if (!address || !authservId || !host || !user || !password) return undefined;
+  return {
+    address,
+    authservId,
+    intervalMs: config.EMAIL_INTAKE_INTERVAL_MS,
+    imap: { host, port: config.IMAP_PORT, user, password },
+  };
+}
 
 /** The SMTP server for transactional emails, when configured (all four values are checked). */
 export function smtpSettings(config: AppConfig): SmtpSettings | undefined {
