@@ -45,7 +45,7 @@ function campaigns(today: string): number[] {
 const campaignLabel = (y: number) => `${y}/${y + 1}`;
 
 export function ExportsTab({ winery }: { winery: Winery }) {
-  const { base, canExport } = useWineryScope();
+  const { base, canExport, delegatedFor } = useWineryScope();
   const { api, download } = useSession();
   const queryClient = useQueryClient();
   const today = todayInRome();
@@ -166,6 +166,25 @@ export function ExportsTab({ winery }: { winery: Winery }) {
           }
         >
           Scarica il registro
+        </button>
+      </div>
+
+      <h3>Fascicolo della cantina</h3>
+      <p className="muted">
+        Per lo stesso periodo del registro: uno ZIP con un PDF (cantina, vasi, prodotti, giacenza
+        iniziale, saldi, registro, riepilogo della vendemmia, lotti HACCP degli imbottigliamenti) e
+        i documenti dell’archivio citati nelle operazioni, con l’impronta SHA-256 di ogni file. I
+        documenti riservati sono contati ma non inclusi.
+        {delegatedFor &&
+          ' Con la delega, i documenti ci sono solo se la delega comprende l’archivio.'}
+      </p>
+      <div className="actions">
+        <button
+          type="button"
+          disabled={busy || !from || !to}
+          onClick={() => get(`${path}/dossier?${new URLSearchParams({ from, to }).toString()}`)}
+        >
+          Scarica il fascicolo (ZIP)
         </button>
       </div>
 

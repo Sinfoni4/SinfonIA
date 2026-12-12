@@ -12,7 +12,8 @@ export type DeadlineCategory =
   /** Fase 7A-1: the closing date of a call the company follows; never chosen by hand. */
   | 'BANDO'
   | 'RIFIUTI'
-  | 'HACCP';
+  | 'HACCP'
+  | 'VITIVINICOLO';
 
 export type Deadline = {
   id: string;
@@ -47,7 +48,8 @@ export type DeadlineSource = {
     | 'application'
     | 'waste'
     | 'food_safety'
-    | 'food_recall';
+    | 'food_recall'
+    | 'winery';
   id: string;
 };
 
@@ -86,6 +88,9 @@ export function sourceLink(source: DeadlineSource): { label: string; to: string 
     // Fase 7C-3b-1: the communication to the authority of a withdrawal or recall.
     case 'food_recall':
       return { label: 'Da un ritiro o richiamo (termine da scrivere nel richiamo)', to: '/haccp' };
+    // Fase 7D-3b: the yearly obligation of a published rule on the cellar.
+    case 'winery':
+      return { label: 'Da una regola vitivinicola pubblicata', to: '/cantina' };
   }
 }
 
@@ -128,6 +133,7 @@ export const CATEGORY_LABELS: Record<DeadlineCategory, string> = {
   BANDO: 'Bandi e contributi',
   RIFIUTI: 'Rifiuti',
   HACCP: 'HACCP e autocontrollo',
+  VITIVINICOLO: 'Cantina e registri vitivinicoli',
 };
 
 /**

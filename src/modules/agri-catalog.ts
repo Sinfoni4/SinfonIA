@@ -86,9 +86,10 @@ export const AGRI_CATALOG: AgriCatalog = {
       title: 'Vitivinicolo e registri di cantina',
       description: 'Vendemmie, trasformazioni, vasche, lotti, imbottigliamenti e giacenze.',
       features: ['winery'],
-      technical: 'IN_DEVELOPMENT',
+      technical: 'IN_TESTING',
       compliance: 'NOT_VERIFIED',
-      limits: 'Registri e tracciati solo dopo la verifica delle regole e dei servizi ufficiali.',
+      limits:
+        'Registro interno da riportare nel SIAN: SinfonIA non invia nulla e non sostituisce i registri telematici.',
     },
     {
       code: 'AGR-05',

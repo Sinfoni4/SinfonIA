@@ -218,7 +218,7 @@ Dal profilo SinfonIA **suggerisce**, motivandoli, i moduli da valutare. Nessuna 
 | AGR-01 | Quaderno di campagna e fitosanitari | 🧪 |
 | AGR-02 | Fertilizzazioni, nitrati e irrigazioni | 🛠 |
 | AGR-03 | Fascicolo PAC e rapporti con CAA | 🧪 |
-| AGR-04 | Vitivinicolo e registri di cantina | 🛠 |
+| AGR-04 | Vitivinicolo e registri di cantina | 🧪 |
 | AGR-05 | Zootecnia e registri di allevamento | 🛠 |
 | AGR-06 | Birrifici, cotte e accise | 🛠 |
 | AGR-07 | HACCP e autocontrollo alimentare | 🧪 |

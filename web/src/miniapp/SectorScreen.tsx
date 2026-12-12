@@ -34,6 +34,7 @@ import { useSession } from '../session/session';
 import { FoodSafetyScreen } from './FoodSafetyScreen';
 import { BackIcon, DocIcon, PlusIcon } from './icons';
 import { WasteScreen } from './WasteScreen';
+import { WineryScreen } from './WineryScreen';
 
 type View = { mode: 'list' } | { mode: 'new' } | { mode: 'edit'; record: SectorRecord };
 
@@ -65,6 +66,10 @@ export function SectorScreen({ me }: { me: Me }) {
   // Fase 7C-2: HACCP has a screen of its own (readings due, a quick reading, open NCs).
   if (feature.ready && feature.id === 'food_safety') {
     return <FoodSafetyScreen me={me} label={feature.label} />;
+  }
+  // Fase 7D-3b: the cellar has a screen of its own, read only.
+  if (feature.ready && feature.id === 'winery') {
+    return <WineryScreen me={me} label={feature.label} />;
   }
   if (feature.ready)
     return <SectorRegisterScreen key={feature.id} me={me} featureId={feature.id} />;

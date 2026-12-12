@@ -49,6 +49,7 @@ export const COMPLIANCE_CATEGORY_LABELS: Record<ComplianceCategory, string> = {
   BANDO: 'Bandi e contributi',
   RIFIUTI: 'Rifiuti',
   HACCP: 'HACCP e autocontrollo',
+  VITIVINICOLO: 'Cantina e registri vitivinicoli',
 };
 
 export const DEADLINE_CERTAINTIES = [
@@ -117,7 +118,8 @@ export type DeadlineSource = {
     | 'application'
     | 'waste'
     | 'food_safety'
-    | 'food_recall';
+    | 'food_recall'
+    | 'winery';
   id: string;
 };
 
@@ -141,6 +143,8 @@ function sourceOf(row: ComplianceDeadlineDTO): DeadlineSource | null {
   if (row.foodPlanId) return { kind: 'food_safety', id: row.foodPlanId };
   // Fase 7C-3b-1: the communication to the authority of a withdrawal or recall.
   if (row.foodRecallId) return { kind: 'food_recall', id: row.foodRecallId };
+  // Fase 7D-3b: the yearly obligation of a published rule on the cellar.
+  if (row.wineObligationId) return { kind: 'winery', id: row.wineObligationId };
   return null;
 }
 

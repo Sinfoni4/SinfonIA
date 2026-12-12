@@ -793,3 +793,84 @@ describe('HACCP in the Mini App: a photo of the reading (Fase 7C-3b-2)', () => {
     expect(calls.some((c) => c.method === 'POST' && c.path === '/documents')).toBe(true);
   });
 });
+
+describe('Cantina in the Mini App (Fase 7D-3b)', () => {
+  const sectorFeatures = [
+    {
+      id: 'winery',
+      label: 'Cantina e registri vitivinicoli',
+      description: 'Cantina.',
+      ready: true,
+      dashboard: true,
+      miniApp: true,
+    },
+  ];
+  const WIN = 'w0000000-0000-4000-8000-000000000001';
+
+  it('shows vessels, last operations and deadlines, read only', async () => {
+    api({
+      'GET /auth/me': () =>
+        ok({
+          userId: 'u-1',
+          email: 'anna@collio.it',
+          organizations: [
+            { orgId: ORG, name: 'Azienda Agricola Collio', role: 'MEMBER', type: 'COMPANY' },
+          ],
+          platform: false,
+          current: { orgId: ORG, role: 'MEMBER', sectorFeatures },
+        }),
+      'GET /winery': () =>
+        ok({
+          wineries: [{ id: WIN, name: 'Cantina di prova', archivedAt: null }],
+          deadlines: [
+            {
+              id: 'd-1',
+              title: 'Chiusura del registro (V-2)',
+              dueDate: '2027-07-31',
+              certainty: 'TO_VERIFY',
+              notes: null,
+            },
+          ],
+        }),
+      [`GET /winery/wineries/${WIN}/ledger`]: () =>
+        ok({
+          winery: { id: WIN, name: 'Cantina di prova', registerStartOn: '2026-08-01' },
+          balances: {
+            vessels: [
+              {
+                vesselId: 'v-1',
+                code: 'V1',
+                capacityLiters: '5000.00',
+                retired: false,
+                productId: 'p-1',
+                productName: 'Friulano (dato di prova)',
+                liters: '4200.50',
+              },
+            ],
+            packaged: [],
+            grapes: [{ productId: 'p-2', productName: 'Uve Friulano', kg: '500.00' }],
+          },
+          options: { plots: null, establishments: null },
+          operations: [
+            {
+              id: 'o-1',
+              number: 3,
+              year: 2026,
+              kind: 'RACKING',
+              occurredOn: '2026-11-20',
+              acceptedWarnings: ['Il vaso supera la capienza (dato di prova)'],
+              voidedAt: null,
+            },
+          ],
+          truncated: false,
+        }),
+    });
+    openFromTelegram('/tg/settore/winery');
+    expect(await screen.findByText('Friulano (dato di prova)')).toBeTruthy();
+    expect(screen.getByText('Chiusura del registro (V-2)')).toBeTruthy();
+    expect(screen.getByText('31/07/2027')).toBeTruthy();
+    expect(screen.getByText('Il vaso supera la capienza (dato di prova)')).toBeTruthy();
+    expect(screen.getByText(/Sola lettura/)).toBeTruthy();
+    expect(calls.every((c) => c.method === 'GET' || c.path.startsWith('/auth'))).toBe(true);
+  });
+});

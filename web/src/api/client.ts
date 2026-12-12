@@ -68,7 +68,7 @@ export const SECTOR_PAGES: Record<string, string> = {
 };
 
 /** Fase 7B-3 / 7C-2: the pages of their own that have a screen in the Mini App too. */
-const MINIAPP_SCREENS = new Set(['waste_records', 'food_safety']);
+const MINIAPP_SCREENS = new Set(['waste_records', 'food_safety', 'winery']);
 
 /** The functions of the sector on in the Telegram Mini App (a page of its own only with a screen). */
 export function miniAppSectorFeatures(me: Me): SectorFeatureInfo[] {

@@ -7,6 +7,7 @@ import {
   CirclePause,
   CirclePlus,
   FlaskConical,
+  Grape,
   HeartPulse,
   Landmark,
   LogOut,
@@ -93,6 +94,8 @@ export function PlatformApp({ admin }: { admin: PlatformAdmin }) {
         <Route path="piattaforma/regole-pac/:id" element={<PacRulePage />} />
         <Route path="piattaforma/regole-rifiuti" element={<PacRulesPage domain="WASTE" />} />
         <Route path="piattaforma/regole-rifiuti/:id" element={<PacRulePage domain="WASTE" />} />
+        <Route path="piattaforma/regole-vitivinicole" element={<PacRulesPage domain="WINE" />} />
+        <Route path="piattaforma/regole-vitivinicole/:id" element={<PacRulePage domain="WINE" />} />
         <Route path="piattaforma/bandi" element={<ManagedCallsPage {...PLATFORM_CALLS} />} />
         <Route path="piattaforma/bandi/:callId" element={<ManagedCallPage {...PLATFORM_CALLS} />} />
         <Route path="piattaforma/registro" element={<AuditPage />} />
@@ -171,6 +174,11 @@ function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
               to: '/piattaforma/regole-rifiuti',
               label: 'Regole rifiuti',
               icon: <Recycle aria-hidden />,
+            },
+            {
+              to: '/piattaforma/regole-vitivinicole',
+              label: 'Regole vitivinicole',
+              icon: <Grape aria-hidden />,
             },
             { to: '/piattaforma/bandi', label: 'Bandi', icon: <Landmark aria-hidden /> },
             { to: '/piattaforma/registro', label: 'Registro', icon: <ScrollText aria-hidden /> },

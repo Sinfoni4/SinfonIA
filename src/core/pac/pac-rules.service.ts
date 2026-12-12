@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { isItalianRegion } from '../../modules/italian-regions.js';
 import { parseIsoDate, todayInRome, toIsoDate } from '../compliance/compliance.dates.js';
 import { WASTE_FACTS } from '../waste/waste-facts.js';
+import { WINE_FACTS } from '../winery/winery-facts.js';
 
 import {
   cleanDeadline,
@@ -83,6 +84,11 @@ export const PAC_RULE_SCOPE_LABELS: Record<PacRuleScope, string> = {
   WASTE_FIR: 'Formulario (FIR)',
   WASTE_MUD: 'Dichiarazione MUD',
   WASTE_OTHER: 'Altro obbligo sui rifiuti',
+  WINE_REGISTER: 'Registro di cantina',
+  WINE_HARVEST: 'Dichiarazione di vendemmia',
+  WINE_PRODUCTION: 'Dichiarazione di produzione',
+  WINE_STOCK: 'Dichiarazione di giacenza',
+  WINE_OTHER: 'Altro obbligo vitivinicolo',
 };
 export const PAC_RULE_SCOPES = Object.keys(PAC_RULE_SCOPE_LABELS) as PacRuleScope[];
 
@@ -90,18 +96,20 @@ export const PAC_RULE_SCOPES = Object.keys(PAC_RULE_SCOPE_LABELS) as PacRuleScop
 export const RULE_DOMAIN_LABELS: Record<RuleDomain, string> = {
   PAC: 'Regole PAC',
   WASTE: 'Regole sui rifiuti',
+  WINE: 'Regole vitivinicole',
 };
 export const RULE_DOMAINS = Object.keys(RULE_DOMAIN_LABELS) as RuleDomain[];
 
 /** The scopes a rule of each domain can have. */
 export const DOMAIN_SCOPES: Record<RuleDomain, PacRuleScope[]> = {
-  PAC: PAC_RULE_SCOPES.filter((s) => !s.startsWith('WASTE_')),
+  PAC: PAC_RULE_SCOPES.filter((s) => !s.startsWith('WASTE_') && !s.startsWith('WINE_')),
   WASTE: PAC_RULE_SCOPES.filter((s) => s.startsWith('WASTE_')),
+  WINE: PAC_RULE_SCOPES.filter((s) => s.startsWith('WINE_')),
 };
 
 /** The facts the conditions of a domain read. */
 export function domainFacts(domain: RuleDomain): readonly FactDefinition[] {
-  return domain === 'WASTE' ? WASTE_FACTS : PAC_FACTS;
+  return domain === 'WASTE' ? WASTE_FACTS : domain === 'WINE' ? WINE_FACTS : PAC_FACTS;
 }
 export const PAC_RULE_CERTAINTIES: PacRuleCertainty[] = ['CONFIRMED', 'PROBABLE', 'TO_VERIFY'];
 
@@ -181,20 +189,23 @@ function dateOrNull(v: string | null | undefined): Date | null {
 async function cleanContent(tx: Tx, input: RuleContentInput, domain: RuleDomain) {
   const fail = (message: string) => new PacRuleError(message, 400, 'PAC_RULE_INVALID');
   const facts = domainFacts(domain);
-  if (domain === 'WASTE') {
+  if (domain !== 'PAC') {
     // Fase 7B-1: the rules on waste have no campaign: no years, interventions or verifications.
-    if (input.fromYear || input.toYear)
-      throw fail('Le regole sui rifiuti non hanno anni di campagna');
+    // Fase 7D-3b: nor have those on the cellar.
+    const rules = domain === 'WASTE' ? 'Le regole sui rifiuti' : 'Le regole vitivinicole';
+    if (input.fromYear || input.toYear) throw fail(`${rules} non hanno anni di campagna`);
     if ((input.interventionCodes ?? []).length > 0) {
-      throw fail('Le regole sui rifiuti non hanno interventi PAC');
+      throw fail(`${rules} non hanno interventi PAC`);
     }
-    if (input.reviewEveryMonths) throw fail('Le regole sui rifiuti non hanno verifiche periodiche');
-    // Fase 7B-2: a deadline of a rule on waste comes back every year (MUD, RENTRI fee…).
+    if (input.reviewEveryMonths) throw fail(`${rules} non hanno verifiche periodiche`);
+    // Fase 7B-2: a deadline of these rules comes back every year (MUD, RENTRI fee, declarations…).
     if (input.deadline && (input.deadline.yearShift ?? 0) !== 0) {
-      throw fail('Una scadenza sui rifiuti vale ogni anno: niente anno prima o dopo');
+      throw fail(
+        `Una scadenza ${domain === 'WASTE' ? 'sui rifiuti' : 'vitivinicola'} vale ogni anno: niente anno prima o dopo`,
+      );
     }
     if ((input.criticalEvidence ?? []).length > 0) {
-      throw fail('Le regole sui rifiuti non hanno evidenze critiche di campagna');
+      throw fail(`${rules} non hanno evidenze critiche di campagna`);
     }
   }
   if (input.scope && !DOMAIN_SCOPES[domain].includes(input.scope)) {
@@ -255,7 +266,9 @@ async function cleanContent(tx: Tx, input: RuleContentInput, domain: RuleDomain)
     exceptions: exceptions as unknown as Prisma.InputJsonValue,
     evidence,
     criticalEvidence,
-    scope: input.scope ?? (domain === 'WASTE' ? 'WASTE_OTHER' : 'APPLICATION'),
+    scope:
+      input.scope ??
+      (domain === 'WASTE' ? 'WASTE_OTHER' : domain === 'WINE' ? 'WINE_OTHER' : 'APPLICATION'),
     reference: input.reference?.trim() || null,
     questions: questions as unknown as Prisma.InputJsonValue,
     reviewEveryMonths,
@@ -376,9 +389,9 @@ function deadlineWithText(
 ): (RuleDeadline & { text: string }) | null {
   const d = deadlineOf(v);
   if (!d) return null;
-  // Fase 7B-2: a deadline on waste is a day of every year, not of a campaign.
+  // Fase 7B-2: a deadline on waste (Fase 7D-3b: or on the cellar) is a day of every year.
   const text =
-    domain === 'WASTE'
+    domain !== 'PAC'
       ? describeDeadline(d).replace('dell’anno della campagna', 'di ogni anno')
       : describeDeadline(d);
   return { ...d, text };

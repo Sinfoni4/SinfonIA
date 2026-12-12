@@ -12,6 +12,7 @@ import { syncOrganizationChecklists } from '../pac/pac-checklist.service.js';
 import { DocumentRequestDueTask } from '../practice/request-reminders.js';
 import { defaultSchedulerTasks, getAllTenants } from '../tenant/tenant.store.js';
 import { UsageQuotasTask } from '../usage/usage-quota.task.js';
+import { syncWineObligations } from '../winery/winery-deadlines.js';
 
 import { ComplianceDeadlinesTask, ExportPracticesTask } from './scheduler.tasks.js';
 
@@ -175,7 +176,21 @@ export class SchedulerService {
           } catch (err: unknown) {
             log.error({ tenantId, error: errorLabel(err) }, 'Scheduler: PAC checklist sync failed');
           }
-          return { ...(await reconcileLinkedDeadlines(prisma, tenantId, now)), pacCampaigns };
+          // Fase 7D-3b: the yearly deadlines of the published rules on the cellar.
+          let wineObligations = 0;
+          try {
+            wineObligations = await syncWineObligations(prisma, tenantId, now);
+          } catch (err: unknown) {
+            log.error(
+              { tenantId, error: errorLabel(err) },
+              'Scheduler: wine deadlines sync failed',
+            );
+          }
+          return {
+            ...(await reconcileLinkedDeadlines(prisma, tenantId, now)),
+            pacCampaigns,
+            wineObligations,
+          };
         },
       ),
       new GrantExpiryTask(prisma),

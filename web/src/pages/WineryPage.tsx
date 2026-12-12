@@ -75,6 +75,23 @@ export function WineryPage({ me }: { me: Me }) {
       <p className="muted">
         {data?.limits ?? 'Registro interno di cantina: non invia nulla al SIAN.'}
       </p>
+      {data?.deadlines && data.deadlines.length > 0 && (
+        <section aria-label="Scadenze vitivinicole" className="notice">
+          <h2>Scadenze vitivinicole</h2>
+          <ul>
+            {data.deadlines.map((d) => (
+              <li key={d.id}>
+                {italianDate(d.dueDate)} · {d.title}
+                {d.certainty === 'TO_VERIFY' && ' · da verificare'}
+                {d.notes && <small className="muted"> — {d.notes}</small>}
+              </li>
+            ))}
+          </ul>
+          <p>
+            <Link to="/scadenze">Tutte le scadenze</Link>
+          </p>
+        </section>
+      )}
       <div className="actions section-tabs" role="group" aria-label="Sezioni della cantina">
         {TABS.map((t) => (
           <button
