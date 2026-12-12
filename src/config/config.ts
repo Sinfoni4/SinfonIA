@@ -124,10 +124,21 @@ const ConfigSchema = z
     // Sender shown to the person, e.g. "SinfonIA <noreply@synfonia.it>".
     EMAIL_FROM: unsetIfEmpty(z.string().trim().min(3).optional()),
     // Upload by email: the address people send files to (an alias delivered to the IMAP mailbox),
-    // the IMAP server, and the authserv-id our provider writes in «Authentication-Results». On only
-    // with the address, the host and the authserv-id; user and password default to the SMTP ones.
+    // the IMAP server, and the authserv-id our provider writes in «Authentication-Results» or in
+    // the ARC chain: a name, or a pattern where «*» stands for letters and digits («scott*»), with
+    // at least three letters of its own. On only with the address, the host and the authserv-id;
+    // user and password default to the SMTP ones.
     EMAIL_INTAKE_ADDRESS: unsetIfEmpty(z.string().trim().toLowerCase().email().optional()),
-    EMAIL_INTAKE_AUTHSERV_ID: unsetIfEmpty(z.string().trim().min(1).optional()),
+    EMAIL_INTAKE_AUTHSERV_ID: unsetIfEmpty(
+      z
+        .string()
+        .trim()
+        .regex(/^[a-z0-9.*-]+$/i, 'EMAIL_INTAKE_AUTHSERV_ID: letters, digits, «.», «-» and «*»')
+        .refine((v) => v.replace(/[*.-]/g, '').length >= 3, {
+          message: 'EMAIL_INTAKE_AUTHSERV_ID: too broad a pattern',
+        })
+        .optional(),
+    ),
     EMAIL_INTAKE_INTERVAL_MS: z.coerce.number().int().min(30_000).default(120_000),
     IMAP_HOST: unsetIfEmpty(z.string().trim().min(1).optional()),
     IMAP_PORT: z.coerce.number().int().min(1).max(65535).default(993),

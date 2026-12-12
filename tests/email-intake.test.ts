@@ -20,7 +20,12 @@ import { emailIntakeSettings, loadConfig } from '../src/config/config.js';
 import { createPrismaPrincipalResolver } from '../src/core/authz/authorization.service.js';
 import { CompanyDocumentService } from '../src/core/documents/company-document.service.js';
 import { SimulatedEmailSender } from '../src/core/email/email.sender.js';
-import { authVerdict, isAutomatic } from '../src/core/email-intake/email-intake.checks.js';
+import {
+  authVerdict,
+  isAutomatic,
+  isOurServer,
+  srsOriginalDomain,
+} from '../src/core/email-intake/email-intake.checks.js';
 import { readMailbox, type Mailbox } from '../src/core/email-intake/email-intake.mailbox.js';
 import { EmailIntakeService } from '../src/core/email-intake/email-intake.service.js';
 import { PracticeApplicationService } from '../src/core/practice/practice.application.service.js';
@@ -42,32 +47,92 @@ const INTAKE = 'documenti@synfonia.test';
 describe('the checks on an email', () => {
   const ours = (results: string) => `${AUTHSERV}; ${results}`;
 
+  const settings = { authservId: AUTHSERV, intakeDomain: 'synfonia.test' };
+  const plain = (lines: string[]) => ({
+    authenticationResults: lines,
+    arcAuthenticationResults: [],
+  });
+
   it('trusts only the verdict of our provider', () => {
-    expect(
-      authVerdict([ours('dmarc=pass header.from=esempio.it')], AUTHSERV, 'a@esempio.it'),
-    ).toEqual({
+    const verdict = (lines: string[]) => authVerdict(plain(lines), settings, 'a@esempio.it');
+    expect(verdict([ours('dmarc=pass header.from=esempio.it')])).toEqual({
       pass: true,
       by: 'dmarc',
+      via: 'authentication-results',
     });
-    expect(
-      authVerdict([ours('dkim=pass header.d=mail.esempio.it; spf=fail')], AUTHSERV, 'a@esempio.it'),
-    ).toEqual({ pass: true, by: 'dkim' });
-    expect(
-      authVerdict([ours('spf=pass (ok) smtp.mailfrom=b@esempio.it')], AUTHSERV, 'a@esempio.it'),
-    ).toEqual({ pass: true, by: 'spf' });
+    expect(verdict([ours('dkim=pass header.d=mail.esempio.it; spf=fail')])).toMatchObject({
+      pass: true,
+      by: 'dkim',
+    });
+    expect(verdict([ours('spf=pass (ok) smtp.mailfrom=b@esempio.it')])).toMatchObject({
+      pass: true,
+      by: 'spf',
+    });
     // Not aligned with the sender, failed, or written by someone else: not verified.
-    expect(authVerdict([ours('dkim=pass header.d=altro.it')], AUTHSERV, 'a@esempio.it').pass).toBe(
-      false,
-    );
-    expect(authVerdict([ours('dmarc=fail; spf=softfail')], AUTHSERV, 'a@esempio.it').pass).toBe(
-      false,
-    );
-    expect(authVerdict(['mx.falso.it; dmarc=pass'], AUTHSERV, 'a@esempio.it').pass).toBe(false);
-    expect(authVerdict([], AUTHSERV, 'a@esempio.it').pass).toBe(false);
+    expect(verdict([ours('dkim=pass header.d=altro.it')]).pass).toBe(false);
+    expect(verdict([ours('dmarc=fail; spf=softfail')]).pass).toBe(false);
+    expect(verdict(['mx.falso.it; dmarc=pass']).pass).toBe(false);
+    expect(verdict([]).pass).toBe(false);
     // Only the first header of our provider counts: one added below by the sender is ignored.
+    expect(verdict([ours('dmarc=fail'), ours('dmarc=pass')]).pass).toBe(false);
+  });
+
+  it('reads the ARC chain of Register.it: the receipt, under the delivery from the alias', () => {
+    const regit = { authservId: 'scott*', intakeDomain: 'synfonia.it' };
+    // As Register.it wrote them on a real test email (addresses replaced), the most recent first.
+    const delivery = (n: number, server = 'scott17', srsDomain = 'esempio.it') =>
+      `i=${n}; ${server}; spf=pass (${server}: domain of srs0=+7jpdsct=j7=${srsDomain}=noreply@synfonia.it designates 192.0.2.1 as permited sender) smtp.mailfrom=srs0=+7jpdsct=j7=${srsDomain}=noreply@synfonia.it; arc=pass`;
+    const receipt = (
+      n: number,
+      result = 'pass',
+      envelope = 'mario@esempio.it',
+      server = 'scott17',
+    ) =>
+      `i=${n}; ${server}; spf=${result} (${server}: domain of ${envelope} designates 192.0.2.2 as permited sender) smtp.mailfrom=${envelope}; arc=none`;
+    const arc = (lines: string[], from = 'mario@esempio.it') =>
+      authVerdict({ authenticationResults: [], arcAuthenticationResults: lines }, regit, from);
+
+    expect(arc([delivery(2), receipt(1)])).toEqual({ pass: true, by: 'spf', via: 'arc' });
+    // Another server of the same provider, and a chain the sender started before (i=1 forged).
     expect(
-      authVerdict([ours('dmarc=fail'), ours('dmarc=pass')], AUTHSERV, 'a@esempio.it').pass,
+      arc([delivery(3, 'scott4'), receipt(2, 'pass', 'mario@esempio.it', 'scott9'), receipt(1)])
+        .pass,
+    ).toBe(true);
+    // SPF failed, or passed for another domain than the sender.
+    expect(arc([delivery(2), receipt(1, 'softfail')]).pass).toBe(false);
+    expect(arc([delivery(2), receipt(1)], 'capo@altra.it').pass).toBe(false);
+    // Sent straight to the mailbox: no alias hop, so the set below is the sender's and not trusted.
+    expect(arc([receipt(2, 'fail', 'truffa@altrove.it'), receipt(1)]).pass).toBe(false);
+    expect(arc([receipt(1)]).pass).toBe(false);
+    // The alias hop must name the domain of the receipt, at our domain.
+    expect(arc([delivery(2, 'scott17', 'altrove.it'), receipt(1)]).pass).toBe(false);
+    expect(
+      arc([delivery(2).replaceAll('noreply@synfonia.it', 'noreply@altrove.it'), receipt(1)]).pass,
     ).toBe(false);
+    // A server that is not the provider's, a repeated number, a broken set: not verified.
+    expect(arc([delivery(2, 'mx.falso.it'), receipt(1)]).pass).toBe(false);
+    expect(
+      arc([delivery(2), receipt(1, 'pass', 'mario@esempio.it', 'scott17.falso.it')]).pass,
+    ).toBe(false);
+    expect(arc([delivery(2), receipt(2), receipt(1)]).pass).toBe(false);
+    expect(arc([delivery(2), 'senza numero; scott17; spf=pass']).pass).toBe(false);
+    expect(arc([]).pass).toBe(false);
+  });
+
+  it('matches the name of our servers, never more', () => {
+    expect(isOurServer('scott17', 'scott*')).toBe(true);
+    expect(isOurServer('SCOTT3', 'scott*')).toBe(true);
+    expect(isOurServer('scott17.falso.it', 'scott*')).toBe(false);
+    expect(isOurServer('xscott1', 'scott*')).toBe(false);
+    expect(isOurServer('mx.provider.test', 'mx.provider.test')).toBe(true);
+    expect(isOurServer('mxxprovider.test', 'mx.provider.test')).toBe(false);
+    expect(srsOriginalDomain('srs0=ab=j7=esempio.it=mario@synfonia.it', 'synfonia.it')).toBe(
+      'esempio.it',
+    );
+    expect(srsOriginalDomain('srs1=ab=x.it==ab=j7=esempio.it=m@synfonia.it', 'synfonia.it')).toBe(
+      null,
+    );
+    expect(srsOriginalDomain('mario@esempio.it', 'synfonia.it')).toBe(null);
   });
 
   it('recognizes automatic emails', () => {
@@ -95,6 +160,14 @@ describe('the checks on an email', () => {
       }),
     );
     expect(on?.imap).toMatchObject({ host: 'imap.provider.test', port: 993 });
+    // A pattern for the servers of the provider, never one that matches anybody.
+    const imap = { IMAP_HOST: 'imap.provider.test', IMAP_USER: 'u', IMAP_PASSWORD: 'x' };
+    const withId = (id: string) =>
+      loadConfig({ ...base, ...imap, EMAIL_INTAKE_ADDRESS: INTAKE, EMAIL_INTAKE_AUTHSERV_ID: id });
+    expect(emailIntakeSettings(withId('scott*'))?.authservId).toBe('scott*');
+    expect(() => withId('*')).toThrow(/too broad/);
+    expect(() => withId('s*.*')).toThrow(/too broad/);
+    expect(() => withId('scott(1)')).toThrow(/EMAIL_INTAKE_AUTHSERV_ID/);
   });
 });
 
@@ -367,6 +440,28 @@ describe.runIf(Boolean(DATABASE_URL))('upload by email (documenti@)', () => {
     expect(await prisma.companyDocument.count({ where: { orgId: org.one, source: 'email' } })).toBe(
       2,
     );
+  });
+
+  it('accepts the ARC chain of the provider, and refuses it when sent straight to the mailbox', async () => {
+    const domain = 'esempio.test';
+    const delivery = `ARC-Authentication-Results: i=2; ${AUTHSERV}; spf=pass smtp.mailfrom=srs0=ab=j7=${domain}=noreply@synfonia.test; arc=pass`;
+    const receipt = `ARC-Authentication-Results: i=1; ${AUTHSERV}; spf=pass smtp.mailfrom=single-${run}@${domain}; arc=none`;
+    const pdf = [{ name: 'arc.pdf', type: 'application/pdf', content: PDF }];
+    const before = await prisma.companyDocument.count({
+      where: { orgId: org.one, source: 'email' },
+    });
+    const start = new Date();
+    box.put(email({ from: address('single'), auth: null, extra: [delivery, receipt], parts: pdf }));
+    box.put(email({ from: address('single'), auth: null, extra: [receipt], parts: pdf }));
+    expect(await round()).toMatchObject({ read: 2, imported: 1, rejected: 1 });
+    expect(await prisma.companyDocument.count({ where: { orgId: org.one, source: 'email' } })).toBe(
+      before + 1,
+    );
+    await prisma.companyDocument.updateMany({
+      // Sorted here, so the test of «Da smistare» below finds only its own two files.
+      where: { orgId: org.one, source: 'email', createdAt: { gte: start } },
+      data: { sortedAt: new Date() },
+    });
   });
 
   it('lets a person in several organizations choose one from the dashboard', async () => {
