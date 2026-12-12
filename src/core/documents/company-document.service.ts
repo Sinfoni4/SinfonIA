@@ -159,9 +159,17 @@ export type DocumentView = {
   notes: string | null;
   archived: { at: string; reason: string | null } | null;
   file: DocumentFileView | null;
+  /** Upload by email: still in «Da smistare», waiting for a person to put it where it belongs. */
+  toSort: boolean;
   createdAt: string;
   updatedAt: string;
 };
+
+/** Where a file of «Da smistare» goes: a practice, an entry of a register (a copy), or stays. */
+export type SortTarget =
+  | { kind: 'practice'; practiceId: string }
+  | { kind: 'record'; feature: string; recordId: string }
+  | { kind: 'archive' };
 
 export type DocumentDetail = DocumentView & {
   versions: DocumentFileView[];
@@ -181,6 +189,8 @@ export type DocumentListQuery = {
   verification?: DocumentVerification;
   state?: 'active' | 'archived' | 'all';
   source?: string;
+  /** Only the files of «Da smistare». */
+  toSort?: boolean;
   expiringWithinDays?: number;
   search?: string;
   page?: number;
@@ -395,6 +405,7 @@ function toView(
       ? { at: row.archivedAt.toISOString(), reason: row.archiveReason }
       : null,
     file: current ? fileView(current, places) : null,
+    toSort: row.source === 'email' && !row.sortedAt && !row.archivedAt,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -574,6 +585,7 @@ export class CompanyDocumentService {
     if (query.category) and.push({ category: query.category });
     if (query.verification) and.push({ verification: query.verification });
     if (query.source) and.push({ source: query.source });
+    if (query.toSort) and.push({ source: 'email', sortedAt: null, archivedAt: null });
     if (query.expiringWithinDays !== undefined) {
       const limit = parseIsoDate(todayInRome(this.now()));
       if (limit) {
@@ -1012,6 +1024,50 @@ export class CompanyDocumentService {
   }
 
   // --- changes -----------------------------------------------------------------------------------
+
+  /**
+   * Upload by email: a file of «Da smistare» put where it belongs. A practice is linked as from
+   * the document; an entry of a register gets a copy of the file (`copied`, done by the caller
+   * first); «archive» leaves it where it is. Then it leaves «Da smistare», once.
+   */
+  async sort(
+    who: DocumentActor,
+    id: string,
+    target: SortTarget,
+    copied?: { feature: string; recordId: string },
+  ): Promise<DocumentDetail> {
+    const reach = reachOf(who, 'document.manage');
+    const current = await this.load(this.prisma, reach, id);
+    if (current.archivedAt) throw archivedError();
+    if (current.source !== 'email' || current.sortedAt) {
+      throw new CompanyDocumentError('Questo documento non è da smistare', 409, 'NOT_TO_SORT');
+    }
+    if (target.kind === 'practice') await this.update(who, id, { practiceId: target.practiceId });
+    if (target.kind === 'record' && !copied) {
+      throw new CompanyDocumentError('Il file non è stato allegato alla voce', 409, 'NOT_COPIED');
+    }
+    await withTransaction(this.prisma, async (tx) => {
+      const moved = await tx.companyDocument.updateMany({
+        where: { id, orgId: reach.orgId, sortedAt: null },
+        data: { sortedAt: this.now(), sortedBy: reach.userId },
+      });
+      if (moved.count === 0) {
+        throw new CompanyDocumentError('Il documento è già stato smistato', 409, 'NOT_TO_SORT');
+      }
+      await new AuditService(tx).logEvent({
+        tenantId: reach.orgId,
+        userId: reach.userId,
+        eventType: 'DOCUMENT_SORTED',
+        payload: {
+          documentId: id,
+          target: target.kind,
+          ...(target.kind === 'practice' ? { practiceId: target.practiceId } : {}),
+          ...(copied ? { feature: copied.feature, recordId: copied.recordId } : {}),
+        },
+      });
+    });
+    return this.get(who, id);
+  }
 
   async update(who: DocumentActor, id: string, patch: DocumentPatch): Promise<DocumentDetail> {
     const reach = reachOf(who, 'document.manage');

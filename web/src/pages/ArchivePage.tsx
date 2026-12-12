@@ -27,6 +27,8 @@ import {
 import { fileSizeLabel, saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
 
+import { ToSort } from './ArchiveToSort';
+
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -44,7 +46,7 @@ type Abilities = {
 
 /** Fase 2A: the archive of the company's documents, for its people. */
 export function ArchivePage({ me }: { me: Me }) {
-  return <Archive key={me.current.orgId} base="/archivio" />;
+  return <Archive key={me.current.orgId} base="/archivio" me={me} />;
 }
 
 /** The archive of the company that gave a delegation covering it. */
@@ -76,7 +78,7 @@ function abilitiesOf(page: ArchiveList | undefined): Abilities {
   return { ...page.can, export: true };
 }
 
-function Archive({ grantId, base }: { grantId?: string; base: string }) {
+function Archive({ grantId, base, me }: { grantId?: string; base: string; me?: Me }) {
   const { documentId } = useParams();
   const { api } = useSession();
   const [filter, setFilter] = useState<ArchiveFilter>({
@@ -87,7 +89,7 @@ function Archive({ grantId, base }: { grantId?: string; base: string }) {
     expiring: false,
   });
   const [page, setPage] = useState(1);
-  const [tab, setTab] = useState<'archive' | 'all'>('archive');
+  const [tab, setTab] = useState<'archive' | 'all' | 'to-sort'>('archive');
   const path = archivePath(grantId);
   const list = useQuery({
     queryKey: ['archive', grantId ?? 'own', filter, page],
@@ -150,9 +152,22 @@ function Archive({ grantId, base }: { grantId?: string; base: string }) {
               >
                 Tutti i file
               </Button>
+              {me && (
+                <Button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'to-sort'}
+                  variant={tab === 'to-sort' ? 'default' : 'outline'}
+                  onClick={() => setTab('to-sort')}
+                >
+                  Da smistare
+                </Button>
+              )}
             </div>
           )}
-          {tab === 'all' && !grantId ? (
+          {tab === 'to-sort' && me && !grantId ? (
+            <ToSort me={me} base={base} canManage={abilities.manage} />
+          ) : tab === 'all' && !grantId ? (
             <Overview />
           ) : (
             <>
@@ -385,6 +400,7 @@ function StatusBadges({ doc }: { doc: ArchiveDocument }) {
       <Badge variant="outline">{doc.categoryLabel}</Badge>
       {doc.visibility === 'ADMINS' && <Badge variant="outline">solo amministratori</Badge>}
       {doc.archived && <Badge variant="outline">archiviato</Badge>}
+      {doc.toSort && <Badge variant="warning">da smistare</Badge>}
       {doc.file && doc.file.ocrStatus !== 'COMPLETED' && (
         <Badge variant="outline">{OCR_LABELS[doc.file.ocrStatus]}</Badge>
       )}

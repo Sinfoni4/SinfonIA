@@ -271,3 +271,77 @@ describe('archive page', () => {
     expect(screen.queryByRole('button', { name: 'Esporta elenco (CSV)' })).toBeNull();
   });
 });
+
+describe('Da smistare: the files sent by email', () => {
+  const PRACTICE = 'p0000000-0000-4000-8000-000000000001';
+  const emailed = { ...DOCUMENT, source: 'email', toSort: true, title: 'Fattura di dicembre' };
+  const page = (items: unknown[]) =>
+    ok({
+      items,
+      page: 1,
+      limit: 50,
+      total: items.length,
+      totalPages: 1,
+      categories: CATEGORIES,
+      can: { upload: true, manage: true, validate: true, confidential: false },
+    });
+
+  it('shows the address, takes a waiting email here and puts a file in a practice', async () => {
+    let sorted = false;
+    api({
+      'GET /documents': (c) =>
+        c.query.get('toSort') === 'true' ? page(sorted ? [] : [emailed]) : page([DOCUMENT]),
+      'GET /email-intake': () =>
+        ok({
+          enabled: true,
+          address: 'documenti@synfonia.it',
+          pending: [
+            {
+              id: 'e-1',
+              subject: 'Visura camerale',
+              receivedAt: '2026-12-12T09:00:00Z',
+              files: [{ name: 'visura.pdf', size: 2048 }],
+              expiresOn: '2026-12-19T09:00:00Z',
+            },
+          ],
+        }),
+      'POST /email-intake/e-1/claim': () => ok({ imported: 1, refused: [] }),
+      'GET /practices': () =>
+        ok({
+          items: [{ id: PRACTICE, name: 'Rimborso spese', typeLabel: 'Rimborso' }],
+          total: 1,
+          page: 1,
+          limit: 50,
+          totalPages: 1,
+        }),
+      [`POST /documents/${DOC}/sort`]: () => {
+        sorted = true;
+        return ok({ ...emailed, toSort: false });
+      },
+    });
+    openAt('/archivio');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: 'Da smistare' }));
+    expect(await screen.findByText('documenti@synfonia.it')).toBeTruthy();
+    expect(screen.getByText('Visura camerale')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Metti qui' }));
+    expect(await screen.findByText('Messi qui 1 file.')).toBeTruthy();
+
+    expect(await screen.findByRole('link', { name: 'Fattura di dicembre' })).toBeTruthy();
+    await user.selectOptions(screen.getByLabelText('Dove va'), 'practice');
+    await user.selectOptions(await screen.findByLabelText('Pratica'), PRACTICE);
+    await waitFor(() =>
+      expect(
+        screen.getByRole('option', { name: 'Rimborso spese · Rimborso' }).getAttribute('value'),
+      ).toBe(PRACTICE),
+    );
+    await user.click(screen.getByRole('button', { name: 'Conferma' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === `/documents/${DOC}/sort`)?.body).toEqual({
+        kind: 'practice',
+        practiceId: PRACTICE,
+      }),
+    );
+    expect(await screen.findByText('Nessun file da smistare.')).toBeTruthy();
+  });
+});

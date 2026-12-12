@@ -49,9 +49,29 @@ export type ArchiveDocument = {
   notes: string | null;
   archived: { at: string; reason: string | null } | null;
   file: DocumentFile | null;
+  /** Upload by email: still in «Da smistare» (older APIs: absent). */
+  toSort?: boolean;
   createdAt: string;
   updatedAt: string;
 };
+
+/** Upload by email: whether it is on, the address, and the emails waiting for an organization. */
+export type EmailIntakeInfo = {
+  enabled: boolean;
+  address: string | null;
+  pending: Array<{
+    id: string;
+    subject: string | null;
+    receivedAt: string;
+    files: Array<{ name: string; size: number }>;
+    expiresOn: string;
+  }>;
+};
+
+export type SortTarget =
+  | { kind: 'practice'; practiceId: string }
+  | { kind: 'record'; feature: string; recordId: string }
+  | { kind: 'archive' };
 
 export type FieldValue = string | number | null;
 
@@ -128,6 +148,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   telegram: 'Telegram',
   whatsapp: 'WhatsApp',
   delegate: 'delega',
+  email: 'email',
 };
 
 export const PHOTO_FLAG_LABELS: Record<PhotoFlag, string> = {

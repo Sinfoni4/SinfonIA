@@ -18,7 +18,7 @@ import {
   validateBeforeDecision,
   validateResolvedCommand,
 } from './ai/validation/pre-execution.validator.js';
-import { loadConfig, smtpSettings } from './config/config.js';
+import { emailIntakeSettings, loadConfig, smtpSettings } from './config/config.js';
 import { requestAssistance } from './core/assistance/assistance.service.js';
 import {
   createPrismaPrincipalResolver,
@@ -30,6 +30,8 @@ import { GrantExpiringHandler } from './core/delegation/grant-reminders.js';
 import { expireDemoAccounts, startDemo } from './core/demo/demo-access.js';
 import { CompanyDocumentService, DOCUMENT_OCR } from './core/documents/company-document.service.js';
 import { SimulatedEmailSender } from './core/email/email.sender.js';
+import { ImapMailbox, readMailbox } from './core/email-intake/email-intake.mailbox.js';
+import { EmailIntakeService } from './core/email-intake/email-intake.service.js';
 import { ChannelLinkService } from './core/identity/channel-link.service.js';
 import { ChatInviteService } from './core/identity/chat-invite.service.js';
 import { LoginService } from './core/identity/login.service.js';
@@ -102,6 +104,7 @@ import { databaseName } from './data/backup/pg-tools.js';
 import { createPrismaClient } from './data/db/prisma.js';
 import { SmtpEmailSender } from './data/email/smtp-email.sender.js';
 import { AiTraceRepository } from './data/repositories/ai-trace.repository.js';
+import { SchedulerRepository } from './data/repositories/scheduler.repository.js';
 import { createStorageService } from './data/storage/storage.factory.js';
 import { createAppChat } from './interface/conversation/app-chat.js';
 import { PrismaConversationMemory } from './interface/conversation/conversation.memory.js';
@@ -414,11 +417,36 @@ async function main() {
     whatsappChannel ? 'WhatsApp channel enabled' : 'WhatsApp channel disabled (WHATSAPP_* not set)',
   );
 
+  // Upload by email (documenti@): on only when the address, the IMAP server and the authserv-id
+  // of the provider are configured.
+  const intakeSettings = emailIntakeSettings(config);
+  const intake = intakeSettings
+    ? {
+        settings: intakeSettings,
+        mailbox: new ImapMailbox(intakeSettings.imap),
+        service: new EmailIntakeService(prisma, {
+          documents: documentService,
+          principals: createPrismaPrincipalResolver(prisma),
+          storage: storageService,
+          settings: {
+            address: intakeSettings.address,
+            authservId: intakeSettings.authservId,
+            ...(config.WEB_PUBLIC_URL ? { appUrl: `${config.WEB_PUBLIC_URL}/app` } : {}),
+          },
+        }),
+      }
+    : null;
+  logger.info(
+    { enabled: Boolean(intake), host: intakeSettings?.imap.host },
+    intake ? 'Email intake enabled' : 'Email intake disabled (EMAIL_INTAKE_* not set)',
+  );
+
   const app = buildServer(config, logger, {
     principals: createPrismaPrincipalResolver(prisma),
     prisma,
     storage: storageService,
     documentService,
+    ...(intake ? { emailIntake: intake.service } : {}),
     // Email login (MF6): only where enabled; in production only with SMTP (D11).
     // Telegram Mini App: sessions without email login (no email routes, no console then).
     emailLogin: config.AUTH_EMAIL_LOGIN,
@@ -709,6 +737,31 @@ async function main() {
       },
       ...(nightlyBackup
         ? [{ name: 'nightly-backup', intervalMs: 5 * 60_000, run: () => nightlyBackup.tick() }]
+        : []),
+      ...(intake
+        ? [
+            {
+              name: 'email-intake',
+              intervalMs: intake.settings.intervalMs,
+              // One reader at a time, even with several instances.
+              run: async () => {
+                const done = await new SchedulerRepository(prisma).withAdvisoryLock(
+                  'email-intake',
+                  async () => {
+                    const round = await readMailbox(
+                      intake.mailbox,
+                      intake.service,
+                      emailSender,
+                      logger,
+                    );
+                    return { ...round, expired: await intake.service.expire() };
+                  },
+                  { timeoutMs: Math.max(60_000, intake.settings.intervalMs - 10_000) },
+                );
+                return done.result ?? { skipped: 1 };
+              },
+            },
+          ]
         : []),
     ],
     logger,
