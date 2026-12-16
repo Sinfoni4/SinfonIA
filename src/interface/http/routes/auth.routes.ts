@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { featureEnabled } from '../../../core/features/features.js';
 import { SESSION_TTL_MS } from '../../../core/identity/login.service.js';
 import { LoginError } from '../../../core/identity/login.service.js';
 import {
@@ -30,6 +31,8 @@ export type AuthRoutesDeps = {
   issuePlatformToken: (grant: { userId: string; sessionId: string; authVersion: number }) => string;
   /** Requests per address and minute on each login route. */
   perMinute: number;
+  /** Dictation is on on this server (VOICE_TRANSCRIPTION): told to the dashboard and Mini App. */
+  voiceInput?: boolean;
   /** Telegram Mini App: the bot token that signs the data of an opening; absent: no Mini App. */
   telegramBotToken?: string;
   /** Development only: signs an opening for a Telegram id, to preview the Mini App in a browser. */
@@ -199,6 +202,9 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesDeps> = (app, deps, don
             role: auth.role,
             disabledFeatures: auth.disabledFeatures ?? [],
             sectorFeatures: current?.sectorFeatures ?? [],
+            // Dictation: on the server and with the AI assistant on for the organization.
+            voiceInput:
+              deps.voiceInput === true && featureEnabled(auth.disabledFeatures, 'ai_chat'),
           },
         }),
       );

@@ -70,7 +70,7 @@ Il modo più semplice per chi sta nei campi o in bottega.
 - **Comandi utili**: elenco pratiche, stato di una pratica, crea / valida / completa / annulla pratica, scadenze, nuova o chiudi scadenza, comunicazioni da leggere, export.
 - **L'assistente non decide da solo**: ogni cambio di stato, eliminazione o annullamento viene proposto e richiede «Sì / No».
 
-WhatsApp Business è costruito alla pari di Telegram ma **non è ancora attivo** (servono verifica Meta e costi dei messaggi). I **messaggi vocali** vengono trascritti e trattati come un messaggio scritto, dove l'assistente IA è attivo (🧪 in prova).
+WhatsApp Business è costruito alla pari di Telegram ma **non è ancora attivo** (servono verifica Meta e costi dei messaggi). I **messaggi vocali** vengono trascritti e trattati come un messaggio scritto, dove l'assistente IA è attivo; nella Mini App e nell'app web si può anche **dettare** il testo dei campi con il pulsante 🎙️ (🧪 in prova).
 
 ### 3.2 La Mini App di Telegram ✅
 Un'app dentro Telegram, con il **logo e i colori dell'organizzazione**, senza installare nulla.
@@ -323,6 +323,7 @@ Da **non** scrivere finché non è deciso: certificazioni (ISO, ecc.), percentua
 | Funzioni artigiane: bandi, avvio impresa, rifiuti e MUD | 🛠 |
 | Caricamento documenti via email (`documenti@synfonia.it`) e link/QR a scadenza per esterni | 🧪 in prova |
 | Messaggi vocali trascritti | 🧪 in prova |
+| Dettatura 🎙️ nei campi di testo (Mini App e app web) | 🧪 in prova |
 | WhatsApp Business attivo | ⏸ verifica Meta e costi |
 | Chat dal vivo operatore–socio e storico dei messaggi | ⏸ consulenza |
 | Connettore gestionale (Odoo) | ⏸ scelta del gestionale del pilota |

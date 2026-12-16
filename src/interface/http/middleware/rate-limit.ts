@@ -17,7 +17,11 @@ export type RateLimitOptions = {
 // Liveness/readiness probes and Meta's webhook (authenticated by signature) are not limited.
 const UNLIMITED_PATHS = new Set(['/healthz', '/readyz', '/webhooks/whatsapp']);
 /** Routes that may call the AI: their own, lower limit (the Mini App assistant too). */
-const AI_PATHS: ReadonlySet<string> = new Set(['/ai/execute', '/miniapp/chat']);
+const AI_PATHS: ReadonlySet<string> = new Set([
+  '/ai/execute',
+  '/miniapp/chat',
+  '/voice/transcriptions',
+]);
 const WINDOW_MS = 60_000;
 
 const pathOf = (req: FastifyRequest) => req.url.split('?')[0] ?? req.url;

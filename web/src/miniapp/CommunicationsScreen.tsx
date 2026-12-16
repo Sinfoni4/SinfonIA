@@ -9,6 +9,7 @@ import {
   type ReceivedDetail,
   type ReceivedSummary,
 } from '../api/communications';
+import { DictateButton, withDictated } from '../components/DictateButton';
 import { useSession } from '../session/session';
 
 import { BackIcon, MegaphoneIcon } from './icons';
@@ -163,6 +164,14 @@ export function CommunicationScreen({ me }: { me: Me }) {
                   value={text}
                   onChange={(e) => {
                     setText(e.target.value);
+                    reply.reset();
+                  }}
+                />
+                <DictateButton
+                  variant="miniapp"
+                  disabled={reply.isPending}
+                  onText={(heard) => {
+                    setText((t) => withDictated(t, heard, MAX_REPLY));
                     reply.reset();
                   }}
                 />

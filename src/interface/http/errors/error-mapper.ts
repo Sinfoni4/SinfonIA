@@ -64,6 +64,7 @@ import { SectorRecordError } from '../../../core/sector/sector-records.service.j
 import { UploadLinkError } from '../../../core/upload-links/upload-link.service.js';
 import { UsageQuotaError } from '../../../core/usage/usage-quotas.js';
 import { UsageReversalError } from '../../../core/usage/usage.service.js';
+import { VoiceInputError } from '../../../core/voice/voice-input.js';
 import { WasteError } from '../../../core/waste/waste.service.js';
 import { WineryError } from '../../../core/winery/winery.service.js';
 import { NotFoundError, UnauthorizedTenantAccessError } from '../../../data/errors/errors.js';
@@ -127,7 +128,8 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
     err instanceof CompanyDocumentError ||
     err instanceof DuplicateDocumentError ||
     err instanceof EmailIntakeError ||
-    err instanceof UploadLinkError
+    err instanceof UploadLinkError ||
+    err instanceof VoiceInputError
   ) {
     return { statusCode: err.statusCode, code: err.code, message: err.message };
   }

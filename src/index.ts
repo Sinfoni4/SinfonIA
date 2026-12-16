@@ -101,6 +101,7 @@ import { DocumentRequestDueHandler } from './core/practice/request-reminders.js'
 import { SchedulerService } from './core/scheduler/scheduler.service.js';
 import { SectorRecordService } from './core/sector/sector-records.service.js';
 import { UploadLinkService } from './core/upload-links/upload-link.service.js';
+import { VoiceRateLimiter } from './core/voice/voice-input.js';
 import { createVoiceTranscription } from './core/voice/voice-transcription.js';
 import { parseBackupKey } from './data/backup/encrypted-backup.js';
 import { databaseName } from './data/backup/pg-tools.js';
@@ -344,10 +345,12 @@ async function main() {
     transcriber ? 'Voice transcription enabled' : 'Voice transcription disabled',
   );
   const transcribeVoice = transcriber ? createVoiceTranscription(prisma, transcriber) : undefined;
+  // One hourly count per person for the voice messages of the chat and the dictation.
+  const voiceLimiter = new VoiceRateLimiter();
   const conversationDeps = {
     prisma,
     chatInvites,
-    ...(transcribeVoice ? { transcribeVoice } : {}),
+    ...(transcribeVoice ? { transcribeVoice, voiceLimiter } : {}),
     ...(demoAccess ? { demoAccess } : {}),
     ...(channelLinks ? { channelLinks } : {}),
     // A2: «Modifica» under a document points to the dashboard page of the documents to verify.
@@ -488,6 +491,10 @@ async function main() {
       : {}),
     ...(channelLinks ? { channelLinks } : {}),
     chatInvites,
+    // Dictation in the Mini App and the dashboard: the same transcription as the chat's voices.
+    ...(transcribeVoice
+      ? { dictation: { transcribe: transcribeVoice, limiter: voiceLimiter, log: logger } }
+      : {}),
     // The assistant of the Telegram Mini App: the same conversation as the bot.
     ...(config.TELEGRAM_MINIAPP ? { appChat: createAppChat(prisma, conversationDeps) } : {}),
     practiceService,

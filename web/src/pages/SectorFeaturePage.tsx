@@ -46,6 +46,7 @@ import {
   type SectorRegisterPage,
 } from '../api/sector';
 import { DataTable, type DataColumn } from '../components/DataTable';
+import { DictateButton, isDictatable, withDictated } from '../components/DictateButton';
 import { useSession } from '../session/session';
 
 import { RegisterControls, ReviewBadge, ReviewForm } from './RegisterReview';
@@ -1112,6 +1113,7 @@ function FieldInput({
           value={value}
           onChange={(e) => onChange(e.target.value)}
         />
+        <DictateButton onText={(heard) => onChange(withDictated(value, heard, field.maxLength))} />
       </Label>
     );
   }
@@ -1126,6 +1128,9 @@ function FieldInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
+      {isDictatable(field) && (
+        <DictateButton onText={(heard) => onChange(withDictated(value, heard, field.maxLength))} />
+      )}
     </Label>
   );
 }

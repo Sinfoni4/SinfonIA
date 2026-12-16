@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { describeError } from '../api/client';
+import { DictateButton, withDictated } from '../components/DictateButton';
 import { useSession } from '../session/session';
 
 import { BackIcon, ChatIcon } from './icons';
@@ -148,6 +149,11 @@ export function AssistantScreen() {
           autoComplete="off"
           placeholder="Scrivi un messaggio…"
           onChange={(e) => setText(e.target.value)}
+        />
+        <DictateButton
+          variant="miniapp"
+          disabled={ask.isPending}
+          onText={(heard) => setText((t) => withDictated(t, heard, 2000))}
         />
         <button type="submit" className="ma-primary" disabled={!text.trim() || ask.isPending}>
           Invia

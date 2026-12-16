@@ -32,6 +32,8 @@ export type Me = {
     role: Role;
     disabledFeatures?: string[];
     sectorFeatures?: SectorFeatureInfo[];
+    /** Dictation (🎙️) is on: on the server and with the AI assistant on (absent: older server). */
+    voiceInput?: boolean;
   };
 };
 
@@ -152,6 +154,12 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
 /** Codes whose message the backend already writes in Italian, for the person to read. */
 const EXPLAINED_CODES = new Set([
+  'VOICE_INPUT_OFF',
+  'VOICE_INPUT_NOT_AUDIO',
+  'VOICE_INPUT_TOO_LONG',
+  'VOICE_INPUT_TOO_MANY',
+  'VOICE_INPUT_FAILED',
+  'VOICE_INPUT_EMPTY',
   'DELEGATION_INVALID',
   'UNKNOWN_GRANTEE',
   'OPERATION_NOT_DELEGATED',

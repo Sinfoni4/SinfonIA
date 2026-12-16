@@ -39,6 +39,7 @@ import { practiceRoutes } from './routes/practice.routes.js';
 import { platformProductRoutes, productRoutes } from './routes/products.routes.js';
 import { sectorRoutes } from './routes/sector.routes.js';
 import { uploadLinkRoutes } from './routes/upload-link.routes.js';
+import { voiceRoutes, type VoiceRoutesDeps } from './routes/voice.routes.js';
 import { wasteRoutes } from './routes/waste.routes.js';
 import { webRoutes } from './routes/web.routes.js';
 import { whatsappRoutes, type WhatsAppRoutesOptions } from './routes/whatsapp.routes.js';
@@ -106,6 +107,8 @@ export type ServerDeps = {
   chatInvites?: ChatInviteService;
   /** The assistant of the Telegram Mini App. */
   appChat?: AppChat;
+  /** Dictation in the Mini App and the dashboard; absent: no dictation (the button is hidden). */
+  dictation?: VoiceRoutesDeps;
   /** The attachment storage, for the logos of the organizations; the logo routes need it. */
   storage?: StorageService;
   /** Fase 2A: the archive of documents (the one shared with the chat); built here otherwise. */
@@ -231,6 +234,7 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
   // Routes (HTTP only): business logic lives in Core / AI.
   void app.register(practiceRoutes, { ...deps, maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES });
   void app.register(aiRoutes, deps);
+  if (deps.dictation) void app.register(voiceRoutes, deps.dictation);
   if (deps.whatsappWebhook) {
     void app.register(whatsappRoutes, deps.whatsappWebhook);
   }
@@ -340,6 +344,7 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       // AUTH_DEV_SHOW_CODE elsewhere).
       devTelegramWebApp: config.AUTH_DEV_SHOW_CODE,
       emailLogin: deps.emailLogin !== false,
+      voiceInput: Boolean(deps.dictation),
     });
     // The platform console needs the login service (confirmation codes, first invitations).
     if (deps.prisma && deps.emailLogin !== false) {

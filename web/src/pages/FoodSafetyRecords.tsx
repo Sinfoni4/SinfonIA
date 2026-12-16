@@ -22,6 +22,7 @@ import {
   type FoodSafetyOverview,
 } from '../api/foodSafety';
 import { saveBlob } from '../api/sector';
+import { DictateButton, withDictated } from '../components/DictateButton';
 import { useSession } from '../session/session';
 
 import { useFoodScope } from './food-safety-scope';
@@ -170,6 +171,7 @@ export function ReadingForm({
             onChange={(e) => setNotes(e.target.value)}
             maxLength={2000}
           />
+          <DictateButton onText={(heard) => setNotes((n) => withDictated(n, heard, 2000))} />
         </label>
         <button type="submit" disabled={save.isPending}>
           Registra

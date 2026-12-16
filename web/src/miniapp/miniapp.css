@@ -1226,3 +1226,72 @@
 .ma-row-title.unread {
   font-weight: 600;
 }
+
+/* 🎙️ Dictation of a text field in the Mini App. */
+.ma-dictate {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ma-dictate-btn {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ma-line);
+  border-radius: 12px;
+  background: var(--ma-card-strong);
+  color: var(--ma-text);
+}
+
+.ma-dictate-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ma-dictate-btn.recording {
+  border-color: var(--ma-red);
+  color: var(--ma-red);
+}
+
+.ma-dictate-btn.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
+.ma-dictate-btn:disabled {
+  opacity: 0.5;
+}
+
+.ma-dictate-time {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ma-red);
+}
+
+.ma-dictate-error {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--ma-red);
+}
+
+.ma-dictate .spin {
+  animation: ma-dictate-spin 1s linear infinite;
+}
+
+@keyframes ma-dictate-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ma-ask .ma-dictate-btn,
+.ma-chat-input .ma-dictate-btn {
+  background: transparent;
+  color: var(--ma-text) !important;
+  border-color: transparent;
+}

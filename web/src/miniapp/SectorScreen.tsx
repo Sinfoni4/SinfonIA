@@ -29,6 +29,7 @@ import {
   type SectorRecordKind,
   type SectorRegisterPage,
 } from '../api/sector';
+import { DictateButton, isDictatable, withDictated } from '../components/DictateButton';
 import { useSession } from '../session/session';
 
 import { FoodSafetyScreen } from './FoodSafetyScreen';
@@ -466,6 +467,12 @@ function EntryForm({
                 value={value}
                 readOnly={!canManage}
                 onChange={(e) => set(e.target.value)}
+              />
+            )}
+            {canManage && isDictatable(field) && (
+              <DictateButton
+                variant="miniapp"
+                onText={(heard) => set(withDictated(value, heard, field.maxLength))}
               />
             )}
           </label>
