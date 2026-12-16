@@ -23,6 +23,7 @@ import {
   type DocumentRequest,
   type PracticeDetail,
 } from '../api/practices';
+import { DictateButton, withDictated } from '../components/DictateButton';
 import { useSession } from '../session/session';
 
 import { useUnreadCommunications } from './CommunicationsScreen';
@@ -285,6 +286,10 @@ export function TodayScreen({ me, openSheet }: { me: Me; openSheet: (i: SheetInt
           autoComplete="off"
           placeholder={aiOn ? 'Chiedi all’assistente…' : 'Scrivi un comando…'}
           onChange={(e) => setQuestion(e.target.value)}
+        />
+        <DictateButton
+          variant="miniapp"
+          onText={(heard) => setQuestion((q) => withDictated(q, heard, 2000))}
         />
         <button type="submit" aria-label="Invia all’assistente" disabled={!question.trim()}>
           <SendIcon size={20} />

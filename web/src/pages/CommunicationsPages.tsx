@@ -20,6 +20,7 @@ import {
   type Target,
 } from '../api/communications';
 import { formatDateTime, NETWORK_TYPES } from '../api/organization';
+import { DictateButton, withDictated } from '../components/DictateButton';
 import { useSession } from '../session/session';
 
 /** Fase 2D: whether the current organization is a network (Fase 6A-2: or a CAA) whose staff may write. */
@@ -220,6 +221,13 @@ export function ReceivedCommunicationPage({ me }: { me: Me }) {
                     value={text}
                     onChange={(e) => {
                       setText(e.target.value);
+                      reply.reset();
+                    }}
+                  />
+                  <DictateButton
+                    disabled={reply.isPending}
+                    onText={(heard) => {
+                      setText((t) => withDictated(t, heard, MAX_REPLY));
                       reply.reset();
                     }}
                   />

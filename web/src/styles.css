@@ -1171,3 +1171,68 @@ table.list {
   font-size: 0.875rem;
   font-weight: 500;
 }
+
+/* 🎙️ Dictation of a text field: the button, the time while recording, the plain error. */
+.dictate {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.dictate-btn {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.dictate-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.dictate-btn.recording {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.dictate-btn.ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.dictate-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.dictate-time {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--danger);
+}
+
+.dictate-error {
+  flex-basis: 100%;
+  font-size: 0.8125rem;
+  color: var(--danger);
+}
+
+.spin {
+  animation: dictate-spin 1s linear infinite;
+}
+
+@keyframes dictate-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

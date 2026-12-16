@@ -16,6 +16,13 @@ import {
   type PracticeCommand,
 } from '../../core/practice/practice.commands.js';
 import { TenantNotLinkedError } from '../../core/tenant/tenant.errors.js';
+import {
+  cleanTranscript,
+  VOICE_MAX_BYTES,
+  VOICE_MAX_SECONDS,
+  VOICE_PER_HOUR,
+  VoiceRateLimiter,
+} from '../../core/voice/voice-input.js';
 import { getModule } from '../../modules/registry.js';
 import { errorLabel } from '../../shared/errors.js';
 import {
@@ -239,6 +246,8 @@ export type ConversationDeps = {
     /** The duration given by the channel, used for usage when the provider gives none. */
     duration?: number;
   }) => Promise<{ text: string; seconds: number }>;
+  /** The hourly count of voice messages, shared with the dictation; its own one otherwise. */
+  voiceLimiter?: VoiceRateLimiter;
   /** Defaults to process memory; production passes the database one. */
   memory?: ConversationMemory;
   log?: { info: (obj: unknown, msg?: string) => void; error: (obj: unknown, msg?: string) => void };
@@ -435,9 +444,7 @@ export const VIDEO_NOTE_NOT_SUPPORTED =
   '🎥 I videomessaggi non sono supportati: manda un vocale o scrivi la richiesta.';
 
 /** Fase c: the limits and answers of voice messages. */
-export const VOICE_MAX_SECONDS = 120;
-export const VOICE_MAX_BYTES = 8 * 1024 * 1024;
-export const VOICE_PER_HOUR = 30;
+export { VOICE_MAX_BYTES, VOICE_MAX_SECONDS, VOICE_PER_HOUR };
 export const VOICE_AI_OFF =
   '🎙️ I messaggi vocali funzionano con l’assistente IA, che non è attivo per la tua organizzazione: scrivi la richiesta come testo.';
 export const VOICE_TOO_LONG =
@@ -447,7 +454,6 @@ export const VOICE_TOO_MANY =
 export const VOICE_FAILED =
   '🎙️ Non sono riuscito a trascrivere il vocale: riprova tra poco o scrivi la richiesta come testo.';
 export const VOICE_EMPTY = '🎙️ Nel vocale non ho sentito parole: riprova o scrivi la richiesta.';
-const VOICE_TEXT_MAX = 2000;
 
 const SCHEDULED_EXPORT_COMMAND = /^(attiva|disattiva)\s+export\s+pianificato$/i;
 const ORG_COMMAND = /^\/?azienda(?:\s+(\d{1,2}))?$/i;
@@ -608,7 +614,7 @@ export class ConversationService {
   // H10: «operatore» asked, waiting for the topic of the request.
   private readonly pendingAssistance = new Map<string, { tenantId: string; expiresAt: number }>();
   /** Fase c: when each person sent their recent voice messages, for the hourly limit. */
-  private readonly voiceTimes = new Map<string, number[]>();
+  private readonly voiceLimiter: VoiceRateLimiter;
 
   /** Whether a text is a command this channel handles without the AI. */
   private isCommand(text: string): boolean {
@@ -683,6 +689,7 @@ export class ConversationService {
     private readonly channel: ChannelOptions,
   ) {
     this.memory = deps.memory ?? new InMemoryConversationMemory();
+    this.voiceLimiter = deps.voiceLimiter ?? new VoiceRateLimiter();
     this.fieldBookFlow = deps.fieldBook ? new FieldBookFlow(this.memory, deps.fieldBook) : null;
     this.linkFlow = new ChatLinkFlow(
       deps.channelLinks,
@@ -794,14 +801,10 @@ export class ConversationService {
       await reply(VOICE_TOO_LONG);
       return null;
     }
-    const now = Date.now();
-    const recent = (this.voiceTimes.get(ctx.userId) ?? []).filter((t) => now - t < 3_600_000);
-    if (recent.length >= VOICE_PER_HOUR) {
-      this.voiceTimes.set(ctx.userId, recent);
+    if (!this.voiceLimiter.take(ctx.userId)) {
       await reply(VOICE_TOO_MANY);
       return null;
     }
-    this.voiceTimes.set(ctx.userId, [...recent, now]);
     let text: string;
     try {
       const audio = await voice.download();
@@ -817,7 +820,7 @@ export class ConversationService {
         mimeType: voice.mimeType,
         ...(voice.duration !== undefined ? { duration: voice.duration } : {}),
       });
-      text = result.text.replace(/\s+/g, ' ').trim().slice(0, VOICE_TEXT_MAX);
+      text = cleanTranscript(result.text);
     } catch (err: unknown) {
       // The HTTP status of a refusal (e.g. a format not accepted), never the audio or the text.
       const status = (err as { status?: unknown } | null)?.status;

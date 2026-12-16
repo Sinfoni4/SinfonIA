@@ -15,6 +15,7 @@ import {
   type FoodReadingResult,
   type FoodSafetyOverview,
 } from '../api/foodSafety';
+import { DictateButton, withDictated } from '../components/DictateButton';
 import { LotPicker, TraceTree } from '../pages/FoodLotsTab';
 import { useSession } from '../session/session';
 
@@ -428,6 +429,10 @@ function QuickReading({
       <label>
         Note
         <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} />
+        <DictateButton
+          variant="miniapp"
+          onText={(heard) => setNotes((n) => withDictated(n, heard, 2000))}
+        />
       </label>
       {hasLimits ? (
         <button type="submit" disabled={save.isPending}>
