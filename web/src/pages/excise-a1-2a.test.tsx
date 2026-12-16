@@ -226,6 +226,18 @@ describe('excise rates in the platform console (ART-A1-2a)', () => {
     );
   });
 
+  it('shows the reason of the server when a step is refused', async () => {
+    api({
+      [`POST /platform/excise/rate-tables/${TABLE}/state`]: () =>
+        failure(409, 'EXCISE_RATES_SAME_PERSON', 'Serve un’altra persona per pubblicarla'),
+    });
+    openAt(`/piattaforma/accise/${TABLE}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Pubblica' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Serve un’altra persona per pubblicarla',
+    );
+  });
+
   it('tells the author that someone else publishes, and lists the failed checks', async () => {
     api({
       [`GET /platform/excise/rate-tables/${TABLE}`]: () =>

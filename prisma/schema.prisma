@@ -126,6 +126,8 @@ model Tenant {
   foodRecallEvents       FoodRecallEvent[]
   foodReadingPhotos      FoodReadingPhoto[]
   wineries               Winery[]
+  exciseVehicles         ExciseVehicle[]
+  exciseKmReadings       ExciseKmReading[]
   wineVessels            WineVessel[]
   wineProducts           WineProduct[]
   wineOpeningStocks      WineOpeningStock[]
@@ -4601,4 +4603,99 @@ model ExciseSupplier {
   updatedAt  DateTime        @default(now()) @updatedAt @map("updated_at")
 
   @@map("excise_supplier")
+}
+
+// --- Fase ART-A1-2b (ART-32): vehicles and km of the excise refund ---------------------------------
+
+enum ExciseVehicleKind {
+  TRACTOR
+  TRUCK
+  SPECIAL_TRAILER
+  OTHER
+}
+
+enum ExciseVehicleStatus {
+  TO_CONFIRM
+  CONFIRMED
+}
+
+enum ExciseEligibility {
+  ELIGIBLE
+  EXCLUDED
+}
+
+enum ExciseMeterUnit {
+  KM
+  HOURS
+}
+
+/// A vehicle of a haulier: the plate is normalized (upper case, no spaces or dashes) and unique in
+/// the company. Archived, never deleted: the declarations point to it.
+model ExciseVehicle {
+  id                String              @id @default(uuid()) @db.Uuid
+  orgId             String              @map("org_id") @db.Uuid
+  plate             String
+  kind              ExciseVehicleKind
+  euroClass         Int?                @map("euro_class")
+  maxMassKg         Int?                @map("max_mass_kg")
+  /// A semi-trailer or trailer with its own engine and tank: hours instead of km.
+  special           Boolean             @default(false)
+  /// Set by the office, with its reason: it overrides the check on Euro class and mass.
+  eligibility       ExciseEligibility?
+  eligibilityReason String?             @map("eligibility_reason")
+  status            ExciseVehicleStatus @default(TO_CONFIRM)
+  confirmedBy       String?             @map("confirmed_by") @db.Uuid
+  confirmedAt       DateTime?           @map("confirmed_at")
+  notes             String?
+  archivedAt        DateTime?           @map("archived_at")
+  createdBy         String?             @map("created_by") @db.Uuid
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at")
+
+  tenant     Tenant                    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  possession ExciseVehiclePossession[]
+  kmReadings ExciseKmReading[]
+
+  @@unique([orgId, plate])
+  @@index([orgId])
+  @@map("excise_vehicle")
+}
+
+/// A period the vehicle was the company's (owned, leasing, rental): `to` null = still today.
+model ExciseVehiclePossession {
+  id        String    @id @default(uuid()) @db.Uuid
+  vehicleId String    @map("vehicle_id") @db.Uuid
+  fromDate  DateTime  @map("from_date") @db.Date
+  toDate    DateTime? @map("to_date") @db.Date
+  basis     String?
+  createdBy String?   @map("created_by") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  vehicle ExciseVehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId])
+  @@map("excise_vehicle_possession")
+}
+
+/// The start and end reading of the odometer (or hour meter) of a vehicle in a quarter.
+model ExciseKmReading {
+  id           String          @id @default(uuid()) @db.Uuid
+  orgId        String          @map("org_id") @db.Uuid
+  vehicleId    String          @map("vehicle_id") @db.Uuid
+  quarter      String
+  startReading Decimal         @map("start_reading") @db.Decimal(12, 1)
+  endReading   Decimal         @map("end_reading") @db.Decimal(12, 1)
+  unit         ExciseMeterUnit
+  /// Where the numbers come from (tachograph, workshop, the haulier): free text.
+  source       String?
+  enteredBy    String?         @map("entered_by") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @default(now()) @updatedAt @map("updated_at")
+
+  tenant  Tenant        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  vehicle ExciseVehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@unique([vehicleId, quarter])
+  @@index([orgId, quarter])
+  @@map("excise_km_reading")
 }

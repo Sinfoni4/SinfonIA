@@ -27,7 +27,7 @@ import { delegationRoutes } from './routes/delegation.routes.js';
 import { documentRoutes } from './routes/document.routes.js';
 import { emailIntakeRoutes } from './routes/email-intake.routes.js';
 import { equipmentRoutes } from './routes/equipment.routes.js';
-import { platformExciseRoutes } from './routes/excise.routes.js';
+import { exciseRoutes, platformExciseRoutes } from './routes/excise.routes.js';
 import { foodSafetyRoutes } from './routes/food-safety.routes.js';
 import { landRoutes } from './routes/land.routes.js';
 import { membersRoutes } from './routes/members.routes.js';
@@ -275,6 +275,8 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
       ...(storage ? { storage } : {}),
     });
+    // Fase ART-A1-2b (ART-32): the vehicles and km of the excise refund.
+    void app.register(exciseRoutes, { prisma: deps.prisma });
     // Fase 7D-1 (AGR-04): the cellar and its registers.
     void app.register(wineryRoutes, {
       prisma: deps.prisma,

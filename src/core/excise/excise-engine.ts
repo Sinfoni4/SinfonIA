@@ -538,7 +538,8 @@ export function calculateRefund(
 }
 
 /** Euro 4 or lower and under 7,5 t are excluded (informativa ADM, par. IV). */
-function vehicleEligibility(v: ExciseVehicle): { excluded?: string; toConfirm?: string } {
+/** Whether a vehicle counts: the office decision first, then Euro class, mass and special kind. */
+export function vehicleEligibility(v: ExciseVehicle): { excluded?: string; toConfirm?: string } {
   if (v.eligibility === 'EXCLUDED') return { excluded: 'escluso dall’ufficio.' };
   if (v.eligibility === 'ELIGIBLE') return {};
   if (v.special) return { toConfirm: 'mezzo speciale, ammissibilità da confermare.' };

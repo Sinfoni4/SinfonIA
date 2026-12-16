@@ -60,7 +60,7 @@ Su richiesta del proprietario (16/12/2026), indipendentemente da quello che espo
 
 Sigle: le fasi del modulo accise (dentro ART-32) si chiamano **ART-A1 … ART-A6**, per distinguerle dalle fasi agricole (AGR). Una fase grande si divide in PR numerate (ART-A1-1, ART-A1-2).
 
-Stato (16/12/2026): **ART-A1 approvata.** ART-A1-1 (motore puro e controllo della tabella aliquote, senza database) fatta in locale: 38 test verdi, la fattura di esempio dà 899,95 €. ART-A1-1 unita in main (PR #194). ART-A1-2 approvata il 16/12/2026 e divisa in due PR: **ART-A1-2a** (tabelle aliquote e fornitori nella console) fatta in locale, con i test verdi; ART-A1-2b (mezzi e km dell'impresa) da fare.
+Stato (16/12/2026): **ART-A1 approvata.** ART-A1-1 (motore puro e controllo della tabella aliquote, senza database) fatta in locale: 38 test verdi, la fattura di esempio dà 899,95 €. ART-A1-1 unita in main (PR #194). ART-A1-2 approvata il 16/12/2026 e divisa in due PR: **ART-A1-2a** (tabelle aliquote e fornitori nella console) unita in main (PR #195); **ART-A1-2b** (mezzi e km dell'impresa) fatta in locale, con i test verdi.
 
 La fattura reale di esempio (PDF immagine) conferma la lettura dei quadri del 3° trimestre: l'operatore evidenziava in verde i litri dell'A-1 (1–3 luglio), in arancione quelli dell'A-2 (4–27 luglio), in azzurro quelli dell'A-3 (dal 28 luglio), esattamente come li divide il motore. Il PDF contiene dati personali reali: resta fuori dal repository; nei test c'è solo la versione anonimizzata.
 
@@ -91,6 +91,7 @@ Divisa in due PR, ognuna con i suoi test.
 - **Delega**: l'associazione lavora sui mezzi e sui km dell'impresa con una delega che comprende «Rimborso accise» (lettura, modifica, export), come il CAA per i rifiuti; ogni uso finisce nel registro delle attività di entrambe.
 - Pagina **«Rimborso accise»** nell'app web: schede Mezzi e Km, per l'impresa e per l'associazione delegata. La Mini App arriva con ART-A4.
 - Migrazione: `excise_vehicle`, `excise_vehicle_possession`, `excise_km_reading`.
+- Fatto: la targa si salva senza spazi né trattini ed è unica nell'impresa; il semirimorchio speciale conta le ore; i periodi di possesso non si sovrappongono; «Conta per il rimborso?» segue la stessa regola del motore, e una decisione dell'ufficio chiede sempre il motivo; cambiare targa, tipo, classe Euro o massa toglie la conferma; un mezzo si archivia, mai si cancella (anche per il database). Le letture accettano anche «120.500» e «138.300,5»; la pagina segnala i mezzi che contano senza km del trimestre e le letture di un mezzo posseduto solo per una parte del trimestre. Corretto anche un difetto di ART-A1-2a: la console ora mostra la spiegazione del server (per esempio «serve un'altra persona») invece di un messaggio generico.
 
 Fuori da ART-A1-2: fatture (ART-A2, ART-A3), dichiarazione e approvazione (ART-A4), blocco senza delega e promemoria (ART-A5).
 

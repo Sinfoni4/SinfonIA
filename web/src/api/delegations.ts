@@ -36,6 +36,8 @@ export type IssuedGrant = {
   foodSafety?: boolean;
   /** Fase 7D-1: the cellar is covered. */
   winery?: boolean;
+  /** Fase ART-A1-2b: the vehicles and km of the excise refund are covered. */
+  excise?: boolean;
   /** Fase 6A-2: overdue CAP deadlines are reminded to the delegate too. */
   remindOverdue?: boolean;
   /** Fase 6A-2: for a CAA, whether its informative communications arrive; else null. */
@@ -61,6 +63,7 @@ export type ReceivedGrant = {
   waste?: boolean;
   foodSafety?: boolean;
   winery?: boolean;
+  excise?: boolean;
   validUntil: string;
   state: GrantState;
   usable: boolean;

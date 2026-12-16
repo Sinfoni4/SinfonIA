@@ -161,6 +161,17 @@ export const SECTOR_FEATURES = [
     modules: ['agri'],
     ready: true,
   },
+  {
+    // Fase ART-A1-2b (ART-32): the refund of the excise on commercial diesel for the hauliers:
+    // vehicles with their possession and eligibility, km of the quarter; then the invoices of the
+    // fuel (ART-A2, ART-A3), the declaration (ART-A4) and its approval.
+    id: 'excise_refund',
+    label: 'Rimborso accise gasolio',
+    description:
+      'Mezzi con classe Euro, massa e periodi di possesso, km del trimestre; poi fatture del gasolio, calcolo per quadro e dichiarazione da approvare.',
+    modules: ['artisan'],
+    ready: true,
+  },
 ] as const satisfies readonly SectorFeatureDefinition[];
 
 export type SectorFeature = (typeof SECTOR_FEATURES)[number]['id'];

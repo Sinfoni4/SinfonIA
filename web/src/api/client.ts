@@ -67,6 +67,8 @@ export const SECTOR_PAGES: Record<string, string> = {
   food_safety: '/haccp',
   // Fase 7D-1
   winery: '/cantina',
+  // Fase ART-A1-2b
+  excise_refund: '/rimborso-accise',
 };
 
 /** Fase 7B-3 / 7C-2: the pages of their own that have a screen in the Mini App too. */

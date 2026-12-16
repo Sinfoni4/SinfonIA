@@ -248,6 +248,7 @@ Dal profilo SinfonIA **suggerisce**, motivandoli, i moduli da valutare. Nessuna 
 ### 5.2 Artigianato — in parte
 - **Pratiche artigiane ✅**: avvio o variazione d'impresa, abilitazione o patentino, formazione obbligatoria, bando o contributo, rifiuti e ambiente, altro; documenti attesi come documento del titolare, visura, DURC con scadenza.
 - **Registri ✅**: documento di valutazione dei rischi, formazione e sicurezza, abilitazioni e patentini (anche impianti e F-gas).
+- **Rimborso accise gasolio 🛠**: mezzi con classe Euro, massa e periodi di possesso, con l'indicazione se contano per il rimborso (decisione dell'ufficio sempre motivata), e km di ogni trimestre; l'associazione ci lavora con una delega. Fatture, calcolo e dichiarazione in arrivo.
 - **In arrivo 🛠**: bandi e contributi, avvio e variazioni d'impresa (SCIA, albo artigiani, pratiche camerali), rifiuti (registro di carico e scarico, formulari, RENTRI, MUD), rimborso delle accise sul gasolio commerciale (calcolo per mezzo e quadro dalle fatture dei fornitori).
 
 ### 5.3 Musica e spettacolo — pratiche

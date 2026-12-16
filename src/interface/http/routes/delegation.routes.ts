@@ -116,6 +116,7 @@ const IssueBodySchema = z
     foodSafety: z.boolean().optional(),
     /** Fase 7D-1: the cellar of the grantor too. */
     winery: z.boolean().optional(),
+    excise: z.boolean().optional(),
     /** Fase 6A-2: overdue CAP deadlines reminded to the delegate too. */
     remindOverdue: z.boolean().optional(),
   })
@@ -224,6 +225,7 @@ export const delegationRoutes: FastifyPluginCallback<DelegationRoutesDeps> = (ap
         waste: body.waste,
         foodSafety: body.foodSafety,
         winery: body.winery,
+        excise: body.excise,
         remindOverdue: body.remindOverdue,
       });
       return reply.status(201).send(ok(created));

@@ -1,4 +1,15 @@
+import { ApiError, describeError } from './client';
+
 /** Fase ART-A1-2a (ART-32): the excise refund rates and the fuel suppliers, as the API returns them. */
+
+/** The server explains its excise errors in Italian (four eyes, checks, duplicates): show them. */
+export function describeExciseError(err: unknown): string {
+  return err instanceof ApiError &&
+    (err.code.startsWith('EXCISE') || err.code.startsWith('DELEGATION')) &&
+    err.message
+    ? err.message
+    : describeError(err);
+}
 
 export type ExciseRateState = 'DRAFT' | 'IN_REVIEW' | 'PUBLISHED' | 'SUPERSEDED' | 'REJECTED';
 
@@ -100,4 +111,76 @@ export function dayLabel(day: string): string {
 /** «269.68» → «269,68». */
 export function euroLabel(amount: string): string {
   return amount.replace('.', ',');
+}
+
+// --- Fase ART-A1-2b: the vehicles and km of a company --------------------------------------------
+
+export type VehicleKind = 'TRACTOR' | 'TRUCK' | 'SPECIAL_TRAILER' | 'OTHER';
+
+export const VEHICLE_KIND_LABELS: Record<VehicleKind, string> = {
+  TRACTOR: 'Trattore stradale',
+  TRUCK: 'Motrice',
+  SPECIAL_TRAILER: 'Semirimorchio o rimorchio speciale',
+  OTHER: 'Altro',
+};
+
+export type Vehicle = {
+  id: string;
+  plate: string;
+  kind: VehicleKind;
+  kindLabel: string;
+  euroClass: number | null;
+  maxMassKg: number | null;
+  special: boolean;
+  unit: 'KM' | 'HOURS';
+  eligibility: 'ELIGIBLE' | 'EXCLUDED' | null;
+  eligibilityReason: string | null;
+  eligibilityText: string;
+  eligibilityState: 'OK' | 'EXCLUDED' | 'TO_CHECK';
+  status: 'TO_CONFIRM' | 'CONFIRMED';
+  statusLabel: string;
+  confirmedAt: string | null;
+  notes: string | null;
+  archived: boolean;
+  possession: Array<{ id: string; from: string; to: string | null; basis: string | null }>;
+};
+
+export type KmReading = {
+  id: string;
+  vehicleId: string;
+  plate: string;
+  quarter: string;
+  start: string;
+  end: string;
+  total: string;
+  unit: 'KM' | 'HOURS';
+  unitLabel: string;
+  source: string | null;
+  partial: boolean;
+  updatedAt: string;
+};
+
+export type ExciseOverview = {
+  quarter: string;
+  quarterStart: string;
+  quarterEnd: string;
+  vehicles: Vehicle[];
+  readings: KmReading[];
+  missingReadings: string[];
+  canManage: boolean;
+};
+
+/** The quarter before and after «2026-Q3». */
+export function shiftQuarter(quarter: string, by: number): string {
+  const m = /^(\d{4})-Q([1-4])$/.exec(quarter);
+  if (!m) return quarter;
+  const index = Number(m[1]) * 4 + Number(m[2]) - 1 + by;
+  return `${Math.floor(index / 4)}-Q${(index % 4) + 1}`;
+}
+
+/** «12345.5» → «12.345,5». */
+export function meterLabel(value: string): string {
+  const [int = '0', dec = '0'] = value.split('.');
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return dec === '0' ? grouped : `${grouped},${dec}`;
 }
