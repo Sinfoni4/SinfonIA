@@ -38,6 +38,7 @@ import { platformRoutes } from './routes/platform.routes.js';
 import { practiceRoutes } from './routes/practice.routes.js';
 import { platformProductRoutes, productRoutes } from './routes/products.routes.js';
 import { sectorRoutes } from './routes/sector.routes.js';
+import { uploadLinkRoutes } from './routes/upload-link.routes.js';
 import { wasteRoutes } from './routes/waste.routes.js';
 import { webRoutes } from './routes/web.routes.js';
 import { whatsappRoutes, type WhatsAppRoutesOptions } from './routes/whatsapp.routes.js';
@@ -58,6 +59,7 @@ import type { ChannelLinkService } from '../../core/identity/channel-link.servic
 import type { ChatInviteService } from '../../core/identity/chat-invite.service.js';
 import type { LoginService } from '../../core/identity/login.service.js';
 import type { PracticeApplicationService } from '../../core/practice/practice.application.service.js';
+import type { UploadLinkService } from '../../core/upload-links/upload-link.service.js';
 import type { StorageService } from '../../data/storage/storage.service.js';
 import type { AppLogger } from '../../shared/logger.js';
 import type { AppChat } from '../conversation/app-chat.js';
@@ -110,6 +112,8 @@ export type ServerDeps = {
   documentService?: CompanyDocumentService;
   /** Upload by email (documenti@), when configured. */
   emailIntake?: EmailIntakeService;
+  /** Upload links for external people (built with the email sender and the dashboard address). */
+  uploadLinks?: UploadLinkService;
 };
 
 /** Access tokens issued by a login session last 10 minutes (§5, D7). */
@@ -299,6 +303,17 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       ...(deps.documentService ? { documentService: deps.documentService } : {}),
       ...(deps.emailIntake ? { emailIntake: deps.emailIntake } : {}),
       ...(config.EMAIL_INTAKE_ADDRESS ? { address: config.EMAIL_INTAKE_ADDRESS } : {}),
+    });
+    // Upload links: made by the people of the organization, used by external people.
+    void app.register(uploadLinkRoutes, {
+      prisma: deps.prisma,
+      principals: deps.principals,
+      ...(storage ? { storage } : {}),
+      maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
+      ...(deps.documentService ? { documentService: deps.documentService } : {}),
+      ...(deps.uploadLinks ? { uploadLinks: deps.uploadLinks } : {}),
+      openPerMinute: config.RATE_LIMIT_AUTH_PER_MINUTE,
+      uploadPerMinute: Math.max(config.RATE_LIMIT_AUTH_PER_MINUTE * 3, 30),
     });
     void app.register(organizationRoutes, {
       prisma: deps.prisma,

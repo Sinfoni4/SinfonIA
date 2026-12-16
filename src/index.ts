@@ -99,6 +99,7 @@ import { PracticeApplicationService } from './core/practice/practice.application
 import { DocumentRequestDueHandler } from './core/practice/request-reminders.js';
 import { SchedulerService } from './core/scheduler/scheduler.service.js';
 import { SectorRecordService } from './core/sector/sector-records.service.js';
+import { UploadLinkService } from './core/upload-links/upload-link.service.js';
 import { parseBackupKey } from './data/backup/encrypted-backup.js';
 import { databaseName } from './data/backup/pg-tools.js';
 import { createPrismaClient } from './data/db/prisma.js';
@@ -441,8 +442,17 @@ async function main() {
     intake ? 'Email intake enabled' : 'Email intake disabled (EMAIL_INTAKE_* not set)',
   );
 
+  // Upload links: the maker hears by email that files arrived (one notice per batch).
+  const uploadLinks = new UploadLinkService(prisma, {
+    documents: documentService,
+    principals: createPrismaPrincipalResolver(prisma),
+    sender: emailSender,
+    ...(config.WEB_PUBLIC_URL ? { appUrl: `${config.WEB_PUBLIC_URL}/app` } : {}),
+  });
+
   const app = buildServer(config, logger, {
     principals: createPrismaPrincipalResolver(prisma),
+    uploadLinks,
     prisma,
     storage: storageService,
     documentService,

@@ -25,6 +25,7 @@ import {
   CompanyDocumentError,
   DuplicateDocumentError,
 } from '../../../core/documents/company-document.service.js';
+import { EmailIntakeError } from '../../../core/email-intake/email-intake.service.js';
 import { FeatureDisabledError } from '../../../core/features/features.js';
 import { ProductError } from '../../../core/field-book/products.js';
 import { FoodSafetyError } from '../../../core/food-safety/food-safety.service.js';
@@ -60,6 +61,7 @@ import { PracticeCommentError } from '../../../core/practice/practice-comment.se
 import { HolderError } from '../../../core/practice/practice-holder.js';
 import { PracticeModuleError } from '../../../core/practice/practice-module.js';
 import { SectorRecordError } from '../../../core/sector/sector-records.service.js';
+import { UploadLinkError } from '../../../core/upload-links/upload-link.service.js';
 import { UsageQuotaError } from '../../../core/usage/usage-quotas.js';
 import { UsageReversalError } from '../../../core/usage/usage.service.js';
 import { WasteError } from '../../../core/waste/waste.service.js';
@@ -123,7 +125,9 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
     err instanceof SectorRecordError ||
     err instanceof CompanyProfileError ||
     err instanceof CompanyDocumentError ||
-    err instanceof DuplicateDocumentError
+    err instanceof DuplicateDocumentError ||
+    err instanceof EmailIntakeError ||
+    err instanceof UploadLinkError
   ) {
     return { statusCode: err.statusCode, code: err.code, message: err.message };
   }

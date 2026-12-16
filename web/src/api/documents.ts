@@ -49,8 +49,16 @@ export type ArchiveDocument = {
   notes: string | null;
   archived: { at: string; reason: string | null } | null;
   file: DocumentFile | null;
-  /** Upload by email: still in «Da smistare» (older APIs: absent). */
+  /** Upload by email or link: still in «Da smistare» (older APIs: absent). */
   toSort?: boolean;
+  /** Upload links: the link it came through and the target proposed (older APIs: absent). */
+  link?: {
+    label: string;
+    proposal:
+      | { kind: 'practice'; practiceId: string; title: string }
+      | { kind: 'record'; feature: string; recordId: string; title: string }
+      | null;
+  } | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -149,6 +157,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   whatsapp: 'WhatsApp',
   delegate: 'delega',
   email: 'email',
+  link: 'link esterno',
 };
 
 export const PHOTO_FLAG_LABELS: Record<PhotoFlag, string> = {

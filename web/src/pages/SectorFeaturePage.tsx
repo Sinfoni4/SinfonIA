@@ -49,6 +49,7 @@ import { DataTable, type DataColumn } from '../components/DataTable';
 import { useSession } from '../session/session';
 
 import { RegisterControls, ReviewBadge, ReviewForm } from './RegisterReview';
+import { UploadLinksBox } from './UploadLinks';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -436,6 +437,17 @@ function SectorRegister({
           }}
         />
       )}
+      {/* Fase b: links for external people, by staff, on the organization's own register. */}
+      {editing?.mode === 'edit' &&
+        register &&
+        channel === 'dashboard' &&
+        me.current.role !== 'MEMBER' &&
+        !editing.record.voided && (
+          <UploadLinksBox
+            target={{ kind: 'record', feature: featureId, recordId: editing.record.id }}
+            title={editing.record.title}
+          />
+        )}
 
       {hasExpiry && expiring.data && expiring.data.total > 0 && (
         <section aria-labelledby="expiring" className="rounded-lg border p-4">

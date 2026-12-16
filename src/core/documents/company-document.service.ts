@@ -159,8 +159,16 @@ export type DocumentView = {
   notes: string | null;
   archived: { at: string; reason: string | null } | null;
   file: DocumentFileView | null;
-  /** Upload by email: still in «Da smistare», waiting for a person to put it where it belongs. */
+  /** Upload by email or by link: still in «Da smistare», waiting for a person to sort it. */
   toSort: boolean;
+  /** Upload links: the link it came through, and its target proposed for sorting. */
+  link: {
+    label: string;
+    proposal:
+      | { kind: 'practice'; practiceId: string; title: string }
+      | { kind: 'record'; feature: string; recordId: string; title: string }
+      | null;
+  } | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -262,7 +270,20 @@ const DOCUMENT_INCLUDE = {
   uploader: { select: { id: true, email: true } },
   practice: { select: { id: true, payload: true } },
   versions: { orderBy: { version: 'desc' as const } },
+  uploadLink: {
+    select: {
+      label: true,
+      practiceId: true,
+      feature: true,
+      recordId: true,
+      practice: { select: { payload: true } },
+      record: { select: { title: true, voidedAt: true } },
+    },
+  },
 } satisfies Prisma.CompanyDocumentInclude;
+
+/** The channels whose files wait in «Da smistare» for a person to sort them. */
+export const SORTED_SOURCES = ['email', 'link'] as const;
 
 type DocumentRow = Prisma.CompanyDocumentGetPayload<{ include: typeof DOCUMENT_INCLUDE }>;
 type VersionRow = DocumentRow['versions'][number];
@@ -405,10 +426,30 @@ function toView(
       ? { at: row.archivedAt.toISOString(), reason: row.archiveReason }
       : null,
     file: current ? fileView(current, places) : null,
-    toSort: row.source === 'email' && !row.sortedAt && !row.archivedAt,
+    toSort:
+      (SORTED_SOURCES as readonly string[]).includes(row.source) &&
+      !row.sortedAt &&
+      !row.archivedAt,
+    link: linkOf(row),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+/** The link a file came through, with its target (none when the entry was voided since). */
+function linkOf(row: DocumentRow): DocumentView['link'] {
+  const link = row.uploadLink;
+  if (!link) return null;
+  const proposal: NonNullable<DocumentView['link']>['proposal'] = link.practiceId
+    ? {
+        kind: 'practice',
+        practiceId: link.practiceId,
+        title: readPracticePayload(link.practice?.payload).name ?? 'Pratica senza nome',
+      }
+    : link.feature && link.recordId && link.record && !link.record.voidedAt
+      ? { kind: 'record', feature: link.feature, recordId: link.recordId, title: link.record.title }
+      : null;
+  return { label: link.label, proposal };
 }
 
 function toDetail(
@@ -585,7 +626,9 @@ export class CompanyDocumentService {
     if (query.category) and.push({ category: query.category });
     if (query.verification) and.push({ verification: query.verification });
     if (query.source) and.push({ source: query.source });
-    if (query.toSort) and.push({ source: 'email', sortedAt: null, archivedAt: null });
+    if (query.toSort) {
+      and.push({ source: { in: [...SORTED_SOURCES] }, sortedAt: null, archivedAt: null });
+    }
     if (query.expiringWithinDays !== undefined) {
       const limit = parseIsoDate(todayInRome(this.now()));
       if (limit) {
@@ -1039,7 +1082,7 @@ export class CompanyDocumentService {
     const reach = reachOf(who, 'document.manage');
     const current = await this.load(this.prisma, reach, id);
     if (current.archivedAt) throw archivedError();
-    if (current.source !== 'email' || current.sortedAt) {
+    if (!(SORTED_SOURCES as readonly string[]).includes(current.source) || current.sortedAt) {
       throw new CompanyDocumentError('Questo documento non è da smistare', 409, 'NOT_TO_SORT');
     }
     if (target.kind === 'practice') await this.update(who, id, { practiceId: target.practiceId });

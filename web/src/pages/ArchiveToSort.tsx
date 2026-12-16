@@ -78,6 +78,14 @@ export function ToSort({ me, base, canManage }: { me: Me; base: string; canManag
                 {doc.file ? ` · ${doc.file.fileName}` : ''}
               </span>
             </div>
+            {doc.link && (
+              <p className="m-0 text-sm">
+                Arrivato dal link «{doc.link.label}»
+                {doc.link.proposal
+                  ? ` · proposta: ${doc.link.proposal.kind === 'practice' ? 'pratica' : 'voce'} «${doc.link.proposal.title}»`
+                  : ''}
+              </p>
+            )}
             {canManage && <SortForm doc={doc} me={me} />}
           </article>
         ))}
@@ -190,6 +198,12 @@ function SortForm({ doc, me }: { doc: ArchiveDocument; me: Me }) {
       await queryClient.invalidateQueries({ queryKey: ['archive'] });
     },
   });
+  const proposal = doc.link?.proposal ?? null;
+  const proposed: SortTarget | null = proposal
+    ? proposal.kind === 'practice'
+      ? { kind: 'practice', practiceId: proposal.practiceId }
+      : { kind: 'record', feature: proposal.feature, recordId: proposal.recordId }
+    : null;
   const target: SortTarget | null =
     kind === 'archive'
       ? { kind: 'archive' }
@@ -201,8 +215,13 @@ function SortForm({ doc, me }: { doc: ArchiveDocument; me: Me }) {
   const id = (name: string) => `${name}-${doc.id}`;
   return (
     <div className="flex flex-wrap items-end gap-2">
+      {proposed && (
+        <Button type="button" disabled={sort.isPending} onClick={() => sort.mutate(proposed)}>
+          Conferma la proposta
+        </Button>
+      )}
       <div className="flex flex-col gap-1">
-        <Label htmlFor={id('where')}>Dove va</Label>
+        <Label htmlFor={id('where')}>{proposed ? 'Oppure altrove' : 'Dove va'}</Label>
         <NativeSelect
           id={id('where')}
           value={kind}

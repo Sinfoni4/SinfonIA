@@ -106,6 +106,8 @@ export type RequestOptions = {
   /** Multipart body (file uploads); the browser sets its content type. */
   form?: FormData;
   token?: string;
+  /** Extra headers (e.g. the token of an upload link, never put in the address). */
+  headers?: Record<string, string>;
 };
 
 /** The raw response of a call (for downloads); errors still become ApiError. */
@@ -119,6 +121,7 @@ export async function send(path: string, options: RequestOptions = {}): Promise<
         'x-sinfonia-client': 'web',
         ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
+        ...options.headers,
       },
       body: options.form ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
     });
@@ -183,6 +186,13 @@ const EXPLAINED_CODES = new Set([
   'ALREADY_CLOSED',
   'PENDING_ENTRIES',
   'NOT_CLOSED',
+  // Upload by email and upload links explain their refusals in Italian.
+  'EMAIL_INTAKE_INVALID',
+  'NOT_TO_SORT',
+  'UPLOAD_LINK_INVALID',
+  'UPLOAD_LINK_UNAVAILABLE',
+  'ALREADY_REVOKED',
+  'RECORD_VOIDED',
 ]);
 
 /** A message the person can act on, in Italian, for an error of the API. */
