@@ -36,6 +36,8 @@ import { PracticeComments } from '../components/PracticeComments';
 import { ValidationForm } from '../components/ValidationForm';
 import { useSession } from '../session/session';
 
+import { UploadLinksBox } from './UploadLinks';
+
 /** P4: one practice, its allowed state changes and its attachments. */
 export function PracticeDetailPage({ me }: { me: Me }) {
   const { id = '' } = useParams();
@@ -424,6 +426,14 @@ export function PracticeDetailPage({ me }: { me: Me }) {
           />
         )}
       </section>
+
+      {/* Fase b: links for external people; staff for any practice, a member for their own. */}
+      {(canUpload || me.current.role !== 'MEMBER') && (
+        <UploadLinksBox
+          target={{ kind: 'practice', practiceId: id }}
+          title={p.name || 'questa pratica'}
+        />
+      )}
     </>
   );
 }

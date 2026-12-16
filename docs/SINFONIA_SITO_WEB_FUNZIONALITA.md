@@ -126,6 +126,7 @@ Per chi gestisce SinfonIA (non per i clienti): organizzazioni, moduli e funzioni
 - «Conservare fino al» informativo; **archiviazione senza cancellazione**.
 - **Ricerca** su titolo, nomi dei file e dati verificati; **vista unica** con i file di pratiche e registri.
 - **Caricamento da Telegram** con conferma.
+- 🧪 **Caricamento via email** e con **link o QR a scadenza** per chi è esterno (commercialista, fornitore): i file arrivano in «Da smistare» e una persona li mette nella pratica o nella voce giusta.
 - La **scadenza di un documento** entra da sola nello scadenzario.
 - Export CSV dell'indice.
 
@@ -320,7 +321,7 @@ Da **non** scrivere finché non è deciso: certificazioni (ISO, ecc.), percentua
 |---|---|
 | Terreni collegati al quaderno di campagna, quadro superfici per campagna (3D) | 🛠 |
 | Funzioni artigiane: bandi, avvio impresa, rifiuti e MUD | 🛠 |
-| Caricamento documenti via email (`documenti@synfonia.it`) e link/QR a scadenza per esterni | 🛠 |
+| Caricamento documenti via email (`documenti@synfonia.it`) e link/QR a scadenza per esterni | 🧪 in prova |
 | Messaggi vocali trascritti | 🛠 |
 | WhatsApp Business attivo | ⏸ verifica Meta e costi |
 | Chat dal vivo operatore–socio e storico dei messaggi | ⏸ consulenza |

@@ -134,6 +134,7 @@ model Tenant {
   wasteObligations       WasteObligation[]
   wineObligations        WineObligation[]
   emailIntakes           EmailIntake[]
+  uploadLinks            UploadLink[]
   profileVersions        CompanyProfileVersion[]
   profileReviews         CompanyProfileReview[]
   documents              CompanyDocument[]
@@ -235,6 +236,7 @@ model User {
   memberships         Membership[]
   /// Upload by email: the emails this person sent to the upload address.
   emailIntakes        EmailIntake[]
+  uploadLinks         UploadLink[]
   channelIdentities   ChannelIdentity[]
   sessions            Session[]
   authChallenges      AuthChallenge[]
@@ -298,6 +300,7 @@ model Practice {
   holder            User?                @relation("PracticeHolder", fields: [holderUserId], references: [id], onDelete: SetNull)
   attachments       PracticeAttachment[]
   documentRequests  DocumentRequest[]
+  uploadLinks       UploadLink[]
   archiveDocuments  CompanyDocument[]
   comments          PracticeComment[]
   /// Fase 7A-2a: the applications for grants it follows.
@@ -1181,6 +1184,7 @@ model SectorRecord {
   author      User?                    @relation(fields: [createdBy], references: [id], onDelete: SetNull)
   deadline    ComplianceDeadline?
   attachments SectorRecordAttachment[]
+  uploadLinks UploadLink[]
   versions    SectorRecordVersion[]
   proposals   FieldBookProposal[]
   /// Fase 4A-2: the operators whose licence this entry is.
@@ -1397,11 +1401,14 @@ model CompanyDocument {
   emailIntakeId   String?              @map("email_intake_id") @db.Uuid
   sortedAt        DateTime?            @map("sorted_at")
   sortedBy        String?              @map("sorted_by") @db.Uuid
+  /// Upload links: the link an external person sent it through (its target is the proposal).
+  uploadLinkId    String?              @map("upload_link_id") @db.Uuid
   createdAt       DateTime             @default(now()) @map("created_at")
   updatedAt       DateTime             @updatedAt @map("updated_at")
 
   org                Tenant                     @relation(fields: [orgId], references: [id], onDelete: Cascade)
   emailIntake        EmailIntake?               @relation(fields: [emailIntakeId], references: [id], onDelete: SetNull)
+  uploadLink         UploadLink?                @relation(fields: [uploadLinkId], references: [id], onDelete: SetNull)
   uploader           User?                      @relation("DocumentUploader", fields: [uploadedBy], references: [id], onDelete: SetNull)
   practice           Practice?                  @relation(fields: [practiceId], references: [id], onDelete: SetNull)
   versions           CompanyDocumentVersion[]
@@ -1447,6 +1454,7 @@ model CompanyDocument {
   @@index([orgId, expiresOn])
   @@index([orgId, uploadedBy])
   @@index([orgId, source, sortedAt])
+  @@index([uploadLinkId])
   @@map("company_document")
 }
 
@@ -4465,4 +4473,39 @@ model WineMovement {
   @@index([vesselId])
   @@index([productId])
   @@map("wine_movement")
+}
+
+/// Upload links: a link (and its QR) for one practice or one entry of a register, for people
+/// outside the organization. Only the hash of its token is kept; the files land in «Da smistare»
+/// with the target proposed, for a person of the organization to confirm.
+model UploadLink {
+  id            String    @id @default(uuid()) @db.Uuid
+  orgId         String    @map("org_id") @db.Uuid
+  tokenHash     String    @unique @map("token_hash")
+  /// Who it is for (e.g. «Studio Rossi») and what they read on the page.
+  label         String
+  message       String?
+  /// The target: a practice, or an entry of a register (feature and entry).
+  practiceId    String?   @map("practice_id") @db.Uuid
+  feature       String?
+  recordId      String?   @map("record_id") @db.Uuid
+  expiresAt     DateTime  @map("expires_at")
+  maxFiles      Int       @map("max_files")
+  filesReceived Int       @default(0) @map("files_received")
+  lastUsedAt    DateTime? @map("last_used_at")
+  revokedAt     DateTime? @map("revoked_at")
+  revokedBy     String?   @map("revoked_by") @db.Uuid
+  createdBy     String?   @map("created_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  org       Tenant            @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  creator   User?             @relation(fields: [createdBy], references: [id], onDelete: SetNull)
+  practice  Practice?         @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  record    SectorRecord?     @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  documents CompanyDocument[]
+
+  @@index([orgId, createdAt])
+  @@index([practiceId])
+  @@index([recordId])
+  @@map("upload_link")
 }

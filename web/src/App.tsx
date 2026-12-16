@@ -50,6 +50,7 @@ import { RequestsPage } from './pages/RequestsPage';
 import { ReviewPage } from './pages/ReviewPage';
 import { DelegatedRegisterPage, SectorFeaturePage } from './pages/SectorFeaturePage';
 import { SettingsPage } from './pages/SettingsPage';
+import { UploadLinkPage } from './pages/UploadLinkPage';
 import { OrganizationUsagePage } from './pages/UsagePages';
 import { DelegatedWastePage, WastePage } from './pages/WastePage';
 import { DelegatedWineryPage, WineryPage } from './pages/WineryPage';
@@ -66,6 +67,8 @@ export function App() {
 
   // Telegram Mini App: its own screens and its own login (the data Telegram signs).
   if (pathname === '/tg' || pathname.startsWith('/tg/')) return <MiniApp />;
+  // Fase b: the page of an upload link, for people with no account (and no session to wait for).
+  if (pathname === '/carica') return <UploadLinkPage />;
 
   if (state.status === 'loading') {
     return (

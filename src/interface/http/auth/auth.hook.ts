@@ -28,6 +28,9 @@ export const PUBLIC_PATHS = new Set([
   // Telegram Mini App: the opening is signed by Telegram; the dev route exists only in development.
   '/auth/telegram-webapp',
   '/auth/telegram-webapp/dev',
+  // Upload links: the external person has no account; the token is checked by the route.
+  '/upload-links/open',
+  '/upload-links/upload',
 ]);
 
 /**
