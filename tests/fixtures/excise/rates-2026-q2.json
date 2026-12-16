@@ -1,0 +1,122 @@
+{
+  "_nota": "Dato di prova: tabella aliquote del 2° trimestre 2026, dall'informativa ADM prot. 353642/RU del 24/06/2026 (letta il 16/12/2026). Le righe prima del 1° aprile valgono solo per gli impianti privati (data dell'e-DAS, par. VI). Mancano le righe e-DAS dell'HVO prima del trimestre (quadro A-4): l'informativa non ne dà le date.",
+  "quarter": "2026-Q2",
+  "version": 1,
+  "reducedRatePer1000L": "403.22",
+  "verified": true,
+  "source": "Informativa ADM prot. 353642/RU del 24/06/2026",
+  "rows": [
+    {
+      "productClass": "DIESEL",
+      "quadro": "A-9",
+      "from": "2026-01-01",
+      "to": "2026-03-18",
+      "normalRatePer1000L": "672.90",
+      "refundPer1000L": "269.68"
+    },
+    {
+      "productClass": "DIESEL",
+      "quadro": "A-1",
+      "from": "2026-03-19",
+      "to": "2026-03-31",
+      "normalRatePer1000L": "472.90",
+      "refundPer1000L": "69.68"
+    },
+    {
+      "productClass": "DIESEL",
+      "quadro": "A-1",
+      "from": "2026-04-01",
+      "to": "2026-05-22",
+      "normalRatePer1000L": "472.90",
+      "refundPer1000L": "69.68"
+    },
+    {
+      "productClass": "DIESEL",
+      "quadro": "A-2",
+      "from": "2026-05-23",
+      "to": "2026-06-06",
+      "normalRatePer1000L": "572.90",
+      "refundPer1000L": "169.68"
+    },
+    {
+      "productClass": "DIESEL",
+      "quadro": "A-3",
+      "from": "2026-06-07",
+      "to": "2026-06-30",
+      "normalRatePer1000L": "622.90",
+      "refundPer1000L": "219.68"
+    },
+    {
+      "productClass": "HVO_COMPLIANT",
+      "quadro": "A-4",
+      "from": "2026-04-01",
+      "to": "2026-04-07",
+      "normalRatePer1000L": "617.40",
+      "refundPer1000L": "214.18"
+    },
+    {
+      "productClass": "HVO_COMPLIANT",
+      "quadro": "A-5",
+      "from": "2026-04-08",
+      "to": "2026-05-10",
+      "normalRatePer1000L": "472.90",
+      "refundPer1000L": "69.68"
+    },
+    {
+      "productClass": "HVO_COMPLIANT",
+      "quadro": "A-6",
+      "from": "2026-05-11",
+      "to": "2026-05-22",
+      "normalRatePer1000L": "617.40",
+      "refundPer1000L": "214.18"
+    },
+    {
+      "productClass": "HVO_COMPLIANT",
+      "quadro": "A-7",
+      "from": "2026-05-23",
+      "to": "2026-06-06",
+      "normalRatePer1000L": "572.90",
+      "refundPer1000L": "169.68"
+    },
+    {
+      "productClass": "HVO_COMPLIANT",
+      "quadro": "A-8",
+      "from": "2026-06-07",
+      "to": "2026-06-30",
+      "normalRatePer1000L": "617.40",
+      "refundPer1000L": "214.18"
+    },
+    {
+      "productClass": "HVO_UNKNOWN",
+      "quadro": "A-1",
+      "from": "2026-03-19",
+      "to": "2026-03-31",
+      "normalRatePer1000L": "472.90",
+      "refundPer1000L": "69.68"
+    },
+    {
+      "productClass": "HVO_UNKNOWN",
+      "quadro": "A-1",
+      "from": "2026-04-01",
+      "to": "2026-05-22",
+      "normalRatePer1000L": "472.90",
+      "refundPer1000L": "69.68"
+    },
+    {
+      "productClass": "HVO_UNKNOWN",
+      "quadro": "A-2",
+      "from": "2026-05-23",
+      "to": "2026-06-06",
+      "normalRatePer1000L": "572.90",
+      "refundPer1000L": "169.68"
+    },
+    {
+      "productClass": "HVO_UNKNOWN",
+      "quadro": "A-8",
+      "from": "2026-06-07",
+      "to": "2026-06-30",
+      "normalRatePer1000L": "617.40",
+      "refundPer1000L": "214.18"
+    }
+  ]
+}

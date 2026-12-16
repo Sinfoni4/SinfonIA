@@ -1,0 +1,50 @@
+{
+  "_nota": "Dato di prova: tabella aliquote del 3° trimestre 2026 da fonti di settore sull'informativa ADM prot. 642547 del 30/09/2026, NON verificata sul PDF ufficiale (tranne l'1-3 luglio, confermato dall'informativa del 2° trimestre). Solo gasolio.",
+  "quarter": "2026-Q3",
+  "version": 1,
+  "reducedRatePer1000L": "403.22",
+  "verified": false,
+  "source": "Fonti di settore sull'informativa ADM prot. 642547 del 30/09/2026",
+  "rows": [
+    {
+      "productClass": "DIESEL",
+      "quadro": "A-1",
+      "from": "2026-07-01",
+      "to": "2026-07-03",
+      "normalRatePer1000L": "622.90",
+      "refundPer1000L": "219.68"
+    },
+    {
+      "productClass": "DIESEL",
+      "quadro": "A-2",
+      "from": "2026-07-04",
+      "to": "2026-07-27",
+      "normalRatePer1000L": "672.90",
+      "refundPer1000L": "269.68"
+    },
+    {
+      "productClass": "DIESEL",
+      "quadro": "A-3",
+      "from": "2026-07-28",
+      "to": "2026-09-17",
+      "normalRatePer1000L": "532.90",
+      "refundPer1000L": "129.68"
+    },
+    {
+      "productClass": "DIESEL",
+      "quadro": "A-4",
+      "from": "2026-09-18",
+      "to": "2026-09-25",
+      "normalRatePer1000L": "572.90",
+      "refundPer1000L": "169.68"
+    },
+    {
+      "productClass": "DIESEL",
+      "quadro": "A-5",
+      "from": "2026-09-26",
+      "to": "2026-09-30",
+      "normalRatePer1000L": "622.90",
+      "refundPer1000L": "219.68"
+    }
+  ]
+}
