@@ -306,7 +306,9 @@ describe.runIf(Boolean(DATABASE_URL))('dictation over HTTP', () => {
     const calls = transcribe.mock.calls.length;
     const aiOff = await send(app, 'aiOff');
     expect(aiOff.statusCode).toBe(403);
-    expect(aiOff.json().error.code).toBe('VOICE_INPUT_OFF');
+    expect(aiOff.json<{ error: { code: string; message: string } }>().error.code).toBe(
+      'VOICE_INPUT_OFF',
+    );
 
     const body = multipart({ name: 'a.webm', type: 'audio/webm', content: AUDIO });
     const anonymous = await app.inject({
@@ -328,7 +330,9 @@ describe.runIf(Boolean(DATABASE_URL))('dictation over HTTP', () => {
       content: Buffer.from('%PDF'),
     });
     expect(pdf.statusCode).toBe(415);
-    expect(pdf.json().error.message).toContain('non è una registrazione audio');
+    expect(pdf.json<{ error: { code: string; message: string } }>().error.message).toContain(
+      'non è una registrazione audio',
+    );
 
     const none = await send(app, 'on', null);
     expect(none.statusCode).toBe(422);
@@ -339,14 +343,18 @@ describe.runIf(Boolean(DATABASE_URL))('dictation over HTTP', () => {
       content: Buffer.alloc(VOICE_MAX_BYTES + 10),
     });
     expect(big.statusCode).toBe(413);
-    expect(big.json().error.message).toContain('al massimo 2 minuti');
+    expect(big.json<{ error: { code: string; message: string } }>().error.message).toContain(
+      'al massimo 2 minuti',
+    );
   });
 
   it('says when the transcription failed, without the text in the logs', async () => {
     transcribe.mockRejectedValueOnce(new TranscriptionError('Transcription timeout'));
     const res = await send(app, 'on');
     expect(res.statusCode).toBe(502);
-    expect(res.json().error.message).toContain('Non sono riuscito a trascrivere');
+    expect(res.json<{ error: { code: string; message: string } }>().error.message).toContain(
+      'Non sono riuscito a trascrivere',
+    );
     expect(log.error).toHaveBeenLastCalledWith(
       expect.objectContaining({ error: 'TranscriptionError', channel: 'dictation' }),
       'Voice transcription failed',

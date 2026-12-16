@@ -2,12 +2,6 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Fragment, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
-
 import { dashboardSectorFeatures, describeError, type Me } from '../api/client';
 import { daysLabel, isoToItalian } from '../api/compliance';
 import {
@@ -57,6 +51,12 @@ import { useSession } from '../session/session';
 
 import { RegisterControls, ReviewBadge, ReviewForm } from './RegisterReview';
 import { UploadLinksBox } from './UploadLinks';
+
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /**
  * A function of the organization's sector turned on from the console. A built function is a

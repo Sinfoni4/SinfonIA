@@ -155,13 +155,13 @@ describe('the 🎙️ button', () => {
     expect(screen.getByText('0:00 / 2:00')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Ferma e trascrivi' }));
     await waitFor(() =>
-      expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(
+      expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe(
         'Potatura finita nel vigneto',
       ),
     );
     expect(stopTrack).toHaveBeenCalled();
     expect(sent).toHaveLength(1);
-    const file = sent[0]!.get('file') as File;
+    const file = sent[0].get('file') as File;
     expect(file.name).toBe('dettatura.webm');
     expect(file.type).toBe('audio/webm');
   });
@@ -175,7 +175,7 @@ describe('the 🎙️ button', () => {
     await user.click(screen.getByRole('button', { name: 'Annulla la dettatura' }));
     expect(await screen.findByRole('button', { name: 'Detta il testo' })).toBeTruthy();
     expect(sent).toHaveLength(0);
-    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Potatura');
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe('Potatura');
     expect(stopTrack).toHaveBeenCalled();
   });
 
@@ -211,6 +211,6 @@ describe('the 🎙️ button', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(
       'Non sono riuscito a trascrivere la registrazione',
     );
-    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Potatura');
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe('Potatura');
   });
 });
