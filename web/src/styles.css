@@ -1181,8 +1181,8 @@ table.list {
 }
 
 .dictate-btn {
-  width: 32px;
-  height: 32px;
+  width: 38px;
+  height: 38px;
   margin: 0;
   padding: 0;
   display: inline-flex;
@@ -1196,12 +1196,12 @@ table.list {
 }
 
 .dictate-btn svg {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
 }
 
 .dictate-btn.recording {
-  border-color: var(--danger);
+  border: 2px solid var(--danger);
   color: var(--danger);
 }
 

@@ -1236,25 +1236,25 @@
 }
 
 .ma-dictate-btn {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--ma-line);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 12px;
   background: var(--ma-card-strong);
   color: var(--ma-text);
 }
 
 .ma-dictate-btn svg {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
 }
 
 .ma-dictate-btn.recording {
-  border-color: var(--ma-red);
+  border: 2px solid var(--ma-red);
   color: var(--ma-red);
 }
 
@@ -1268,7 +1268,8 @@
 }
 
 .ma-dictate-time {
-  font-size: 13px;
+  font-size: 15px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--ma-red);
 }
@@ -1289,9 +1290,25 @@
   }
 }
 
+/* In the boxes of the assistant: as big as the send button, filled and outlined to stand out. */
 .ma-ask .ma-dictate-btn,
 .ma-chat-input .ma-dictate-btn {
-  background: transparent;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--ma-card-strong);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   color: var(--ma-text) !important;
+}
+
+.ma-ask .ma-dictate-btn.recording,
+.ma-chat-input .ma-dictate-btn.recording {
+  border: 2px solid var(--ma-red);
+  color: var(--ma-red) !important;
+}
+
+.ma-ask .ma-dictate-btn.ghost,
+.ma-chat-input .ma-dictate-btn.ghost {
+  background: transparent;
   border-color: transparent;
 }
