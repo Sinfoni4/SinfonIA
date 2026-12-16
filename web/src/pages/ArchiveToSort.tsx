@@ -34,6 +34,8 @@ export function ToSort({ me, base, canManage }: { me: Me; base: string; canManag
     queryFn: () => api<ArchiveList>('/documents?toSort=true&limit=50'),
   });
   const info = intake.data;
+  // Kept here, not in the box of the waiting emails: that box closes when its last email is taken.
+  const [message, setMessage] = useState<string | null>(null);
   return (
     <div className="flex flex-col gap-4">
       {info?.enabled && info.address && (
@@ -48,7 +50,14 @@ export function ToSort({ me, base, canManage }: { me: Me; base: string; canManag
           Il caricamento via email non è attivo su questo server.
         </p>
       )}
-      {(info?.pending.length ?? 0) > 0 && <Pending items={info!.pending} me={me} />}
+      {message && (
+        <p className="notice m-0" role="status">
+          {message}
+        </p>
+      )}
+      {(info?.pending.length ?? 0) > 0 && (
+        <Pending items={info!.pending} me={me} onDone={setMessage} />
+      )}
       <section aria-label="Da smistare" className="flex flex-col gap-2">
         <h2 className="m-0 text-base font-semibold">Da smistare</h2>
         {list.isError && (
@@ -77,10 +86,17 @@ export function ToSort({ me, base, canManage }: { me: Me; base: string; canManag
   );
 }
 
-function Pending({ items, me }: { items: EmailIntakeInfo['pending']; me: Me }) {
+function Pending({
+  items,
+  me,
+  onDone,
+}: {
+  items: EmailIntakeInfo['pending'];
+  me: Me;
+  onDone: (message: string) => void;
+}) {
   const { api } = useSession();
   const queryClient = useQueryClient();
-  const [message, setMessage] = useState<string | null>(null);
   const act = useMutation({
     mutationFn: ({ id, what }: { id: string; what: 'claim' | 'discard' }) =>
       api<{ imported?: number; refused?: Array<{ name: string; reason: string }> }>(
@@ -88,7 +104,7 @@ function Pending({ items, me }: { items: EmailIntakeInfo['pending']; me: Me }) {
         { method: 'POST' },
       ),
     onSuccess: async (result, { what }) => {
-      setMessage(
+      onDone(
         what === 'discard'
           ? 'Email scartata: i file sono stati cancellati.'
           : `Messi qui ${result.imported ?? 0} file${(result.refused?.length ?? 0) > 0 ? `; non accettati: ${result.refused!.map((r) => `${r.name} (${r.reason})`).join(', ')}` : ''}.`,
@@ -106,11 +122,6 @@ function Pending({ items, me }: { items: EmailIntakeInfo['pending']; me: Me }) {
         Fai parte di più organizzazioni: scegli dove mettere i file. «Metti qui» li porta
         nell’archivio di <strong>{orgName}</strong>.
       </p>
-      {message && (
-        <p className="m-0" role="status">
-          {message}
-        </p>
-      )}
       {act.isError && (
         <p className="error m-0" role="alert">
           {describeError(act.error)}
