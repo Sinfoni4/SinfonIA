@@ -14,7 +14,9 @@ export type UsageKind =
   // Fase 2E-2.
   | 'NOTIFICATION_SENT'
   | 'COMMUNICATION_SENT'
-  | 'MODULE_ACTIVATED';
+  | 'MODULE_ACTIVATED'
+  // Fase c.
+  | 'AUDIO_SECONDS';
 
 export const USAGE_LABELS: Record<UsageKind, string> = {
   DOCUMENT_RECEIVED: 'Documenti ricevuti',
@@ -28,6 +30,7 @@ export const USAGE_LABELS: Record<UsageKind, string> = {
   NOTIFICATION_SENT: 'Avvisi inviati',
   COMMUNICATION_SENT: 'Comunicazioni inviate (aziende raggiunte)',
   MODULE_ACTIVATED: 'Moduli e funzioni attivati',
+  AUDIO_SECONDS: 'Secondi di messaggi vocali trascritti',
 };
 
 /** Fase 2E-2: the space taken by the files, in bytes. */

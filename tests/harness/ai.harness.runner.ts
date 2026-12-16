@@ -384,6 +384,8 @@ export async function runHarness(args: {
       AUTH_DEV_SHOW_CODE: false,
       RATE_LIMIT_AUTH_PER_MINUTE: 10,
       MISTRAL_MODEL: 'mistral-small-latest',
+      VOICE_TRANSCRIPTION: false,
+      MISTRAL_TRANSCRIBE_MODEL: 'voxtral-mini-transcribe-3',
     },
     logger,
     {

@@ -1083,6 +1083,8 @@ enum UsageKind {
   NOTIFICATION_SENT
   COMMUNICATION_SENT
   MODULE_ACTIVATED
+  /// Fase c: seconds of voice messages transcribed.
+  AUDIO_SECONDS
 }
 
 /// AGX-07: one unit of work done for an organization. Append-only (a database trigger refuses

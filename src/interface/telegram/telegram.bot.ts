@@ -6,7 +6,7 @@ import {
   MENU_BUTTONS,
   TELEGRAM_COMPRESSED_PHOTO_TIP,
   TELEGRAM_PHOTO_METADATA_TIP,
-  VOICE_NOT_SUPPORTED,
+  VIDEO_NOTE_NOT_SUPPORTED,
 } from '../conversation/conversation.service.js';
 
 import { TelegramClient } from './telegram.client.js';
@@ -201,9 +201,27 @@ export function attachMessageHandler(bot: TelegramClient, deps: BotDeps): void {
     if (!msg.from || msg.from.is_bot || msg.chat.type !== 'private') return;
     const chatId = msg.chat.id;
     const reply = replyIn(chatId);
-    // Without a text, a voice message would otherwise get no answer at all.
-    if (msg.voice || msg.audio || msg.video_note) {
-      await reply(VOICE_NOT_SUPPORTED);
+    if (msg.video_note) {
+      await reply(VIDEO_NOTE_NOT_SUPPORTED);
+      return;
+    }
+    // Fase c: a voice message (or an audio file) is transcribed, then handled like a text.
+    const sound = msg.voice ?? msg.audio;
+    if (sound) {
+      await conversation.handle(
+        {
+          senderId: String(msg.from.id),
+          text: '',
+          voice: {
+            ...(sound.duration !== undefined ? { duration: sound.duration } : {}),
+            ...(sound.file_size !== undefined ? { fileSize: sound.file_size } : {}),
+            fileName: msg.audio?.file_name ?? 'voice.ogg',
+            mimeType: sound.mime_type ?? 'audio/ogg',
+            download: download(sound.file_id),
+          },
+        },
+        reply,
+      );
       return;
     }
     // Identity is the Telegram user, never the chat/group id. This prevents
