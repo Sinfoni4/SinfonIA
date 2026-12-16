@@ -122,6 +122,7 @@ La **parte comune** (accesso, organizzazioni, reti e deleghe, ruoli, pratiche, d
 | Bandi e contributi | ❌ in preparazione (voce 1) |
 | Avvio e variazioni d'impresa (SCIA, albo delle imprese artigiane, pratiche camerali) | ❌ in preparazione (voce 1) |
 | Rifiuti: registri e MUD (carico e scarico, formulari, RENTRI) | ❌ in preparazione (voce 1) |
+| Rimborso accise sul gasolio commerciale (ART-32) | 🛠 motore di calcolo, tabelle aliquote e fornitori nella console; mezzi, km e fatture in arrivo (docs/CRONOPROGRAMMA_CONFARTIGIANATO.md) |
 
 **Manca**: le 3 funzioni proprie (1), un'organizzazione di prova artigiana con dati dimostrativi (3), WhatsApp come canale principale (8, bloccato da Meta e costi).
 

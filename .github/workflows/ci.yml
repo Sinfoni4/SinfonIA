@@ -10,7 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        # The official Docker image from the public AWS mirror: Docker Hub refused anonymous
+        # pulls on 16/12/2026 («authentication required») and stopped the CI before any test.
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres

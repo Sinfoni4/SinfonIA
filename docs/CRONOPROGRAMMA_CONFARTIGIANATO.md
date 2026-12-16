@@ -60,7 +60,7 @@ Su richiesta del proprietario (16/12/2026), indipendentemente da quello che espo
 
 Sigle: le fasi del modulo accise (dentro ART-32) si chiamano **ART-A1 … ART-A6**, per distinguerle dalle fasi agricole (AGR). Una fase grande si divide in PR numerate (ART-A1-1, ART-A1-2).
 
-Stato (16/12/2026): **ART-A1 approvata.** ART-A1-1 (motore puro e controllo della tabella aliquote, senza database) fatta in locale: 38 test verdi, la fattura di esempio dà 899,95 €. ART-A1-2 (mezzi, km, fornitori, tabelle aliquote versionate nella console) da fare.
+Stato (16/12/2026): **ART-A1 approvata.** ART-A1-1 (motore puro e controllo della tabella aliquote, senza database) fatta in locale: 38 test verdi, la fattura di esempio dà 899,95 €. ART-A1-1 unita in main (PR #194). ART-A1-2 approvata il 16/12/2026 e divisa in due PR: **ART-A1-2a** (tabelle aliquote e fornitori nella console) fatta in locale, con i test verdi; ART-A1-2b (mezzi e km dell'impresa) da fare.
 
 La fattura reale di esempio (PDF immagine) conferma la lettura dei quadri del 3° trimestre: l'operatore evidenziava in verde i litri dell'A-1 (1–3 luglio), in arancione quelli dell'A-2 (4–27 luglio), in azzurro quelli dell'A-3 (dal 28 luglio), esattamente come li divide il motore. Il PDF contiene dati personali reali: resta fuori dal repository; nei test c'è solo la versione anonimizzata.
 
@@ -72,6 +72,27 @@ La fattura reale di esempio (PDF immagine) conferma la lettura dei quadri del 3�
 | **ART-A4 — Revisione, riepilogo, approvazione** (M3) | Elenco fatture con stato e anomalie; revisione con il documento accanto alle righe; riepilogo per associato e trimestre per quadro e targa; inserimento km e conferma della ripartizione; approvazione (dichiarazione immutabile, le modifiche fanno una nuova versione); export Excel e PDF nel formato dei quadri A-n | Un operatore chiude un trimestre di prova dall'inizio alla fine | 4 gg |
 | **ART-A5 — Operatività** (M6) | Blocco senza delega valida; promemoria della finestra ADM e dei termini del credito; notifiche in chat («3 fatture da rivedere per Rossi Srl»); richiesta dei km e conferma targhe all'associato; scelta compensazione F24 (6740, solo E.D.I. dal 1/10/2026) o restituzione in denaro | Pilota pronto | 2–3 gg |
 | **ART-A6 — File ADM** (M5) | `ADMExporter` | Solo con il **tracciato record ufficiale** e dopo il **golden test reale**: file accettato dal software ADM | 2 gg, bloccata |
+
+### Piano di ART-A1-2 (approvato il 16/12/2026)
+
+Divisa in due PR, ognuna con i suoi test.
+
+**ART-A1-2a — Tabelle aliquote e fornitori nella console della piattaforma**
+- Tabelle aliquote versionate per trimestre: bozza → in revisione → pubblicata → superata, come le regole PAC, con lo storico dei passaggi. Si caricano da un file JSON (quelli del 2° trimestre, verificato, e del 3°, non verificato, sono pronti) e si vedono come tabella. Il controllo di coerenza di ART-A1-1 blocca la revisione se qualcosa non torna; il segno «verificata» resta visibile.
+- **Quattro occhi**: chi carica una versione non la pubblica (come le regole PAC).
+- Catalogo dei **fornitori di carburante**, unico per tutta la piattaforma: denominazione, partita IVA, impianto stradale o privato, giorno che conta (rifornimento o e-DAS), note. Serve a tutte le imprese (SAVO si inserisce una volta) e in ART-A2 terrà anche le regole di lettura delle fatture del fornitore.
+- Migrazione: `excise_rate_table`, `excise_rate_table_event`, `excise_supplier`.
+- Fatto: pagine «Aliquote accise» e «Fornitori carburante» nella console. Il numero di versione lo dà il server (il successivo del trimestre); una versione inviata in revisione non cambia più e il database lo impedisce; una sola pubblicata per trimestre; il registro della console scrive ogni passaggio. La partita IVA si salva senza spazi e senza «IT»; un impianto stradale conta sempre il giorno del rifornimento (anche per il database).
+
+**ART-A1-2b — Mezzi e km dell'impresa**
+- Nuova funzione di settore **«Rimborso accise gasolio»** (`excise_refund`) per il modulo artigianato, accesa dalla console per l'impresa, con i permessi `excise_refund.read` e `excise_refund.manage`.
+- **Mezzi**: targa (normalizzata, unica per impresa), tipo (trattore, motrice, rimorchio speciale, altro), classe Euro, massa complessiva in kg, mezzo speciale (ore invece dei km), periodi di possesso, ammissibilità calcolata (Euro 5 e oltre, almeno 7,5 t) oppure confermata o esclusa dall'ufficio con il motivo, stato «da confermare» o «confermato». Archiviati, mai cancellati.
+- **Km del trimestre** per mezzo: lettura iniziale e finale (o ore), con chi li ha inseriti e da dove vengono. La ripartizione per quadro e la sua conferma arrivano con la dichiarazione (ART-A4).
+- **Delega**: l'associazione lavora sui mezzi e sui km dell'impresa con una delega che comprende «Rimborso accise» (lettura, modifica, export), come il CAA per i rifiuti; ogni uso finisce nel registro delle attività di entrambe.
+- Pagina **«Rimborso accise»** nell'app web: schede Mezzi e Km, per l'impresa e per l'associazione delegata. La Mini App arriva con ART-A4.
+- Migrazione: `excise_vehicle`, `excise_vehicle_possession`, `excise_km_reading`.
+
+Fuori da ART-A1-2: fatture (ART-A2, ART-A3), dichiarazione e approvazione (ART-A4), blocco senza delega e promemoria (ART-A5).
 
 Il calcolo resta fuori dal modello linguistico in ogni fase. Fuori perimetro come da specifica: invio automatico ad ADM, RPA del portale, F24, altri carburanti e il credito «caro gasolio».
 

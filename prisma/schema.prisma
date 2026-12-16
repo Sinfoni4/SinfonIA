@@ -4511,3 +4511,94 @@ model UploadLink {
   @@index([recordId])
   @@map("upload_link")
 }
+
+/// Fase ART-A1-2a (ART-32): where a version of a table of excise refund rates stands.
+enum ExciseRateState {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  SUPERSEDED
+  REJECTED
+}
+
+/// Fase ART-A1-2a (ART-32): one version of the table of the refund of the excise on commercial
+/// diesel of a quarter, from an «informativa» of ADM. Data, kept by the platform: loaded by one
+/// person, checked (src/core/excise/excise-rates.ts) and published by another. Once sent to review
+/// its content never changes (the database refuses it too); one published version per quarter.
+model ExciseRateTable {
+  id                  String          @id @default(uuid()) @db.Uuid
+  /// «2026-Q3».
+  quarter             String
+  version             Int
+  state               ExciseRateState @default(DRAFT)
+  /// Point 4-bis of Tabella A, in euro per 1,000 litres.
+  reducedRatePer1000L Decimal         @map("reduced_rate_per_1000l") @db.Decimal(10, 2)
+  /// Read on the official «informativa» (true) or known only from other sources (false).
+  verified            Boolean         @default(false)
+  /// The «informativa» (protocol and date) or the other sources.
+  source              String
+  sourceUrl           String?         @map("source_url")
+  notes               String?
+  /// `[{ productClass, quadro, from, to, normalRatePer1000L, refundPer1000L }]`, amounts as strings.
+  rows                Json
+  createdBy           String?         @map("created_by") @db.Uuid
+  publishedBy         String?         @map("published_by") @db.Uuid
+  publishedAt         DateTime?       @map("published_at")
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @default(now()) @updatedAt @map("updated_at")
+
+  events ExciseRateTableEvent[]
+
+  @@unique([quarter, version])
+  @@index([quarter, state])
+  @@map("excise_rate_table")
+}
+
+/// Fase ART-A1-2a: every change of state of a version of a table of rates, never changed.
+model ExciseRateTableEvent {
+  id        String           @id @default(uuid()) @db.Uuid
+  tableId   String           @map("table_id") @db.Uuid
+  fromState ExciseRateState? @map("from_state")
+  toState   ExciseRateState  @map("to_state")
+  reason    String?
+  changedBy String?          @map("changed_by") @db.Uuid
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  table ExciseRateTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@index([tableId, createdAt])
+  @@map("excise_rate_table_event")
+}
+
+/// Fase ART-A1-2a: the kind of pump of a fuel supplier.
+enum ExcisePlantType {
+  /// A road station: the day of the refuelling sets the rate.
+  ROAD
+  /// An automatic pump for private use: the day the fuel reached it (e-DAS) sets the rate.
+  PRIVATE
+}
+
+/// Fase ART-A1-2a: which day sets the rate of a refuelling.
+enum ExciseDateRule {
+  REFUEL
+  EDAS
+}
+
+/// Fase ART-A1-2a (ART-32): a supplier of diesel, in one catalog of the platform shared by every
+/// company (one entry for a supplier of many). Archived, never deleted. Fase ART-A2 adds the rules
+/// to read its invoices.
+model ExciseSupplier {
+  id         String          @id @default(uuid()) @db.Uuid
+  name       String
+  /// Upper case, without spaces: 11 digits for an Italian one, with the country code otherwise.
+  vatNumber  String          @unique @map("vat_number")
+  plantType  ExcisePlantType @map("plant_type")
+  dateRule   ExciseDateRule  @map("date_rule")
+  notes      String?
+  createdBy  String?         @map("created_by") @db.Uuid
+  archivedAt DateTime?       @map("archived_at")
+  createdAt  DateTime        @default(now()) @map("created_at")
+  updatedAt  DateTime        @default(now()) @updatedAt @map("updated_at")
+
+  @@map("excise_supplier")
+}

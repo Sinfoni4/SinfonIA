@@ -26,6 +26,7 @@ import {
   DuplicateDocumentError,
 } from '../../../core/documents/company-document.service.js';
 import { EmailIntakeError } from '../../../core/email-intake/email-intake.service.js';
+import { ExciseError } from '../../../core/excise/excise-rates.js';
 import { FeatureDisabledError } from '../../../core/features/features.js';
 import { ProductError } from '../../../core/field-book/products.js';
 import { FoodSafetyError } from '../../../core/food-safety/food-safety.service.js';
@@ -118,6 +119,7 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
     err instanceof PacRuleError ||
     err instanceof CallError ||
     err instanceof WasteError ||
+    err instanceof ExciseError ||
     err instanceof FoodSafetyError ||
     err instanceof WineryError ||
     err instanceof ProductError ||
