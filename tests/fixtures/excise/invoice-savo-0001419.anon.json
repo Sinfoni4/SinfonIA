@@ -1,0 +1,145 @@
+{
+  "_nota": "Fixture di test ricavata dalla fattura di esempio SAVO n. 0001419/2026 del 31/07/2026, ANONIMIZZATA (targhe e P.IVA del cliente sostituite). Non inserire mai nel repository fatture reali degli associati.",
+  "fattura": {
+    "numero": "0001419/2026",
+    "data": "2026-07-31",
+    "fornitore": { "denominazione": "Consorzio S.A.V.O. Autoparco", "piva": "FORNITORE_TEST" },
+    "cliente": { "denominazione": "ASSOCIATO TEST", "piva": "00000000000" },
+    "imponibile_totale": "6022.06",
+    "imponibile_carburante_22": "5939.11",
+    "contributi_22": "82.95",
+    "totale_fattura": "7346.91"
+  },
+  "blocchi": [
+    {
+      "scheda": "470",
+      "targa": "AA000AA",
+      "gasolio": [
+        {
+          "data": "2026-07-03",
+          "ora": "16:47",
+          "litri": "356.07",
+          "prezzo": "1.4360",
+          "importo": "511.32"
+        },
+        {
+          "data": "2026-07-03",
+          "ora": "16:52",
+          "litri": "308.85",
+          "prezzo": "1.4360",
+          "importo": "443.51"
+        },
+        {
+          "data": "2026-07-10",
+          "ora": "18:02",
+          "litri": "372.47",
+          "prezzo": "1.5360",
+          "importo": "572.11"
+        },
+        {
+          "data": "2026-07-10",
+          "ora": "18:10",
+          "litri": "224.05",
+          "prezzo": "1.5360",
+          "importo": "344.14"
+        },
+        {
+          "data": "2026-07-17",
+          "ora": "16:52",
+          "litri": "371.59",
+          "prezzo": "1.6330",
+          "importo": "606.81"
+        },
+        {
+          "data": "2026-07-17",
+          "ora": "17:02",
+          "litri": "136.76",
+          "prezzo": "1.6330",
+          "importo": "223.33"
+        },
+        {
+          "data": "2026-07-17",
+          "ora": "17:03",
+          "litri": "26.85",
+          "prezzo": "1.6330",
+          "importo": "43.85"
+        },
+        {
+          "data": "2026-07-23",
+          "ora": "16:50",
+          "litri": "270.84",
+          "prezzo": "1.7050",
+          "importo": "461.78"
+        },
+        {
+          "data": "2026-07-23",
+          "ora": "16:58",
+          "litri": "215.87",
+          "prezzo": "1.7050",
+          "importo": "368.06"
+        }
+      ],
+      "contributo_carburante": { "litri": "2283.35", "prezzo": "0.0170", "importo": "38.82" },
+      "adblue": [
+        { "data": "2026-07-03", "litri": "50.61", "prezzo": "0.3800", "importo": "19.23" },
+        { "data": "2026-07-10", "litri": "44.77", "prezzo": "0.3800", "importo": "17.01" },
+        { "data": "2026-07-17", "litri": "40.41", "prezzo": "0.3800", "importo": "15.36" },
+        { "data": "2026-07-23", "litri": "37.53", "prezzo": "0.3800", "importo": "14.26" }
+      ],
+      "contributo_urea": { "litri": "173.32", "prezzo": "0.0840", "importo": "14.56" }
+    },
+    {
+      "scheda": "47772",
+      "targa": "BB000BB",
+      "gasolio": [
+        {
+          "data": "2026-07-18",
+          "ora": "07:24",
+          "litri": "600.00",
+          "prezzo": "1.6330",
+          "importo": "979.80"
+        },
+        {
+          "data": "2026-07-23",
+          "ora": "09:27",
+          "litri": "390.00",
+          "prezzo": "1.6670",
+          "importo": "650.13"
+        },
+        {
+          "data": "2026-07-31",
+          "ora": "11:03",
+          "litri": "388.99",
+          "prezzo": "1.6470",
+          "importo": "640.67"
+        }
+      ],
+      "contributo_carburante": { "litri": "1378.99", "prezzo": "0.0170", "importo": "23.44" },
+      "adblue": [
+        { "data": "2026-07-18", "litri": "30.00", "prezzo": "0.3800", "importo": "11.40" },
+        { "data": "2026-07-31", "litri": "43.00", "prezzo": "0.3800", "importo": "16.34" }
+      ],
+      "contributo_urea": { "litri": "73.00", "prezzo": "0.0840", "importo": "6.13" }
+    }
+  ],
+  "atteso": {
+    "_nota": "Risultato atteso dal motore con la tabella aliquote 2026-Q3, SENZA limite 1 L/km (km non disponibili). Arrotondamento a 2 decimali ROUND_HALF_UP per (targa, quadro).",
+    "litri_gasolio_totali": "3662.34",
+    "per_targa_quadro": [
+      { "targa": "AA000AA", "quadro": "A-1", "litri": "664.92", "rimborso": "146.07" },
+      { "targa": "AA000AA", "quadro": "A-2", "litri": "1618.43", "rimborso": "436.46" },
+      { "targa": "BB000BB", "quadro": "A-2", "litri": "990.00", "rimborso": "266.98" },
+      { "targa": "BB000BB", "quadro": "A-3", "litri": "388.99", "rimborso": "50.44" }
+    ],
+    "rimborso_totale": "899.95",
+    "esclusi": { "adblue_litri_AA000AA": "173.32", "adblue_litri_BB000BB": "73.00" },
+    "controlli_che_devono_passare": [
+      "qta*prezzo == importo (tolleranza 0.01) su tutte le righe",
+      "somma litri gasolio di blocco == litri riga CONTRIBUTO CARBURANTE",
+      "somma litri adblue di blocco == litri riga CONTRIBUTO UREA",
+      "somma importi gasolio + adblue == imponibile_carburante_22 (5939.11)",
+      "somma contributi (38.82+14.56+23.44+6.13) == contributi_22 (82.95)",
+      "imponibile_carburante_22 + contributi_22 == imponibile_totale (6022.06)"
+    ]
+  }
+}

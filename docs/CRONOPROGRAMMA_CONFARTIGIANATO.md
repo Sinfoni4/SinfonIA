@@ -1,0 +1,188 @@
+# Cronoprogramma Confartigianato (artigianato) — proposta
+
+Versione 1 — 16/12/2026. Proposta da approvare. Lo sviluppo agricolo (specifica AGR) è sospeso: le voci AGR rimaste (AGR-05, 14, 15, completamento di 02/03/08, 06, 12, 13) restano nell'elenco e riprendono quando si decide.
+
+Riferimenti: `SPEC-modulo-accise.md`, `rates_2026.json` e `fattura_esempio_0001419.json` (forniti dal proprietario il 16/12/2026), elenco generale dei moduli ART-01…ART-45.
+
+## 1. Punto di partenza: cosa c'è già per gli artigiani
+
+- **Pratiche artigiane** (modulo `artisan`): avvio o variazione d'impresa, abilitazioni, formazione, bandi, rifiuti, altro; documenti attesi titolare, visura, DURC con scadenza.
+- **Funzioni di settore pronte per gli artigiani** (6 su 7, quasi tutte nate con l'agricoltura): DVR, Formazione e sicurezza, Abilitazioni e patentini (anche F-gas), Bandi e contributi, Rifiuti e RENTRI, HACCP e autocontrollo. Manca «Avvio e variazioni d'impresa». La tabella in `ELENCO_STEP_MANCANTI.md` («3 su 6») è da aggiornare.
+- **Parte comune**: organizzazioni e reti, tipo di organizzazione **associazione di categoria** (`TRADE_ASSOCIATION`), deleghe con operazioni (lettura, creazione, modifica, approvazione, export) e scadenza, lavoro per delega come il CAA, archivio documenti con OCR (Mistral, UE), scadenzario con promemoria, comunicazioni della rete con risposta, «parla con un operatore», richieste di documenti, caricamento via email e link/QR, vocali e dettatura, Mini App, assistente IA, export Excel e PDF, registro delle attività, console della piattaforma con regole versionate (PAC).
+
+## 2. Fase A — Modulo ACCISE (PRIORITARIO)
+
+Specifica: `SPEC-modulo-accise.md` (rimborso accise sul gasolio commerciale, art. 24-ter D.Lgs. 504/95, Confartigianato Portogruaro, circa 15 imprese di autotrasporto). Regola d'oro: **l'IA non calcola mai importi**; il motore è codice puro con decimali esatti; **un umano approva e invia**.
+
+### A0 — Piano e integrazione (questo documento, da approvare)
+
+Come la specifica si aggancia a SinfonIA:
+
+| Specifica | In SinfonIA |
+|---|---|
+| Tenant = associazione | Organizzazione di tipo `TRADE_ASSOCIATION` (Confartigianato Portogruaro) |
+| Associato / esercente | Organizzazione `COMPANY` dell'impresa di autotrasporto, con i suoi dati separati |
+| Lavoro dell'ufficio per l'associato | **Delega** dell'impresa all'associazione su una nuova funzione «Rimborso accise» (operazioni lettura, creazione, modifica, approvazione, export), come fa oggi il CAA |
+| Registro deleghe con scadenza e documento | Delega esistente (con scadenza) + riferimento alla procura/delega ADM nell'archivio; **approvazione bloccata senza delega valida** |
+| Ruoli operatore / approvatore / amministratore / sola lettura | Ruoli e permessi personalizzati esistenti + nuovi permessi `excise.*`; la tabella aliquote è della console della piattaforma |
+| Tabella aliquote versionata | Come le regole PAC: versioni caricate dalla console, con fonte, «verificata sì/no» e controlli di coerenza (rimborso = accisa − 403,22; nessun buco o sovrapposizione) |
+| «Fiscal Engine» | **Non esiste in SinfonIA**: il motore nasce come funzione pura nuova (`src/core/excise/`), con test «golden», senza I/O né orario corrente |
+| Importi `Decimal` | Prisma `Decimal` già in uso (bandi, HACCP) e libreria decimale già presente tramite Prisma |
+| XML FatturaPA | **Nessun lettore XML oggi**: serve una libreria (proposta `fast-xml-parser`, **nuova dipendenza da approvare**) |
+| Archivio con hash | Archivio documenti esistente (SHA-256, deduplica); cifratura a riposo dei file da verificare |
+| Estrazione da PDF immagine | OCR Mistral esistente (UE), disattivabile per organizzazione; da segnalare nella consulenza G1 |
+| Excel e PDF | `exceljs` e `pdf-lib` già in uso |
+| Audit append-only | Registro delle attività esistente |
+| Bot, Mini App, promemoria | Chat Telegram (caricamento fatture, notifiche, richieste di km), Mini App (revisione e riepilogo), scadenzario (finestra ADM) |
+
+### Cosa dice l'informativa ADM 353642/RU del 24/06/2026 (letta il 16/12/2026)
+
+- **Aliquote del 2° trimestre confermate**: gasolio e HVO non conforme A-1 69,68 (1/4–22/5), A-2 169,68 (23/5–6/6), A-3 219,68 (7/6–30/6); aliquota agevolata 403,22 invariata.
+- **Tre classi di prodotto, non due.** Oltre a gasolio/HVO non conforme e HVO conforme (A-4 214,18; A-5 69,68; A-6 214,18; A-7 169,68; A-8 214,18), c'è l'**HVO senza informazioni dal fornitore**, che va con l'aliquota minore del periodo: A-1 e A-2 come il gasolio, ma dal 7/6 al 30/6 **A-8 a 214,18** (non A-3). Il motore deve avere la classe «HVO senza informazioni» con la sua tabella, anche se l'HVO resta fuori dal pilota.
+- **Distributori privati (e-DAS): l'aliquota segue la data dell'e-DAS anche se è nel trimestre precedente**, mentre i litri si dichiarano nel trimestre di consumo. Esempio del 2° trimestre: carburante arrivato all'impianto dall'1/1 al 18/3 (672,90) → **quadro A-9** a 269,68; dal 19/3 al 31/3 (472,90) → **quadro A-1**. Quindi la tabella di un trimestre ha anche righe con date **prima** del trimestre, solo per gli impianti privati. Questo corregge la specifica (sezione 6), dove il trimestre veniva dalla data e-DAS.
+- **Km per quadro**: se servono, si ripartiscono i km totali (lettura a fine meno inizio trimestre) con stime o **in proporzione ai litri**. Il sistema propone la ripartizione proporzionale e l'operatore la conferma; non decide da solo.
+- **Esclusi**: veicoli Euro 4 o inferiore; sotto 7,5 t per le merci; categoria M1 per il trasporto persone. Il beneficio vale anche per alcune imprese di **trasporto persone** (fuori dal pilota, ma il modello lo ammette).
+- **Date di possesso** predefinite: primo e ultimo giorno del trimestre. **Mezzi speciali** (rimorchi con motore e serbatoio propri): ore di funzionamento al posto dei km.
+- **Invio**: dal 1/10/2026 la compensazione si chiede **solo per via telematica E.D.I.** (silenzio-assenso a 30 giorni); il rimborso in denaro anche per PEC con il file `.dic`. Finestra del 2° trimestre: 1–31 luglio.
+- **Termini del credito**: quello del 1° trimestre 2026 si compensa entro il 31/12/2027, poi la richiesta in denaro entro il 30/6/2028. Utile per i promemoria (A5).
+- **Arrotondamento**: l'informativa non ne parla; resta un parametro (domanda aperta 6). La **direttiva 74668/RU** sulle regole di compilazione resta da leggere.
+- **3° trimestre**: l'informativa conferma che l'aliquota di 622,90 vale fino al **3 luglio**, quindi la riga A-1 del Q3 (1–3 luglio, 219,68) è coerente; il resto del Q3 resta da verificare sull'informativa 642547.
+
+### Due canali di lettura delle fatture, sempre
+
+Su richiesta del proprietario (16/12/2026), indipendentemente da quello che esporta Argo, il modulo legge **sia le fatture XML sia i PDF esportati da Argo**:
+
+- **XML FatturaPA**: lettura diretta, nessun invio a terzi.
+- **PDF di Argo**: se il PDF ha il testo, si legge il testo sul server; se è un'immagine, passa dall'**OCR Mistral già in uso** (UE). In entrambi i casi il testo va allo **stesso lettore a regole del formato SAVO** usato per l'XML: i numeri non li «interpreta» un modello, li legge il codice. I 9 controlli (litri × prezzo = importo, somme dei blocchi contro le righe «Contributo», totali della fattura) scoprono gli errori di lettura; ogni riga dubbia va in revisione, mai scartata in silenzio.
+- Un modello linguistico entra solo come ripiego per i layout che il lettore a regole non conosce, con uscita in schema JSON rigido, gli stessi controlli e la revisione obbligatoria; disattivabile per organizzazione.
+
+### Fasi del modulo (dalle milestone M1–M6 della specifica, riordinate)
+
+Sigle: le fasi del modulo accise (dentro ART-32) si chiamano **ART-A1 … ART-A6**, per distinguerle dalle fasi agricole (AGR). Una fase grande si divide in PR numerate (ART-A1-1, ART-A1-2).
+
+Stato (16/12/2026): **ART-A1 approvata.** ART-A1-1 (motore puro e controllo della tabella aliquote, senza database) fatta in locale: 38 test verdi, la fattura di esempio dà 899,95 €. ART-A1-2 (mezzi, km, fornitori, tabelle aliquote versionate nella console) da fare.
+
+La fattura reale di esempio (PDF immagine) conferma la lettura dei quadri del 3° trimestre: l'operatore evidenziava in verde i litri dell'A-1 (1–3 luglio), in arancione quelli dell'A-2 (4–27 luglio), in azzurro quelli dell'A-3 (dal 28 luglio), esattamente come li divide il motore. Il PDF contiene dati personali reali: resta fuori dal repository; nei test c'è solo la versione anonimizzata.
+
+| Fase | Contenuto | Criterio di accettazione | Stima |
+|---|---|---|---|
+| **ART-A1 — Dominio e motore** (M1) | Mezzi con possesso dal/al, classe Euro, massa, mezzo speciale, ammissibilità; letture km (o ore); fornitori con tipo d'impianto (stradale o privato) e regola della data (erogazione o e-DAS); tabella aliquote versionata nella console con **tre classi di prodotto** e righe e-DAS anteriori al trimestre; controlli di coerenza; motore puro (quadro dalla tabella del trimestre di consumo per classe e data di riferimento, aggregazione per mezzo e quadro, arrotondamento come parametro, default 2 decimali per mezzo e quadro); proposta di ripartizione dei km in proporzione ai litri; anomalie bloccanti (tabella incompleta, km mancanti, litri > km senza troncare, mezzo non ammesso, HVO fuori pilota) | Fixture → **146,07 / 436,46 / 266,98 / 50,44, totale 899,95 €** con la tabella Q3; tabella Q2 caricata **verificata** dall'informativa (compresi A-4…A-9); test 1, 2, 4, 5, 6 della specifica e casi e-DAS (A-9, A-1) verdi | 3–4 gg |
+| **ART-A2 — Fatture XML e controlli** (M2) | Lettore FatturaPA; lettore a regole del formato SAVO, configurabile per fornitore (blocchi «Erogazioni Scheda… Targa…», gasolio, AdBlue e contributi esclusi ma usati nei controlli, campo «Km» ignorato); i 9 controlli; deduplica; note di credito; coda delle anomalie; mezzi nuovi «da confermare»; caricamento da app web, Mini App, chat ed email | Una fattura XML di prova passa senza interventi se i controlli sono verdi; test 3 e 7 (isolamento tra organizzazioni) verdi | 3–4 gg |
+| **ART-A3 — PDF di Argo** (M4, anticipata) | Testo dei PDF letto sul server; OCR Mistral per i PDF immagine; stesso lettore SAVO e stessi controlli; riferimento alla pagina di ogni riga; ripiego con modello e schema rigido per layout sconosciuti; disattivabile per organizzazione | La fattura di esempio, in PDF con testo e in PDF immagine, dà le stesse righe dell'XML e supera i controlli | 3 gg |
+| **ART-A4 — Revisione, riepilogo, approvazione** (M3) | Elenco fatture con stato e anomalie; revisione con il documento accanto alle righe; riepilogo per associato e trimestre per quadro e targa; inserimento km e conferma della ripartizione; approvazione (dichiarazione immutabile, le modifiche fanno una nuova versione); export Excel e PDF nel formato dei quadri A-n | Un operatore chiude un trimestre di prova dall'inizio alla fine | 4 gg |
+| **ART-A5 — Operatività** (M6) | Blocco senza delega valida; promemoria della finestra ADM e dei termini del credito; notifiche in chat («3 fatture da rivedere per Rossi Srl»); richiesta dei km e conferma targhe all'associato; scelta compensazione F24 (6740, solo E.D.I. dal 1/10/2026) o restituzione in denaro | Pilota pronto | 2–3 gg |
+| **ART-A6 — File ADM** (M5) | `ADMExporter` | Solo con il **tracciato record ufficiale** e dopo il **golden test reale**: file accettato dal software ADM | 2 gg, bloccata |
+
+Il calcolo resta fuori dal modello linguistico in ogni fase. Fuori perimetro come da specifica: invio automatico ad ADM, RPA del portale, F24, altri carburanti e il credito «caro gasolio».
+
+**Pilota:** 4° trimestre 2026, con finestra ADM a gennaio 2027 (da confermare), con pochi associati e doppio calcolo accanto all'operatore. Con XML e PDF entrambi obbligatori il lavoro sale a circa 15–18 giorni: realisticamente A1–A3 entro fine dicembre e A4–A5 nella seconda metà di gennaio, quindi il pilota sul 4° trimestre si fa a fine finestra o in affiancamento dopo l'invio fatto a mano. Per A3 serve almeno **un PDF reale di Argo anonimizzato** (o il permesso di usarne uno vero solo in locale, fuori dal repository).
+
+**Dati e privacy:** nessuna fattura reale nel repository (solo fixture anonimizzate); il golden test reale resta in una cartella locale ignorata da git. Da aggiornare la nomina a responsabile del trattamento e la consulenza G1 (fatture e targhe; OCR su Mistral).
+
+**Stato delle aliquote:** 2° trimestre 2026 verificato sull'informativa ADM 353642/RU (letta: vedi sopra, compresi HVO e A-9); **3° trimestre NON verificato** tranne la riga A-1 (informativa 642547 nota solo da fonti di settore): la versione Q3 entra come «non verificata» e l'approvazione di una dichiarazione Q3 avverte finché non si carica la versione verificata.
+
+### Domande aperte (dalla specifica, sezione 13) — da chiedere all'ufficio
+
+Bloccano qualcosa: 1 (export XML da Argo: ora non blocca, perché si leggono comunque anche i PDF; serve un PDF di Argo di prova → A3), 4 (fonte dei km → A4), 5 (SAVO stradale o privato, data usata → A1), 6 (arrotondamenti ADM → A1, parametro), 12 (PDF ufficiali dell'informativa Q3 e della direttiva 74668/RU; l'informativa Q2 è arrivata), 13 (tracciato record → A6). Le altre (canale E.D.I., compensazione, targhe non ammissibili, mezzi a metà trimestre, HVO, deleghe, retention) restano come impostazioni o `TODO` esplicite.
+
+## 3. Le fasi successive per Confartigianato
+
+Ordine proposto: prima quello che serve al pilota accise e alla direzione dell'associazione (P1), poi i mestieri P1, poi P2 e P3. Ogni fase ha il suo piano e la sua approvazione, come per l'agricoltura.
+
+| Fase | Moduli | Perché qui |
+|---|---|---|
+| **B — Associazione di prova e allineamento** | Organizzazione di prova «Confartigianato (dato dimostrativo)» con imprese di più mestieri; verifica con Confartigianato delle 6 funzioni già pronte sui mestieri artigiani; aggiornamento della tabella di stato | Serve per mostrare il prodotto e per il pilota accise |
+| **C — Sportello e uffici** | ART-01 Sportello digitale e protocollo, ART-02 Casella unica degli uffici | P1 per la direzione; si costruisce su «parla con un operatore», richieste di documenti, email e link, pratiche con assegnazione |
+| **D — Fascicolo e fatture** | ART-10 Fascicolo impresa (con «Avvio e variazioni d'impresa»), ART-12 Fatture elettroniche (generalizza il lettore XML della Fase A), ART-11 Scadenzario fiscale e contributivo, ART-13 Comunicazioni degli enti | P1 per tutti gli associati; ART-12 riusa A2 |
+| **E — Autotrasporto completo** | ART-32 resto: CQC, ADR, carta tachigrafica, revisioni, albo (sui mezzi della Fase A) | Completa il mestiere del pilota |
+| **F — Direzione e conoscenza** | ART-04 Cruscotto della direzione, ART-03 Base di conoscenza | P1; il cruscotto ha senso quando lo sportello produce dati |
+| **G — Lavoro** | ART-16 Richieste all'ufficio paghe | P1 |
+| **H — Mestieri P1** | ART-31 Impianti, ART-30 Edilizia | P1, i più richiesti dopo l'autotrasporto |
+| **I — P2** | ART-05, 06, 07, 17, 18, 19, 23, 24, 27, 28, 33, 34, 35, 43 | Molti sono estensioni di funzioni esistenti |
+| **L — P3** | ART-08, 09, 14, 15, 20, 25, 36–42, 44, 45 | Su richiesta |
+
+## 4. Confronto con l'elenco generale dei moduli ART
+
+Legenda: ✅ c'è già (da verificare sui mestieri), 🟡 in parte, ❌ da fare. «Fase» rimanda alla sezione 3.
+
+### A. Associazione e uffici
+
+| Codice | Modulo | Prio | Stato in SinfonIA | Fase |
+|---|---|---|---|---|
+| ART-01 | Sportello digitale e protocollo | P1 | 🟡 Telegram ✅, email ✅, link/QR ✅, WhatsApp pronto ma non attivo; mancano PEC, protocollo numerato, smistamento agli uffici | C |
+| ART-02 | Casella unica degli uffici | P1 | 🟡 richieste «operatore» con presa in carico, richieste di documenti, assegnazione delle pratiche; mancano vista unica e modelli di risposta | C |
+| ART-03 | Base di conoscenza | P1 | ❌ l'assistente IA c'è, le risposte da contenuti approvati no | F |
+| ART-04 | Cruscotto della direzione | P1 | 🟡 cruscotti di organizzazione e di rete; mancano carichi per ufficio e tempi di risposta | F |
+| ART-05 | Anagrafica associati e tesseramento | P2 | 🟡 rete, scheda azienda; mancano quota e tesseramento; gestionale bloccato (H8) | I |
+| ART-06 | Comunicazioni mirate | P2 | 🟡 comunicazioni della rete con risposta; mancano filtri per categoria e zona | I |
+| ART-07 | Corsi ed eventi | P2 | 🟡 scadenze della formazione; mancano calendario, iscrizioni, attestati | I |
+| ART-08 | Convenzioni e servizi | P3 | ❌ | L |
+| ART-09 | Assistente telefonico | P3 | ❌ | L |
+
+### B. Impresa e amministrazione
+
+| Codice | Modulo | Prio | Stato | Fase |
+|---|---|---|---|---|
+| ART-10 | Fascicolo impresa | P1 | 🟡 scheda azienda, archivio, visura e DURC con scadenza; manca «Avvio e variazioni d'impresa» (albo, PEC, firma, polizze) | D |
+| ART-11 | Scadenzario fiscale e contributivo | P1 | 🟡 scadenzario e promemoria; mancano scadenze F24/INPS/INAIL dagli uffici e conferma del pagamento | D |
+| ART-12 | Fatture elettroniche | P1 | ❌ nessun lettore XML oggi; nasce con le Fasi A2 e A3 (XML e PDF) | A2–A3 → D |
+| ART-13 | Comunicazioni dell'Agenzia e degli enti | P1 | 🟡 OCR di foto e PDF con date e importi; manca l'invio all'ufficio competente | D |
+| ART-14 | Privacy dell'impresa | P3 | ❌ | L |
+| ART-15 | Report di sostenibilità | P3 | ❌ | L |
+
+### C. Lavoro e personale
+
+| Codice | Modulo | Prio | Stato | Fase |
+|---|---|---|---|---|
+| ART-16 | Richieste all'ufficio paghe | P1 | 🟡 pratiche e documenti attesi generici; manca la raccolta guidata | G |
+| ART-17 | Presenze e buste paga | P2 | ❌ | I |
+| ART-18 | Apprendistato | P2 | ❌ | I |
+| ART-19 | Bilateralità artigiana (EBAV, San.Arti, Fondartigianato) | P2 | ❌ | I |
+| ART-20 | Lavoratori stranieri | P3 | ❌ (vocali e dettatura in italiano) | L |
+
+### D. Sicurezza sul lavoro
+
+| Codice | Modulo | Prio | Stato | Fase |
+|---|---|---|---|---|
+| ART-21 | DVR e sicurezza di base | P1 | ✅ «Documento di valutazione dei rischi» | B |
+| ART-22 | Formazione e visite mediche | P1 | ✅ «Formazione e sicurezza» (solo date) | B |
+| ART-23 | DUVRI | P2 | ❌ | I |
+| ART-24 | Attrezzature e verifiche periodiche | P2 | 🟡 mezzi e attrezzature solo nel quaderno di campagna | I |
+| ART-25 | DPI | P3 | ❌ | L |
+
+### E. Ambiente
+
+| Codice | Modulo | Prio | Stato | Fase |
+|---|---|---|---|---|
+| ART-26 | Rifiuti e RENTRI | P1 | ✅ «Rifiuti e RENTRI» (registro, FIR, MUD, fascicolo) | B |
+| ART-27 | Autorizzazioni ambientali (AUA) | P2 | ❌ | I |
+| ART-28 | Gas fluorurati | P2 | 🟡 certificazioni F-gas in «Abilitazioni e patentini»; manca il registro delle apparecchiature | I |
+
+### F. Mestieri
+
+| Codice | Modulo | Prio | Stato | Fase |
+|---|---|---|---|---|
+| ART-30 | Edilizia | P1 | ❌ | H |
+| ART-31 | Impianti | P1 | 🟡 solo abilitazioni | H |
+| ART-32 | Autotrasporto e accise | P1 | ❌ → **Fase A** (accise), poi Fase E (CQC, ADR, tachigrafo, revisioni, albo) | A, E |
+| ART-33 | Autoriparazione | P2 | 🟡 rifiuti, abilitazioni, F-gas | I |
+| ART-34 | Alimentare artigiano | P2 | ✅ in gran parte con «HACCP e autocontrollo» (rilevazioni da telefono, lotti, tracciabilità, ritiri); mancano etichette e allergeni, materiali a contatto | I |
+| ART-35 | Benessere | P2 | ❌ | I |
+| ART-36…42 | Legno, metalmeccanica, pulizie, trasporto persone, odontotecnici, moda, comunicazione | P3 | ❌ | L |
+
+### G. Credito e sviluppo
+
+| Codice | Modulo | Prio | Stato | Fase |
+|---|---|---|---|---|
+| ART-43 | Bandi e incentivi | P2 | ✅ «Bandi e contributi» (bandi pubblicati dall'associazione, adesioni, domande e rendicontazione) | B |
+| ART-44 | Credito e garanzie | P3 | ❌ | L |
+| ART-45 | Cantiere digitale del cliente | P3 | ❌ | L |
+
+**In sintesi:** dei 15 moduli P1, 3 ci sono già (ART-21, 22, 26), 8 sono in parte (ART-01, 02, 04, 10, 11, 13, 16, 31) e 4 sono da fare (ART-03, 12, 30 e 32, che parte con la Fase A accise). Il lettore di fatture XML della Fase A è la base di ART-12: per questo la Fase A, oltre che prioritaria, conviene come primo passo.
+
+## 5. Decisioni da prendere prima di A1
+
+1. Approvare questo piano (A0) e l'ordine A1 → A2 → A3 → A4 → A5 (A6 bloccata), con XML e PDF di Argo entrambi previsti.
+2. Approvare la **nuova dipendenza** `fast-xml-parser` per le fatture XML (alternativa: lettore scritto a mano, più lento da fare e meno robusto).
+3. Confermare l'impianto: associazione `TRADE_ASSOCIATION` che lavora sulle imprese per delega, nuova funzione di settore «Rimborso accise» per il modulo `artisan`.
+4. Chi gira all'ufficio di Portogruaro le domande aperte della sezione 2 (in particolare: un PDF di Argo di prova, km, SAVO stradale o privato, PDF dell'informativa Q3).
