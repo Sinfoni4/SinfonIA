@@ -9,7 +9,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ContextService } from '../src/ai/context/context.service.js';
 import { DecisionEngine } from '../src/ai/decision/decision.engine.js';
@@ -285,8 +285,10 @@ describe.runIf(Boolean(DATABASE_URL))('upload links for external people', () => 
         title: 'Ristrutturazione (dato di prova)',
       },
     });
-    // One notice to the maker for the batch, not one per file.
-    expect(sender.sent.filter((m) => m.to === `admin-${run}@link.test`)).toHaveLength(1);
+    // One notice to the maker for the batch, not one per file; sent apart from the upload.
+    await vi.waitFor(() =>
+      expect(sender.sent.filter((m) => m.to === `admin-${run}@link.test`)).toHaveLength(1),
+    );
     expect(sender.sent[0].text).toContain('Da smistare');
 
     // Confirmed where proposed: the practice, and out of «Da smistare».

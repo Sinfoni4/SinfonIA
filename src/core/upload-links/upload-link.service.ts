@@ -407,7 +407,8 @@ export class UploadLinkService {
       });
     });
     const quiet = !row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() > NOTICE_QUIET_MS;
-    if (quiet) await this.notify(row, maker.userId);
+    // The external person does not wait for the mail server (seconds on staging): sent apart.
+    if (quiet) void this.notify(row, maker.userId).catch(() => undefined);
     const after = await this.prisma.uploadLink.findUniqueOrThrow({
       where: { id: row.id },
       select: { maxFiles: true, filesReceived: true },
