@@ -288,6 +288,7 @@ describe('Da smistare: the files sent by email', () => {
 
   it('shows the address, takes a waiting email here and puts a file in a practice', async () => {
     let sorted = false;
+    let claimed = false;
     api({
       'GET /documents': (c) =>
         c.query.get('toSort') === 'true' ? page(sorted ? [] : [emailed]) : page([DOCUMENT]),
@@ -295,17 +296,23 @@ describe('Da smistare: the files sent by email', () => {
         ok({
           enabled: true,
           address: 'documenti@synfonia.it',
-          pending: [
-            {
-              id: 'e-1',
-              subject: 'Visura camerale',
-              receivedAt: '2026-12-12T09:00:00Z',
-              files: [{ name: 'visura.pdf', size: 2048 }],
-              expiresOn: '2026-12-19T09:00:00Z',
-            },
-          ],
+          // Taken: the box of the waiting emails closes, the message must stay.
+          pending: claimed
+            ? []
+            : [
+                {
+                  id: 'e-1',
+                  subject: 'Visura camerale',
+                  receivedAt: '2026-12-12T09:00:00Z',
+                  files: [{ name: 'visura.pdf', size: 2048 }],
+                  expiresOn: '2026-12-19T09:00:00Z',
+                },
+              ],
         }),
-      'POST /email-intake/e-1/claim': () => ok({ imported: 1, refused: [] }),
+      'POST /email-intake/e-1/claim': () => {
+        claimed = true;
+        return ok({ imported: 1, refused: [] });
+      },
       'GET /practices': () =>
         ok({
           items: [{ id: PRACTICE, name: 'Rimborso spese', typeLabel: 'Rimborso' }],
@@ -326,6 +333,8 @@ describe('Da smistare: the files sent by email', () => {
     expect(screen.getByText('Visura camerale')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Metti qui' }));
     expect(await screen.findByText('Messi qui 1 file.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('Le tue email in attesa')).toBeNull());
+    expect(screen.getByRole('status').textContent).toBe('Messi qui 1 file.');
 
     expect(await screen.findByRole('link', { name: 'Fattura di dicembre' })).toBeTruthy();
     await user.selectOptions(screen.getByLabelText('Dove va'), 'practice');
