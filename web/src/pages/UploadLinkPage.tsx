@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
-import { describeError, request } from '../api/client';
+import { ApiError, describeError, request } from '../api/client';
 import { isoToItalian } from '../api/compliance';
 import { tokenFromHash } from '../api/members';
 import { LINK_TOKEN_KEY, type UploadLinkPublic } from '../api/uploadLinks';
@@ -53,7 +53,10 @@ export function UploadLinkPage() {
     setBusy(true);
     const results: Sent[] = [];
     let remaining = info.remaining;
+    // Revoked or expired meanwhile: no more sending, only the message of the server.
+    let closed: string | null = null;
     for (const file of files) {
+      if (closed) break;
       if (remaining <= 0) {
         results.push({
           name: file.name,
@@ -73,11 +76,26 @@ export function UploadLinkPage() {
         remaining = result.remaining;
         results.push({ name: file.name, ok: true, message: 'Ricevuto' });
       } catch (err: unknown) {
-        results.push({ name: file.name, ok: false, message: describeError(err) });
+        if (err instanceof ApiError && err.code === 'UPLOAD_LINK_UNAVAILABLE') {
+          closed = describeError(err);
+          results.push({ name: file.name, ok: false, message: 'Non inviato' });
+        } else {
+          results.push({ name: file.name, ok: false, message: describeError(err) });
+        }
       }
     }
     setSent((s) => [...results, ...s]);
-    setInfo({ ...info, remaining });
+    if (closed) {
+      setInfo(null);
+      setError(closed);
+      try {
+        sessionStorage.removeItem(LINK_TOKEN_KEY);
+      } catch {
+        /* not available */
+      }
+    } else {
+      setInfo({ ...info, remaining });
+    }
     setFiles([]);
     setBusy(false);
   };

@@ -189,6 +189,45 @@ describe('the page of a link, for a person with no account', () => {
     expect(screen.getByText(/Puoi inviare ancora 1 file/)).toBeTruthy();
   });
 
+  it('closes the form when the link is revoked while the page is open', async () => {
+    api({
+      'POST /upload-links/open': () =>
+        ok({
+          organization: 'Azienda Agricola Prova',
+          label: 'Studio Rossi',
+          message: null,
+          expiresAt: '2026-12-23T09:00:00Z',
+          remaining: 9,
+        }),
+      'POST /upload-links/upload': () => ({
+        status: 404,
+        body: {
+          success: false,
+          error: {
+            code: 'UPLOAD_LINK_UNAVAILABLE',
+            message: 'Questo link non è valido o non è più attivo.',
+          },
+        },
+      }),
+    });
+    renderAt(`/carica#${TOKEN}`);
+    const user = userEvent.setup();
+    await user.upload(await screen.findByLabelText('File'), [
+      new File(['%PDF-1.4'], 'uno.pdf', { type: 'application/pdf' }),
+      new File(['%PDF-1.4'], 'due.pdf', { type: 'application/pdf' }),
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Invia 2 file' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Questo link non è valido o non è più attivo.',
+    );
+    // No count of files left, no form; the second file is not even tried.
+    expect(screen.queryByText(/Puoi inviare ancora/)).toBeNull();
+    expect(screen.queryByLabelText('File')).toBeNull();
+    expect(screen.getByText(/uno\.pdf: Non inviato/)).toBeTruthy();
+    expect(calls.filter((c) => c.path === '/upload-links/upload')).toHaveLength(1);
+    expect(sessionStorage.getItem('sinfonia.uploadLinkToken')).toBeNull();
+  });
+
   it('gives the one message of the server for a link not in force', async () => {
     api({
       'POST /upload-links/open': () => ({
