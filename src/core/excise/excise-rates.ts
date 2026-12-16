@@ -59,6 +59,7 @@ export class ExciseError extends Error {
   constructor(
     message: string,
     readonly code: string,
+    readonly statusCode: number = 400,
   ) {
     super(message);
     this.name = 'ExciseError';

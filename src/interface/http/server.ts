@@ -27,6 +27,7 @@ import { delegationRoutes } from './routes/delegation.routes.js';
 import { documentRoutes } from './routes/document.routes.js';
 import { emailIntakeRoutes } from './routes/email-intake.routes.js';
 import { equipmentRoutes } from './routes/equipment.routes.js';
+import { platformExciseRoutes } from './routes/excise.routes.js';
 import { foodSafetyRoutes } from './routes/food-safety.routes.js';
 import { landRoutes } from './routes/land.routes.js';
 import { membersRoutes } from './routes/members.routes.js';
@@ -351,6 +352,7 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       void app.register(platformProductRoutes, { prisma: deps.prisma });
       void app.register(platformPacRoutes, { prisma: deps.prisma });
       void app.register(platformPacRuleRoutes, { prisma: deps.prisma });
+      void app.register(platformExciseRoutes, { prisma: deps.prisma });
       void app.register(platformCallRoutes, {
         prisma: deps.prisma,
         maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,

@@ -240,6 +240,26 @@ export function describePlatformAction(row: PlatformAuditRow): string {
       return 'Catalogo prodotti: prodotti segnati come verificati';
     case 'PLANT_PRODUCTS_IMPORTED':
       return 'Catalogo prodotti: import da file';
+    case 'EXCISE_RATES_CREATED':
+      return `${row.details.name ?? 'Aliquote accise'}: caricata come bozza`;
+    case 'EXCISE_RATES_DELETED':
+      return `${row.details.name ?? 'Aliquote accise'}: bozza eliminata`;
+    case 'EXCISE_RATES_SUBMITTED':
+      return `${row.details.name ?? 'Aliquote accise'}: inviata in revisione`;
+    case 'EXCISE_RATES_RETURNED':
+      return `${row.details.name ?? 'Aliquote accise'}: rimandata in bozza${because(row)}`;
+    case 'EXCISE_RATES_REJECTED':
+      return `${row.details.name ?? 'Aliquote accise'}: respinta${because(row)}`;
+    case 'EXCISE_RATES_PUBLISHED':
+      return `${row.details.name ?? 'Aliquote accise'}: pubblicata`;
+    case 'EXCISE_SUPPLIER_CREATED':
+      return `Fornitori carburante: aggiunto ${row.details.name ?? ''}`;
+    case 'EXCISE_SUPPLIER_UPDATED':
+      return `Fornitori carburante: modificato ${row.details.name ?? ''}`;
+    case 'EXCISE_SUPPLIER_ARCHIVED':
+      return `Fornitori carburante: archiviato ${row.details.name ?? ''}`;
+    case 'EXCISE_SUPPLIER_RESTORED':
+      return `Fornitori carburante: ripristinato ${row.details.name ?? ''}`;
     case 'PAC_RULE_CREATED':
       return `Regole PAC: nuova regola ${row.details.name ?? ''}`;
     case 'PAC_RULE_VERSION_CREATED':

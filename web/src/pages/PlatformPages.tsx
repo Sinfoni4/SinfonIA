@@ -7,6 +7,7 @@ import {
   CirclePause,
   CirclePlus,
   FlaskConical,
+  Fuel,
   Grape,
   HeartPulse,
   Landmark,
@@ -18,6 +19,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Truck,
   Wheat,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
@@ -58,6 +60,7 @@ import { QuotasCard } from '../components/QuotasCard';
 import { useSession } from '../session/session';
 
 import { ManagedCallPage, ManagedCallsPage } from './CallsPages';
+import { ExciseRatePage, ExciseRatesPage, ExciseSuppliersPage } from './ExciseConsolePages';
 import { PlatformPacInterventionsPage } from './PacPage';
 import { PacRulePage, PacRulesPage } from './PacRulesPage';
 import { PlatformFeaturesPage } from './PlatformFeaturesPage';
@@ -96,6 +99,9 @@ export function PlatformApp({ admin }: { admin: PlatformAdmin }) {
         <Route path="piattaforma/regole-rifiuti/:id" element={<PacRulePage domain="WASTE" />} />
         <Route path="piattaforma/regole-vitivinicole" element={<PacRulesPage domain="WINE" />} />
         <Route path="piattaforma/regole-vitivinicole/:id" element={<PacRulePage domain="WINE" />} />
+        <Route path="piattaforma/accise" element={<ExciseRatesPage />} />
+        <Route path="piattaforma/accise/:id" element={<ExciseRatePage />} />
+        <Route path="piattaforma/fornitori-carburante" element={<ExciseSuppliersPage />} />
         <Route path="piattaforma/bandi" element={<ManagedCallsPage {...PLATFORM_CALLS} />} />
         <Route path="piattaforma/bandi/:callId" element={<ManagedCallPage {...PLATFORM_CALLS} />} />
         <Route path="piattaforma/registro" element={<AuditPage />} />
@@ -179,6 +185,16 @@ function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
               to: '/piattaforma/regole-vitivinicole',
               label: 'Regole vitivinicole',
               icon: <Grape aria-hidden />,
+            },
+            {
+              to: '/piattaforma/accise',
+              label: 'Aliquote accise',
+              icon: <Fuel aria-hidden />,
+            },
+            {
+              to: '/piattaforma/fornitori-carburante',
+              label: 'Fornitori carburante',
+              icon: <Truck aria-hidden />,
             },
             { to: '/piattaforma/bandi', label: 'Bandi', icon: <Landmark aria-hidden /> },
             { to: '/piattaforma/registro', label: 'Registro', icon: <ScrollText aria-hidden /> },

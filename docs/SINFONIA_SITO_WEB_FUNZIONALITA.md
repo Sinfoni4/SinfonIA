@@ -92,7 +92,7 @@ Per chi lavora in ufficio: amministratori e operatori dell'impresa, reti, consul
 - Una persona che lavora per più organizzazioni sceglie con quale lavorare.
 
 ### 3.4 La console di piattaforma ✅
-Per chi gestisce SinfonIA (non per i clienti): organizzazioni, moduli e funzioni attive, quote, salute del sistema, backup, consumi. Le azioni delicate chiedono un codice di conferma.
+Per chi gestisce SinfonIA (non per i clienti): organizzazioni, moduli e funzioni attive, quote, salute del sistema, backup, consumi; tabelle delle aliquote delle accise e fornitori di carburante (una persona carica, un'altra pubblica). Le azioni delicate chiedono un codice di conferma.
 
 ---
 
@@ -248,7 +248,7 @@ Dal profilo SinfonIA **suggerisce**, motivandoli, i moduli da valutare. Nessuna 
 ### 5.2 Artigianato — in parte
 - **Pratiche artigiane ✅**: avvio o variazione d'impresa, abilitazione o patentino, formazione obbligatoria, bando o contributo, rifiuti e ambiente, altro; documenti attesi come documento del titolare, visura, DURC con scadenza.
 - **Registri ✅**: documento di valutazione dei rischi, formazione e sicurezza, abilitazioni e patentini (anche impianti e F-gas).
-- **In arrivo 🛠**: bandi e contributi, avvio e variazioni d'impresa (SCIA, albo artigiani, pratiche camerali), rifiuti (registro di carico e scarico, formulari, RENTRI, MUD).
+- **In arrivo 🛠**: bandi e contributi, avvio e variazioni d'impresa (SCIA, albo artigiani, pratiche camerali), rifiuti (registro di carico e scarico, formulari, RENTRI, MUD), rimborso delle accise sul gasolio commerciale (calcolo per mezzo e quadro dalle fatture dei fornitori).
 
 ### 5.3 Musica e spettacolo — pratiche
 - **Pratiche ✅**: pratica «Musicale» (data e luogo dell'evento, contratto da firmare, in attesa del pagamento; contratto di scrittura e certificato di agibilità) e pratica «Artista» (nome d'arte, documento d'identità).
@@ -320,7 +320,7 @@ Da **non** scrivere finché non è deciso: certificazioni (ISO, ecc.), percentua
 | Funzione | Stato |
 |---|---|
 | Terreni collegati al quaderno di campagna, quadro superfici per campagna (3D) | 🛠 |
-| Funzioni artigiane: bandi, avvio impresa, rifiuti e MUD | 🛠 |
+| Funzioni artigiane: bandi, avvio impresa, rifiuti e MUD, rimborso accise sul gasolio | 🛠 |
 | Caricamento documenti via email (`documenti@synfonia.it`) e link/QR a scadenza per esterni | 🧪 in prova |
 | Messaggi vocali trascritti | 🧪 in prova |
 | Dettatura 🎙️ nei campi di testo (Mini App e app web) | 🧪 in prova |
