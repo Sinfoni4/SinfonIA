@@ -43,6 +43,8 @@ const SECTOR_FUNCTIONS = [
   'food_safety',
   // Fase 7D-1: «Cantina e registri vitivinicoli», a page of its own: a member only reads.
   'winery',
+  // Fase ART-A1-2b: «Rimborso accise», a page of its own: a member only reads.
+  'excise_refund',
 ] as const;
 const SECTOR_EXPECTED = Object.fromEntries(
   SECTOR_FUNCTIONS.flatMap((f) =>

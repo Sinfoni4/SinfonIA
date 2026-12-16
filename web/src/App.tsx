@@ -28,6 +28,7 @@ import {
   DelegationsPage,
 } from './pages/DelegationPages';
 import { EquipmentPage } from './pages/EquipmentPage';
+import { DelegatedExcisePage, ExcisePage } from './pages/ExcisePage';
 import { ExportPage } from './pages/ExportPage';
 import { DelegatedFoodSafetyPage, FoodSafetyPage } from './pages/FoodSafetyPage';
 import { CompanyApplicationPage, DelegatedApplicationPage } from './pages/GrantApplicationPages';
@@ -123,6 +124,8 @@ export function App() {
         {/* Fase 7D-1: the cellar. */}
         <Route path="cantina" element={<WineryPage me={me} />} />
         <Route path="deleghe/:grantId/cantina" element={<DelegatedWineryPage me={me} />} />
+        <Route path="rimborso-accise" element={<ExcisePage me={me} />} />
+        <Route path="deleghe/:grantId/rimborso-accise" element={<DelegatedExcisePage />} />
         <Route
           path="deleghe/:grantId/domande/:applicationId"
           element={<DelegatedApplicationPage />}

@@ -195,6 +195,14 @@ export function coversWinery(scope: unknown): boolean {
   return Array.isArray(types) && types.includes(WINERY_TYPE);
 }
 
+/** Fase ART-A1-2b (ART-32): the vehicles and km of the excise refund of the grantor. */
+const EXCISE_TYPE = 'excise_refund';
+
+export function coversExcise(scope: unknown): boolean {
+  const types = (scope as { types?: unknown } | null)?.types;
+  return Array.isArray(types) && types.includes(EXCISE_TYPE);
+}
+
 export function coversDocuments(scope: unknown): boolean {
   const types = (scope as { types?: unknown } | null)?.types;
   return Array.isArray(types) && types.includes(DOCUMENTS_TYPE);
@@ -241,6 +249,8 @@ export type IssuedGrant = {
   foodSafety: boolean;
   /** Whether the cellar of the grantor is covered (Fase 7D-1). */
   winery: boolean;
+  /** Whether the vehicles and km of the excise refund are covered (Fase ART-A1-2b). */
+  excise: boolean;
   /** Fase 6A-2: overdue CAP deadlines are reminded to the delegate too. */
   remindOverdue: boolean;
   /** Fase 6A-2: for a CAA, whether its informative communications arrive; else null. */
@@ -293,6 +303,7 @@ function toIssued(g: GrantRow, now: Date): IssuedGrant {
     waste: coversWaste(g.scope),
     foodSafety: coversFoodSafety(g.scope),
     winery: coversWinery(g.scope),
+    excise: coversExcise(g.scope),
     remindOverdue: g.remindOverdue,
     infoCommunications: g.granteeOrg?.type === 'CAA' ? true : null,
     validFrom: g.validFrom,
@@ -379,6 +390,8 @@ export async function issueGrant(
     foodSafety?: boolean;
     /** Whether the cellar of the grantor is covered too (Fase 7D-1). */
     winery?: boolean;
+    /** Whether the vehicles and km of the excise refund are covered too (Fase ART-A1-2b). */
+    excise?: boolean;
     /** Fase 6A-2: remind the overdue CAP deadlines to the delegate too (needs `pac`). */
     remindOverdue?: boolean;
   },
@@ -410,6 +423,9 @@ export async function issueGrant(
     }
     if (input.winery && !sectorFeatureApplies('winery', getModule(grantor.module).id)) {
       throw new DelegationError('La cantina non è prevista per questa organizzazione');
+    }
+    if (input.excise && !sectorFeatureApplies('excise_refund', getModule(grantor.module).id)) {
+      throw new DelegationError('Il rimborso accise non è previsto per questa organizzazione');
     }
     if (input.profile && !profileApplies(grantor)) {
       throw new DelegationError('Il profilo aziendale non è previsto per questa organizzazione');
@@ -469,6 +485,7 @@ export async function issueGrant(
             ...(input.waste ? [WASTE_TYPE] : []),
             ...(input.foodSafety ? [FOOD_SAFETY_TYPE] : []),
             ...(input.winery ? [WINERY_TYPE] : []),
+            ...(input.excise ? [EXCISE_TYPE] : []),
           ],
         },
         operations,
@@ -745,6 +762,8 @@ export type ReceivedGrant = {
   foodSafety: boolean;
   /** Whether the cellar of the grantor is covered (Fase 7D-1). */
   winery: boolean;
+  /** Whether the vehicles and km of the excise refund are covered (Fase ART-A1-2b). */
+  excise: boolean;
   /** Fase 6A-2: overdue CAP deadlines of the grantor are reminded to its people. */
   remindOverdue: boolean;
   validUntil: Date;
@@ -790,6 +809,7 @@ export async function listReceivedGrants(
       waste: coversWaste(g.scope),
       foodSafety: coversFoodSafety(g.scope),
       winery: coversWinery(g.scope),
+      excise: coversExcise(g.scope),
       remindOverdue: g.remindOverdue,
       validUntil: g.validUntil,
       state,
@@ -892,6 +912,8 @@ export type DelegatedAccess = {
   foodSafety: boolean;
   /** Whether the cellar of the grantor is covered (Fase 7D-1). */
   winery: boolean;
+  /** Whether the vehicles and km of the excise refund are covered (Fase ART-A1-2b). */
+  excise: boolean;
   validUntil: Date;
 };
 
@@ -957,6 +979,7 @@ export async function resolveDelegatedAccess(
     waste: coversWaste(grant.scope),
     foodSafety: coversFoodSafety(grant.scope),
     winery: coversWinery(grant.scope),
+    excise: coversExcise(grant.scope),
     validUntil: grant.validUntil,
   };
 }

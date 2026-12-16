@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
-import { describeError } from '../api/client';
 import {
   DATE_RULE_LABELS,
+  describeExciseError,
   dayLabel,
   euroLabel,
   PLANT_TYPE_LABELS,
@@ -29,7 +29,7 @@ import { useSession } from '../session/session';
 function Problem({ error }: { error: unknown }) {
   return (
     <p className="error" role="alert">
-      {describeError(error)}
+      {describeExciseError(error)}
     </p>
   );
 }
@@ -97,7 +97,7 @@ export function ExciseRatesPage() {
                   setFileError('Il file non è un JSON leggibile.');
                   return;
                 }
-                upload.mutate(body, { onError: (err) => setFileError(describeError(err)) });
+                upload.mutate(body, { onError: (err) => setFileError(describeExciseError(err)) });
               });
             }}
           >

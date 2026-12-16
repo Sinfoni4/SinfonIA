@@ -157,6 +157,7 @@ function IssuedTab({ me }: { me: Me }) {
             {g.waste && <p className="muted">Comprende i rifiuti e il RENTRI</p>}
             {g.foodSafety && <p className="muted">Comprende HACCP e autocontrollo</p>}
             {g.winery && <p className="muted">Comprende la cantina</p>}
+            {g.excise && <p className="muted">Comprende il rimborso accise</p>}
             {/* Fase 6A-2: two choices the company can change while the delegation lasts. */}
             {g.pac && g.state !== 'REVOKED' && (
               <label className="check">
@@ -308,6 +309,9 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
   // Fase 7D-1: the cellar.
   const offersWinery = dashboardSectorFeatures(me).some((f) => f.id === 'winery');
   const [winery, setWinery] = useState(false);
+  // Fase ART-A1-2b: the vehicles and km of the excise refund.
+  const offersExcise = dashboardSectorFeatures(me).some((f) => f.id === 'excise_refund');
+  const [excise, setExcise] = useState(false);
   // Fase 6A-2: off until the company turns it on, also for a CAA.
   const [remindOverdue, setRemindOverdue] = useState(false);
   const [registers, setRegisters] = useState<string[]>([]);
@@ -364,6 +368,7 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           ...(waste ? { waste: true } : {}),
           ...(foodSafety ? { foodSafety: true } : {}),
           ...(winery ? { winery: true } : {}),
+          ...(excise ? { excise: true } : {}),
           ...(pac && remindOverdue ? { remindOverdue: true } : {}),
         },
       }),
@@ -518,6 +523,12 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           Comprende la cantina (cantine, vasi, prodotti, giacenze), con le operazioni scelte
         </label>
       )}
+      {offersExcise && (
+        <label className="check">
+          <input type="checkbox" checked={excise} onChange={() => setExcise((x) => !x)} />
+          Comprende il rimborso accise (mezzi e km del trimestre), con le operazioni scelte
+        </label>
+      )}
       <label htmlFor="grant-months">Durata</label>
       <select
         id="grant-months"
@@ -660,6 +671,11 @@ function ReceivedTab({ me }: { me: Me }) {
                   {g.winery && (
                     <Link to={`/deleghe/${g.id}/cantina`} className="button secondary">
                       Cantina
+                    </Link>
+                  )}
+                  {g.excise && (
+                    <Link to={`/deleghe/${g.id}/rimborso-accise`} className="button secondary">
+                      Rimborso accise
                     </Link>
                   )}
                 </div>
