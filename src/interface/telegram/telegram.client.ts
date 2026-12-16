@@ -29,9 +29,15 @@ export type TelegramMessage = {
   caption?: string;
   photo?: TelegramPhotoSize[];
   document?: TelegramDocument;
-  /** Voice and audio messages, and round video notes: only noticed, not transcribed. */
-  voice?: { file_id: string; duration?: number };
-  audio?: { file_id: string; duration?: number };
+  /** Fase c: voice and audio messages are transcribed; round video notes are only noticed. */
+  voice?: { file_id: string; duration?: number; mime_type?: string; file_size?: number };
+  audio?: {
+    file_id: string;
+    duration?: number;
+    mime_type?: string;
+    file_size?: number;
+    file_name?: string;
+  };
   video_note?: { file_id: string; duration?: number };
   chat: {
     id: number;

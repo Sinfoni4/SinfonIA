@@ -34,6 +34,8 @@ export type WhatsAppIncoming = {
   type: string;
   text: string;
   media?: { id: string; mimeType?: string; filename?: string; isPhoto: boolean };
+  /** Fase c: a voice message or audio file, by its media id. */
+  audio?: { id: string; mimeType?: string };
 };
 
 /**
@@ -64,6 +66,7 @@ type WebhookPayload = {
           text?: { body?: string };
           image?: { id?: string; mime_type?: string; caption?: string };
           document?: { id?: string; mime_type?: string; filename?: string; caption?: string };
+          audio?: { id?: string; mime_type?: string; voice?: boolean };
         }>;
       };
     }>;
@@ -96,6 +99,12 @@ export function parseWebhookPayload(payload: unknown): WhatsAppIncoming[] {
               filename: message.document.filename,
               isPhoto: false,
             },
+          });
+        } else if (message.type === 'audio' && message.audio?.id) {
+          messages.push({
+            ...base,
+            text: '',
+            audio: { id: message.audio.id, mimeType: message.audio.mime_type },
           });
         } else {
           messages.push({ ...base, text: '' });
@@ -175,7 +184,23 @@ export class WhatsAppChannel {
     const reply = (text: string) => this.client.sendText(message.from, text);
     try {
       if (message.type === 'audio') {
-        await reply(VOICE_NOT_SUPPORTED);
+        if (!message.audio) {
+          await reply(VOICE_NOT_SUPPORTED);
+          return;
+        }
+        // Fase c: WhatsApp gives no duration before the download; the size is checked after it.
+        await this.conversation.handle(
+          {
+            senderId: message.from,
+            text: '',
+            voice: {
+              fileName: 'voice.ogg',
+              mimeType: message.audio.mimeType?.split(';')[0]?.trim() || 'audio/ogg',
+              download: this.downloadMedia(message.audio.id),
+            },
+          },
+          reply,
+        );
         return;
       }
       if (message.type !== 'text' && !message.media) {

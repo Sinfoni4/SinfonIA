@@ -96,12 +96,23 @@ export type InboundFile = {
   download: () => Promise<Buffer>;
 };
 
+/** Fase c: a voice message, transcribed before it is handled like a written one. */
+export type InboundVoice = {
+  /** Seconds, when the channel says it before the download (Telegram does). */
+  duration?: number;
+  fileSize?: number;
+  fileName: string;
+  mimeType: string;
+  download: () => Promise<Buffer>;
+};
+
 export type InboundMessage = {
   /** Sender identity on the channel: the Telegram user id or the WhatsApp phone number. */
   senderId: string;
   /** Message text, or the caption of a file. */
   text: string;
   file?: InboundFile;
+  voice?: InboundVoice;
 };
 
 export interface ChannelIdentityProvider {
@@ -215,6 +226,19 @@ export type ConversationDeps = {
    * through the same service as the dashboard and the Mini App.
    */
   fieldBook?: FieldBookPort;
+  /**
+   * Fase c: transcribes a voice message (and records its seconds as usage). Absent: voice
+   * messages get the «not supported» answer.
+   */
+  transcribeVoice?: (input: {
+    tenantId: string;
+    userId: string;
+    audio: Buffer;
+    fileName: string;
+    mimeType: string;
+    /** The duration given by the channel, used for usage when the provider gives none. */
+    duration?: number;
+  }) => Promise<{ text: string; seconds: number }>;
   /** Defaults to process memory; production passes the database one. */
   memory?: ConversationMemory;
   log?: { info: (obj: unknown, msg?: string) => void; error: (obj: unknown, msg?: string) => void };
@@ -402,9 +426,28 @@ export const TELEGRAM_PHOTO_METADATA_TIP =
   '\n\n📍 Telegram toglie dalle foto la data e la posizione dello scatto. Se la foto serve come ' +
   'prova, inviala come File (📎 → File): così le conservo.';
 
-/** Voice messages are not transcribed yet (speech-to-text provider still to be chosen). */
+/** Voice messages where transcription is not configured on the server. */
 export const VOICE_NOT_SUPPORTED =
   '🎙️ I messaggi vocali non sono ancora supportati: scrivi la richiesta come testo.';
+
+/** Round video notes are not transcribed. */
+export const VIDEO_NOTE_NOT_SUPPORTED =
+  '🎥 I videomessaggi non sono supportati: manda un vocale o scrivi la richiesta.';
+
+/** Fase c: the limits and answers of voice messages. */
+export const VOICE_MAX_SECONDS = 120;
+export const VOICE_MAX_BYTES = 8 * 1024 * 1024;
+export const VOICE_PER_HOUR = 30;
+export const VOICE_AI_OFF =
+  '🎙️ I messaggi vocali funzionano con l’assistente IA, che non è attivo per la tua organizzazione: scrivi la richiesta come testo.';
+export const VOICE_TOO_LONG =
+  '🎙️ Il vocale è troppo lungo: al massimo 2 minuti. Mandane uno più breve o scrivi la richiesta.';
+export const VOICE_TOO_MANY =
+  '🎙️ Hai mandato molti vocali nell’ultima ora: per ora scrivi la richiesta come testo.';
+export const VOICE_FAILED =
+  '🎙️ Non sono riuscito a trascrivere il vocale: riprova tra poco o scrivi la richiesta come testo.';
+export const VOICE_EMPTY = '🎙️ Nel vocale non ho sentito parole: riprova o scrivi la richiesta.';
+const VOICE_TEXT_MAX = 2000;
 
 const SCHEDULED_EXPORT_COMMAND = /^(attiva|disattiva)\s+export\s+pianificato$/i;
 const ORG_COMMAND = /^\/?azienda(?:\s+(\d{1,2}))?$/i;
@@ -564,6 +607,8 @@ export class ConversationService {
   >();
   // H10: «operatore» asked, waiting for the topic of the request.
   private readonly pendingAssistance = new Map<string, { tenantId: string; expiresAt: number }>();
+  /** Fase c: when each person sent their recent voice messages, for the hourly limit. */
+  private readonly voiceTimes = new Map<string, number[]>();
 
   /** Whether a text is a command this channel handles without the AI. */
   private isCommand(text: string): boolean {
@@ -668,7 +713,7 @@ export class ConversationService {
   async handle(message: InboundMessage, reply: Reply): Promise<void> {
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const text = message.text;
-    if (!text && !message.file) return;
+    if (!text && !message.file && !message.voice) return;
 
     try {
       await this.process(message, reply, requestId);
@@ -727,6 +772,74 @@ export class ConversationService {
     };
   }
 
+  /**
+   * Fase c: the text of a voice message, or null after answering why there is none. The audio stays
+   * in memory; neither it nor the text goes to the logs.
+   */
+  private async transcribe(
+    voice: InboundVoice,
+    ctx: { tenantId: string; userId: string; aiOn: boolean; reply: Reply; requestId: string },
+  ): Promise<string | null> {
+    const { reply } = ctx;
+    const transcribeVoice = this.deps.transcribeVoice;
+    if (!transcribeVoice) {
+      await reply(VOICE_NOT_SUPPORTED);
+      return null;
+    }
+    if (!ctx.aiOn) {
+      await reply(VOICE_AI_OFF);
+      return null;
+    }
+    if ((voice.duration ?? 0) > VOICE_MAX_SECONDS || (voice.fileSize ?? 0) > VOICE_MAX_BYTES) {
+      await reply(VOICE_TOO_LONG);
+      return null;
+    }
+    const now = Date.now();
+    const recent = (this.voiceTimes.get(ctx.userId) ?? []).filter((t) => now - t < 3_600_000);
+    if (recent.length >= VOICE_PER_HOUR) {
+      this.voiceTimes.set(ctx.userId, recent);
+      await reply(VOICE_TOO_MANY);
+      return null;
+    }
+    this.voiceTimes.set(ctx.userId, [...recent, now]);
+    let text: string;
+    try {
+      const audio = await voice.download();
+      if (audio.length > VOICE_MAX_BYTES) {
+        await reply(VOICE_TOO_LONG);
+        return null;
+      }
+      const result = await transcribeVoice({
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        audio,
+        fileName: voice.fileName,
+        mimeType: voice.mimeType,
+        ...(voice.duration !== undefined ? { duration: voice.duration } : {}),
+      });
+      text = result.text.replace(/\s+/g, ' ').trim().slice(0, VOICE_TEXT_MAX);
+    } catch (err: unknown) {
+      // The HTTP status of a refusal (e.g. a format not accepted), never the audio or the text.
+      const status = (err as { status?: unknown } | null)?.status;
+      this.deps.log?.error(
+        {
+          error: errorLabel(err),
+          ...(typeof status === 'number' ? { status } : {}),
+          requestId: ctx.requestId,
+          channel: this.channel.name,
+        },
+        'Voice transcription failed',
+      );
+      await reply(VOICE_FAILED);
+      return null;
+    }
+    if (!text) {
+      await reply(VOICE_EMPTY);
+      return null;
+    }
+    return text;
+  }
+
   private async process(message: InboundMessage, reply: Reply, requestId: string): Promise<void> {
     const { deps } = this;
     const menuEntry = ALL_MENU_BUTTONS.find((b) => b.label === message.text.trim());
@@ -736,7 +849,7 @@ export class ConversationService {
 
     // AGX-10: /accedi, /collegamenti, /scollega and their answers, before the person is known
     // (not in the app: its session already says who the person is).
-    if (!message.file && this.channel.name !== 'app') {
+    if (!message.file && !message.voice && this.channel.name !== 'app') {
       const sender = this.channel.normalizeSender?.(message.senderId) ?? message.senderId;
       if (await this.linkFlow.handle(sender, trimmed, reply)) return;
     }
@@ -781,6 +894,21 @@ export class ConversationService {
     };
     const featureOn = (feature: Feature) => featureEnabled(tenant.disabledFeatures, feature);
     const FEATURE_OFF = 'ℹ️ Questa funzione non è attiva per la tua organizzazione.';
+
+    // Fase c: a voice message becomes the text it says, shown back, then handled as if written.
+    if (message.voice) {
+      const heard = await this.transcribe(message.voice, {
+        tenantId: tenant.id,
+        userId: dbUser.id,
+        aiOn: featureOn('ai_chat'),
+        reply,
+        requestId,
+      });
+      if (heard === null) return;
+      await reply(`🎙️ Ho capito: «${heard}»`);
+      await this.process({ senderId: message.senderId, text: heard }, reply, requestId);
+      return;
+    }
     // Fase 2E: what this person can do in chat, for the menu and the help (asked only then).
     const offer = async (): Promise<ChatOffer> => ({
       deadlines:

@@ -13,6 +13,7 @@ import {
   createMistralProvider,
   createOpenAIProvider,
 } from './ai/providers/openai.provider.js';
+import { createMistralTranscriber } from './ai/speech/transcriber.js';
 import { AITracer } from './ai/tracing/ai.tracer.js';
 import {
   validateBeforeDecision,
@@ -100,6 +101,7 @@ import { DocumentRequestDueHandler } from './core/practice/request-reminders.js'
 import { SchedulerService } from './core/scheduler/scheduler.service.js';
 import { SectorRecordService } from './core/sector/sector-records.service.js';
 import { UploadLinkService } from './core/upload-links/upload-link.service.js';
+import { createVoiceTranscription } from './core/voice/voice-transcription.js';
 import { parseBackupKey } from './data/backup/encrypted-backup.js';
 import { databaseName } from './data/backup/pg-tools.js';
 import { createPrismaClient } from './data/db/prisma.js';
@@ -329,9 +331,23 @@ async function main() {
     ? (telegramId: string) =>
         startDemo({ prisma, practices: practiceService, compliance: complianceService }, telegramId)
     : undefined;
+  // Fase c: voice messages transcribed by Mistral; the seconds are recorded as usage.
+  const transcriber =
+    config.VOICE_TRANSCRIPTION && config.MISTRAL_API_KEY
+      ? createMistralTranscriber({
+          apiKey: config.MISTRAL_API_KEY,
+          model: config.MISTRAL_TRANSCRIBE_MODEL,
+        })
+      : null;
+  logger.info(
+    { enabled: Boolean(transcriber), model: transcriber ? config.MISTRAL_TRANSCRIBE_MODEL : null },
+    transcriber ? 'Voice transcription enabled' : 'Voice transcription disabled',
+  );
+  const transcribeVoice = transcriber ? createVoiceTranscription(prisma, transcriber) : undefined;
   const conversationDeps = {
     prisma,
     chatInvites,
+    ...(transcribeVoice ? { transcribeVoice } : {}),
     ...(demoAccess ? { demoAccess } : {}),
     ...(channelLinks ? { channelLinks } : {}),
     // A2: «Modifica» under a document points to the dashboard page of the documents to verify.

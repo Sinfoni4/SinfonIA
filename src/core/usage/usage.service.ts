@@ -36,6 +36,8 @@ export const USAGE_KINDS: readonly UsageKind[] = [
   'NOTIFICATION_SENT',
   'COMMUNICATION_SENT',
   'MODULE_ACTIVATED',
+  // Fase c.
+  'AUDIO_SECONDS',
 ];
 
 export const USAGE_UNITS: Record<UsageKind, string> = {
@@ -50,6 +52,7 @@ export const USAGE_UNITS: Record<UsageKind, string> = {
   NOTIFICATION_SENT: 'notice',
   COMMUNICATION_SENT: 'company',
   MODULE_ACTIVATED: 'activation',
+  AUDIO_SECONDS: 'second',
 };
 
 export type UsageInput = {
@@ -346,6 +349,7 @@ export const USAGE_LABELS: Record<UsageKind, string> = {
   NOTIFICATION_SENT: 'Avvisi inviati',
   COMMUNICATION_SENT: 'Comunicazioni inviate (aziende raggiunte)',
   MODULE_ACTIVATED: 'Moduli e funzioni attivati',
+  AUDIO_SECONDS: 'Secondi di messaggi vocali trascritti',
 };
 
 /** At most this many events in one file: a longer period is exported in parts. */

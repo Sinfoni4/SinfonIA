@@ -55,6 +55,14 @@ const ConfigSchema = z
     AZURE_OPENAI_API_VERSION: z.string().min(1).default('2024-10-21'),
     MISTRAL_API_KEY: z.string().min(1).optional(),
     MISTRAL_MODEL: z.string().min(1).default('mistral-small-latest'),
+    // Fase c: voice messages in chat transcribed by Mistral (Voxtral), for the organizations with
+    // the AI assistant on. Off unless set; needs MISTRAL_API_KEY.
+    VOICE_TRANSCRIPTION: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((v) => v === 'true' || v === '1'),
+    MISTRAL_TRANSCRIBE_MODEL: z.string().trim().min(1).default('voxtral-mini-transcribe-3'),
     AUTH_SECRET: z.string().min(32, 'AUTH_SECRET must be at least 32 characters'),
     AUTH_ISSUER: z.string().min(1).default('sinfonia'),
     AUTH_AUDIENCE: z.string().min(1).default('sinfonia-api'),
@@ -263,6 +271,10 @@ const ConfigSchema = z
       path: ['SMTP_HOST'],
     },
   )
+  .refine((c) => !c.VOICE_TRANSCRIPTION || Boolean(c.MISTRAL_API_KEY), {
+    message: 'VOICE_TRANSCRIPTION needs MISTRAL_API_KEY',
+    path: ['VOICE_TRANSCRIPTION'],
+  })
   .refine((c) => c.LLM_PROVIDER !== 'mistral' || Boolean(c.MISTRAL_API_KEY), {
     message: 'LLM_PROVIDER=mistral needs MISTRAL_API_KEY',
     path: ['LLM_PROVIDER'],
