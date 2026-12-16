@@ -63,14 +63,14 @@ const MAX_PERIODS = 20;
 
 // --- helpers ---------------------------------------------------------------------------------------
 
-function textOf(value: string | null | undefined, label: string, max = 300): string | null {
+export function textOf(value: string | null | undefined, label: string, max = 300): string | null {
   const clean = (value ?? '').trim();
   if (clean.length > max)
     throw new ExciseError(`${label}: al massimo ${max} caratteri`, 'EXCISE_INVALID');
   return clean || null;
 }
 
-function dayOf(value: string, label: string): Date {
+export function dayOf(value: string, label: string): Date {
   const day = parseIsoDate(value ?? '');
   if (!day) throw new ExciseError(`${label}: data non valida`, 'EXCISE_INVALID');
   return day;
@@ -105,7 +105,12 @@ function readingOf(value: number | string, label: string): Prisma.Decimal {
 
 const iso = (d: Date | null) => (d ? toIsoDate(d) : null);
 
-async function audit(tx: PrismaLike, actor: ExciseActor, eventType: string, payload: object) {
+export async function audit(
+  tx: PrismaLike,
+  actor: ExciseActor,
+  eventType: string,
+  payload: object,
+) {
   await new AuditService(tx).logEvent({
     tenantId: actor.orgId,
     userId: actor.userId,

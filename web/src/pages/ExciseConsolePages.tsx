@@ -11,12 +11,14 @@ import {
   quarterLabel,
   RATE_STATE_LABELS,
   RATE_STEP_LABELS,
+  READER_LABELS,
   type DateRule,
   type ExciseRateState,
   type PlantType,
   type RateTableDetail,
   type RateTableSummary,
   type Supplier,
+  type SupplierReader,
 } from '../api/excise';
 import { formatDateTime } from '../api/organization';
 import { useSession } from '../session/session';
@@ -332,6 +334,7 @@ type SupplierForm = {
   vatNumber: string;
   plantType: PlantType;
   dateRule: DateRule;
+  reader: SupplierReader;
   notes: string;
 };
 
@@ -340,6 +343,7 @@ const EMPTY_SUPPLIER: SupplierForm = {
   vatNumber: '',
   plantType: 'ROAD',
   dateRule: 'REFUEL',
+  reader: 'GENERIC',
   notes: '',
 };
 
@@ -348,6 +352,7 @@ const supplierBody = (f: SupplierForm) => ({
   vatNumber: f.vatNumber.trim(),
   plantType: f.plantType,
   dateRule: f.plantType === 'ROAD' ? 'REFUEL' : f.dateRule,
+  reader: f.reader,
   notes: f.notes.trim() || null,
 });
 
@@ -401,6 +406,18 @@ function SupplierFields({
         {(Object.keys(DATE_RULE_LABELS) as DateRule[]).map((d) => (
           <option key={d} value={d}>
             {DATE_RULE_LABELS[d]}
+          </option>
+        ))}
+      </select>
+      <label htmlFor={`${idPrefix}-reader`}>Lettura delle fatture</label>
+      <select
+        id={`${idPrefix}-reader`}
+        value={form.reader}
+        onChange={(e) => setForm({ ...form, reader: e.target.value as SupplierReader })}
+      >
+        {(Object.keys(READER_LABELS) as SupplierReader[]).map((r) => (
+          <option key={r} value={r}>
+            {READER_LABELS[r]}
           </option>
         ))}
       </select>
@@ -498,6 +515,7 @@ export function ExciseSuppliersPage() {
               <th>Partita IVA</th>
               <th>Impianto</th>
               <th>Giorno dell’aliquota</th>
+              <th>Lettura delle fatture</th>
               <th>Azioni</th>
             </tr>
           </thead>
@@ -511,6 +529,7 @@ export function ExciseSuppliersPage() {
                 <td data-label="Partita IVA">{s.vatNumber}</td>
                 <td data-label="Impianto">{s.plantLabel}</td>
                 <td data-label="Giorno dell’aliquota">{s.dateRuleLabel}</td>
+                <td data-label="Lettura delle fatture">{READER_LABELS[s.reader]}</td>
                 <td data-label="Azioni">
                   <span className="actions">
                     <button
@@ -524,6 +543,7 @@ export function ExciseSuppliersPage() {
                             vatNumber: s.vatNumber,
                             plantType: s.plantType,
                             dateRule: s.dateRule,
+                            reader: s.reader,
                             notes: s.notes ?? '',
                           },
                         })

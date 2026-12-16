@@ -128,6 +128,8 @@ model Tenant {
   wineries               Winery[]
   exciseVehicles         ExciseVehicle[]
   exciseKmReadings       ExciseKmReading[]
+  exciseInvoices         ExciseInvoice[]
+  exciseSettings         ExciseSettings?
   wineVessels            WineVessel[]
   wineProducts           WineProduct[]
   wineOpeningStocks      WineOpeningStock[]
@@ -4597,10 +4599,14 @@ model ExciseSupplier {
   plantType  ExcisePlantType @map("plant_type")
   dateRule   ExciseDateRule  @map("date_rule")
   notes      String?
+  /// How its invoices are read: «SAVO» (blocks «Erogazioni Scheda … Targa …») or «GENERIC».
+  reader     String          @default("GENERIC")
   createdBy  String?         @map("created_by") @db.Uuid
   archivedAt DateTime?       @map("archived_at")
   createdAt  DateTime        @default(now()) @map("created_at")
   updatedAt  DateTime        @default(now()) @updatedAt @map("updated_at")
+
+  invoices ExciseInvoice[]
 
   @@map("excise_supplier")
 }
@@ -4698,4 +4704,130 @@ model ExciseKmReading {
   @@unique([vehicleId, quarter])
   @@index([orgId, quarter])
   @@map("excise_km_reading")
+}
+
+enum ExciseInvoiceState {
+  /// A check failed or a person must look: nothing counts until it is validated.
+  TO_REVIEW
+  /// Every check passed (by itself or after the review): its lines count.
+  VALIDATED
+  /// Set aside by a person, with the reason: kept, never counted.
+  DISCARDED
+}
+
+enum ExciseInvoiceFormat {
+  XML
+  PDF_TEXT
+  PDF_IMAGE
+}
+
+enum ExciseInvoiceKind {
+  INVOICE
+  CREDIT_NOTE
+}
+
+enum ExciseLineProduct {
+  DIESEL
+  HVO
+  ADBLUE
+  FUEL_CONTRIBUTION
+  UREA_CONTRIBUTION
+  OTHER
+}
+
+/// ART-A2a: a fuel invoice of a company, read from its file and checked before it counts.
+model ExciseInvoice {
+  id               String              @id @default(uuid()) @db.Uuid
+  orgId            String              @map("org_id") @db.Uuid
+  supplierId       String?             @map("supplier_id") @db.Uuid
+  /// As read on the invoice, upper case without spaces.
+  supplierVat      String?             @map("supplier_vat")
+  number           String?
+  issueDate        DateTime?           @map("issue_date") @db.Date
+  kind             ExciseInvoiceKind   @default(INVOICE)
+  /// A credit note: the invoice it corrects.
+  creditOfId       String?             @map("credit_of_id") @db.Uuid
+  taxable          Decimal?            @db.Decimal(12, 2)
+  vat              Decimal?            @db.Decimal(12, 2)
+  total            Decimal?            @db.Decimal(12, 2)
+  /// The VAT number of the company appears on the invoice; null: the company has none on file.
+  customerVatFound Boolean?            @map("customer_vat_found")
+  format           ExciseInvoiceFormat
+  /// Who read the text: TEXT (text layer), MISTRAL or TESSERACT (OCR).
+  readBy           String              @map("read_by")
+  pages            Int
+  fileName         String              @map("file_name")
+  contentHash      String              @map("content_hash")
+  /// The file in the archive of the company.
+  documentId       String?             @map("document_id") @db.Uuid
+  state            ExciseInvoiceState  @default(TO_REVIEW)
+  /// Checks a person let pass, each with the reason: `[{ code, reason, by, at }]`.
+  acceptedChecks   Json                @default("[]") @map("accepted_checks")
+  discardReason    String?             @map("discard_reason")
+  validatedBy      String?             @map("validated_by") @db.Uuid
+  validatedAt      DateTime?           @map("validated_at")
+  uploadedBy       String?             @map("uploaded_by") @db.Uuid
+  /// Uploaded through a delegation: the organization of the person.
+  actorOrgId       String?             @map("actor_org_id") @db.Uuid
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @default(now()) @updatedAt @map("updated_at")
+
+  tenant   Tenant              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  supplier ExciseSupplier?     @relation(fields: [supplierId], references: [id])
+  creditOf ExciseInvoice?      @relation("ExciseCreditNote", fields: [creditOfId], references: [id])
+  credits  ExciseInvoice[]     @relation("ExciseCreditNote")
+  lines    ExciseInvoiceLine[]
+
+  @@unique([orgId, contentHash])
+  @@index([orgId, state])
+  @@index([orgId, issueDate])
+  @@map("excise_invoice")
+}
+
+/// A line of a fuel invoice, with where it was read and whether it counts.
+model ExciseInvoiceLine {
+  id             String            @id @default(uuid()) @db.Uuid
+  invoiceId      String            @map("invoice_id") @db.Uuid
+  orgId          String            @map("org_id") @db.Uuid
+  position       Int
+  /// The block of the invoice («Scheda 470»), when it has blocks.
+  block          String?
+  plate          String?
+  product        ExciseLineProduct
+  refuelDate     DateTime?         @map("refuel_date") @db.Date
+  refuelTime     String?           @map("refuel_time")
+  /// Negative on a credit note.
+  liters         Decimal           @db.Decimal(12, 2)
+  price          Decimal?          @db.Decimal(10, 4)
+  amount         Decimal?          @db.Decimal(12, 2)
+  /// The litres were not read: worked out from amount and price.
+  litersDerived  Boolean           @default(false) @map("liters_derived")
+  /// Left out of the calculation by a person, with the reason.
+  excludedReason String?           @map("excluded_reason")
+  page           Int?
+  /// The text the line was read from.
+  sourceText     String            @map("source_text")
+  /// Changed by a person after the reading (the values before are in the activity log).
+  edited         Boolean           @default(false)
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at")
+
+  invoice ExciseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId, position])
+  @@index([orgId, plate])
+  @@map("excise_invoice_line")
+}
+
+/// ART-A2a: the choices of a company for the excise refund.
+model ExciseSettings {
+  orgId     String   @id @map("org_id") @db.Uuid
+  /// Scanned invoices read by Mistral OCR (an external service in the EU); off: read on the server.
+  cloudOcr  Boolean  @default(true) @map("cloud_ocr")
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@map("excise_settings")
 }

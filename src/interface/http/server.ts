@@ -5,6 +5,7 @@ import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import Fastify from 'fastify';
 
+import { createMistralOcr } from '../../ai/ocr/mistral-ocr.js';
 import { trustedProxies, type AppConfig } from '../../config/config.js';
 import { resolvePlatformPrincipal } from '../../core/authz/platform.js';
 import { parseUsageRates } from '../../core/usage/usage.service.js';
@@ -51,12 +52,14 @@ import type { DecisionEngine } from '../../ai/decision/decision.engine.js';
 import type { ExecutorService } from '../../ai/execution/executor.service.js';
 import type { InterpreterService } from '../../ai/interpreter/interpreter.service.js';
 import type { NormalizerService } from '../../ai/normalization/normalizer.service.js';
+import type { PdfOcr } from '../../ai/ocr/mistral-ocr.js';
 import type { AITracer } from '../../ai/tracing/ai.tracer.js';
 import type { PrincipalResolver } from '../../core/authz/authorization.service.js';
 import type { Permission } from '../../core/authz/permissions.js';
 import type { ComplianceService } from '../../core/compliance/compliance.service.js';
 import type { CompanyDocumentService } from '../../core/documents/company-document.service.js';
 import type { EmailIntakeService } from '../../core/email-intake/email-intake.service.js';
+import type { InvoiceReaders } from '../../core/excise/excise-invoice-reader.js';
 import type { ChannelLinkService } from '../../core/identity/channel-link.service.js';
 import type { ChatInviteService } from '../../core/identity/chat-invite.service.js';
 import type { LoginService } from '../../core/identity/login.service.js';
@@ -118,6 +121,8 @@ export type ServerDeps = {
   emailIntake?: EmailIntakeService;
   /** Upload links for external people (built with the email sender and the dashboard address). */
   uploadLinks?: UploadLinkService;
+  /** ART-A2a (tests): the readers of the fuel invoices, and the OCR instead of Mistral. */
+  exciseInvoices?: { readers?: InvoiceReaders; ocr?: PdfOcr | null };
 };
 
 /** Access tokens issued by a login session last 10 minutes (§5, D7). */
@@ -276,7 +281,19 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       ...(storage ? { storage } : {}),
     });
     // Fase ART-A1-2b (ART-32): the vehicles and km of the excise refund.
-    void app.register(exciseRoutes, { prisma: deps.prisma });
+    void app.register(exciseRoutes, {
+      prisma: deps.prisma,
+      maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
+      ...(storage ? { storage } : {}),
+      // ART-A2a: scanned fuel invoices read by Mistral OCR, when the server has it on.
+      invoiceOcr:
+        deps.exciseInvoices?.ocr !== undefined
+          ? deps.exciseInvoices.ocr
+          : config.EXCISE_CLOUD_OCR && config.MISTRAL_API_KEY
+            ? createMistralOcr({ apiKey: config.MISTRAL_API_KEY, model: config.MISTRAL_OCR_MODEL })
+            : null,
+      ...(deps.exciseInvoices?.readers ? { invoiceReaders: deps.exciseInvoices.readers } : {}),
+    });
     // Fase 7D-1 (AGR-04): the cellar and its registers.
     void app.register(wineryRoutes, {
       prisma: deps.prisma,

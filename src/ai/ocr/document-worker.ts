@@ -17,6 +17,8 @@ export type PdfExtraction = {
   text: string | null;
   /** PNG renderings of the first pages, when the PDF has no usable text layer (scanned). */
   images: Buffer[];
+  /** ART-A2a: the text layer page by page, with `text` (where the reader keeps the page of a line). */
+  pageTexts?: string[];
 };
 
 export interface PdfExtractor {
@@ -46,9 +48,10 @@ let queue = Promise.resolve();
 async function extractPdf({ data, maxPages, minTextChars }) {
   const pdf = await unpdf.getDocumentProxy(new Uint8Array(data));
   try {
-    const { totalPages, text } = await unpdf.extractText(pdf, { mergePages: true });
+    const { totalPages, text: pageTexts } = await unpdf.extractText(pdf, { mergePages: false });
+    const text = pageTexts.join('\\n');
     if (text.replace(/\\s/g, '').length >= minTextChars) {
-      return { totalPages, text, images: [] };
+      return { totalPages, text, images: [], pageTexts };
     }
     const images = [];
     const pages = Math.min(pdf.numPages, maxPages);
@@ -148,11 +151,13 @@ export class DocumentWorker implements PdfExtractor, ImagePreprocessor {
       totalPages: number;
       text: string | null;
       images: Uint8Array[];
+      pageTexts?: string[];
     };
     return {
       totalPages: result.totalPages,
       text: result.text,
       images: result.images.map((image) => Buffer.from(image)),
+      ...(result.pageTexts ? { pageTexts: result.pageTexts } : {}),
     };
   }
 

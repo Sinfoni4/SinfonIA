@@ -95,6 +95,32 @@ Divisa in due PR, ognuna con i suoi test.
 
 Fuori da ART-A1-2: fatture (ART-A2, ART-A3), dichiarazione e approvazione (ART-A4), blocco senza delega e promemoria (ART-A5).
 
+### Piano di ART-A2 (proposta del 16/12/2026, rivista lo stesso giorno, da approvare)
+
+Il 16/12/2026 il titolare ha chiesto di partire dal **PDF esportato da Argo**, perché l'XML non è ancora disponibile: l'operatore di ConfArtigianato carica il PDF collegandolo all'impresa dell'associato, il sistema lo legge, applica la tabella aliquote e mostra il calcolo nella scheda dell'associato. ART-A2 prende quindi il PDF (prima previsto in ART-A3) e il riepilogo del calcolo (prima in ART-A4); l'XML arriva quando l'ufficio avrà un file vero, con lo stesso lettore e gli stessi controlli.
+
+Prova fatta il 16/12/2026 sulla fattura SAVO scansionata (solo in locale, il file resta fuori dal repo): l'OCR che SinfonIA ha già (Tesseract, sul server) legge bene date, ore, prezzi e importi, ma **perde la colonna dei litri e storpia l'intestazione con la targa**. Da solo manderebbe in revisione quasi ogni fattura.
+
+Stato (17/12/2026): piano approvato il 16/12/2026 con le scelte consigliate (Mistral OCR per i PDF scansionati, file nell'archivio documenti). **ART-A2a fatta in locale, con i test verdi.** Aliquote gasolio del 3° trimestre confrontate il 16/12/2026 con prontoaccise.it (fonte di settore sull'informativa ADM prot. 642547 del 30/09/2026): coincidono con la tabella di prova; la tabella resta «da verificare» finché non si legge l'informativa ufficiale.
+
+**ART-A2a — Caricamento del PDF, lettura, controlli e revisione**
+- L'operatore apre la pagina «Rimborso accise» dell'impresa tramite la delega (già pronta in ART-A1-2b) e carica uno o più PDF nella scheda nuova **Fatture**; l'impresa può fare lo stesso dalla propria pagina. Controllo in più: la fattura deve essere intestata alla partita IVA dell'impresa, altrimenti va in revisione.
+- **Lettura**: PDF con testo → testo letto sul server, nessun invio a terzi; PDF scansionato → **Mistral OCR** (servizio a pagamento, server in UE, chiave già presente), attivabile o disattivabile per organizzazione; se è spento si usa Tesseract e la fattura va sempre in revisione.
+- **Lettore SAVO** a regole, configurabile per fornitore nel catalogo della console: blocco «Erogazioni Scheda N - Targa X», righe «GASOLIO del GG.MM.AAAA - Ore HH:MM», AdBlue e contributi esclusi dal calcolo ma usati nei controlli, «Km» della scheda ignorato. Ogni riga ricorda la pagina da cui viene.
+- **Fattura e righe** nel database: stato (importata, da rivedere, validata, scartata), formato d'origine, impronta SHA-256 del file, chiave contro i doppioni, nota di credito collegata.
+- **I 9 controlli** della specifica (litri × prezzo, contributi carburante e urea, totali e IVA, targa, data, doppione, targa nuova, nota di credito). Un controllo che fallisce manda la fattura in revisione, mai la scarta in silenzio. Una targa nuova crea il mezzo «da confermare» nella scheda Mezzi.
+- **Revisione**: elenco con stato e numero di anomalie; dettaglio con le anomalie in cima; correzione di una riga (valore prima e dopo nel registro delle attività); esclusione con il motivo; «Valida» solo senza anomalie aperte; «Scarta» con il motivo.
+- Fatto: lettore SAVO e generico; Mistral OCR acceso sul server con `EXCISE_CLOUD_OCR=true` (spento di base) e spegnibile da ogni impresa nella scheda Fatture; se Mistral non risponde la scansione si legge comunque sul server. Controlli bloccanti e avvisi ricalcolati a ogni modifica; alcuni (conti di riga, contributi, totali, partita IVA del cliente, targa non italiana, fornitore senza regole) si lasciano passare con il motivo, gli altri vanno corretti. Una targa nuova diventa un mezzo «da confermare» e resta segnalata finché non lo si conferma. Il file va nell'archivio documenti dell'impresa con i dati letti come proposta, senza una seconda lettura. Nel catalogo dei fornitori della console si sceglie il formato di lettura. Una fattura si scarta, mai si cancella (anche per il database).
+- Da verificare con una fattura vera dopo l'accordo sul trattamento dei dati con Mistral: le etichette di numero, data e totali del PDF SAVO (sulla scansione di prova l'OCR locale non le leggeva); se mancano, l'operatore le scrive e i controlli lo chiedono.
+
+**ART-A2b — Il calcolo nella scheda dell'associato**
+- Scheda nuova **Rimborso del trimestre**: per quadro e per targa litri, km, rimborso; totale; anomalie che restano (km mancanti, mezzo da confermare, litri oltre 1 per km, fattura da rivedere). Usa il motore di ART-A1-1 con la tabella aliquote **pubblicata** per il trimestre e le sole fatture validate.
+- Ogni numero si apre sulle righe di fattura che lo compongono.
+- Stampa o esportazione del riepilogo in PDF ed Excel. La dichiarazione con approvazione e l'invio restano in ART-A4.
+- Test chiave: la fattura di prova costruita dalla fixture anonimizzata, con mezzi, km e tabella del 3° trimestre, dà **899,95 €**.
+
+Dopo ART-A2: XML FatturaPA (stesso lettore e controlli, con `fast-xml-parser` da approvare allora), Mini App, chat ed email.
+
 Il calcolo resta fuori dal modello linguistico in ogni fase. Fuori perimetro come da specifica: invio automatico ad ADM, RPA del portale, F24, altri carburanti e il credito «caro gasolio».
 
 **Pilota:** 4° trimestre 2026, con finestra ADM a gennaio 2027 (da confermare), con pochi associati e doppio calcolo accanto all'operatore. Con XML e PDF entrambi obbligatori il lavoro sale a circa 15–18 giorni: realisticamente A1–A3 entro fine dicembre e A4–A5 nella seconda metà di gennaio, quindi il pilota sul 4° trimestre si fa a fine finestra o in affiancamento dopo l'invio fatto a mano. Per A3 serve almeno **un PDF reale di Argo anonimizzato** (o il permesso di usarne uno vero solo in locale, fuori dal repository).

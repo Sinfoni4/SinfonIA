@@ -63,6 +63,14 @@ const ConfigSchema = z
       .default('false')
       .transform((v) => v === 'true' || v === '1'),
     MISTRAL_TRANSCRIBE_MODEL: z.string().trim().min(1).default('voxtral-mini-transcribe-3'),
+    // ART-A2a: scanned fuel invoices of the excise refund read by Mistral OCR (EU), for the
+    // companies that did not turn it off. Off unless set; needs MISTRAL_API_KEY.
+    EXCISE_CLOUD_OCR: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((v) => v === 'true' || v === '1'),
+    MISTRAL_OCR_MODEL: z.string().trim().min(1).default('mistral-ocr-latest'),
     AUTH_SECRET: z.string().min(32, 'AUTH_SECRET must be at least 32 characters'),
     AUTH_ISSUER: z.string().min(1).default('sinfonia'),
     AUTH_AUDIENCE: z.string().min(1).default('sinfonia-api'),
@@ -271,6 +279,10 @@ const ConfigSchema = z
       path: ['SMTP_HOST'],
     },
   )
+  .refine((c) => !c.EXCISE_CLOUD_OCR || Boolean(c.MISTRAL_API_KEY), {
+    message: 'EXCISE_CLOUD_OCR needs MISTRAL_API_KEY',
+    path: ['EXCISE_CLOUD_OCR'],
+  })
   .refine((c) => !c.VOICE_TRANSCRIPTION || Boolean(c.MISTRAL_API_KEY), {
     message: 'VOICE_TRANSCRIPTION needs MISTRAL_API_KEY',
     path: ['VOICE_TRANSCRIPTION'],

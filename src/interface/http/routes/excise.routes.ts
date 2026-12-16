@@ -11,6 +11,29 @@ import {
   resolveDelegatedAccess,
 } from '../../../core/delegation/delegation.service.js';
 import {
+  CompanyDocumentService,
+  DuplicateDocumentError,
+  type DocumentActor,
+} from '../../../core/documents/company-document.service.js';
+import {
+  defaultInvoiceReaders,
+  type InvoiceReaders,
+} from '../../../core/excise/excise-invoice-reader.js';
+import {
+  acceptInvoiceCheck,
+  addInvoiceLine,
+  discardInvoice,
+  getInvoice,
+  listInvoices,
+  reopenInvoice,
+  setCloudOcr,
+  setInvoiceLineExcluded,
+  updateInvoiceHeader,
+  updateInvoiceLine,
+  uploadInvoice,
+  validateInvoice,
+} from '../../../core/excise/excise-invoices.service.js';
+import {
   changeRateTableState,
   deleteRateDraft,
   getRateTable,
@@ -43,7 +66,13 @@ import { requirePermission, requirePlatform } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
 
+import { attachmentBodyLimit, readAttachmentUpload } from './attachment-upload.js';
+
+import type { DocumentOcrService } from '../../../ai/ocr/document-ocr.service.js';
+import type { PdfOcr } from '../../../ai/ocr/mistral-ocr.js';
+import type { InvoiceOcr } from '../../../ai/ocr/ocr.types.js';
 import type { Permission } from '../../../core/authz/permissions.js';
+import type { StorageService } from '../../../data/storage/storage.service.js';
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
@@ -230,12 +259,73 @@ function scopeOf(principal: Principal, permission: Permission): string | null {
   }
 }
 
-export const exciseRoutes: FastifyPluginCallback<ExciseRoutesDeps> = (app, deps, done) => {
+type CompanyDocumentServiceOcr = Pick<DocumentOcrService, 'processDocument'>;
+
+export type ExciseCompanyRoutesDeps = {
+  prisma: PrismaClient;
+  /** Where the archive keeps the invoice files. */
+  storage?: StorageService;
+  maxAttachmentBytes?: number;
+  /** ART-A2a: Mistral OCR for scanned invoices; null when the server has it off. */
+  invoiceOcr?: PdfOcr | null;
+  /** Tests: the readers of the PDF. */
+  invoiceReaders?: InvoiceReaders;
+};
+
+const StateQuery = z.object({ state: z.enum(['TO_REVIEW', 'VALIDATED', 'DISCARDED']).optional() });
+const LineParams = z.object({ id: z.string().uuid(), lineId: z.string().uuid() });
+const amount = z
+  .union([z.number(), z.string().trim().max(20)])
+  .nullable()
+  .optional();
+const asText = (v: number | string | null | undefined) =>
+  v === undefined ? undefined : v === null ? null : String(v);
+const HeaderBody = z
+  .object({
+    number: z.string().max(60).nullable().optional(),
+    issueDate: z.string().max(10).nullable().optional(),
+    taxable: amount,
+    vat: amount,
+    total: amount,
+    kind: z.enum(['INVOICE', 'CREDIT_NOTE']).optional(),
+    creditOfId: z.string().uuid().nullable().optional(),
+  })
+  .strict();
+const LineBody = z
+  .object({
+    plate: z.string().max(20).nullable().optional(),
+    product: z
+      .enum(['DIESEL', 'HVO', 'ADBLUE', 'FUEL_CONTRIBUTION', 'UREA_CONTRIBUTION', 'OTHER'])
+      .optional(),
+    refuelDate: z.string().max(10).nullable().optional(),
+    refuelTime: z.string().max(5).nullable().optional(),
+    liters: amount,
+    price: amount,
+    amount,
+  })
+  .strict();
+const ReasonBody = z.object({ reason: z.string().max(300).nullable() }).strict();
+const DiscardBody = z.object({ reason: z.string().max(300) }).strict();
+const CheckBody = z
+  .object({
+    code: z.string().min(1).max(40),
+    ref: z.string().max(80).nullable(),
+    reason: z.string().max(300).nullable(),
+  })
+  .strict();
+const SettingsBody = z.object({ cloudOcr: z.boolean() }).strict();
+
+export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app, deps, done) => {
   const db = deps.prisma;
+  const ocr = deps.invoiceOcr ?? null;
+  const readers = (): InvoiceReaders =>
+    deps.invoiceReaders ? { ...deps.invoiceReaders, mistral: ocr } : defaultInvoiceReaders(ocr);
+  const maxBytes = deps.maxAttachmentBytes ?? 10 * 1024 * 1024;
+  const upload = { bodyLimit: attachmentBodyLimit(maxBytes) };
   const read = { config: { permission: 'excise_refund.read' as Permission } };
   const manage = { config: { permission: 'excise_refund.manage' as Permission } };
   const delegate = { config: { permission: 'grant.use' as Permission } };
-  type Actor = ExciseActor & { canManage: boolean };
+  type Actor = ExciseActor & { canManage: boolean; document: DocumentActor };
   const own = (req: FastifyRequest, mode: Mode): Actor => {
     const permission = (
       mode === 'write' ? 'excise_refund.manage' : 'excise_refund.read'
@@ -246,6 +336,7 @@ export const exciseRoutes: FastifyPluginCallback<ExciseRoutesDeps> = (app, deps,
       orgId: grant.principal.tenantId,
       userId: grant.principal.userId,
       canManage: scopeOf(grant.principal, 'excise_refund.manage') === 'tenant',
+      document: { kind: 'member', principal: grant.principal },
     };
   };
   const delegated = async (req: FastifyRequest, mode: Mode): Promise<Actor> => {
@@ -275,6 +366,12 @@ export const exciseRoutes: FastifyPluginCallback<ExciseRoutesDeps> = (app, deps,
       userId: grant.principal.userId,
       actorOrgId: grant.principal.tenantId,
       canManage: access.operations.includes('UPDATE'),
+      document: {
+        kind: 'delegate',
+        grantorOrgId: access.grantorOrgId,
+        userId: grant.principal.userId,
+        actorOrgId: grant.principal.tenantId,
+      },
     };
   };
   const routes = [
@@ -282,6 +379,40 @@ export const exciseRoutes: FastifyPluginCallback<ExciseRoutesDeps> = (app, deps,
     { prefix: '/grants/:grantId/excise', read: delegate, write: delegate, actor: delegated },
   ] as const;
   const idOf = (req: FastifyRequest) => IdParams.parse(req.params).id;
+  const documents = (ocrService?: CompanyDocumentServiceOcr) =>
+    new CompanyDocumentService(db, {
+      ...(deps.storage ? { storage: deps.storage } : {}),
+      maxAttachmentBytes: maxBytes,
+      ...(ocrService ? { ocrService } : {}),
+    });
+  /**
+   * The invoice file goes to the archive of the company, with what was read as its proposal (no
+   * second reading). Already there: that document. A person without the archive: none.
+   */
+  const archiveInvoice = async (
+    actor: Actor,
+    file: { fileName: string; content: Buffer },
+    proposal: InvoiceOcr,
+  ): Promise<string | null> => {
+    try {
+      const document = await documents({ processDocument: () => Promise.resolve(proposal) }).upload(
+        actor.document,
+        {
+          fileName: file.fileName,
+          content: file.content,
+          hint: `Fattura carburante${proposal.documentNumber ? ` n. ${proposal.documentNumber}` : ''}`,
+          channel: 'dashboard',
+        },
+      );
+      return document.id;
+    } catch (err: unknown) {
+      if (err instanceof DuplicateDocumentError) {
+        return err.duplicate.where === 'archive' ? err.duplicate.id : null;
+      }
+      if (err instanceof PermissionDeniedError) return null;
+      throw err;
+    }
+  };
 
   for (const r of routes) {
     /** The function must be on before the body is read: another company gets 403, not 400. */
@@ -395,6 +526,180 @@ export const exciseRoutes: FastifyPluginCallback<ExciseRoutesDeps> = (app, deps,
       try {
         const actor = await writer(req);
         return reply.send(ok(await deleteKmReading(db, actor, idOf(req))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    // --- ART-A2a: the fuel invoices ---------------------------------------------------------------
+
+    app.get(`${r.prefix}/invoices`, r.read, async (req, reply) => {
+      try {
+        const { state } = StateQuery.parse(req.query);
+        const actor = await r.actor(req, 'read');
+        return reply.send(
+          ok(
+            await listInvoices(db, actor, {
+              ...(state ? { state } : {}),
+              cloudOcrAvailable: ocr !== null,
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/invoices`, { ...r.write, ...upload }, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        const file = await readAttachmentUpload(req);
+        const detail = await uploadInvoice(
+          db,
+          actor,
+          { fileName: file.fileName, content: file.content },
+          { readers: readers(), archive: (proposal) => archiveInvoice(actor, file, proposal) },
+        );
+        return reply.status(201).send(ok(detail));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/invoices/:id`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'read');
+        return reply.send(ok(await getInvoice(db, actor, idOf(req))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/invoices/:id/file`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'read');
+        const invoice = await getInvoice(db, actor, idOf(req));
+        if (!invoice.documentId) {
+          return reply.status(404).send(fail('EXCISE_NOT_FOUND', 'File non trovato'));
+        }
+        const file = await documents().download(actor.document, invoice.documentId);
+        return reply
+          .header('cache-control', 'no-store')
+          .header('x-content-type-options', 'nosniff')
+          .header(
+            'content-disposition',
+            `inline; filename="${file.fileName.replace(/[^\w.-]/g, '_')}"`,
+          )
+          .type('application/pdf')
+          .send(file.content);
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.put(`${r.prefix}/invoices/:id`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        const body = HeaderBody.parse(req.body);
+        return reply.send(
+          ok(
+            await updateInvoiceHeader(db, actor, idOf(req), {
+              ...body,
+              taxable: asText(body.taxable),
+              vat: asText(body.vat),
+              total: asText(body.total),
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    const lineInput = (body: z.infer<typeof LineBody>) => ({
+      ...body,
+      liters: asText(body.liters),
+      price: asText(body.price),
+      amount: asText(body.amount),
+    });
+
+    app.post(`${r.prefix}/invoices/:id/lines`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        const body = LineBody.parse(req.body);
+        return reply
+          .status(201)
+          .send(ok(await addInvoiceLine(db, actor, idOf(req), lineInput(body))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.put(`${r.prefix}/invoices/:id/lines/:lineId`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        const { id, lineId } = LineParams.parse(req.params);
+        const body = LineBody.parse(req.body);
+        return reply.send(ok(await updateInvoiceLine(db, actor, id, lineId, lineInput(body))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/invoices/:id/lines/:lineId/exclude`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        const { id, lineId } = LineParams.parse(req.params);
+        const { reason } = ReasonBody.parse(req.body);
+        return reply.send(ok(await setInvoiceLineExcluded(db, actor, id, lineId, reason)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/invoices/:id/checks`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        const body = CheckBody.parse(req.body);
+        return reply.send(ok(await acceptInvoiceCheck(db, actor, idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/invoices/:id/validate`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        return reply.send(ok(await validateInvoice(db, actor, idOf(req))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/invoices/:id/reopen`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        return reply.send(ok(await reopenInvoice(db, actor, idOf(req))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/invoices/:id/discard`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        const { reason } = DiscardBody.parse(req.body);
+        return reply.send(ok(await discardInvoice(db, actor, idOf(req), reason)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.put(`${r.prefix}/settings`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        const { cloudOcr } = SettingsBody.parse(req.body);
+        return reply.send(ok(await setCloudOcr(db, actor, cloudOcr)));
       } catch (err: unknown) {
         return sendError(reply, err);
       }
