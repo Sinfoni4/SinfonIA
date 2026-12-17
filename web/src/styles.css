@@ -66,6 +66,11 @@ h2 {
   color: var(--muted);
 }
 
+.sinfonia-logo {
+  display: block;
+  object-fit: contain;
+}
+
 .brand {
   font-weight: 700;
   font-size: 1.25rem;
@@ -186,6 +191,28 @@ button.link {
 .auth-card {
   width: 100%;
   max-width: 26rem;
+}
+
+/*
+ * The login page: a field of small squares turned by 45°, as in the «agriculture» glyph of
+ * mysinfonia.it (side 0.72 of the step, rows shifted by half a step), in a light grey that
+ * stays behind the card.
+ */
+.auth--glyphs {
+  background-color: var(--bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='40' viewBox='0 0 20 40'%3E%3Cpath fill='%23ececec' d='M0 -10.18L10.18 0L0 10.18L-10.18 0ZM20 -10.18L30.18 0L20 10.18L9.82 0ZM0 29.82L10.18 40L0 50.18L-10.18 40ZM20 29.82L30.18 40L20 50.18L9.82 40ZM10 9.82L20.18 20L10 30.18L-0.18 20Z'/%3E%3C/svg%3E");
+  background-size: 20px 40px;
+}
+
+.brand--logo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.brand--logo .sinfonia-logo {
+  height: 1.6em;
+  width: auto;
 }
 
 .auth-card form button[type='submit'] {

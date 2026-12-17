@@ -1,5 +1,4 @@
 import {
-  AudioLines,
   Boxes,
   Building2,
   CalendarClock,
@@ -50,6 +49,7 @@ import { hasCompanyProfile } from '../api/profile';
 import { useSession } from '../session/session';
 
 import { AppFrame, type NavGroup, type NavItem } from './AppFrame';
+import { SinfoniaLogo } from './SinfoniaLogo';
 
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -238,7 +238,7 @@ export function Layout({ me }: { me: Me }) {
     <AppFrame
       sidebarLabel="Menu della dashboard"
       navLabel="Sezioni"
-      brand={{ to: '/', icon: <AudioLines aria-hidden className="size-5!" />, name: 'SinfonIA' }}
+      brand={{ to: '/', icon: <SinfoniaLogo className="size-5!" />, name: 'SinfonIA' }}
       context={
         me.organizations.length > 1 ? (
           <NativeSelect
