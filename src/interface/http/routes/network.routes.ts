@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { networkOverview } from '../../../core/dashboard/overview.service.js';
+import { memberTemplateCsv, previewMemberImport } from '../../../core/network/member-import.js';
 import { networkStats } from '../../../core/network/network-stats.service.js';
 import {
   changeMembership,
@@ -19,6 +20,20 @@ export type NetworkRoutesDeps = { prisma: PrismaClient };
 
 const IdParamsSchema = z.object({ id: z.string().uuid() });
 const InviteBodySchema = z.object({ orgId: z.string().trim().uuid() }).strict();
+/** Fase IMP-1: a file of member companies (CSV or Excel), for the preview of the import. */
+export const MemberImportBodySchema = z
+  .object({
+    fileName: z.string().min(1).max(200),
+    contentBase64: z.string().max(8 * 1024 * 1024),
+  })
+  .strict();
+/** A file of 5 MB in base64, with room for the rest of the body. */
+export const MEMBER_IMPORT_BODY_LIMIT = 8 * 1024 * 1024;
+/** The template of the import of member companies: the same for everyone, no data. */
+export const memberTemplate = () => ({
+  fileName: 'modello-imprese-aderenti.csv',
+  csv: memberTemplateCsv(),
+});
 /** A fixed period (D4.3), also used by the usage reports (AGX-07). */
 export const StatsQuerySchema = z.object({
   period: z.enum(['month', 'quarter', 'year']).default('month'),
@@ -61,6 +76,45 @@ export const networkRoutes: FastifyPluginCallback<NetworkRoutesDeps> = (app, dep
       return sendError(reply, err);
     }
   });
+
+  // Fase IMP-1: the template and the preview of an import of member companies (nothing saved).
+  app.get(
+    '/network/members/import/template',
+    { config: { permission: 'network.manage' } },
+    async (req, reply) => {
+      try {
+        requirePermission(req, 'network.manage');
+        return reply.send(ok(memberTemplate()));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.post(
+    '/network/members/import/preview',
+    { config: { permission: 'network.manage' }, bodyLimit: MEMBER_IMPORT_BODY_LIMIT },
+    async (req, reply) => {
+      try {
+        const grant = requirePermission(req, 'network.manage');
+        const body = MemberImportBodySchema.parse(req.body);
+        return reply.send(
+          ok(
+            await previewMemberImport(deps.prisma, {
+              networkId: grant.principal.tenantId,
+              viewer: 'network',
+              file: {
+                fileName: body.fileName,
+                content: Buffer.from(body.contentBase64, 'base64'),
+              },
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
 
   app.post(
     '/network/members/:id/end',

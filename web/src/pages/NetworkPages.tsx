@@ -19,6 +19,7 @@ import { PAC_STATE_LABELS } from '../api/pac';
 import { formatDate, STATE_LABELS } from '../api/practices';
 import { useSession } from '../session/session';
 
+import { MemberImportCard } from './MemberImport';
 import { NetworkUsageCards } from './UsagePages';
 
 function isNetwork(me: Me): boolean {
@@ -127,6 +128,10 @@ export function NetworkMembersPage({ me }: { me: Me }) {
           </p>
         )}
       </form>
+      <MemberImportCard
+        templatePath="/network/members/import/template"
+        previewPath="/network/members/import/preview"
+      />
       {query.isError && (
         <p className="error" role="alert">
           {describeError(query.error)}

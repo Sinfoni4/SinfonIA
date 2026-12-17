@@ -61,6 +61,7 @@ import { useSession } from '../session/session';
 
 import { ManagedCallPage, ManagedCallsPage } from './CallsPages';
 import { ExciseRatePage, ExciseRatesPage, ExciseSuppliersPage } from './ExciseConsolePages';
+import { MemberImportCard } from './MemberImport';
 import { PlatformPacInterventionsPage } from './PacPage';
 import { PacRulePage, PacRulesPage } from './PacRulesPage';
 import { PlatformFeaturesPage } from './PlatformFeaturesPage';
@@ -762,6 +763,7 @@ function OrganizationPage() {
           )}
 
           <NetworkLinksCard org={org} />
+          <PlatformMemberImport org={org} />
 
           <section className="card" aria-labelledby="admins-title">
             <h2 id="admins-title">Amministratori</h2>
@@ -1197,6 +1199,23 @@ function NetworkLinksCard({ org }: { org: OrganizationDetail }) {
         </>
       )}
     </section>
+  );
+}
+
+/** Fase IMP-1: the import of the member companies of an association, for networks only. */
+function PlatformMemberImport({ org }: { org: OrganizationDetail }) {
+  const { api } = useSession();
+  const links = useQuery({
+    queryKey: ['platform', 'organization', org.id, 'links'],
+    queryFn: () => api<OrganizationLinks>(`/platform/organizations/${org.id}/links`),
+  });
+  if (!links.data?.isNetwork) return null;
+  return (
+    <MemberImportCard
+      platform
+      templatePath="/platform/member-import/template"
+      previewPath={`/platform/organizations/${org.id}/member-import/preview`}
+    />
   );
 }
 
