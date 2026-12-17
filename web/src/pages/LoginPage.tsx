@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
 import { describeError } from '../api/client';
+import { SinfoniaLogo } from '../components/SinfoniaLogo';
 import { useSession } from '../session/session';
 
 /** P1: access with a one-time code sent by email (§4.1 of the identity plan). */
@@ -48,9 +49,10 @@ export function LoginPage({ notice }: { notice?: string }) {
   };
 
   return (
-    <main className="auth">
+    <main className="auth auth--glyphs">
       <section className="card auth-card" aria-labelledby="login-title">
-        <h1 id="login-title" className="brand">
+        <h1 id="login-title" className="brand brand--logo">
+          <SinfoniaLogo />
           SinfonIA
         </h1>
         {notice && (

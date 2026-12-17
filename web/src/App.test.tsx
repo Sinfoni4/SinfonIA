@@ -99,9 +99,13 @@ describe('dashboard session (FE1)', () => {
       'POST /auth/token': () => ok({ accessToken: 'tok-1', expiresIn: 600 }),
       'GET /auth/me': () => me(),
     });
-    renderApp();
+    const { container } = renderApp();
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText('Email'), 'mario@cooperativa.it');
+    // The SinfonIA logo beside the name, on the background of squares turned by 45°.
+    const heading = screen.getByRole('heading', { name: 'SinfonIA' });
+    expect(heading.querySelector('img')?.getAttribute('src')).toMatch(/\/sinfonia-logo\.svg$/);
+    expect(container.querySelector('main.auth--glyphs')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Ricevi il codice di accesso' }));
     // Development only: the code shown by the backend.
     expect(await screen.findByText('123456')).toBeTruthy();
@@ -109,6 +113,10 @@ describe('dashboard session (FE1)', () => {
     await user.click(screen.getByRole('button', { name: 'Accedi' }));
 
     expect(await screen.findByRole('heading', { name: 'Cooperativa Alfa' })).toBeTruthy();
+    // The same logo beside the name at the top of the sidebar.
+    expect(
+      document.querySelector('[data-sidebar="sidebar"] img.sinfonia-logo')?.getAttribute('src'),
+    ).toMatch(/\/sinfonia-logo\.svg$/);
     // The access token travels in memory and every call is marked as coming from the dashboard.
     const meCall = calls.find((c) => c.path === '/auth/me');
     expect(meCall?.headers.authorization).toBe('Bearer tok-1');
