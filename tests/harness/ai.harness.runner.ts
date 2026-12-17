@@ -388,6 +388,7 @@ export async function runHarness(args: {
       MISTRAL_TRANSCRIBE_MODEL: 'voxtral-mini-transcribe-3',
       EXCISE_CLOUD_OCR: false,
       MISTRAL_OCR_MODEL: 'mistral-ocr-latest',
+      DEMO_LOGIN: false,
     },
     logger,
     {

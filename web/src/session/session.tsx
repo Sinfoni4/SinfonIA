@@ -40,7 +40,9 @@ type TokenGrant = { accessToken: string; expiresIn: number };
 
 type Session = {
   state: SessionState;
-  startLogin: (email: string) => Promise<{ challengeId: string; devCode?: string }>;
+  startLogin: (
+    email: string,
+  ) => Promise<{ challengeId: string; devCode?: string; demoCode?: string }>;
   verifyLogin: (challengeId: string, code: string) => Promise<void>;
   /** P9: sends the confirmation code to the invited email. */
   startInvitation: (token: string) => Promise<{ challengeId: string; devCode?: string }>;
@@ -263,7 +265,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const startLogin = useCallback(
     (email: string) =>
-      request<{ challengeId: string; devCode?: string }>('/auth/login/start', {
+      request<{ challengeId: string; devCode?: string; demoCode?: string }>('/auth/login/start', {
         method: 'POST',
         body: { email },
       }),

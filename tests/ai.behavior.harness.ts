@@ -340,6 +340,7 @@ async function main(): Promise<void> {
         MISTRAL_TRANSCRIBE_MODEL: 'voxtral-mini-transcribe-3',
         EXCISE_CLOUD_OCR: false,
         MISTRAL_OCR_MODEL: 'mistral-ocr-latest',
+        DEMO_LOGIN: false,
       },
       logger,
       {

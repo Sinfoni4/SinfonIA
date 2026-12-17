@@ -198,7 +198,8 @@ Livelli di accesso da mostrare: super admin (console), admin tecnico (ADMIN di o
 
 - **Codice (una PR, nessuna migrazione).** `/auth/me` restituisce i permessi effettivi della persona nell'organizzazione, ruolo su misura compreso. Il menu della dashboard, «Nuova pratica», la Home e la Mini App mostrano solo quello che la persona può aprire: un ruolo «Ufficio accise» vede il rimborso accise e le deleghe, nient'altro. In un'associazione «Rimborso accise gasolio» elenca le imprese che le hanno delegato il rimborso, con fatture da rivedere, anomalie, rimborso e stato della dichiarazione del trimestre, e apre ciascuna tramite la delega.
 - **Staging.** Backup cifrato; rimborso accise attivo per Confartigianato; impresa «Autotrasporti Demo (dato dimostrativo)» (artigiana, rimborso accise in dashboard e Mini App, rifiuti solo in dashboard), aderente a Confartigianato e con la delega sul rimborso accise.
-- **Utenze demo.** Admin di Confartigianato, operatore con il ruolo «Ufficio accise», admin dell'impresa: invitate con indirizzi scelti dal titolare (l'accesso è con il codice via email).
+- **Utenze demo** (decise il 17/12/2026): `direttore.demo@sinfonia.test` (admin di Confartigianato), `accise.demo@sinfonia.test` (operatore con il ruolo «Ufficio accise»), `autotrasporti.demo@sinfonia.test` (admin dell'impresa demo). Create sul server, senza inviti via email.
+- **Accesso demo** (`DEMO_LOGIN=true`, solo su staging): per gli indirizzi `@sinfonia.test` già registrati il codice di accesso compare sullo schermo, già inserito, invece di arrivare via email; mai per un amministratore di piattaforma. Chi conosce uno di questi indirizzi entra: su staging restano solo dati dimostrativi.
 - **Dati dimostrativi.** Tabella aliquote del 4° trimestre 2026 con valori dimostrativi, due mezzi con i km, una fattura PDF inventata.
 - **Prova finale** con ciascuna utenza.
 

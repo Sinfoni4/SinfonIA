@@ -489,6 +489,7 @@ async function main() {
           login: new LoginService(prisma, emailSender, config.AUTH_SECRET, {
             log: logger,
             exposeCodes: config.AUTH_DEV_SHOW_CODE,
+            demoLogin: config.DEMO_LOGIN,
             webUrl: config.WEB_PUBLIC_URL,
           }),
         }
