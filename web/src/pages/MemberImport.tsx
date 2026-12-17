@@ -107,7 +107,8 @@ export function MemberImportCard({
                         ? ' (già sulla piattaforma)'
                         : ' (nuova impresa)'
                       : ''}
-                    {r.errors.length > 0 && `: ${r.errors.join('; ')}`}
+                    {r.errors.length > 0 &&
+                      `: ${r.errors.map((e) => e.replace(/\.$/, '')).join('; ')}`}
                   </td>
                 </tr>
               ))}

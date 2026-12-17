@@ -183,7 +183,10 @@ describe('networks (MF9)', () => {
               name: null,
               vatNumber: '123',
               status: 'ERROR',
-              errors: ['Partita IVA non valida: servono 11 cifre corrette.'],
+              errors: [
+                'Partita IVA non valida: servono 11 cifre corrette.',
+                'Email del referente non valida',
+              ],
             },
           ],
         }),
@@ -206,6 +209,11 @@ describe('networks (MF9)', () => {
     expect(atob(sent.contentBase64)).toBe(csv);
     expect(screen.getByText('invito di adesione')).toBeTruthy();
     expect(screen.getByText('da verificare: Da verificare con la piattaforma')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'da correggere: Partita IVA non valida: servono 11 cifre corrette; Email del referente non valida',
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText(/già sulla piattaforma|nuova impresa|da creare/)).toBeNull();
   });
 
