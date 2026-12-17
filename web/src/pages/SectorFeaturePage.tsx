@@ -4,6 +4,7 @@ import { Link, Navigate, useParams } from 'react-router';
 
 import { dashboardSectorFeatures, describeError, type Me } from '../api/client';
 import { daysLabel, isoToItalian } from '../api/compliance';
+import { romeDay } from '../api/delegations';
 import {
   dataToForm,
   fieldValueLabel,
@@ -324,8 +325,8 @@ function SectorRegister({
       {register?.delegation && (
         <p className="notice banner m-0" role="note">
           Stai lavorando sul registro di <strong>{register.delegation.grantorName}</strong> per
-          delega, fino al {isoToItalian(register.delegation.validUntil.slice(0, 10))}. Ogni
-          operazione resta nel suo registro attività.
+          delega, fino al {isoToItalian(romeDay(register.delegation.validUntil))}. Ogni operazione
+          resta nel suo registro attività.
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">

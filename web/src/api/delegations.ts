@@ -135,6 +135,14 @@ export const BENEFICIARY_NAMES: Record<BeneficiaryStatus, string> = {
   REVOKED: 'rimosso',
 };
 
+/**
+ * The day, in Rome, of an end of a delegation (YYYY-MM-DD): it ends at midnight in Italy, which is
+ * still the day before in UTC, so the ISO text must not be cut.
+ */
+export function romeDay(iso: string): string {
+  return new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+}
+
 /** D3: 12 months at most, 3 with export. */
 export function maxMonths(operations: GrantOperation[]): number {
   return operations.includes('EXPORT') || operations.includes('DELETE') ? 3 : 12;

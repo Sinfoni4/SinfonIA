@@ -80,6 +80,14 @@ describe.runIf(Boolean(DATABASE_URL))('demo login with the code on screen', () =
     expect(sentTo(demo)).toBe(0);
     const session = await demoLogin.verifyLogin(started.challengeId, started.demoCode!);
     expect(session.organizations).toHaveLength(1);
+    // The log says it was a demo login; the code on screen proves nothing about the mailbox.
+    const logged = await prisma.auditLog.findFirst({
+      where: { userId: session.userId, eventType: 'LOGIN_SUCCEEDED' },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(logged?.payload).toMatchObject({ demo: true });
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: session.userId } });
+    expect(user.emailVerifiedAt).toBeNull();
     // The code is used once.
     await expect(demoLogin.verifyLogin(started.challengeId, started.demoCode!)).rejects.toThrow();
   });

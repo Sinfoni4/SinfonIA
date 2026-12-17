@@ -11,6 +11,8 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 
 const SHOWN_FIELDS = [
   'role',
+  // The demo login (DEMO_LOGIN): the code was shown on screen, not sent by email.
+  'demo',
   'from',
   'to',
   'permission',

@@ -298,7 +298,7 @@ export class LoginService {
     return this.openSession(identity.userId, channel === 'TELEGRAM' ? 'telegram' : 'whatsapp');
   }
 
-  private async openSession(userId: string, channel?: string): Promise<LoginSession> {
+  private async openSession(userId: string, channel?: string, demo = false): Promise<LoginSession> {
     const user = await this.prisma.user.findFirst({
       where: { id: userId, status: 'ACTIVE' },
       select: { authVersion: true, emailVerifiedAt: true, platformRole: true },
@@ -314,7 +314,7 @@ export class LoginService {
       },
       select: { id: true },
     });
-    if (!user.emailVerifiedAt && !channel) {
+    if (!user.emailVerifiedAt && !channel && !demo) {
       // The code proves control of the mailbox (not the legal identity).
       await this.prisma.user.update({
         where: { id: userId },
@@ -344,7 +344,11 @@ export class LoginService {
         tenantId: m.orgId,
         userId,
         eventType: 'LOGIN_SUCCEEDED',
-        payload: { sessionId: session.id, ...(channel ? { channel } : {}) },
+        payload: {
+          sessionId: session.id,
+          ...(channel ? { channel } : {}),
+          ...(demo ? { demo: true } : {}),
+        },
       });
     }
     return {
@@ -368,9 +372,11 @@ export class LoginService {
 
   async verifyLogin(challengeId: string, code: string): Promise<LoginSession> {
     try {
-      const { userId } = await this.consumeChallenge(challengeId, code, 'LOGIN');
+      const { userId, email } = await this.consumeChallenge(challengeId, code, 'LOGIN');
       if (!userId) throw new LoginError();
-      return await this.openSession(userId);
+      // Demo (DEMO_LOGIN): the code was on screen, so it proves nothing about the mailbox.
+      const demo = email !== null && (await this.isDemoAccount(userId, email));
+      return await this.openSession(userId, undefined, demo);
     } catch (err: unknown) {
       if (err instanceof LoginError) this.log?.warn({ challengeId }, 'Login failed');
       throw err;

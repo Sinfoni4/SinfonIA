@@ -67,6 +67,7 @@ export type AuditEvent = {
   details: Partial<
     Record<
       | 'role'
+      | 'demo'
       | 'from'
       | 'to'
       | 'permission'
@@ -528,7 +529,19 @@ export function describeEvent(event: AuditEvent): string {
       : 'scadenza';
   switch (event.type) {
     case 'LOGIN_SUCCEEDED':
-      return 'Accesso con codice via email';
+      return d.demo === true
+        ? 'Accesso demo con il codice sullo schermo'
+        : 'Accesso con codice via email';
+    case 'CUSTOM_ROLE_CREATED':
+      return `Ruolo su misura creato${typeof d.name === 'string' ? `: «${d.name}»` : ''}`;
+    case 'CUSTOM_ROLE_UPDATED':
+      return `Ruolo su misura modificato${typeof d.name === 'string' ? `: «${d.name}»` : ''}`;
+    case 'CUSTOM_ROLE_DELETED':
+      return `Ruolo su misura eliminato${typeof d.name === 'string' ? `: «${d.name}»` : ''}`;
+    case 'MEMBER_CUSTOM_ROLE_CHANGED':
+      return typeof d.name === 'string'
+        ? `Ruolo su misura «${d.name}» dato a ${target}`
+        : `Ruolo su misura tolto a ${target}`;
     case 'INVITATION_CREATED':
       return `Invito inviato come ${roleName(d.role)}`;
     case 'INVITATION_ACCEPTED':
