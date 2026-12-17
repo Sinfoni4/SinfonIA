@@ -41,6 +41,7 @@ import {
   listRateTables,
   RateStateInput,
 } from '../../../core/excise/excise-rate-tables.service.js';
+import { exportRefund, getRefund } from '../../../core/excise/excise-refund.service.js';
 import {
   createSupplier,
   listSuppliers,
@@ -204,7 +205,8 @@ export const platformExciseRoutes: FastifyPluginCallback<ExciseRoutesDeps> = (ap
  * route is also under /grants/:grantId/excise, for a delegation that covers «Rimborso accise»
  * (UPDATE to change); every use goes to the activity log of both organizations.
  */
-type Mode = 'read' | 'write';
+/** ART-A2b: «export» reads, but through a delegation it needs the operation EXPORT. */
+type Mode = 'read' | 'write' | 'export';
 const GrantParams = z.object({ grantId: z.string().uuid() });
 const PeriodParams = z.object({ id: z.string().uuid(), periodId: z.string().uuid() });
 const OverviewQuery = z
@@ -314,6 +316,10 @@ const CheckBody = z
   })
   .strict();
 const SettingsBody = z.object({ cloudOcr: z.boolean() }).strict();
+const RefundQuery = z.object({ quarter: z.string().max(7).optional() }).strict();
+const RefundExportQuery = z
+  .object({ quarter: z.string().max(7).optional(), format: z.enum(['pdf', 'xlsx']) })
+  .strict();
 
 export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app, deps, done) => {
   const db = deps.prisma;
@@ -346,7 +352,7 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
       grantId,
       userId: grant.principal.userId,
       currentOrgId: grant.principal.tenantId,
-      operation: mode === 'write' ? 'UPDATE' : 'READ',
+      operation: mode === 'write' ? 'UPDATE' : mode === 'export' ? 'EXPORT' : 'READ',
     });
     if (!access.excise) {
       throw new DelegationError(
@@ -359,7 +365,11 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
       db,
       access,
       grant.principal.userId,
-      mode === 'write' ? 'excise_refund.update' : 'excise_refund',
+      mode === 'write'
+        ? 'excise_refund.update'
+        : mode === 'export'
+          ? 'excise_refund.export'
+          : 'excise_refund',
     );
     return {
       orgId: access.grantorOrgId,
@@ -570,6 +580,38 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
       try {
         const actor = await r.actor(req, 'read');
         return reply.send(ok(await getInvoice(db, actor, idOf(req))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    // --- ART-A2b: the refund of the quarter ----------------------------------------------------
+
+    app.get(`${r.prefix}/refund`, r.read, async (req, reply) => {
+      try {
+        const { quarter } = RefundQuery.parse(req.query);
+        const actor = await r.actor(req, 'read');
+        return reply.send(ok(await getRefund(db, actor, quarter)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/refund/export`, r.read, async (req, reply) => {
+      try {
+        const { quarter, format } = RefundExportQuery.parse(req.query);
+        const actor = await r.actor(req, 'export');
+        const file = await exportRefund(db, actor, quarter, format);
+        return reply
+          .header('cache-control', 'no-store')
+          .header('x-content-type-options', 'nosniff')
+          .header('x-sha256', file.sha256)
+          .header(
+            'content-disposition',
+            `attachment; filename="${file.fileName.replace(/[^\w.-]+/g, '_')}"`,
+          )
+          .type(file.mimeType)
+          .send(file.content);
       } catch (err: unknown) {
         return sendError(reply, err);
       }

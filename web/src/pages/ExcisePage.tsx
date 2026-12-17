@@ -16,6 +16,7 @@ import {
 import { useSession } from '../session/session';
 
 import { InvoicesTab } from './ExciseInvoices';
+import { RefundTab } from './ExciseRefund';
 
 import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
@@ -27,7 +28,7 @@ import type { ReceivedGrant } from '../api/delegations';
  */
 
 type Scope = { base: string; delegatedFor: string | null; canManage: boolean };
-type Tab = 'vehicles' | 'km' | 'invoices';
+type Tab = 'vehicles' | 'km' | 'invoices' | 'refund';
 
 function Problem({ error }: { error: unknown }) {
   return (
@@ -83,6 +84,7 @@ function ExciseContent({ scope }: { scope: Scope }) {
   const [tab, setTab] = useState<Tab>('vehicles');
   const [quarter, setQuarter] = useState<string | null>(null);
   const [archived, setArchived] = useState(false);
+  const [invoice, setInvoice] = useState<string | null>(null);
   const overview = useQuery({
     queryKey: ['excise', scope.base, quarter, archived],
     queryFn: () => {
@@ -104,10 +106,10 @@ function ExciseContent({ scope }: { scope: Scope }) {
       )}
       <h1>Rimborso accise gasolio{scope.delegatedFor ? ` per ${scope.delegatedFor}` : ''}</h1>
       <p className="muted">
-        Mezzi, km e fatture del gasolio per il rimborso dell’accisa sul gasolio commerciale. Contano
-        i mezzi di classe Euro 5 o superiore e di almeno 7,5 tonnellate; l’ufficio può decidere
-        diversamente, con il motivo. Il calcolo del trimestre e la dichiarazione arrivano nelle
-        prossime fasi.
+        Mezzi, km, fatture del gasolio e rimborso del trimestre per l’accisa sul gasolio
+        commerciale. Contano i mezzi di classe Euro 5 o superiore e di almeno 7,5 tonnellate;
+        l’ufficio può decidere diversamente, con il motivo. La dichiarazione arriva nella prossima
+        fase.
       </p>
       <div className="actions" role="tablist" aria-label="Sezioni del rimborso accise">
         {(
@@ -115,6 +117,7 @@ function ExciseContent({ scope }: { scope: Scope }) {
             ['vehicles', 'Mezzi'],
             ['km', 'Km del trimestre'],
             ['invoices', 'Fatture'],
+            ['refund', 'Rimborso del trimestre'],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -143,7 +146,20 @@ function ExciseContent({ scope }: { scope: Scope }) {
       {data && tab === 'km' && (
         <KmTab scope={scope} data={data} canManage={canManage} setQuarter={setQuarter} />
       )}
-      {data && tab === 'invoices' && <InvoicesTab base={scope.base} canManage={canManage} />}
+      {data && tab === 'invoices' && (
+        <InvoicesTab base={scope.base} canManage={canManage} openId={invoice} onOpen={setInvoice} />
+      )}
+      {data && tab === 'refund' && (
+        <RefundTab
+          base={scope.base}
+          quarter={data.quarter}
+          setQuarter={setQuarter}
+          onOpenInvoice={(id) => {
+            setInvoice(id);
+            setTab('invoices');
+          }}
+        />
+      )}
     </>
   );
 }

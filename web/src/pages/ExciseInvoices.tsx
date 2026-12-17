@@ -37,10 +37,23 @@ const STATE_FILTERS: Array<[InvoiceState | '', string]> = [
   ['DISCARDED', 'Scartate'],
 ];
 
-export function InvoicesTab({ base, canManage }: { base: string; canManage: boolean }) {
+export function InvoicesTab({
+  base,
+  canManage,
+  openId,
+  onOpen,
+}: {
+  base: string;
+  canManage: boolean;
+  /** The invoice open in the review, when the page keeps it (opened from the refund). */
+  openId?: string | null;
+  onOpen?: (id: string | null) => void;
+}) {
   const { api } = useSession();
   const [state, setState] = useState<InvoiceState | ''>('');
-  const [open, setOpen] = useState<string | null>(null);
+  const [ownOpen, setOwnOpen] = useState<string | null>(null);
+  const open = openId === undefined ? ownOpen : openId;
+  const setOpen = onOpen ?? setOwnOpen;
   const list = useQuery({
     queryKey: ['excise', base, 'invoices', state],
     queryFn: () => api<InvoiceList>(`${base}/invoices${state ? `?state=${state}` : ''}`),

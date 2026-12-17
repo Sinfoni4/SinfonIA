@@ -273,11 +273,12 @@ export function checkInvoice(
     );
   }
 
-  // Contributions per block: the litres they are paid on are the litres of the block.
+  // Contributions per block: the litres they are paid on are the litres of the block. A line left
+  // out of the refund is still on the invoice: it counts here, as in the totals.
   if (invoice.reader === 'SAVO') {
-    const blocks = [...new Set(counted.map((l) => l.block).filter((b): b is string => b !== null))];
+    const blocks = [...new Set(lines.map((l) => l.block).filter((b): b is string => b !== null))];
     for (const block of blocks) {
-      const inBlock = counted.filter((l) => l.block === block);
+      const inBlock = lines.filter((l) => l.block === block);
       for (const [product, contribution, code, label] of [
         ['DIESEL', 'FUEL_CONTRIBUTION', 'FUEL_CONTRIBUTION', 'gasolio'],
         ['ADBLUE', 'UREA_CONTRIBUTION', 'UREA_CONTRIBUTION', 'AdBlue'],
