@@ -167,6 +167,61 @@ describe('delegations (MF8)', () => {
     );
   });
 
+  it('offers approving only with the excise refund, and drops it with the refund', async () => {
+    api('ADMIN', 'COMPANY', {
+      'GET /auth/me': () =>
+        ok({
+          userId: 'u-1',
+          email: 'anna@esempio.local',
+          organizations: [
+            {
+              orgId: ORG,
+              name: 'Autotrasporti',
+              role: 'ADMIN',
+              type: 'COMPANY',
+              module: 'artisan',
+            },
+          ],
+          platform: false,
+          current: {
+            orgId: ORG,
+            role: 'ADMIN',
+            sectorFeatures: [
+              {
+                id: 'excise_refund',
+                label: 'Rimborso accise gasolio',
+                description: '',
+                ready: true,
+                dashboard: true,
+                miniApp: false,
+              },
+            ],
+          },
+        }),
+      'POST /grants': () => ({ status: 201, body: { success: true, data: { id: 'g-9' } } }),
+    });
+    openAt('/deleghe');
+    const approve = /approvare la dichiarazione del rimborso accise/;
+    const refund = /Comprende il rimborso accise/;
+    await userEvent.type(await screen.findByLabelText("Codice dell'organizzazione"), COMPANY);
+    expect(screen.queryByLabelText(approve)).toBeNull();
+    await userEvent.click(screen.getByLabelText(refund));
+    await userEvent.click(screen.getByLabelText(approve));
+    // Taking the refund away takes the approval away too.
+    await userEvent.click(screen.getByLabelText(refund));
+    expect(screen.queryByLabelText(approve)).toBeNull();
+    await userEvent.click(screen.getByLabelText(refund));
+    await userEvent.click(screen.getByLabelText(approve));
+    await userEvent.click(screen.getByRole('button', { name: 'Concedi la delega' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'POST' && c.path === '/grants')?.body).toMatchObject({
+        grantee: { orgId: COMPANY },
+        operations: ['READ', 'APPROVE'],
+        excise: true,
+      }),
+    );
+  });
+
   it('names the registers a delegation covers, among those of the sector', async () => {
     api('ADMIN', 'COMPANY', {
       'GET /auth/me': () =>
