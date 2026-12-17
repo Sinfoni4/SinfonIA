@@ -329,8 +329,8 @@ describe('«Fatture» of the excise refund (ART-A2a)', () => {
         product: 'DIESEL',
         refuelDate: '2026-07-03',
         refuelTime: '16:47',
-        liters: '356.07',
-        price: '1.4360',
+        liters: '356,07',
+        price: '1,4360',
         amount: '511,32',
       }),
     );

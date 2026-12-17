@@ -470,9 +470,9 @@ function HeaderForm({ inv, editable, act }: { inv: InvoiceDetail; editable: bool
   const [form, setForm] = useState({
     number: inv.number ?? '',
     issueDate: inv.issueDate ?? '',
-    taxable: inv.taxable ?? '',
-    vat: inv.vat ?? '',
-    total: inv.total ?? '',
+    taxable: typed(inv.taxable),
+    vat: typed(inv.vat),
+    total: typed(inv.total),
     kind: inv.kind,
     creditOfId: inv.creditOf?.id ?? '',
   });
@@ -580,14 +580,19 @@ type LineForm = {
   amount: string;
 };
 
+/** A decimal of the API («1.4360») as a person writes it («1,4360»): the server reads a dot
+ * followed by three digits as thousands, as on the invoices. */
+const typed = (value: string | null | undefined) =>
+  (value ?? '').replace('-', '').replace('.', ',');
+
 const formOf = (l?: InvoiceLine): LineForm => ({
   plate: l?.plate ?? '',
   product: l?.product ?? 'DIESEL',
   refuelDate: l?.refuelDate ?? '',
   refuelTime: l?.refuelTime ?? '',
-  liters: l ? l.liters.replace('-', '') : '',
-  price: l?.price ?? '',
-  amount: l?.amount?.replace('-', '') ?? '',
+  liters: typed(l?.liters),
+  price: typed(l?.price),
+  amount: typed(l?.amount),
 });
 
 const lineBody = (f: LineForm) => ({
@@ -648,12 +653,66 @@ function Lines({ inv, editable, act }: { inv: InvoiceDetail; editable: boolean; 
   const [editing, setEditing] = useState<{ id: string; form: LineForm } | null>(null);
   const [excluding, setExcluding] = useState<{ id: string; reason: string } | null>(null);
   const [adding, setAdding] = useState<LineForm | null>(null);
+  // The form opens above the table: bring it into view from a row far below.
+  const showForm = () =>
+    requestAnimationFrame(() =>
+      document.getElementById('line-form')?.scrollIntoView?.({ block: 'center' }),
+    );
   const flagged = new Set(
     inv.issues.filter((i) => i.lineId && !i.accepted).map((i) => i.lineId as string),
   );
   return (
     <section aria-label="Righe">
       <h3>Righe lette</h3>
+      {editing && (
+        <form
+          className="card"
+          id="line-form"
+          aria-label="Correggi la riga"
+          onSubmit={(e) => {
+            e.preventDefault();
+            act({ path: `/lines/${editing.id}`, method: 'PUT', body: lineBody(editing.form) });
+            setEditing(null);
+          }}
+        >
+          <LineFields
+            form={editing.form}
+            setForm={(form) => setEditing({ ...editing, form })}
+            idPrefix="line-edit"
+          />
+          <div className="actions">
+            <button type="submit">Salva la riga</button>
+            <button type="button" className="secondary" onClick={() => setEditing(null)}>
+              Annulla
+            </button>
+          </div>
+        </form>
+      )}
+      {excluding && (
+        <form
+          id="line-form"
+          aria-label="Escludi la riga"
+          onSubmit={(e) => {
+            e.preventDefault();
+            act({ path: `/lines/${excluding.id}/exclude`, body: { reason: excluding.reason } });
+            setExcluding(null);
+          }}
+        >
+          <label htmlFor="exclude-reason">Perché la riga non conta</label>
+          <input
+            id="exclude-reason"
+            value={excluding.reason}
+            maxLength={300}
+            onChange={(e) => setExcluding({ ...excluding, reason: e.target.value })}
+          />
+          <button type="submit" disabled={excluding.reason.trim().length < 3}>
+            Escludi la riga
+          </button>
+          <button type="button" className="secondary" onClick={() => setExcluding(null)}>
+            Annulla
+          </button>
+        </form>
+      )}
       <table aria-label="Righe della fattura">
         <thead>
           <tr>
@@ -703,7 +762,11 @@ function Lines({ inv, editable, act }: { inv: InvoiceDetail; editable: boolean; 
                     <button
                       type="button"
                       className="secondary"
-                      onClick={() => setEditing({ id: l.id, form: formOf(l) })}
+                      onClick={() => {
+                        setExcluding(null);
+                        setEditing({ id: l.id, form: formOf(l) });
+                        showForm();
+                      }}
                     >
                       Correggi
                     </button>
@@ -721,7 +784,11 @@ function Lines({ inv, editable, act }: { inv: InvoiceDetail; editable: boolean; 
                       <button
                         type="button"
                         className="secondary"
-                        onClick={() => setExcluding({ id: l.id, reason: '' })}
+                        onClick={() => {
+                          setEditing(null);
+                          setExcluding({ id: l.id, reason: '' });
+                          showForm();
+                        }}
                       >
                         Escludi…
                       </button>
@@ -733,53 +800,6 @@ function Lines({ inv, editable, act }: { inv: InvoiceDetail; editable: boolean; 
           ))}
         </tbody>
       </table>
-      {editing && (
-        <form
-          className="card"
-          aria-label="Correggi la riga"
-          onSubmit={(e) => {
-            e.preventDefault();
-            act({ path: `/lines/${editing.id}`, method: 'PUT', body: lineBody(editing.form) });
-            setEditing(null);
-          }}
-        >
-          <LineFields
-            form={editing.form}
-            setForm={(form) => setEditing({ ...editing, form })}
-            idPrefix="line-edit"
-          />
-          <div className="actions">
-            <button type="submit">Salva la riga</button>
-            <button type="button" className="secondary" onClick={() => setEditing(null)}>
-              Annulla
-            </button>
-          </div>
-        </form>
-      )}
-      {excluding && (
-        <form
-          aria-label="Escludi la riga"
-          onSubmit={(e) => {
-            e.preventDefault();
-            act({ path: `/lines/${excluding.id}/exclude`, body: { reason: excluding.reason } });
-            setExcluding(null);
-          }}
-        >
-          <label htmlFor="exclude-reason">Perché la riga non conta</label>
-          <input
-            id="exclude-reason"
-            value={excluding.reason}
-            maxLength={300}
-            onChange={(e) => setExcluding({ ...excluding, reason: e.target.value })}
-          />
-          <button type="submit" disabled={excluding.reason.trim().length < 3}>
-            Escludi la riga
-          </button>
-          <button type="button" className="secondary" onClick={() => setExcluding(null)}>
-            Annulla
-          </button>
-        </form>
-      )}
       {editable && !adding && (
         <button type="button" className="secondary" onClick={() => setAdding(formOf())}>
           Aggiungi una riga mancante
