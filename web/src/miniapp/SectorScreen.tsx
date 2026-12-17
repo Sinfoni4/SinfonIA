@@ -32,6 +32,7 @@ import {
 import { DictateButton, isDictatable, withDictated } from '../components/DictateButton';
 import { useSession } from '../session/session';
 
+import { ExciseScreen } from './ExciseScreen';
 import { FoodSafetyScreen } from './FoodSafetyScreen';
 import { BackIcon, DocIcon, PlusIcon } from './icons';
 import { WasteScreen } from './WasteScreen';
@@ -71,6 +72,10 @@ export function SectorScreen({ me }: { me: Me }) {
   // Fase 7D-3b: the cellar has a screen of its own, read only.
   if (feature.ready && feature.id === 'winery') {
     return <WineryScreen me={me} label={feature.label} />;
+  }
+  // Fase ART-A4b: the excise refund has a screen of its own (invoices, photos, vehicles, km).
+  if (feature.ready && feature.id === 'excise_refund') {
+    return <ExciseScreen me={me} label={feature.label} />;
   }
   if (feature.ready)
     return <SectorRegisterScreen key={feature.id} me={me} featureId={feature.id} />;

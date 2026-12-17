@@ -498,4 +498,87 @@ describe.runIf(Boolean(DATABASE_URL))('fuel invoices of the excise refund (ART-A
          AND grantee IN ('sinfonia_app', 'sinfonia_staging_app')`;
     expect(grants).toEqual([]);
   });
+
+  describe('photos of an invoice from the Mini App (ART-A4b)', () => {
+    // A 1x1 PNG: the content of the page is what the simulated OCR returns.
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+
+    it('become one PDF, a page each, read as a scan and archived', async () => {
+      ocr.markdown = savoMarkdown({
+        customerVat,
+        edit: (f) => void (f.fattura.numero = `F9${run}`),
+      });
+      const before = ocr.mistral;
+      const res = await haulier('POST', '/excise/invoices/photos', {
+        photos: [
+          { contentBase64: png.toString('base64') },
+          { contentBase64: png.toString('base64') },
+        ],
+      });
+      expect(res.status).toBe(201);
+      const invoice = data<InvoiceDetail>(res);
+      expect(ocr.mistral).toBe(before + 1);
+      expect(invoice).toMatchObject({
+        format: 'PDF_IMAGE',
+        readBy: 'MISTRAL',
+        pages: 2,
+        number: `F9${run}`,
+      });
+      expect(invoice.documentId).not.toBeNull();
+      const file = await haulier('GET', `/excise/invoices/${invoice.id}/file`);
+      expect(file.raw.subarray(0, 5).toString()).toBe('%PDF-');
+      await haulier('POST', `/excise/invoices/${invoice.id}/discard`, { reason: 'Foto di prova' });
+    });
+
+    // The Mini App sends the photos as multipart: more than the one file of the other uploads.
+    const multipart = (count: number) => {
+      const boundary = '----sinfoniaExcisePhotos';
+      const parts = Array.from({ length: count }, (_, i) => [
+        Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="foto-${i + 1}.png"\r\nContent-Type: image/png\r\n\r\n`,
+        ),
+        png,
+        Buffer.from('\r\n'),
+      ]).flat();
+      return app.inject({
+        method: 'POST',
+        url: '/excise/invoices/photos',
+        headers: {
+          ...authHeaders(org.haulier, people.haulier, 'ADMIN'),
+          'content-type': `multipart/form-data; boundary=${boundary}`,
+        },
+        payload: Buffer.concat([...parts, Buffer.from(`--${boundary}--\r\n`)]),
+      });
+    };
+
+    it('accepts the photos as multipart, as the Mini App sends them', async () => {
+      ocr.markdown = savoMarkdown({
+        customerVat,
+        edit: (f) => void (f.fattura.numero = `G9${run}`),
+      });
+      const res = await multipart(3);
+      expect(res.statusCode).toBe(201);
+      const invoice = res.json<{ data: InvoiceDetail }>().data;
+      expect(invoice).toMatchObject({ pages: 3, number: `G9${run}` });
+      await haulier('POST', `/excise/invoices/${invoice.id}/discard`, { reason: 'Foto di prova' });
+      const many = await multipart(7);
+      expect(many.statusCode).toBe(400);
+      expect(many.json<{ error: { code: string } }>().error.code).toBe('EXCISE_INVALID_FILE');
+    });
+
+    it('refuses what is not a photo, and too many photos', async () => {
+      const text = await haulier('POST', '/excise/invoices/photos', {
+        photos: [{ contentBase64: Buffer.from('non è una foto').toString('base64') }],
+      });
+      expect(text.status).toBe(400);
+      expect(text.body.error?.code).toBe('EXCISE_INVALID_FILE');
+      const many = await haulier('POST', '/excise/invoices/photos', {
+        photos: Array.from({ length: 7 }, () => ({ contentBase64: png.toString('base64') })),
+      });
+      expect(many.status).toBe(400);
+    });
+  });
 });

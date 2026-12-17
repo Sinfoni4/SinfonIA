@@ -1236,3 +1236,32 @@ table.list {
     transform: rotate(360deg);
   }
 }
+
+/* ART-A4b: the review of a fuel invoice with its PDF beside the lines (one under the other when
+   the lines would not fit beside it). */
+.excise-split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 1rem;
+  align-items: start;
+}
+.excise-pdf iframe {
+  width: 100%;
+  height: 80vh;
+  border: 1px solid var(--border, #d0d4da);
+  border-radius: 6px;
+  position: sticky;
+  top: 1rem;
+}
+.excise-split > div:last-child {
+  overflow-x: auto;
+}
+@media (max-width: 1400px) {
+  .excise-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .excise-pdf iframe {
+    position: static;
+    height: 60vh;
+  }
+}

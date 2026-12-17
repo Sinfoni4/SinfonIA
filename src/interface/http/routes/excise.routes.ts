@@ -45,6 +45,7 @@ import {
   uploadInvoice,
   validateInvoice,
 } from '../../../core/excise/excise-invoices.service.js';
+import { MAX_PHOTOS, photosToPdf } from '../../../core/excise/excise-photos.js';
 import {
   changeRateTableState,
   deleteRateDraft,
@@ -53,6 +54,7 @@ import {
   listRateTables,
   RateStateInput,
 } from '../../../core/excise/excise-rate-tables.service.js';
+import { ExciseError } from '../../../core/excise/excise-rates.js';
 import { exportRefund, getRefund } from '../../../core/excise/excise-refund.service.js';
 import {
   createSupplier,
@@ -337,6 +339,14 @@ const RefundExportQuery = z
   .object({ quarter: z.string().max(7).optional(), format: z.enum(['pdf', 'xlsx']) })
   .strict();
 const FormatQuery = z.object({ format: z.enum(['pdf', 'xlsx']) }).strict();
+const PhotosBody = z
+  .object({
+    photos: z
+      .array(z.object({ contentBase64: z.string().min(1) }).passthrough())
+      .min(1)
+      .max(MAX_PHOTOS),
+  })
+  .strict();
 
 export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app, deps, done) => {
   const db = deps.prisma;
@@ -345,6 +355,36 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
     deps.invoiceReaders ? { ...deps.invoiceReaders, mistral: ocr } : defaultInvoiceReaders(ocr);
   const maxBytes = deps.maxAttachmentBytes ?? 10 * 1024 * 1024;
   const upload = { bodyLimit: attachmentBodyLimit(maxBytes) };
+  const photosUpload = { bodyLimit: attachmentBodyLimit(maxBytes) + MAX_PHOTOS * 1024 };
+  /** The photos as multipart parts named «file», or JSON `{ photos: [{ contentBase64 }] }`. */
+  const readPhotos = async (req: FastifyRequest): Promise<Array<{ content: Buffer }>> => {
+    if (!req.isMultipart()) {
+      return PhotosBody.parse(req.body).photos.map((p) => ({
+        content: Buffer.from(p.contentBase64, 'base64'),
+      }));
+    }
+    const photos: Array<{ content: Buffer }> = [];
+    // The server takes one file per upload; here the photos of one invoice, up to MAX_PHOTOS.
+    try {
+      for await (const part of req.parts({
+        limits: { files: MAX_PHOTOS, fileSize: maxBytes, fields: 5 },
+      })) {
+        if (part.type === 'file' && part.fieldname === 'file') {
+          photos.push({ content: await part.toBuffer() });
+        }
+      }
+    } catch (err: unknown) {
+      const code = (err as { code?: string }).code;
+      if (code === 'FST_FILES_LIMIT') {
+        throw new ExciseError(`Al massimo ${MAX_PHOTOS} foto`, 'EXCISE_INVALID_FILE');
+      }
+      if (code === 'FST_REQ_FILE_TOO_LARGE') {
+        throw new ExciseError('Una foto è troppo grande', 'EXCISE_INVALID_FILE');
+      }
+      throw err;
+    }
+    return photos;
+  };
   const read = { config: { permission: 'excise_refund.read' as Permission } };
   const manage = { config: { permission: 'excise_refund.manage' as Permission } };
   const delegate = { config: { permission: 'grant.use' as Permission } };
@@ -652,6 +692,27 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
           { fileName: file.fileName, content: file.content },
           { readers: readers(), archive: (proposal) => archiveInvoice(actor, file, proposal) },
         );
+        return reply.status(201).send(ok(detail));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    // ART-A4b: photos of an invoice (Mini App), one PDF with a page each, read as a scan.
+    app.post(`${r.prefix}/invoices/photos`, { ...r.write, ...photosUpload }, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        const photos = await readPhotos(req);
+        const total = photos.reduce((s, p) => s + p.content.length, 0);
+        if (total > maxBytes) {
+          return reply.status(413).send(fail('ATTACHMENT_TOO_LARGE', 'Le foto sono troppo grandi'));
+        }
+        const content = await photosToPdf(photos);
+        const file = { fileName: `foto-fattura-${Date.now()}.pdf`, content };
+        const detail = await uploadInvoice(db, actor, file, {
+          readers: readers(),
+          archive: (proposal) => archiveInvoice(actor, file, proposal),
+        });
         return reply.status(201).send(ok(detail));
       } catch (err: unknown) {
         return sendError(reply, err);

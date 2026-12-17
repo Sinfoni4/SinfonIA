@@ -155,6 +155,21 @@ ART-A2b (PR #198) è unita il 17/12/2026: il rimborso del trimestre si calcola d
 - **Revisione** nell'app web con il PDF della fattura a sinistra e le righe a destra; cliccando una riga si va alla pagina da cui viene.
 - **Mini App** (Telegram e WhatsApp): elenco delle fatture da rivedere, caricamento del PDF o della foto, conferma di un mezzo, km del trimestre, rimborso del trimestre in sola lettura. L'approvazione resta nell'app web.
 
+Stato (17/12/2026): ART-A4a **unita** con la PR #199.
+
+**Piano di dettaglio di ART-A4b (proposta del 17/12/2026, approvato il 17/12/2026 con le scelte consigliate)** — una PR, circa 2–3 giorni, nessuna migrazione e nessuna dipendenza nuova.
+- **Revisione accanto al PDF (app web).** Nella revisione di una fattura, su schermo largo, il PDF a sinistra e le righe a destra; su telefono uno sotto l'altro. Il PDF si apre con il visualizzatore del browser (il file arriva dalla route già esistente, solo per chi può leggere la fattura). Cliccando una riga il PDF va alla sua pagina e accanto alla riga compare il testo da cui è stata letta. *Consigliato:* niente evidenziazione del riquadro sul PDF, che richiederebbe una libreria nuova (pdf.js); la pagina e il testo letto bastano a ritrovarla.
+- **Mini App (Telegram e WhatsApp), schermata «Rimborso accise»**, solo per le persone dell'impresa (l'associazione lavora dall'app web con la delega), come le altre schermate di settore:
+  - *Fatture:* quante da rivedere, l'elenco con stato e anomalie; una fattura si apre in sola lettura con le anomalie e si valida se non ne ha di bloccanti. Correggere le righe e scartare restano nell'app web.
+  - *Carica una fattura:* il PDF, oppure **una foto** della fattura. *Consigliato:* la foto diventa sul server un PDF di una pagina (con pdf-lib, già nel progetto) e segue la strada delle scansioni (Mistral OCR se attivo per l'impresa, altrimenti la lettura sul server). Più foto della stessa fattura: un PDF con più pagine.
+  - *Mezzi:* quelli da confermare, con classe Euro e massa, e il pulsante «Conferma».
+  - *Km del trimestre:* lettura iniziale e finale di ogni mezzo.
+  - *Rimborso:* totale del trimestre, anomalie da risolvere e stato della dichiarazione (da approvare, approvata, inviata), in sola lettura. L'approvazione e i km per quadro restano nell'app web.
+  - La schermata compare solo se la piattaforma accende «Rimborso accise» anche per la Mini App, come per le altre funzioni.
+- Test: la pagina di revisione con il PDF e il salto di pagina; la Mini App con l'API simulata (elenco, foto caricata, mezzo confermato, km, rimborso); la conversione foto→PDF e la lettura con il database.
+
+Stato (17/12/2026): ART-A4b **sviluppata** sul ramo `feat/art-a4b-excise-review` (da unire). Le foto arrivano alla nuova route `POST …/invoices/photos` (fino a 6, JPEG o PNG, controllate dal contenuto); la Mini App le raddrizza e le rimpicciolisce prima di mandarle.
+
 Restano per **ART-A5**: notifiche in chat («3 fatture da rivedere per Rossi Srl»), richiesta dei km all'associato, promemoria della finestra ADM. **ART-A6** resta bloccata finché non c'è il tracciato record ufficiale.
 
 Dopo ART-A2: XML FatturaPA (stesso lettore e controlli, con `fast-xml-parser` da approvare allora), Mini App, chat ed email.
