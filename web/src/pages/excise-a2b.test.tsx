@@ -264,6 +264,13 @@ const refund = (over: Partial<RefundView> = {}): RefundView => ({
   ],
   blocking: 1,
   toReview: 1,
+  kmPlan: [],
+  fingerprint: 'f'.repeat(64),
+  declarations: [],
+  current: null,
+  changed: false,
+  canApprove: true,
+  canManage: true,
   ...over,
 });
 

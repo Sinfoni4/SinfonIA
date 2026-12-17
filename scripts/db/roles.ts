@@ -142,6 +142,9 @@ export function roleStatements(
     `REVOKE UPDATE, DELETE ON public.wine_movement FROM ${ident(app)}`,
     // History of the excise rate tables (Fase ART-A1-2a): written once, never changed or deleted.
     `REVOKE UPDATE, DELETE ON public.excise_rate_table_event FROM ${ident(app)}`,
+    // Approved excise declarations (Fase ART-A4a): never deleted; their rows never change either.
+    `REVOKE DELETE ON public.excise_declaration FROM ${ident(app)}`,
+    `REVOKE UPDATE, DELETE ON public.excise_declaration_row FROM ${ident(app)}`,
     // Migration history is for the owner only.
     `REVOKE ALL ON public._prisma_migrations FROM ${ident(app)}`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public

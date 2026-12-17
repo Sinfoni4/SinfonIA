@@ -22,14 +22,20 @@ import { publishedRateTable } from './excise-rate-tables.service.js';
 import { ExciseError, isQuarter, quarterBounds, quarterOf } from './excise-rates.js';
 import { audit, requireExcise, type ExciseActor } from './excise-vehicles.service.js';
 
-import type { ExciseLineProduct, PrismaClient } from '@prisma/client';
+import type {
+  ExciseLineProduct,
+  ExciseRefundMode,
+  ExciseSendChannel,
+  PrismaClient,
+} from '@prisma/client';
 
 /**
  * Fase ART-A2b (ART-32): the refund of a quarter for a company, computed each time it is asked
  * with the engine of ART-A1-1: the diesel lines of the VALIDATED invoices refuelled in the quarter,
  * the vehicles with their possession and the decision of the office, the km of the quarter and the
- * published rate table. Nothing is stored: the declaration, approved and immutable, is ART-A4.
- * Every number leads back to its invoice lines; every line left out has its reason.
+ * published rate table. Every number leads back to its invoice lines; every line left out has its
+ * reason. ART-A4a: the km confirmed per quadro, the fingerprint of the calculation and the approved
+ * declarations of the quarter (excise-declarations.service.ts).
  */
 
 const ROUNDING: ExciseRounding = 'VEHICLE_QUADRO';
@@ -72,7 +78,8 @@ export type RefundRow = {
   lines: RefundLine[];
 };
 
-export type RefundAnomalyCode = ExciseAnomalyCode | 'INVOICE_TO_REVIEW' | 'VEHICLE_NOT_CONFIRMED';
+export type RefundAnomalyCode =
+  ExciseAnomalyCode | 'INVOICE_TO_REVIEW' | 'VEHICLE_NOT_CONFIRMED' | 'KM_QUADRO_MISMATCH';
 
 export type RefundAnomaly = {
   code: RefundAnomalyCode;
@@ -84,7 +91,18 @@ export type RefundAnomaly = {
   invoices: Array<{ id: string; label: string }>;
 };
 
-export type RefundView = {
+/** ART-A4a: the km of a vehicle per quadro, to confirm or correct. */
+export type KmPlan = {
+  plate: string;
+  unit: 'km' | 'ore';
+  /** The km of the quarter read on the meter (whole), or null without a reading. */
+  total: number | null;
+  source: 'DECLARED' | 'PROPOSED' | null;
+  quadri: Array<{ quadro: string; km: number | null; liters: string }>;
+};
+
+/** The calculation of a quarter: what an approved declaration keeps as it was. */
+export type RefundCalc = {
   quarter: string;
   orgName: string;
   vatNumber: string | null;
@@ -100,6 +118,59 @@ export type RefundView = {
   blocking: number;
   /** The invoices of the quarter still to review: they are not in the calculation. */
   toReview: number;
+  kmPlan: KmPlan[];
+  /** SHA-256 of what the calculation gives: a different one means something changed. */
+  fingerprint: string;
+};
+
+export const MODE_LABELS: Record<ExciseRefundMode, string> = {
+  COMPENSATION: 'compensazione in F24 (codice tributo 6740)',
+  CASH: 'restituzione in denaro',
+};
+
+export const CHANNEL_LABELS: Record<ExciseSendChannel, string> = {
+  EDI: 'Servizio telematico E.D.I.',
+  PEC: 'PEC',
+  PAPER: 'cartaceo',
+};
+
+/** An approved declaration as the tab lists it. */
+export type DeclarationSummary = {
+  id: string;
+  quarter: string;
+  version: number;
+  approvedAt: string;
+  approvedBy: string;
+  viaDelegation: boolean;
+  mode: ExciseRefundMode;
+  modeLabel: string;
+  totalLiters: string;
+  totalRefund: string;
+  rateTable: { version: number; verified: boolean };
+  ratesChecked: boolean;
+  reason: string | null;
+  superseded: boolean;
+  supersededAt: string | null;
+  sent: {
+    date: string;
+    channel: ExciseSendChannel;
+    channelLabel: string;
+    protocol: string | null;
+  } | null;
+  outcome: { text: string; at: string } | null;
+  pdfSha256: string;
+  fingerprint: string;
+};
+
+export type RefundView = RefundCalc & {
+  /** The approved declarations of the quarter, the newest first. */
+  declarations: DeclarationSummary[];
+  /** The declaration in force (not superseded), if any. */
+  current: DeclarationSummary | null;
+  /** The calculation of today differs from the declaration in force. */
+  changed: boolean;
+  canApprove: boolean;
+  canManage: boolean;
 };
 
 const PRODUCT: Record<ExciseLineProduct, ExciseProduct> = {
@@ -119,12 +190,12 @@ const invoiceLabel = (i: { number: string | null; issueDate: Date | null; kind: 
     i.issueDate ? ` del ${dayLabel(day(i.issueDate))}` : ''
   }`;
 
-/** The refund of a quarter (default: the current one). */
-export async function getRefund(
+/** The calculation of a quarter (default: the current one), without the declarations. */
+export async function computeRefund(
   db: PrismaClient,
   actor: ExciseActor,
   quarterInput?: string,
-): Promise<RefundView> {
+): Promise<RefundCalc> {
   await requireExcise(db, actor.orgId);
   const quarter = quarterInput ?? quarterOf(todayInRome());
   if (!isQuarter(quarter)) throw new ExciseError('Trimestre come «2026-Q3»', 'EXCISE_INVALID');
@@ -132,7 +203,7 @@ export async function getRefund(
   const from = new Date(`${start}T00:00:00Z`);
   const to = new Date(`${end}T00:00:00Z`);
 
-  const [org, table, lineRows, vehicleRows, readings, pending] = await Promise.all([
+  const [org, table, lineRows, vehicleRows, readings, pending, quadri] = await Promise.all([
     db.tenant.findUnique({ where: { id: actor.orgId }, select: { name: true, vatNumber: true } }),
     publishedRateTable(db, quarter),
     db.exciseInvoiceLine.findMany({
@@ -170,6 +241,10 @@ export async function getRefund(
       },
       select: { id: true, number: true, issueDate: true, kind: true },
       orderBy: [{ issueDate: 'asc' }, { createdAt: 'asc' }],
+    }),
+    db.exciseKmQuadro.findMany({
+      where: { orgId: actor.orgId, quarter },
+      include: { vehicle: { select: { plate: true } } },
     }),
   ]);
 
@@ -218,7 +293,7 @@ export async function getRefund(
     toReview: pending.length,
   };
   if (!table) {
-    return {
+    const empty = {
       ...base,
       rateTable: null,
       totals: { liters: '0.00', refund: '0.00' },
@@ -227,7 +302,9 @@ export async function getRefund(
       excluded: [],
       anomalies: pendingAnomalies,
       blocking: pendingAnomalies.length,
+      kmPlan: [],
     };
+    return { ...empty, fingerprint: fingerprintOf(empty) };
   }
 
   const vehicles: ExciseVehicle[] = vehicleRows.map((v) => ({
@@ -246,9 +323,12 @@ export async function getRefund(
     plate: r.vehicle.plate,
     km: Math.max(0, Math.floor(Number(r.endReading.minus(r.startReading)))),
   }));
-  const result = calculateRefund({ quarter, lines: engineLines, vehicles, kmTotals }, table, {
-    rounding: ROUNDING,
-  });
+  const kmByQuadro = quadri.map((k) => ({ plate: k.vehicle.plate, quadro: k.quadro, km: k.km }));
+  const result = calculateRefund(
+    { quarter, lines: engineLines, vehicles, kmTotals, kmByQuadro },
+    table,
+    { rounding: ROUNDING },
+  );
 
   const invoicesOf = (ids: string[]) => {
     const seen = new Map<string, string>();
@@ -298,9 +378,40 @@ export async function getRefund(
       quadro: null,
       invoices: [],
     }));
+  // The km of each quadro, with the km of the quarter they must add up to.
+  const totalOf = new Map(kmTotals.map((k) => [k.plate, k.km]));
+  const kmPlan: KmPlan[] = [...new Set(rows.map((r) => r.plate))].map((plate) => {
+    const own = rows.filter((r) => r.plate === plate);
+    return {
+      plate,
+      unit: own[0].unit,
+      total: totalOf.get(plate) ?? null,
+      source: own[0].kmSource,
+      quadri: own.map((r) => ({ quadro: r.quadro, km: r.km, liters: r.liters })),
+    };
+  });
+  const kmMismatch: RefundAnomaly[] = kmPlan.flatMap((k) => {
+    if (k.source !== 'DECLARED') return [];
+    const sum = k.quadri.reduce((s, q) => s + (q.km ?? 0), 0);
+    if (k.total === sum) return [];
+    return [
+      {
+        code: 'KM_QUADRO_MISMATCH' as const,
+        blocking: true,
+        message:
+          k.total === null
+            ? `Mezzo ${k.plate}: mancano i ${k.unit} del trimestre letti sul contachilometri, che servono a controllare quelli per quadro.`
+            : `Mezzo ${k.plate}: i ${k.unit} per quadro fanno ${sum}, ma quelli del trimestre sono ${k.total}: confermali di nuovo.`,
+        plate: k.plate,
+        quadro: null,
+        invoices: [],
+      },
+    ];
+  });
   const anomalies = [
     ...pendingAnomalies,
     ...notConfirmed,
+    ...kmMismatch,
     ...result.anomalies.map((a) => ({
       code: a.code,
       blocking: a.blocking,
@@ -310,7 +421,7 @@ export async function getRefund(
       invoices: invoicesOf(a.lineIds),
     })),
   ].sort((a, b) => Number(b.blocking) - Number(a.blocking));
-  return {
+  const calc = {
     ...base,
     rateTable: result.rateTable,
     totals: result.totals,
@@ -322,6 +433,131 @@ export async function getRefund(
     }),
     anomalies,
     blocking: anomalies.filter((a) => a.blocking).length,
+    kmPlan,
+  };
+  return { ...calc, fingerprint: fingerprintOf(calc) };
+}
+
+/**
+ * What the declaration would say: table, rows with their lines and km, lines left out. The time of
+ * the calculation and the anomalies are not part of it.
+ */
+export function fingerprintOf(calc: Omit<RefundCalc, 'fingerprint'>): string {
+  const content = {
+    rateTable: calc.rateTable,
+    rounding: calc.rounding,
+    rows: calc.rows.map((r) => ({
+      plate: r.plate,
+      quadro: r.quadro,
+      liters: r.liters,
+      km: r.km,
+      kmSource: r.kmSource,
+      refundPer1000L: r.refundPer1000L,
+      refund: r.refund,
+      special: r.special,
+      possession: [r.possessionFrom, r.possessionTo],
+      lines: r.lines.map((l) => [l.lineId, l.plate, l.refuelDate, l.refuelTime, l.liters]),
+    })),
+    excluded: calc.excluded.map((l) => [l.lineId, l.liters, l.reason]),
+  };
+  return createHash('sha256').update(JSON.stringify(content)).digest('hex');
+}
+
+const DECLARATION_SELECT = {
+  id: true,
+  quarter: true,
+  version: true,
+  approvedAt: true,
+  approvedBy: true,
+  actorOrgId: true,
+  mode: true,
+  totalLiters: true,
+  totalRefund: true,
+  rateTableVersion: true,
+  rateTableVerified: true,
+  ratesChecked: true,
+  reason: true,
+  supersededAt: true,
+  sentAt: true,
+  sentChannel: true,
+  sentProtocol: true,
+  outcome: true,
+  outcomeAt: true,
+  pdfSha256: true,
+  fingerprint: true,
+} as const;
+
+/** The approved declarations of a quarter, the newest first. */
+export async function declarationsOf(
+  db: PrismaClient,
+  orgId: string,
+  quarter: string,
+): Promise<DeclarationSummary[]> {
+  const found = await db.exciseDeclaration.findMany({
+    where: { orgId, quarter },
+    select: DECLARATION_SELECT,
+    orderBy: { version: 'desc' },
+  });
+  const users = await db.user.findMany({
+    where: { id: { in: found.filter((d) => !d.actorOrgId).map((d) => d.approvedBy) } },
+    select: { id: true, email: true },
+  });
+  const orgs = await db.tenant.findMany({
+    where: { id: { in: found.flatMap((d) => (d.actorOrgId ? [d.actorOrgId] : [])) } },
+    select: { id: true, name: true },
+  });
+  const email = new Map(users.map((u) => [u.id, u.email]));
+  const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+  return found.map((d) => ({
+    id: d.id,
+    quarter: d.quarter,
+    version: d.version,
+    approvedAt: d.approvedAt.toISOString(),
+    // The people of a delegate are not shown to the company: its organization is.
+    approvedBy: d.actorOrgId
+      ? `${orgName.get(d.actorOrgId) ?? 'associazione'} (con delega)`
+      : (email.get(d.approvedBy) ?? 'amministratore'),
+    viaDelegation: d.actorOrgId !== null,
+    mode: d.mode,
+    modeLabel: MODE_LABELS[d.mode],
+    totalLiters: d.totalLiters.toFixed(2),
+    totalRefund: d.totalRefund.toFixed(2),
+    rateTable: { version: d.rateTableVersion, verified: d.rateTableVerified },
+    ratesChecked: d.ratesChecked,
+    reason: d.reason,
+    superseded: d.supersededAt !== null,
+    supersededAt: d.supersededAt?.toISOString() ?? null,
+    sent:
+      d.sentAt && d.sentChannel
+        ? {
+            date: day(d.sentAt),
+            channel: d.sentChannel,
+            channelLabel: CHANNEL_LABELS[d.sentChannel],
+            protocol: d.sentProtocol,
+          }
+        : null,
+    outcome: d.outcome && d.outcomeAt ? { text: d.outcome, at: d.outcomeAt.toISOString() } : null,
+    pdfSha256: d.pdfSha256,
+    fingerprint: d.fingerprint,
+  }));
+}
+
+/** The refund of a quarter (default: the current one), with its approved declarations. */
+export async function getRefund(
+  db: PrismaClient,
+  actor: ExciseActor & { canApprove?: boolean; canManage?: boolean },
+  quarterInput?: string,
+): Promise<RefundView> {
+  const calc = await computeRefund(db, actor, quarterInput);
+  const declarations = await declarationsOf(db, actor.orgId, calc.quarter);
+  const current = declarations.find((d) => !d.superseded) ?? null;
+  return {
+    ...calc,
+    declarations,
+    current,
+    changed: current !== null && current.fingerprint !== calc.fingerprint,
+    canApprove: actor.canApprove ?? false,
+    canManage: actor.canManage ?? false,
   };
 }
 
@@ -336,12 +572,13 @@ const PRODUCT_LABELS: Record<ExciseLineProduct, string> = {
   OTHER: 'Altro',
 };
 
-const quarterLabel = (quarter: string) => `${quarter.slice(6)}° trimestre ${quarter.slice(0, 4)}`;
+export const quarterLabel = (quarter: string) =>
+  `${quarter.slice(6)}° trimestre ${quarter.slice(0, 4)}`;
 
 type Section = { heading: string; note?: string; rows: SheetCell[][] };
 
 /** The sections of the files: numbers as numbers (Excel), as Italian text in the PDF. */
-function refundSections(view: RefundView): Section[] {
+export function refundSections(view: RefundCalc, approved = false): Section[] {
   // Litres and euro with two decimals, in Excel as numbers.
   const n = (v: string): SheetCell => ({ value: Number(v), decimals: 2 });
   const invoice = (l: RefundLine) =>
@@ -434,7 +671,9 @@ function refundSections(view: RefundView): Section[] {
     ],
   });
   sections.push({
-    heading: 'Anomalie da risolvere prima della dichiarazione',
+    heading: approved
+      ? 'Avvisi al momento dell’approvazione'
+      : 'Anomalie da risolvere prima della dichiarazione',
     rows: [
       ['Tipo', 'Anomalia'],
       ...view.anomalies.map((a) => [a.blocking ? 'Da risolvere' : 'Avviso', a.message]),
@@ -443,9 +682,24 @@ function refundSections(view: RefundView): Section[] {
   return sections;
 }
 
-function cover(view: RefundView): string[] {
+/** How a declaration was approved, for the cover of its files. */
+export type Approval = {
+  version: number;
+  approvedAt: Date;
+  approvedBy: string;
+  mode: ExciseRefundMode;
+  reason: string | null;
+  ratesChecked: boolean;
+};
+
+export const STATEMENT =
+  'Dichiarazione sostitutiva ai sensi degli artt. 47 e 48 del DPR 445/2000: chi approva, consapevole delle sanzioni dell’art. 76 per le dichiarazioni mendaci, attesta che i dati del riepilogo sono veritieri e che i mezzi indicati rispettano i requisiti per il rimborso.';
+
+const timeLabel = (d: Date) => d.toLocaleString('it-IT', { timeZone: 'Europe/Rome' });
+
+export function cover(view: RefundCalc, approval?: Approval): string[] {
   const table = view.rateTable;
-  return [
+  const head = [
     `${view.orgName}${view.vatNumber ? ` – P.IVA ${view.vatNumber}` : ''}`,
     `${quarterLabel(view.quarter)}`,
     table
@@ -453,11 +707,64 @@ function cover(view: RefundView): string[] {
       : 'Tabella aliquote del trimestre non pubblicata: rimborso non calcolato',
     `Litri di gasolio: ${italian(Number(view.totals.liters))} – Rimborso: ${italian(Number(view.totals.refund))} €`,
     `Arrotondamento ${view.rounding}`,
-    `Calcolato il ${new Date(view.computedAt).toLocaleString('it-IT', { timeZone: 'Europe/Rome' })}`,
-    `Anomalie da risolvere: ${view.blocking}`,
-    'Riepilogo di lavoro: non è la dichiarazione e non ha valore fiscale.',
+  ];
+  if (!approval) {
+    return [
+      ...head,
+      `Calcolato il ${timeLabel(new Date(view.computedAt))}`,
+      `Anomalie da risolvere: ${view.blocking}`,
+      'Riepilogo di lavoro: non è la dichiarazione e non ha valore fiscale.',
+    ];
+  }
+  return [
+    ...head,
+    `Dichiarazione approvata – versione ${approval.version} – il ${timeLabel(approval.approvedAt)} da ${approval.approvedBy}`,
+    `Modalità: ${MODE_LABELS[approval.mode]}`,
+    ...(approval.reason ? [`Motivo della nuova versione: ${approval.reason}`] : []),
+    ...(approval.ratesChecked && !view.rateTable?.verified
+      ? ['Aliquote controllate sull’informativa ADM da chi ha approvato.']
+      : []),
+    STATEMENT,
+    'Da presentare all’Agenzia delle Dogane con i canali ufficiali: questo file non è il file E.D.I.',
   ];
 }
+
+/** The PDF or Excel of a calculation, as a working summary or as an approved declaration. */
+export async function renderRefund(
+  view: RefundCalc,
+  format: TableFormat,
+  approval?: Approval,
+): Promise<{ fileName: string; mimeType: string; content: Buffer }> {
+  const title = approval
+    ? `Dichiarazione accise ${view.quarter} v${approval.version} ${view.orgName}`
+    : `Rimborso accise ${view.quarter} ${view.orgName}`;
+  const sections = refundSections(view, approval !== undefined);
+  const lines = cover(view, approval);
+  const content =
+    format === 'xlsx'
+      ? await sectionsXlsx({ title, cover: lines, sections })
+      : await sectionsPdf({
+          title: approval
+            ? `Dichiarazione rimborso accise gasolio – ${quarterLabel(view.quarter)} – versione ${approval.version}`
+            : `Rimborso accise gasolio – ${quarterLabel(view.quarter)}`,
+          cover: lines,
+          footer: approval
+            ? `${view.orgName} – ${view.quarter} – dichiarazione approvata, versione ${approval.version}`
+            : `${view.orgName} – ${view.quarter} – riepilogo di lavoro, non è la dichiarazione`,
+          sections: sections.map((s) => ({
+            heading: s.heading,
+            ...(s.note ? { note: s.note } : {}),
+            rows: s.rows.map((r) => r.map(cellText)),
+          })),
+        });
+  return {
+    fileName: tableFileName(title, format),
+    mimeType: format === 'xlsx' ? XLSX_MIME : 'application/pdf',
+    content,
+  };
+}
+
+export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 export type RefundFile = { fileName: string; mimeType: string; content: Buffer; sha256: string };
 
@@ -468,7 +775,7 @@ export async function exportRefund(
   quarter: string | undefined,
   format: TableFormat,
 ): Promise<RefundFile> {
-  const view = await getRefund(db, actor, quarter);
+  const view = await computeRefund(db, actor, quarter);
   if (!view.rateTable) {
     throw new ExciseError(
       `Nessuna tabella aliquote pubblicata per il ${quarterLabel(view.quarter)}: il riepilogo non si può esportare`,
@@ -476,21 +783,7 @@ export async function exportRefund(
       409,
     );
   }
-  const title = `Rimborso accise ${view.quarter} ${view.orgName}`;
-  const sections = refundSections(view);
-  const content =
-    format === 'xlsx'
-      ? await sectionsXlsx({ title, cover: cover(view), sections })
-      : await sectionsPdf({
-          title: `Rimborso accise gasolio – ${quarterLabel(view.quarter)}`,
-          cover: cover(view),
-          footer: `${view.orgName} – ${view.quarter} – riepilogo di lavoro, non è la dichiarazione`,
-          sections: sections.map((s) => ({
-            heading: s.heading,
-            ...(s.note ? { note: s.note } : {}),
-            rows: s.rows.map((r) => r.map(cellText)),
-          })),
-        });
+  const { fileName, mimeType, content } = await renderRefund(view, format);
   const sha256 = createHash('sha256').update(content).digest('hex');
   await audit(db, actor, 'excise.refund.exported', {
     quarter: view.quarter,
@@ -499,15 +792,7 @@ export async function exportRefund(
     refund: view.totals.refund,
     sha256,
   });
-  return {
-    fileName: tableFileName(title, format),
-    mimeType:
-      format === 'xlsx'
-        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        : 'application/pdf',
-    content,
-    sha256,
-  };
+  return { fileName, mimeType, content, sha256 };
 }
 
 /** A cell of the PDF: numbers in Italian, km and counts without decimals. */

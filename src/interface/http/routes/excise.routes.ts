@@ -16,6 +16,18 @@ import {
   type DocumentActor,
 } from '../../../core/documents/company-document.service.js';
 import {
+  approveDeclaration,
+  ApproveInput,
+  exportDeclaration,
+  getDeclaration,
+  KmQuadriInput,
+  markSent,
+  OutcomeInput,
+  recordOutcome,
+  saveKmQuadri,
+  SentInput,
+} from '../../../core/excise/excise-declarations.service.js';
+import {
   defaultInvoiceReaders,
   type InvoiceReaders,
 } from '../../../core/excise/excise-invoice-reader.js';
@@ -205,8 +217,12 @@ export const platformExciseRoutes: FastifyPluginCallback<ExciseRoutesDeps> = (ap
  * route is also under /grants/:grantId/excise, for a delegation that covers «Rimborso accise»
  * (UPDATE to change); every use goes to the activity log of both organizations.
  */
-/** ART-A2b: «export» reads, but through a delegation it needs the operation EXPORT. */
-type Mode = 'read' | 'write' | 'export';
+/**
+ * ART-A2b: «export» reads, but through a delegation it needs the operation EXPORT.
+ * ART-A4a: «approve» (the declaration) needs an administrator of the company, or a delegation with
+ * the operation APPROVE, checked at the moment of the approval.
+ */
+type Mode = 'read' | 'write' | 'export' | 'approve';
 const GrantParams = z.object({ grantId: z.string().uuid() });
 const PeriodParams = z.object({ id: z.string().uuid(), periodId: z.string().uuid() });
 const OverviewQuery = z
@@ -320,6 +336,7 @@ const RefundQuery = z.object({ quarter: z.string().max(7).optional() }).strict()
 const RefundExportQuery = z
   .object({ quarter: z.string().max(7).optional(), format: z.enum(['pdf', 'xlsx']) })
   .strict();
+const FormatQuery = z.object({ format: z.enum(['pdf', 'xlsx']) }).strict();
 
 export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app, deps, done) => {
   const db = deps.prisma;
@@ -331,17 +348,30 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
   const read = { config: { permission: 'excise_refund.read' as Permission } };
   const manage = { config: { permission: 'excise_refund.manage' as Permission } };
   const delegate = { config: { permission: 'grant.use' as Permission } };
-  type Actor = ExciseActor & { canManage: boolean; document: DocumentActor };
+  type Actor = ExciseActor & {
+    canManage: boolean;
+    canApprove: boolean;
+    grantId?: string;
+    document: DocumentActor;
+  };
   const own = (req: FastifyRequest, mode: Mode): Actor => {
     const permission = (
-      mode === 'write' ? 'excise_refund.manage' : 'excise_refund.read'
+      mode === 'write'
+        ? 'excise_refund.manage'
+        : mode === 'approve'
+          ? 'excise_refund.approve'
+          : 'excise_refund.read'
     ) as Permission;
     const grant = requirePermission(req, permission);
-    if (mode === 'write' && grant.scope !== 'tenant') throw new PermissionDeniedError(permission);
+    if ((mode === 'write' || mode === 'approve') && grant.scope !== 'tenant') {
+      throw new PermissionDeniedError(permission);
+    }
     return {
       orgId: grant.principal.tenantId,
       userId: grant.principal.userId,
       canManage: scopeOf(grant.principal, 'excise_refund.manage') === 'tenant',
+      // Only an administrator signs the declaration for the company.
+      canApprove: scopeOf(grant.principal, 'excise_refund.approve') === 'tenant',
       document: { kind: 'member', principal: grant.principal },
     };
   };
@@ -352,7 +382,14 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
       grantId,
       userId: grant.principal.userId,
       currentOrgId: grant.principal.tenantId,
-      operation: mode === 'write' ? 'UPDATE' : mode === 'export' ? 'EXPORT' : 'READ',
+      operation:
+        mode === 'write'
+          ? 'UPDATE'
+          : mode === 'export'
+            ? 'EXPORT'
+            : mode === 'approve'
+              ? 'APPROVE'
+              : 'READ',
     });
     if (!access.excise) {
       throw new DelegationError(
@@ -369,13 +406,17 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
         ? 'excise_refund.update'
         : mode === 'export'
           ? 'excise_refund.export'
-          : 'excise_refund',
+          : mode === 'approve'
+            ? 'excise_refund.approve'
+            : 'excise_refund',
     );
     return {
       orgId: access.grantorOrgId,
       userId: grant.principal.userId,
       actorOrgId: grant.principal.tenantId,
+      grantId,
       canManage: access.operations.includes('UPDATE'),
+      canApprove: access.operations.includes('APPROVE'),
       document: {
         kind: 'delegate',
         grantorOrgId: access.grantorOrgId,
@@ -384,9 +425,16 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
       },
     };
   };
+  const approve = { config: { permission: 'excise_refund.approve' as Permission } };
   const routes = [
-    { prefix: '/excise', read, write: manage, actor: own },
-    { prefix: '/grants/:grantId/excise', read: delegate, write: delegate, actor: delegated },
+    { prefix: '/excise', read, write: manage, approve, actor: own },
+    {
+      prefix: '/grants/:grantId/excise',
+      read: delegate,
+      write: delegate,
+      approve: delegate,
+      actor: delegated,
+    },
   ] as const;
   const idOf = (req: FastifyRequest) => IdParams.parse(req.params).id;
   const documents = (ocrService?: CompanyDocumentServiceOcr) =>
@@ -414,6 +462,40 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
           channel: 'dashboard',
         },
       );
+      return document.id;
+    } catch (err: unknown) {
+      if (err instanceof DuplicateDocumentError) {
+        return err.duplicate.where === 'archive' ? err.duplicate.id : null;
+      }
+      if (err instanceof PermissionDeniedError) return null;
+      throw err;
+    }
+  };
+
+  /** The approved PDF also goes to the archive of the company; a person without it: not stored. */
+  const archiveDeclaration = async (
+    actor: Actor,
+    file: { fileName: string; content: Buffer },
+  ): Promise<string | null> => {
+    try {
+      const title = file.fileName.replace(/\.pdf$/i, '').replace(/_/g, ' ');
+      const document = await documents({
+        processDocument: () =>
+          Promise.resolve({
+            documentType: 'generic' as const,
+            title,
+            extractedText: '',
+            detectedKeywords: ['accise', 'dichiarazione'],
+            missingFields: [],
+            warnings: [],
+            reviewRequired: false,
+          }),
+      }).upload(actor.document, {
+        fileName: file.fileName,
+        content: file.content,
+        hint: title,
+        channel: 'dashboard',
+      });
       return document.id;
     } catch (err: unknown) {
       if (err instanceof DuplicateDocumentError) {
@@ -612,6 +694,87 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
           )
           .type(file.mimeType)
           .send(file.content);
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    // --- ART-A4a: km per quadro and the declaration ------------------------------------------
+
+    app.put(`${r.prefix}/refund/km`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        const body = KmQuadriInput.parse(req.body);
+        return reply.send(ok(await saveKmQuadri(db, actor, body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/declarations`, r.approve, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'approve');
+        await requireExcise(db, actor.orgId);
+        const body = ApproveInput.parse(req.body);
+        const declaration = await approveDeclaration(db, actor, body, (file) =>
+          archiveDeclaration(actor, file),
+        );
+        return reply.status(201).send(ok(declaration));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/declarations/:id`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'read');
+        return reply.send(ok(await getDeclaration(db, actor, idOf(req))));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.get(`${r.prefix}/declarations/:id/export`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'export');
+        // The declaration of another company is not found before the query is read.
+        const query = FormatQuery.safeParse(req.query);
+        const file = await exportDeclaration(
+          db,
+          actor,
+          idOf(req),
+          query.success ? query.data.format : null,
+        );
+        return reply
+          .header('cache-control', 'no-store')
+          .header('x-content-type-options', 'nosniff')
+          .header('x-sha256', file.sha256)
+          .header(
+            'content-disposition',
+            `attachment; filename="${file.fileName.replace(/[^\w.-]+/g, '_')}"`,
+          )
+          .type(file.mimeType)
+          .send(file.content);
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/declarations/:id/sent`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        const body = SentInput.parse(req.body);
+        return reply.send(ok(await markSent(db, actor, idOf(req), body)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    app.post(`${r.prefix}/declarations/:id/outcome`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        const body = OutcomeInput.parse(req.body);
+        return reply.send(ok(await recordOutcome(db, actor, idOf(req), body)));
       } catch (err: unknown) {
         return sendError(reply, err);
       }

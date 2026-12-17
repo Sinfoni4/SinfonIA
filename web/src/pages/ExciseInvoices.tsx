@@ -6,6 +6,7 @@ import {
   describeExciseError,
   LINE_PRODUCT_LABELS,
   numberLabel,
+  quarterLabel,
   type CheckIssue,
   type InvoiceDetail,
   type InvoiceLine,
@@ -327,6 +328,12 @@ function InvoiceReview({
             {numberLabel(inv.dieselLiters)} litri
             {inv.discardReason ? ` · scartata: ${inv.discardReason}` : ''}
           </p>
+          {(inv.inDeclarations ?? []).map((d) => (
+            <p key={d.id} className="warn" role="note">
+              È nella dichiarazione approvata del {quarterLabel(d.quarter)} (versione {d.version}):
+              ogni modifica richiede una nuova versione della dichiarazione.
+            </p>
+          ))}
           <div className="actions">
             {inv.documentId && (
               <button type="button" className="secondary" onClick={() => void openPdf()}>

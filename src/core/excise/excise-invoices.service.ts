@@ -113,6 +113,10 @@ export type InvoiceDetail = InvoiceSummary & {
   issues: CheckIssue[];
   /** Invoices a credit note may correct (same company, not credit notes). */
   creditCandidates: Array<{ id: string; number: string | null; issueDate: string | null }>;
+  /**
+   * ART-A4a: the approved declarations in force that use its lines: a change needs a new version.
+   */
+  inDeclarations: Array<{ id: string; quarter: string; version: number }>;
 };
 
 export type InvoiceList = {
@@ -300,6 +304,15 @@ export async function getInvoice(
           select: { id: true, number: true, issueDate: true },
         })
       : [];
+  const declarations = await db.exciseDeclaration.findMany({
+    where: {
+      orgId: actor.orgId,
+      supersededAt: null,
+      rows: { some: { lineIds: { hasSome: row.lines.map((l) => l.id) } } },
+    },
+    select: { id: true, quarter: true, version: true },
+    orderBy: { quarter: 'asc' },
+  });
   return {
     ...summaryOf(row, issues),
     supplierVat: row.supplierVat,
@@ -320,6 +333,7 @@ export async function getInvoice(
       number: c.number,
       issueDate: iso(c.issueDate),
     })),
+    inDeclarations: row.lines.length > 0 ? declarations : [],
   };
 }
 

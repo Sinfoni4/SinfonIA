@@ -71,6 +71,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'document.validate': "Verificare i documenti dell'archivio",
   'document.manage': "Gestire i documenti dell'archivio",
   'document.confidential': 'Vedere i documenti riservati agli amministratori',
+  'excise_refund.approve': 'Approvare la dichiarazione del rimborso accise',
   'ai.execute': "Usare l'assistente IA",
   'ai.traces.read': "Vedere l'uso dell'assistente IA",
   'compliance.read': 'Vedere le scadenze',

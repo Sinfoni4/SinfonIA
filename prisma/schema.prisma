@@ -129,6 +129,8 @@ model Tenant {
   exciseVehicles         ExciseVehicle[]
   exciseKmReadings       ExciseKmReading[]
   exciseInvoices         ExciseInvoice[]
+  exciseKmQuadri         ExciseKmQuadro[]
+  exciseDeclarations     ExciseDeclaration[]
   exciseSettings         ExciseSettings?
   wineVessels            WineVessel[]
   wineProducts           WineProduct[]
@@ -4551,7 +4553,8 @@ model ExciseRateTable {
   createdAt           DateTime        @default(now()) @map("created_at")
   updatedAt           DateTime        @default(now()) @updatedAt @map("updated_at")
 
-  events ExciseRateTableEvent[]
+  events       ExciseRateTableEvent[]
+  declarations ExciseDeclaration[]
 
   @@unique([quarter, version])
   @@index([quarter, state])
@@ -4661,6 +4664,7 @@ model ExciseVehicle {
   tenant     Tenant                    @relation(fields: [orgId], references: [id], onDelete: Cascade)
   possession ExciseVehiclePossession[]
   kmReadings ExciseKmReading[]
+  kmQuadri   ExciseKmQuadro[]
 
   @@unique([orgId, plate])
   @@index([orgId])
@@ -4830,4 +4834,115 @@ model ExciseSettings {
   tenant Tenant @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   @@map("excise_settings")
+}
+
+/// ART-A4a: the km (or hours) of a vehicle in each quadro of a quarter, confirmed by a person. Their
+/// sum is the km of the quarter read on the meter (excise_km_reading).
+model ExciseKmQuadro {
+  id         String   @id @default(uuid()) @db.Uuid
+  orgId      String   @map("org_id") @db.Uuid
+  vehicleId  String   @map("vehicle_id") @db.Uuid
+  quarter    String
+  quadro     String
+  km         Int
+  enteredBy  String?  @map("entered_by") @db.Uuid
+  /// Entered through a delegation: the organization of the person.
+  actorOrgId String?  @map("actor_org_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  tenant  Tenant        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  vehicle ExciseVehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@unique([vehicleId, quarter, quadro])
+  @@index([orgId, quarter])
+  @@map("excise_km_quadro")
+}
+
+enum ExciseRefundMode {
+  /// Credit used in F24 (tax code 6740).
+  COMPENSATION
+  /// Refund in money.
+  CASH
+}
+
+enum ExciseSendChannel {
+  EDI
+  PEC
+  PAPER
+}
+
+/// ART-A4a: an approved declaration of a quarter: a snapshot that never changes (trigger). A change
+/// after the approval is a new version, with its reason; the one before stays, superseded.
+model ExciseDeclaration {
+  id                String             @id @default(uuid()) @db.Uuid
+  orgId             String             @map("org_id") @db.Uuid
+  quarter           String
+  version           Int
+  rateTableId       String             @map("rate_table_id") @db.Uuid
+  rateTableVersion  Int                @map("rate_table_version")
+  rateTableVerified Boolean            @map("rate_table_verified")
+  /// The table was not verified: the person declared they checked the rates on the ADM notice.
+  ratesChecked      Boolean            @map("rates_checked")
+  rounding          String
+  mode              ExciseRefundMode
+  totalLiters       Decimal            @map("total_liters") @db.Decimal(12, 2)
+  totalRefund       Decimal            @map("total_refund") @db.Decimal(12, 2)
+  /// SHA-256 of the calculation: a later calculation with another one has changed.
+  fingerprint       String
+  /// The summary as approved (RefundView): rows with their invoice lines, lines left out, warnings.
+  snapshot          Json
+  /// The PDF as approved, and its SHA-256.
+  pdf               Bytes
+  pdfSha256         String             @map("pdf_sha256")
+  /// The same PDF in the archive of the company, when it could be stored there.
+  documentId        String?            @map("document_id") @db.Uuid
+  /// Why a new version (from version 2).
+  reason            String?
+  approvedBy        String             @map("approved_by") @db.Uuid
+  /// Approved through a delegation: the organization of the person, and the delegation.
+  actorOrgId        String?            @map("actor_org_id") @db.Uuid
+  grantId           String?            @map("grant_id") @db.Uuid
+  approvedAt        DateTime           @default(now()) @map("approved_at")
+  supersededAt      DateTime?          @map("superseded_at")
+  supersededById    String?            @map("superseded_by_id") @db.Uuid
+  /// Sent by hand: when, how and the protocol number.
+  sentAt            DateTime?          @map("sent_at") @db.Date
+  sentChannel       ExciseSendChannel? @map("sent_channel")
+  sentProtocol      String?            @map("sent_protocol")
+  sentBy            String?            @map("sent_by") @db.Uuid
+  /// What ADM answered, noted afterwards.
+  outcome           String?
+  outcomeAt         DateTime?          @map("outcome_at")
+  outcomeBy         String?            @map("outcome_by") @db.Uuid
+
+  tenant    Tenant                 @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  rateTable ExciseRateTable        @relation(fields: [rateTableId], references: [id], onDelete: Restrict)
+  rows      ExciseDeclarationRow[]
+
+  @@unique([orgId, quarter, version])
+  @@index([orgId, quarter])
+  @@map("excise_declaration")
+}
+
+/// A row of an approved declaration: one plate in one quadro, with the invoice lines behind it.
+model ExciseDeclarationRow {
+  id             String   @id @default(uuid()) @db.Uuid
+  declarationId  String   @map("declaration_id") @db.Uuid
+  orgId          String   @map("org_id") @db.Uuid
+  quadro         String
+  plate          String
+  possessionFrom DateTime @map("possession_from") @db.Date
+  possessionTo   DateTime @map("possession_to") @db.Date
+  special        Boolean
+  liters         Decimal  @db.Decimal(12, 2)
+  km             Int
+  refundPer1000L Decimal  @map("refund_per_1000l") @db.Decimal(10, 2)
+  refund         Decimal  @db.Decimal(12, 2)
+  /// The invoice lines that make the litres (their values as approved are in the snapshot).
+  lineIds        String[] @map("line_ids") @db.Uuid
+
+  declaration ExciseDeclaration @relation(fields: [declarationId], references: [id], onDelete: Cascade)
+
+  @@index([declarationId])
+  @@map("excise_declaration_row")
 }
