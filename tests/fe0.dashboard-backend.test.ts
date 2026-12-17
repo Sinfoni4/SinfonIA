@@ -324,6 +324,7 @@ describe.runIf(Boolean(DATABASE_URL))('backend for the dashboard (FE0)', () => {
       "script-src 'self'",
       "connect-src 'self'",
       "frame-ancestors 'none'",
+      "frame-src 'self' blob:",
       "object-src 'none'",
     ]) {
       expect(csp).toContain(directive);

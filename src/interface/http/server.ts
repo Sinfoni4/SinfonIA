@@ -190,6 +190,8 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
         imgSrc: ["'self'", 'data:', 'blob:'],
         fontSrc: ["'self'"],
         connectSrc: ["'self'"],
+        // ART-A4b: the PDF of a fuel invoice beside its lines, downloaded by the page as a blob.
+        frameSrc: ["'self'", 'blob:'],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'"],
