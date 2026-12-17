@@ -478,3 +478,65 @@ export async function sectionsPdf(input: {
   });
   return Buffer.from(await pdf.save());
 }
+
+// --- Fase ART-A2b: a workbook of several sheets (the excise refund of a quarter) ------------------
+
+/** A cell of a sheet: text, a whole number, or a decimal number shown with its decimals. */
+export type SheetCell = string | number | { value: number; decimals: number };
+
+/** A sheet name: at most 31 characters, none of []:*?/\, unique in the workbook. */
+function sheetName(title: string, used: Set<string>): string {
+  const base =
+    title
+      .replace(/[[\]:*?/\\]/g, ' ')
+      .trim()
+      .slice(0, 28) || 'Foglio';
+  let name = base;
+  for (let i = 2; used.has(name.toLowerCase()); i += 1) name = `${base} ${i}`;
+  used.add(name.toLowerCase());
+  return name;
+}
+
+/**
+ * An Excel workbook: a first sheet with the title and the lines of the cover, then one sheet per
+ * section (header row first, in bold and frozen). Numbers stay numbers; text is never a formula.
+ */
+export async function sectionsXlsx(input: {
+  title: string;
+  cover: string[];
+  sections: Array<{ heading: string; note?: string; rows: SheetCell[][] }>;
+}): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'SinfonIA';
+  const used = new Set<string>();
+  const first = workbook.addWorksheet(sheetName('Riepilogo', used));
+  first.addRow([input.title]).font = { bold: true, size: 13 };
+  for (const line of input.cover) first.addRow([line]);
+  first.getColumn(1).width = 100;
+  for (const section of input.sections) {
+    const sheet = workbook.addWorksheet(sheetName(section.heading, used));
+    const [header = [], ...data] = section.rows;
+    sheet.addRow(header.map((c) => (typeof c === 'object' ? c.value : c)));
+    for (const r of data) {
+      const row = sheet.addRow(r.map((c) => (typeof c === 'object' ? c.value : c)));
+      r.forEach((c, i) => {
+        if (typeof c === 'object') {
+          row.getCell(i + 1).numFmt = c.decimals > 0 ? `#,##0.${'0'.repeat(c.decimals)}` : '#,##0';
+        }
+      });
+    }
+    if (section.note) sheet.addRow([]).getCell(1).value = section.note;
+    sheet.getRow(1).font = { bold: true };
+    sheet.views = [{ state: 'frozen', ySplit: 1 }];
+    header.forEach((_, i) => {
+      const longest = Math.max(
+        ...section.rows.map((r) => {
+          const c = r[i];
+          return typeof c === 'object' ? String(c.value).length + 3 : String(c ?? '').length;
+        }),
+      );
+      sheet.getColumn(i + 1).width = Math.min(60, Math.max(10, longest + 2));
+    });
+  }
+  return Buffer.from(await workbook.xlsx.writeBuffer());
+}

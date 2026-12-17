@@ -287,3 +287,61 @@ export function numberLabel(value: string | null, decimals = 2): string {
   const [int, dec] = Math.abs(n).toFixed(decimals).split('.');
   return `${n < 0 ? '-' : ''}${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${dec ? `,${dec}` : ''}`;
 }
+
+// --- Fase ART-A2b: the refund of the quarter ---------------------------------------------------------
+
+export type RefundLine = {
+  lineId: string;
+  invoiceId: string;
+  invoiceNumber: string | null;
+  invoiceDate: string | null;
+  creditNote: boolean;
+  plate: string | null;
+  product: LineProduct;
+  refuelDate: string;
+  refuelTime: string | null;
+  liters: string;
+};
+
+export type RefundRow = {
+  plate: string;
+  quadro: string;
+  liters: string;
+  km: number | null;
+  kmSource: 'DECLARED' | 'PROPOSED' | null;
+  unit: 'km' | 'ore';
+  refundPer1000L: string;
+  refund: string;
+  special: boolean;
+  possessionFrom: string;
+  possessionTo: string;
+  refuels: number;
+  firstRefuel: string;
+  lastRefuel: string;
+  lines: RefundLine[];
+};
+
+export type RefundAnomaly = {
+  code: string;
+  blocking: boolean;
+  message: string;
+  plate: string | null;
+  quadro: string | null;
+  invoices: Array<{ id: string; label: string }>;
+};
+
+export type RefundView = {
+  quarter: string;
+  orgName: string;
+  vatNumber: string | null;
+  rateTable: { quarter: string; version: number; verified: boolean } | null;
+  rounding: string;
+  computedAt: string;
+  totals: { liters: string; refund: string };
+  byQuadro: Array<{ quadro: string; liters: string; refund: string }>;
+  rows: RefundRow[];
+  excluded: Array<RefundLine & { reason: string }>;
+  anomalies: RefundAnomaly[];
+  blocking: number;
+  toReview: number;
+};

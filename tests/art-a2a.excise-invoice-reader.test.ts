@@ -105,6 +105,16 @@ describe.each([
   });
 });
 
+describe('a line left out of the refund (ART-A2b)', () => {
+  it('still counts in the contributions and totals: it is on the invoice', () => {
+    const { lines, invoice } = read(savoMarkdown());
+    const first = lines.find((l) => l.product === 'DIESEL')!;
+    first.excludedReason = 'Rifornimento di un mezzo a noleggio';
+    const issues = checkInvoice(invoice, lines, { knownPlates: known, accepted: [] });
+    expect(openBlocking(issues)).toEqual([]);
+  });
+});
+
 describe('a tampered copy fails with a clear message (test 3)', () => {
   const blocking = (o: SavoOptions) =>
     openBlocking(issuesOf(o)).map((i) => [i.code, i.message] as const);
