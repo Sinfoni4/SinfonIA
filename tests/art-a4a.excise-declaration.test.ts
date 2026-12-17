@@ -427,7 +427,8 @@ describe.runIf(Boolean(DATABASE_URL))('the declaration of the quarter (ART-A4a)'
     });
     await expect(
       prisma.exciseDeclarationRow.update({ where: { id: row.id }, data: { km: 1 } }),
-    ).rejects.toThrow(/not allowed/);
+      // The trigger refuses it; the role of the application has no UPDATE on it at all (CI).
+    ).rejects.toThrow(/not allowed|permission denied/);
   });
 
   it('a changed invoice makes a version 2, with its reason; version 1 stays as it was', async () => {
