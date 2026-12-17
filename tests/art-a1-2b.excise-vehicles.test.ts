@@ -421,4 +421,19 @@ describe.runIf(Boolean(DATABASE_URL))('vehicles and km of the excise refund (ART
       /rimborso accise non è previsto/,
     );
   });
+
+  it('a company delegates the approval of the declaration only with the excise refund', async () => {
+    const base = {
+      grantorOrgId: org.haulier,
+      actorUserId: people.haulier,
+      grantee: { orgId: org.assoc },
+      operations: ['READ' as const, 'UPDATE' as const, 'APPROVE' as const],
+      validUntil: new Date(Date.now() + 30 * DAY),
+    };
+    await expect(issueGrant(prisma, base)).rejects.toThrow(/solo per la dichiarazione/);
+    const { id } = await issueGrant(prisma, { ...base, excise: true });
+    const row = await prisma.accessGrant.findUniqueOrThrow({ where: { id } });
+    expect(row.operations).toEqual(['READ', 'UPDATE', 'APPROVE']);
+    await prisma.accessGrant.update({ where: { id }, data: { status: 'REVOKED' } });
+  });
 });

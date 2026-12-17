@@ -200,6 +200,7 @@ Livelli di accesso da mostrare: super admin (console), admin tecnico (ADMIN di o
 - **Staging.** Backup cifrato; rimborso accise attivo per Confartigianato; impresa «Autotrasporti Demo (dato dimostrativo)» (artigiana, rimborso accise in dashboard e Mini App, rifiuti solo in dashboard), aderente a Confartigianato e con la delega sul rimborso accise.
 - **Utenze demo** (decise il 17/12/2026): `direttore.demo@sinfonia.test` (admin di Confartigianato), `accise.demo@sinfonia.test` (operatore con il ruolo «Ufficio accise»), `autotrasporti.demo@sinfonia.test` (admin dell'impresa demo). Create sul server, senza inviti via email.
 - **Accesso demo** (`DEMO_LOGIN=true`, solo su staging): per gli indirizzi `@sinfonia.test` già registrati il codice di accesso compare sullo schermo, già inserito, invece di arrivare via email; mai per un amministratore di piattaforma. Chi conosce uno di questi indirizzi entra: su staging restano solo dati dimostrativi.
+- **Delega con «approva»** (17/12/2026): l'impresa può dare all'associazione anche l'approvazione della dichiarazione accise del trimestre; l'opzione compare solo se la delega comprende il rimborso accise e vale anche per verificare documenti e registri compresi nella delega.
 - **Dati dimostrativi.** Tabella aliquote del 4° trimestre 2026 con valori dimostrativi, due mezzi con i km, una fattura PDF inventata.
 - **Prova finale** con ciascuna utenza.
 

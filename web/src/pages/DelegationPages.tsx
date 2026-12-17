@@ -431,7 +431,9 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
       )}
       <fieldset className="plain-fieldset">
         <legend>Che cosa può fare</legend>
-        {OFFERED_OPERATIONS.filter((op) => op !== 'DELETE' || registers.length > 0).map((op) => (
+        {OFFERED_OPERATIONS.filter(
+          (op) => (op !== 'DELETE' || registers.length > 0) && (op !== 'APPROVE' || excise),
+        ).map((op) => (
           <label key={op} className="check">
             <input
               type="checkbox"
@@ -525,7 +527,15 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
       )}
       {offersExcise && (
         <label className="check">
-          <input type="checkbox" checked={excise} onChange={() => setExcise((x) => !x)} />
+          <input
+            type="checkbox"
+            checked={excise}
+            onChange={() => {
+              // Approving is only for the excise declaration.
+              if (excise) setOperations((ops) => ops.filter((o) => o !== 'APPROVE'));
+              setExcise((x) => !x);
+            }}
+          />
           Comprende il rimborso accise (mezzi e km del trimestre), con le operazioni scelte
         </label>
       )}

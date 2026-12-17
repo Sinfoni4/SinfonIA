@@ -100,12 +100,14 @@ export type DelegatedPracticeDetail = Practice & {
 
 /**
  * Operations offered in this version (the backend refuses the others). DELETE only voids entries
- * of the registers the delegation covers, so it is offered only with a register.
+ * of the registers the delegation covers, so it is offered only with a register; APPROVE only
+ * approves the excise declaration, so it is offered only with the excise refund.
  */
 export const OFFERED_OPERATIONS: GrantOperation[] = [
   'READ',
   'CREATE',
   'UPDATE',
+  'APPROVE',
   'DELETE',
   'EXPORT',
 ];
@@ -114,7 +116,8 @@ export const OPERATION_LABELS: Record<GrantOperation, string> = {
   READ: 'vedere le pratiche e scaricare i documenti',
   CREATE: 'aprire nuove pratiche',
   UPDATE: 'aggiornare le pratiche (stato, fase, documenti e verifica dei dati)',
-  APPROVE: 'approvare',
+  APPROVE:
+    'approvare la dichiarazione del rimborso accise (e, se compresi, verificare i documenti e i registri)',
   DELETE: 'annullare voci dei registri, con il motivo (nulla viene cancellato)',
   EXPORT: 'esportare le pratiche',
 };

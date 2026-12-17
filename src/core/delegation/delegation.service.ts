@@ -38,11 +38,14 @@ import type {
  * (sub-state), uploading documents and confirming the data read from them; CREATE opens practices.
  * Fase 1A: DELETE only voids entries of the registers the delegation covers (with a reason; an
  * entry is never deleted), so it needs at least one register.
+ * ART-A4a: APPROVE only approves the excise declaration of the quarter, so it needs the excise
+ * refund in the delegation.
  */
 export const AVAILABLE_OPERATIONS: readonly GrantOperation[] = [
   'READ',
   'CREATE',
   'UPDATE',
+  'APPROVE',
   'DELETE',
   'EXPORT',
 ];
@@ -406,6 +409,11 @@ export async function issueGrant(
   if (operations.includes('DELETE') && registers.length === 0) {
     throw new DelegationError(
       'L’annullamento vale solo per le voci dei registri: scegli almeno un registro',
+    );
+  }
+  if (operations.includes('APPROVE') && !input.excise) {
+    throw new DelegationError(
+      'L’approvazione vale solo per la dichiarazione del rimborso accise: comprendi il rimborso accise',
     );
   }
   return withTransaction(prisma, async (tx) => {
