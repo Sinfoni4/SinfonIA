@@ -34,8 +34,18 @@ export type Me = {
     sectorFeatures?: SectorFeatureInfo[];
     /** Dictation (🎙️) is on: on the server and with the AI assistant on (absent: older server). */
     voiceInput?: boolean;
+    /** What the person may use here, custom role included (absent: older server, all). */
+    permissions?: string[];
   };
 };
+
+/**
+ * Whether the person may use a permission in the current organization: sections they cannot open
+ * are not offered (the backend refuses them anyway). An older server sends no list: all offered.
+ */
+export function allows(me: Me, permission: string): boolean {
+  return me.current.permissions === undefined || me.current.permissions.includes(permission);
+}
 
 /** A function of a sector (agriculture, crafts, ...), as the server's catalog describes it. */
 export type SectorFeatureInfo = {
@@ -51,7 +61,9 @@ export type SectorFeatureInfo = {
 
 /** The functions of the sector on in the dashboard. */
 export function dashboardSectorFeatures(me: Me): SectorFeatureInfo[] {
-  return (me.current.sectorFeatures ?? []).filter((f) => f.dashboard !== false);
+  return (me.current.sectorFeatures ?? []).filter(
+    (f) => f.dashboard !== false && allows(me, `${f.id}.read`),
+  );
 }
 
 /** The functions of the sector that are pages of their own, not registers. */
@@ -77,7 +89,10 @@ const MINIAPP_SCREENS = new Set(['waste_records', 'food_safety', 'winery', 'exci
 /** The functions of the sector on in the Telegram Mini App (a page of its own only with a screen). */
 export function miniAppSectorFeatures(me: Me): SectorFeatureInfo[] {
   return (me.current.sectorFeatures ?? []).filter(
-    (f) => f.miniApp !== false && (!(f.id in SECTOR_PAGES) || MINIAPP_SCREENS.has(f.id)),
+    (f) =>
+      f.miniApp !== false &&
+      (!(f.id in SECTOR_PAGES) || MINIAPP_SCREENS.has(f.id)) &&
+      allows(me, `${f.id}.read`),
   );
 }
 

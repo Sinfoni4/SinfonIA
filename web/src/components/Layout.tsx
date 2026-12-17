@@ -38,6 +38,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 
 import {
+  allows,
   dashboardSectorFeatures,
   describeError,
   ROLE_LABELS,
@@ -64,41 +65,55 @@ function sections(me: Me): NavGroup[] {
   // A03: a function turned off for the organization is not offered (the backend refuses it).
   const on = (feature: string) => !(me.current.disabledFeatures ?? []).includes(feature);
   const item = (show: boolean, i: NavItem) => (show ? [i] : []);
+  // Fase demo: a custom role (e.g. «Ufficio accise») sees only the sections it may open.
+  const may = (permission: string) => allows(me, permission);
   const groups: NavGroup[] = [
     {
       label: 'Lavoro',
       items: [
         { to: '/', label: 'Home', icon: <LayoutDashboard aria-hidden />, end: true },
-        { to: '/pratiche', label: 'Pratiche', icon: <FolderOpen aria-hidden /> },
-        ...item(staff, { to: '/bacheca', label: 'Bacheca', icon: <SquareKanban aria-hidden /> }),
-        ...item(on('deadlines'), {
+        ...item(may('practice.read'), {
+          to: '/pratiche',
+          label: 'Pratiche',
+          icon: <FolderOpen aria-hidden />,
+        }),
+        ...item(staff && may('practice.read'), {
+          to: '/bacheca',
+          label: 'Bacheca',
+          icon: <SquareKanban aria-hidden />,
+        }),
+        ...item(on('deadlines') && may('compliance.read'), {
           to: '/scadenze',
           label: 'Scadenze',
           icon: <CalendarClock aria-hidden />,
         }),
         // Fase 2A: the company's archive; members see what they sent.
-        ...item(on('documents'), {
+        ...item(on('documents') && may('document.read'), {
           to: '/archivio',
           label: 'Archivio',
           icon: <Archive aria-hidden />,
         }),
-        ...item(on('documents'), {
+        ...item(on('documents') && may('document.read'), {
           to: '/verifica',
           label: 'Da verificare',
           icon: <FileSearch aria-hidden />,
         }),
-        ...item(staff && on('documents'), {
+        ...item(staff && on('documents') && may('document.read'), {
           to: '/richieste',
           label: 'Richieste',
           icon: <Inbox aria-hidden />,
         }),
-        ...item(staff && on('assistance'), {
+        ...item(staff && on('assistance') && may('assistance.manage'), {
           to: '/assistenza',
           label: 'Assistenza',
           icon: <LifeBuoy aria-hidden />,
         }),
         // Fase 2D: what the networks of the company send; a network also writes from here.
-        { to: '/comunicazioni', label: 'Comunicazioni', icon: <Megaphone aria-hidden /> },
+        ...item(may('communications.read'), {
+          to: '/comunicazioni',
+          label: 'Comunicazioni',
+          icon: <Megaphone aria-hidden />,
+        }),
       ],
     },
     {
@@ -131,31 +146,35 @@ function sections(me: Me): NavGroup[] {
     {
       label: 'Strumenti',
       items: [
-        ...item(on('exports'), { to: '/export', label: 'Export', icon: <Download aria-hidden /> }),
-        ...item(on('delegations'), {
+        ...item(on('exports') && may('practice.export'), {
+          to: '/export',
+          label: 'Export',
+          icon: <Download aria-hidden />,
+        }),
+        ...item(on('delegations') && (may('grant.use') || may('grant.issue')), {
           to: '/deleghe',
           label: 'Deleghe',
           icon: <Handshake aria-hidden />,
         }),
         // Fase 6A-1: a CAA works on the companies that delegated it.
-        ...item(current?.type === 'CAA' && on('delegations'), {
+        ...item(current?.type === 'CAA' && on('delegations') && may('grant.use'), {
           to: '/aziende-assistite',
           label: 'Aziende assistite',
           icon: <Contact aria-hidden />,
         }),
         // Fase 6C-1: the work on the assisted companies, next to them.
-        ...item(current?.type === 'CAA' && on('delegations'), {
+        ...item(current?.type === 'CAA' && on('delegations') && may('grant.use'), {
           to: '/lavoro-aziende',
           label: 'Il lavoro sulle aziende',
           icon: <Gauge aria-hidden />,
         }),
         // Fase 7A-1: a network or a CAA publishes calls for its companies.
-        ...item((isNetwork || current?.type === 'CAA') && staff, {
+        ...item((isNetwork || current?.type === 'CAA') && staff && may('communications.send'), {
           to: '/bandi-pubblicati',
           label: 'Bandi pubblicati',
           icon: <Landmark aria-hidden />,
         }),
-        ...item(isNetwork && staff && on('network_stats'), {
+        ...item(isNetwork && staff && on('network_stats') && may('network.stats'), {
           to: '/rete/statistiche',
           label: 'Statistiche',
           icon: <ChartColumn aria-hidden />,
@@ -238,7 +257,11 @@ export function Layout({ me }: { me: Me }) {
           <span className="truncate text-sm font-medium">{current?.name}</span>
         )
       }
-      action={{ to: '/pratiche/nuova', label: 'Nuova pratica', icon: <CirclePlus aria-hidden /> }}
+      action={
+        allows(me, 'practice.create')
+          ? { to: '/pratiche/nuova', label: 'Nuova pratica', icon: <CirclePlus aria-hidden /> }
+          : undefined
+      }
       groups={sections(me)}
       switcher={
         me.platform && (

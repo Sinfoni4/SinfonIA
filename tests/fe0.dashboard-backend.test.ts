@@ -177,6 +177,42 @@ describe.runIf(Boolean(DATABASE_URL))('backend for the dashboard (FE0)', () => {
     expect((await post('/auth/logout-all', {})).statusCode).toBe(401);
   });
 
+  it('tells the dashboard what a custom role may open: an excise office, its module only', async () => {
+    const users = new UserRepository(prisma);
+    const officer = (
+      await users.createUser(orgId, { email: `excise-${run}@fe0.local`, role: 'OPERATOR' })
+    ).id;
+    const role = await prisma.orgRole.create({
+      data: {
+        orgId,
+        name: `Ufficio accise ${run}`,
+        baseRole: 'OPERATOR',
+        permissions: ['excise_refund.read:tenant', 'excise_refund.manage:tenant', 'grant.use:own'],
+      },
+    });
+    await prisma.membership.update({
+      where: { userId_orgId: { userId: officer, orgId } },
+      data: { customRoleId: role.id },
+    });
+    const me = await app.inject({
+      method: 'GET',
+      url: '/auth/me',
+      headers: authHeaders(orgId, officer, 'OPERATOR'),
+    });
+    expect(me.statusCode).toBe(200);
+    expect(
+      me.json<{ data: { current: { permissions: string[] } } }>().data.current.permissions.sort(),
+    ).toEqual(['excise_refund.manage', 'excise_refund.read', 'grant.use']);
+    const admin = await app.inject({
+      method: 'GET',
+      url: '/auth/me',
+      headers: authHeaders(orgId, adminId, 'ADMIN'),
+    });
+    expect(
+      admin.json<{ data: { current: { permissions: string[] } } }>().data.current.permissions,
+    ).toEqual(expect.arrayContaining(['members.manage', 'practice.read', 'excise_refund.approve']));
+  });
+
   it('tells the dashboard who is logged in and where they can work (B9)', async () => {
     const me = await app.inject({
       method: 'GET',
@@ -198,6 +234,8 @@ describe.runIf(Boolean(DATABASE_URL))('backend for the dashboard (FE0)', () => {
           disabledFeatures: [],
           sectorFeatures: [],
           voiceInput: false,
+          // What the person may use: the dashboard shows only these sections.
+          permissions: expect.arrayContaining(['practice.read', 'practice.create']) as unknown,
         },
       },
     });

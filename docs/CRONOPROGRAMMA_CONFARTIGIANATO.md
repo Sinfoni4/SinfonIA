@@ -190,6 +190,18 @@ Fuori da ART-A5: il file per ADM (ART-A6, bloccata), l'invio automatico, i km le
 
 Stato (17/12/2026): ART-A5 **sviluppata** sul ramo `feat/art-a5-excise-notices` (da unire). Migrazione `20270219100000_excise_notices`. Il controllo giornaliero nuovo è «CHECK_EXCISE_NOTICES»; la finestra ADM entra in «Scadenze» con la sincronizzazione delle scadenze già esistente. La richiesta manuale dei km è `POST /grants/:grantId/excise/km/request`, solo per chi lavora con la delega. Il pulsante della Mini App compare solo se la piattaforma l'ha attivata per l'impresa sul rimborso accise.
 
+Stato (17/12/2026): ART-A5 **unita** con la PR #201 e installata su staging (main 00fd9e4, 94 migrazioni).
+
+### Demo online per Confartigianato Veneto Orientale (approvata il 17/12/2026 con le scelte consigliate)
+
+Livelli di accesso da mostrare: super admin (console), admin tecnico (ADMIN di ogni organizzazione, si passa dall'una all'altra), admin dell'organizzazione, operatore di un ufficio, azienda associata (dashboard e Mini App con i suoi moduli).
+
+- **Codice (una PR, nessuna migrazione).** `/auth/me` restituisce i permessi effettivi della persona nell'organizzazione, ruolo su misura compreso. Il menu della dashboard, «Nuova pratica», la Home e la Mini App mostrano solo quello che la persona può aprire: un ruolo «Ufficio accise» vede il rimborso accise e le deleghe, nient'altro. In un'associazione «Rimborso accise gasolio» elenca le imprese che le hanno delegato il rimborso, con fatture da rivedere, anomalie, rimborso e stato della dichiarazione del trimestre, e apre ciascuna tramite la delega.
+- **Staging.** Backup cifrato; rimborso accise attivo per Confartigianato; impresa «Autotrasporti Demo (dato dimostrativo)» (artigiana, rimborso accise in dashboard e Mini App, rifiuti solo in dashboard), aderente a Confartigianato e con la delega sul rimborso accise.
+- **Utenze demo.** Admin di Confartigianato, operatore con il ruolo «Ufficio accise», admin dell'impresa: invitate con indirizzi scelti dal titolare (l'accesso è con il codice via email).
+- **Dati dimostrativi.** Tabella aliquote del 4° trimestre 2026 con valori dimostrativi, due mezzi con i km, una fattura PDF inventata.
+- **Prova finale** con ciascuna utenza.
+
 Dopo ART-A2: XML FatturaPA (stesso lettore e controlli, con `fast-xml-parser` da approvare allora), Mini App, chat ed email.
 
 Il calcolo resta fuori dal modello linguistico in ogni fase. Fuori perimetro come da specifica: invio automatico ad ADM, RPA del portale, F24, altri carburanti e il credito «caro gasolio».
