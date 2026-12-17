@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 
 import { ApiError, describeError, type Me } from '../api/client';
 import { isoToItalian } from '../api/compliance';
+import { romeDay } from '../api/delegations';
 import {
   archivePath,
   archiveQuery,
@@ -108,7 +109,7 @@ function Archive({ grantId, base, me }: { grantId?: string; base: string; me?: M
       {delegation && (
         <p className="notice banner m-0" role="note">
           Stai consultando l’archivio di <strong>{delegation.grantorName}</strong> per delega, fino
-          al {isoToItalian(delegation.validUntil.slice(0, 10))}.
+          al {isoToItalian(romeDay(delegation.validUntil))}.
         </p>
       )}
       <div className="flex flex-col gap-1">

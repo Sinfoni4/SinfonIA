@@ -141,6 +141,26 @@ const requested = (path: string) => calls.filter((c) => c.path === path);
 beforeEach(() => vi.unstubAllGlobals());
 
 describe('activity helpers', () => {
+  it('tells a demo login apart and names the custom roles', () => {
+    expect(describeEvent(event({ type: 'LOGIN_SUCCEEDED', details: {} }))).toBe(
+      'Accesso con codice via email',
+    );
+    expect(describeEvent(event({ type: 'LOGIN_SUCCEEDED', details: { demo: true } }))).toBe(
+      'Accesso demo con il codice sullo schermo',
+    );
+    expect(
+      describeEvent(event({ type: 'CUSTOM_ROLE_CREATED', details: { name: 'Ufficio accise' } })),
+    ).toBe('Ruolo su misura creato: «Ufficio accise»');
+    expect(
+      describeEvent(
+        event({ type: 'MEMBER_CUSTOM_ROLE_CHANGED', details: { name: 'Ufficio accise' } }),
+      ),
+    ).toBe('Ruolo su misura «Ufficio accise» dato a giulia@coop.it');
+    expect(describeEvent(event({ type: 'MEMBER_CUSTOM_ROLE_CHANGED', details: {} }))).toBe(
+      'Ruolo su misura tolto a giulia@coop.it',
+    );
+  });
+
   it('describes events in Italian, with people by email', () => {
     expect(describeEvent(event())).toBe('Ruolo di giulia@coop.it: da collaboratore a operatore');
     expect(

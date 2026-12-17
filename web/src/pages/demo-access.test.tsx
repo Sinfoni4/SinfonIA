@@ -167,7 +167,8 @@ describe('«Rimborso accise gasolio» of an association', () => {
     granteeType: 'ORGANIZATION',
     operations: ['READ', 'UPDATE'],
     excise: true,
-    validUntil: '2027-12-31T00:00:00Z',
+    // Midnight of 17 March in Italy, still the 16th in UTC.
+    validUntil: '2027-03-16T23:00:00Z',
     state: 'ACTIVE',
     usable: true,
     beneficiaries: [],
@@ -201,7 +202,7 @@ describe('«Rimborso accise gasolio» of an association', () => {
     const rows = within(table).getAllByRole('row');
     expect(rows).toHaveLength(2);
     expect(rows[1].textContent).toContain('Autotrasporti Demo (dato di prova)');
-    expect(rows[1].textContent).toContain('31/12/2027');
+    expect(rows[1].textContent).toContain('17/03/2027');
     expect(await within(rows[1]).findByText('214,18 €')).toBeTruthy();
     expect(rows[1].textContent).toContain('Non ancora approvata');
     expect(within(rows[1]).getByRole('link', { name: 'Apri' }).getAttribute('href')).toBe(

@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router';
 
 import { describeError, type Me } from '../api/client';
 import { isoToItalian } from '../api/compliance';
+import { romeDay } from '../api/delegations';
 import {
   COMPLIANCE_LABELS,
   filterModules,
@@ -64,7 +65,7 @@ function Catalog({ channel }: { channel: ProfileChannel }) {
       {catalog?.delegation && (
         <p className="notice banner m-0" role="note">
           Stai consultando i moduli di <strong>{catalog.delegation.grantorName}</strong> per delega,
-          fino al {isoToItalian(catalog.delegation.validUntil.slice(0, 10))}.
+          fino al {isoToItalian(romeDay(catalog.delegation.validUntil))}.
         </p>
       )}
       <div className="flex flex-col gap-1">

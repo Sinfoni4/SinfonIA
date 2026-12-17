@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router';
 
 import { describeError, type Me } from '../api/client';
 import { isoToItalian } from '../api/compliance';
-import { type IssuedGrant } from '../api/delegations';
+import { type IssuedGrant, romeDay } from '../api/delegations';
 import { formatDate } from '../api/practices';
 import {
   formToProfile,
@@ -109,8 +109,8 @@ function ProfileEditor({ channel }: { channel: ProfileChannel }) {
       {profile?.delegation && (
         <p className="notice banner m-0" role="note">
           Stai lavorando sul profilo di <strong>{profile.delegation.grantorName}</strong> per
-          delega, fino al {isoToItalian(profile.delegation.validUntil.slice(0, 10))}. Ogni
-          operazione resta nel suo registro attività.
+          delega, fino al {isoToItalian(romeDay(profile.delegation.validUntil))}. Ogni operazione
+          resta nel suo registro attività.
         </p>
       )}
       <div className="flex flex-col gap-1">

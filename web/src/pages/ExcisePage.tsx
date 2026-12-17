@@ -69,7 +69,11 @@ export function DelegatedExcisePage() {
         <p>
           <Link to="/deleghe">← Deleghe</Link>
         </p>
-        <p className="muted">Questa delega non comprende il rimborso accise.</p>
+        <p className="muted">
+          {grant
+            ? 'Questa delega non comprende il rimborso accise.'
+            : 'Questa organizzazione non ha ricevuto questa delega: il rimborso accise della tua impresa è in «Rimborso accise gasolio».'}
+        </p>
       </>
     );
   }

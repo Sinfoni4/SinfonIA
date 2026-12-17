@@ -2,10 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
+import { romeDay, type ReceivedGrant } from '../api/delegations';
 import { dayLabel, numberLabel, quarterLabel, shiftQuarter, type RefundView } from '../api/excise';
 import { useSession } from '../session/session';
-
-import type { ReceivedGrant } from '../api/delegations';
 
 /** The quarter of today in Rome, e.g. «2026-Q4». */
 export function quarterOfToday(now = new Date()): string {
@@ -103,7 +102,7 @@ function CompanyRow({ grant, quarter }: { grant: ReceivedGrant; quarter: string 
   return (
     <tr>
       <td data-label="Impresa">{grant.grantor.name}</td>
-      <td data-label="Delega fino al">{dayLabel(grant.validUntil.slice(0, 10))}</td>
+      <td data-label="Delega fino al">{dayLabel(romeDay(grant.validUntil))}</td>
       <td data-label="Fatture da rivedere">{view ? view.toReview : missing}</td>
       <td data-label="Anomalie da sistemare">{view ? view.blocking : missing}</td>
       <td data-label="Rimborso">

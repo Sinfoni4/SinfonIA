@@ -356,6 +356,13 @@ describe('«Rimborso accise» through a delegation (ART-A1-2b)', () => {
     expect(screen.queryByRole('button', { name: 'Chiedi i km all’impresa' })).toBeNull();
   });
 
+  it('points the company to its own page when it opens a delegation it did not receive', async () => {
+    stub('ADMIN', { 'GET /grants/received': () => ok([]) });
+    openAt(`/deleghe/${GRANT}/rimborso-accise`);
+    expect(await screen.findByText(/non ha ricevuto questa delega/)).toBeTruthy();
+    expect(screen.queryByText(/non comprende il rimborso accise/)).toBeNull();
+  });
+
   it('says it when the delegation does not cover it', async () => {
     stub('ADMIN', { 'GET /grants/received': () => ok([grant({ excise: false })]) });
     openAt(`/deleghe/${GRANT}/rimborso-accise`);

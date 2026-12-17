@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState, type FormEvent } from 'react';
 
+import { romeDay } from '../api/delegations';
 import {
   CHANNEL_OPTIONS,
   dayLabel,
@@ -129,9 +130,9 @@ export function RefundTab({
       )}
       {view?.window &&
         view.delegationUntil &&
-        view.delegationUntil.slice(0, 10) < view.window.closes && (
+        romeDay(view.delegationUntil) < view.window.closes && (
           <p className="warn" role="status">
-            La delega finisce il {dayLabel(view.delegationUntil.slice(0, 10))}, prima della chiusura
+            La delega finisce il {dayLabel(romeDay(view.delegationUntil))}, prima della chiusura
             della finestra ADM: chiedi all’impresa di rinnovarla.
           </p>
         )}
