@@ -23,6 +23,13 @@ export const PLANT_TYPE_LABELS: Record<ExcisePlantType, string> = {
   PRIVATE: 'Impianto privato (distribuzione automatica)',
 };
 
+/** ART-A2a: how the invoices of a supplier are read. */
+export const READER_LABELS: Record<SupplierReader, string> = {
+  SAVO: 'Formato SAVO (blocchi «Erogazioni Scheda … Targa …»)',
+  GENERIC: 'Generico (righe di gasolio con la targa sulla riga; sempre da rivedere)',
+};
+export type SupplierReader = 'SAVO' | 'GENERIC';
+
 export const DATE_RULE_LABELS: Record<ExciseDateRule, string> = {
   REFUEL: 'Giorno del rifornimento',
   EDAS: 'Giorno di arrivo del gasolio (e-DAS)',
@@ -43,6 +50,7 @@ export const SupplierInput = z
     plantType: z.enum(['ROAD', 'PRIVATE']),
     dateRule: z.enum(['REFUEL', 'EDAS']).optional(),
     notes: z.string().trim().max(2000).nullable().optional(),
+    reader: z.enum(['SAVO', 'GENERIC']).optional(),
   })
   .strict();
 export type SupplierInput = z.infer<typeof SupplierInput>;
@@ -56,6 +64,8 @@ export type SupplierView = {
   dateRule: ExciseDateRule;
   dateRuleLabel: string;
   notes: string | null;
+  reader: SupplierReader;
+  readerLabel: string;
   archived: boolean;
   updatedAt: string;
 };
@@ -70,6 +80,8 @@ function view(s: ExciseSupplier): SupplierView {
     dateRule: s.dateRule,
     dateRuleLabel: DATE_RULE_LABELS[s.dateRule],
     notes: s.notes,
+    reader: s.reader as SupplierReader,
+    readerLabel: READER_LABELS[s.reader as SupplierReader] ?? s.reader,
     archived: s.archivedAt !== null,
     updatedAt: s.updatedAt.toISOString(),
   };
@@ -101,6 +113,7 @@ function clean(input: SupplierInput) {
     plantType: input.plantType,
     dateRule,
     notes: input.notes?.trim() || null,
+    ...(input.reader ? { reader: input.reader } : {}),
   };
 }
 

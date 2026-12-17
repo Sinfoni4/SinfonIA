@@ -94,6 +94,7 @@ const SUPPLIER = {
   plantLabel: 'Impianto privato (distribuzione automatica)',
   dateRule: 'EDAS',
   dateRuleLabel: 'Giorno di arrivo del gasolio (e-DAS)',
+  reader: 'GENERIC',
   notes: null,
   archived: false,
   updatedAt: '2026-12-16T10:00:00Z',
@@ -276,6 +277,10 @@ describe('fuel suppliers in the platform console (ART-A1-2a)', () => {
         selector: '#new-supplier-rule',
       }).disabled,
     ).toBe(true);
+    await userEvent.selectOptions(
+      screen.getByLabelText('Lettura delle fatture', { selector: '#new-supplier-reader' }),
+      'SAVO',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Aggiungi il fornitore' }));
     await waitFor(() =>
       expect(sent('POST', '/platform/excise/suppliers')[0]?.body).toEqual({
@@ -283,6 +288,7 @@ describe('fuel suppliers in the platform console (ART-A1-2a)', () => {
         vatNumber: '09876543210',
         plantType: 'ROAD',
         dateRule: 'REFUEL',
+        reader: 'SAVO',
         notes: null,
       }),
     );

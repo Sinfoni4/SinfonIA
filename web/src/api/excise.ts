@@ -92,8 +92,17 @@ export type Supplier = {
   dateRule: DateRule;
   dateRuleLabel: string;
   notes: string | null;
+  reader: SupplierReader;
   archived: boolean;
   updatedAt: string;
+};
+
+/** ART-A2a: how the invoices of a supplier are read. */
+export type SupplierReader = 'SAVO' | 'GENERIC';
+
+export const READER_LABELS: Record<SupplierReader, string> = {
+  SAVO: 'Formato SAVO (blocchi «Erogazioni Scheda … Targa …»)',
+  GENERIC: 'Generico (sempre da rivedere)',
 };
 
 /** «2026-Q3» → «3° trimestre 2026». */
@@ -183,4 +192,98 @@ export function meterLabel(value: string): string {
   const [int = '0', dec = '0'] = value.split('.');
   const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return dec === '0' ? grouped : `${grouped},${dec}`;
+}
+
+// --- Fase ART-A2a: the fuel invoices of a company -------------------------------------------------
+
+export type InvoiceState = 'TO_REVIEW' | 'VALIDATED' | 'DISCARDED';
+export type LineProduct =
+  'DIESEL' | 'HVO' | 'ADBLUE' | 'FUEL_CONTRIBUTION' | 'UREA_CONTRIBUTION' | 'OTHER';
+
+export const LINE_PRODUCT_LABELS: Record<LineProduct, string> = {
+  DIESEL: 'Gasolio',
+  HVO: 'HVO',
+  ADBLUE: 'AdBlue',
+  FUEL_CONTRIBUTION: 'Contributo carburante',
+  UREA_CONTRIBUTION: 'Contributo urea',
+  OTHER: 'Altro',
+};
+
+export type InvoiceLine = {
+  id: string;
+  position: number;
+  block: string | null;
+  plate: string | null;
+  product: LineProduct;
+  productLabel: string;
+  refuelDate: string | null;
+  refuelTime: string | null;
+  liters: string;
+  price: string | null;
+  amount: string | null;
+  litersDerived: boolean;
+  excludedReason: string | null;
+  page: number | null;
+  sourceText: string;
+  edited: boolean;
+};
+
+export type CheckIssue = {
+  code: string;
+  severity: 'BLOCKING' | 'WARNING';
+  message: string;
+  ref: string | null;
+  lineId: string | null;
+  acceptable: boolean;
+  accepted: { reason: string } | null;
+};
+
+export type InvoiceSummary = {
+  id: string;
+  number: string | null;
+  issueDate: string | null;
+  kind: 'INVOICE' | 'CREDIT_NOTE';
+  supplier: string | null;
+  total: string | null;
+  dieselLiters: string;
+  state: InvoiceState;
+  stateLabel: string;
+  readBy: string;
+  readByLabel: string;
+  fileName: string;
+  blocking: number;
+  warnings: number;
+  viaDelegation: boolean;
+  createdAt: string;
+};
+
+export type InvoiceDetail = InvoiceSummary & {
+  supplierVat: string | null;
+  taxable: string | null;
+  vat: string | null;
+  creditOf: { id: string; number: string | null; issueDate: string | null } | null;
+  format: string;
+  pages: number;
+  documentId: string | null;
+  discardReason: string | null;
+  validatedAt: string | null;
+  lines: InvoiceLine[];
+  issues: CheckIssue[];
+  creditCandidates: Array<{ id: string; number: string | null; issueDate: string | null }>;
+};
+
+export type InvoiceList = {
+  invoices: InvoiceSummary[];
+  counts: Record<InvoiceState, number>;
+  cloudOcr: { available: boolean; on: boolean };
+  canManage: boolean;
+};
+
+/** «2283.35» → «2.283,35»; the decimals as given (at least two). */
+export function numberLabel(value: string | null, decimals = 2): string {
+  if (value === null || value === '') return '—';
+  const n = Number(value);
+  if (!Number.isFinite(n)) return value;
+  const [int, dec] = Math.abs(n).toFixed(decimals).split('.');
+  return `${n < 0 ? '-' : ''}${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${dec ? `,${dec}` : ''}`;
 }
