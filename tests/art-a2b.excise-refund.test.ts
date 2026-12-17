@@ -336,7 +336,7 @@ describe.runIf(Boolean(DATABASE_URL))('the refund of the quarter (ART-A2b)', () 
       await savoPdf({
         customerVat,
         fixture: shifted((f) => {
-          f.fattura.numero = `R${run}`;
+          f.fattura.numero = `R9${run}`;
           f.blocchi[0].gasolio[0].importo = '520.00';
         }),
       }),
@@ -347,7 +347,7 @@ describe.runIf(Boolean(DATABASE_URL))('the refund of the quarter (ART-A2b)', () 
     expect(view.toReview).toBe(1);
     const pending = view.anomalies.find((a) => a.code === 'INVOICE_TO_REVIEW');
     expect(pending).toMatchObject({ blocking: true, invoices: [{ id: tampered.id }] });
-    expect(pending?.message).toContain(`n. R${run}`);
+    expect(pending?.message).toContain(`n. R9${run}`);
     await haulier('POST', `/excise/invoices/${tampered.id}/discard`, { reason: 'Copia di prova' });
     expect((await refund()).toReview).toBe(0);
   });

@@ -53,6 +53,7 @@ async function scannedPdf(seed: number): Promise<Buffer> {
 
 describe.runIf(Boolean(DATABASE_URL))('fuel invoices of the excise refund (ART-A2a)', () => {
   const run = randomUUID().slice(0, 8).toUpperCase();
+  // Invoice numbers are «9» + run: a real number has at most three letters before its first digit.
   // The VAT number of the company of this run: 11 digits.
   const customerVat = String(Date.now()).slice(-11).padStart(11, '7');
   let prisma: PrismaClient;
@@ -266,7 +267,7 @@ describe.runIf(Boolean(DATABASE_URL))('fuel invoices of the excise refund (ART-A
 
   it('a scan goes to Mistral OCR; a failed check waits for a person, who fixes it', async () => {
     const pdfFile = await scanned(
-      savoMarkdown({ customerVat, edit: (f) => void (f.fattura.numero = `A${run}`) }).map((p) =>
+      savoMarkdown({ customerVat, edit: (f) => void (f.fattura.numero = `A9${run}`) }).map((p) =>
         p.replace('| 356,07 | 1,4360 | 511,32 |', '| 356,07 | 1,4360 | 520,00 |'),
       ),
     );
@@ -325,7 +326,7 @@ describe.runIf(Boolean(DATABASE_URL))('fuel invoices of the excise refund (ART-A
         await scanned(
           savoMarkdown({
             customerVat: '11111111111',
-            edit: (f) => void (f.fattura.numero = `B${run}`),
+            edit: (f) => void (f.fattura.numero = `B9${run}`),
           }),
         ),
       ),
@@ -364,7 +365,7 @@ describe.runIf(Boolean(DATABASE_URL))('fuel invoices of the excise refund (ART-A
           savoMarkdown({
             customerVat,
             creditNote: true,
-            edit: (f) => void (f.fattura.numero = `NC${run}`),
+            edit: (f) => void (f.fattura.numero = `NC9${run}`),
           }),
         ),
       ),
@@ -467,7 +468,7 @@ describe.runIf(Boolean(DATABASE_URL))('fuel invoices of the excise refund (ART-A
 
     const update = await grant(['READ', 'UPDATE']);
     const pdfFile = await scanned(
-      savoMarkdown({ customerVat, edit: (f) => void (f.fattura.numero = `D${run}`) }),
+      savoMarkdown({ customerVat, edit: (f) => void (f.fattura.numero = `D9${run}`) }),
     );
     const res = await call(
       'POST',
