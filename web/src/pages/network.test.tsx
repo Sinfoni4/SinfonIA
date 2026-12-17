@@ -156,6 +156,59 @@ describe('networks (MF9)', () => {
     );
   });
 
+  it('previews an import of member companies without telling which ones use SinfonIA', async () => {
+    api('ADMIN', 'TRADE_ASSOCIATION', {
+      'POST /network/members/import/preview': () =>
+        ok({
+          network: 'Associazione di prova',
+          counts: { INVITE: 1, MEMBER: 1, PENDING: 0, REPEATED: 0, CHECK: 1, ERROR: 1 },
+          rows: [
+            {
+              line: 2,
+              name: 'Trasporti di prova srl',
+              vatNumber: '01234567897',
+              status: 'INVITE',
+              errors: [],
+            },
+            { line: 3, name: 'Aderente', vatNumber: '12345678903', status: 'MEMBER', errors: [] },
+            {
+              line: 4,
+              name: 'Altra',
+              vatNumber: '09876543217',
+              status: 'CHECK',
+              errors: ['Da verificare con la piattaforma'],
+            },
+            {
+              line: 5,
+              name: null,
+              vatNumber: '123',
+              status: 'ERROR',
+              errors: ['Partita IVA non valida: servono 11 cifre corrette.'],
+            },
+          ],
+        }),
+    });
+    openAt('/rete');
+    expect(await screen.findByText('Importa le imprese aderenti da file')).toBeTruthy();
+    const csv =
+      'Ragione sociale;Partita IVA;Email referente\r\nTrasporti di prova srl;01234567897;a@prova.test';
+    await userEvent.upload(
+      screen.getByLabelText('File (.csv o .xlsx)'),
+      new File([csv], 'aderenti.csv', { type: 'text/csv' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Controlla il file' }));
+    expect(await screen.findByText(/Da invitare: 1 · già aderenti: 1/)).toBeTruthy();
+    const sent = calls.find((c) => c.path === '/network/members/import/preview')?.body as {
+      fileName: string;
+      contentBase64: string;
+    };
+    expect(sent.fileName).toBe('aderenti.csv');
+    expect(atob(sent.contentBase64)).toBe(csv);
+    expect(screen.getByText('invito di adesione')).toBeTruthy();
+    expect(screen.getByText('da verificare: Da verificare con la piattaforma')).toBeTruthy();
+    expect(screen.queryByText(/già sulla piattaforma|nuova impresa|da creare/)).toBeNull();
+  });
+
   it('shows the statistics with «meno di 3» and «non disponibile»', async () => {
     api('OPERATOR', 'NETWORK');
     openAt('/rete/statistiche');

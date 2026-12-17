@@ -90,3 +90,32 @@ export const MEMBERSHIP_STATUS_LABELS: Record<MembershipStatus, string> = {
   ACTIVE: 'aderente',
   ENDED: 'chiusa',
 };
+
+// --- Fase IMP-1: import of member companies from a file --------------------------------------
+
+export type MemberImportStatus = 'INVITE' | 'MEMBER' | 'PENDING' | 'REPEATED' | 'CHECK' | 'ERROR';
+
+export type MemberImportPreview = {
+  network: string;
+  rows: Array<{
+    line: number;
+    name: string | null;
+    vatNumber: string | null;
+    status: MemberImportStatus;
+    errors: string[];
+    /** Console only: the company is already on the platform. */
+    existing?: boolean;
+  }>;
+  counts: Record<MemberImportStatus, number>;
+  /** Console only: of the companies to invite, how many would be created. */
+  newCompanies?: number;
+};
+
+export const MEMBER_IMPORT_STATUS_LABELS: Record<MemberImportStatus, string> = {
+  INVITE: 'invito di adesione',
+  MEMBER: 'già aderente',
+  PENDING: 'già invitata, in attesa',
+  REPEATED: 'ripetuta nel file',
+  CHECK: 'da verificare',
+  ERROR: 'da correggere',
+};

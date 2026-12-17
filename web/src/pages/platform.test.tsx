@@ -445,6 +445,49 @@ describe('platform console (FE7)', () => {
     });
   });
 
+  it('previews from the console an import of member companies, with the companies already there', async () => {
+    api({
+      [`GET /platform/organizations/${ORG}`]: () => ok({ ...DETAIL, type: 'TRADE_ASSOCIATION' }),
+      [`GET /platform/organizations/${ORG}/links`]: () =>
+        ok({ isNetwork: true, members: [], networks: [] }),
+      'GET /platform/organizations': () => ok({ items: [], total: 0, page: 1, totalPages: 1 }),
+      [`POST /platform/organizations/${ORG}/member-import/preview`]: () =>
+        ok({
+          network: 'Associazione di prova',
+          counts: { INVITE: 2, MEMBER: 0, PENDING: 0, REPEATED: 0, CHECK: 0, ERROR: 0 },
+          newCompanies: 1,
+          rows: [
+            {
+              line: 2,
+              name: 'Nuova srl',
+              vatNumber: '01234567897',
+              status: 'INVITE',
+              errors: [],
+              existing: false,
+            },
+            {
+              line: 3,
+              name: 'Già qui srl',
+              vatNumber: '12345678903',
+              status: 'INVITE',
+              errors: [],
+              existing: true,
+            },
+          ],
+        }),
+    });
+    openAt(`/piattaforma/organizzazioni/${ORG}`, 'platform');
+    expect(await screen.findByText('Importa le imprese aderenti da file')).toBeTruthy();
+    await userEvent.upload(
+      screen.getByLabelText('File (.csv o .xlsx)'),
+      new File(['x'], 'aderenti.csv', { type: 'text/csv' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Controlla il file' }));
+    expect(await screen.findByText(/Da invitare: 2 \(di cui 1 da creare\)/)).toBeTruthy();
+    expect(screen.getByText('invito di adesione (nuova impresa)')).toBeTruthy();
+    expect(screen.getByText('invito di adesione (già sulla piattaforma)')).toBeTruthy();
+  });
+
   it('shows the usage with the internal cost, and reverses an event with a reason', async () => {
     const EVENT = 'e0000000-0000-4000-8000-000000000001';
     api({

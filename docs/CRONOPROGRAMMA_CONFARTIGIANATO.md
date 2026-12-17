@@ -204,6 +204,16 @@ Livelli di accesso da mostrare: super admin (console), admin tecnico (ADMIN di o
 - **Dati dimostrativi.** Tabella aliquote del 4° trimestre 2026 con valori dimostrativi, due mezzi con i km, una fattura PDF inventata.
 - **Prova finale** con ciascuna utenza.
 
+### Import delle imprese aderenti da file (piano approvato il 17/12/2026 con le scelte consigliate)
+
+Lo possono fare sia l'associazione (pagina «Aderenti», amministratori) sia la piattaforma (scheda dell'associazione nella console). Modello CSV o Excel: ragione sociale, partita IVA, codice fiscale, comune, settore, email del referente; al massimo 2.000 righe.
+
+- **IMP-1 — anteprima** (fatta): riga per riga dice cosa succederebbe (invito di adesione, già aderente, già invitata, ripetuta nel file, da verificare, da correggere). Non salva nulla. All'associazione un'impresa nuova e una già sulla piattaforma compaiono entrambe come «invito di adesione»; solo la console vede quali esistono già e perché una riga è «da verificare» (partita IVA di più organizzazioni, organizzazione non attiva, nome già usato).
+- **IMP-2 — import:** crea le imprese nuove, invita il primo amministratore con un invito normale e apre l'adesione «in attesa»; un'impresa già presente riceve solo l'invito e non viene mai modificata. Rifare l'import dello stesso file non crea doppioni. Prima: controllo su staging dei doppioni di partita IVA e indice sulla colonna.
+- **IMP-3 — inviti e adesioni:** email scaglionate, reinvio, stato di ogni impresa (confermata, in attesa, rifiutata, email non recapitata) scaricabile; ritiro dell'invito di un'impresa creata dall'import e mai attivata.
+
+Nessun accesso ai dati delle imprese dall'import: l'adesione dà solo il profilo minimo, il rimborso accise richiede comunque la delega. L'elenco degli aderenti va coperto nel contratto con l'associazione (responsabile del trattamento), con i soli dati del modello.
+
 Dopo ART-A2: XML FatturaPA (stesso lettore e controlli, con `fast-xml-parser` da approvare allora), Mini App, chat ed email.
 
 Il calcolo resta fuori dal modello linguistico in ogni fase. Fuori perimetro come da specifica: invio automatico ad ADM, RPA del portale, F24, altri carburanti e il credito «caro gasolio».

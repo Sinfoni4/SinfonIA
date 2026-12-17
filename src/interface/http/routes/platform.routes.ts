@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { FEATURE_LABELS, FEATURES } from '../../../core/features/features.js';
 import { MODULE_IDS } from '../../../core/modules/module.contract.js';
+import { previewMemberImport } from '../../../core/network/member-import.js';
 import {
   LOGO_MAX_BYTES,
   LOGO_TYPES,
@@ -35,7 +36,12 @@ import { requirePlatform } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
 
-import { StatsQuerySchema } from './network.routes.js';
+import {
+  MEMBER_IMPORT_BODY_LIMIT,
+  MemberImportBodySchema,
+  memberTemplate,
+  StatsQuerySchema,
+} from './network.routes.js';
 import { sendTableFile, TABLE_FILE_BODY_LIMIT } from './organization.routes.js';
 
 import type { LoginService } from '../../../core/identity/login.service.js';
@@ -422,6 +428,43 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
       return sendError(reply, err);
     }
   });
+
+  // Fase IMP-1: the import of the member companies of an association, from the console. The
+  // platform sees which companies are already on SinfonIA; nothing is saved in this phase.
+  app.get('/platform/member-import/template', { config }, async (req, reply) => {
+    try {
+      requirePlatform(req);
+      return reply.send(ok(memberTemplate()));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post(
+    '/platform/organizations/:id/member-import/preview',
+    { config, bodyLimit: MEMBER_IMPORT_BODY_LIMIT },
+    async (req, reply) => {
+      try {
+        requirePlatform(req);
+        const { id } = IdParamsSchema.parse(req.params);
+        const body = MemberImportBodySchema.parse(req.body);
+        return reply.send(
+          ok(
+            await previewMemberImport(deps.prisma, {
+              networkId: id,
+              viewer: 'platform',
+              file: {
+                fileName: body.fileName,
+                content: Buffer.from(body.contentBase64, 'base64'),
+              },
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
 
   // A5 / FE8: the state of the system (database, deliveries, scheduler, configured services).
   app.get('/platform/health', { config }, async (req, reply) => {
