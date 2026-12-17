@@ -145,6 +145,8 @@ export function roleStatements(
     // Approved excise declarations (Fase ART-A4a): never deleted; their rows never change either.
     `REVOKE DELETE ON public.excise_declaration FROM ${ident(app)}`,
     `REVOKE UPDATE, DELETE ON public.excise_declaration_row FROM ${ident(app)}`,
+    // Notices of the excise refund (Fase ART-A5): written once, so that each goes once.
+    `REVOKE UPDATE ON public.excise_notice FROM ${ident(app)}`,
     // Migration history is for the owner only.
     `REVOKE ALL ON public._prisma_migrations FROM ${ident(app)}`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public

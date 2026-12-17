@@ -45,6 +45,7 @@ import {
   uploadInvoice,
   validateInvoice,
 } from '../../../core/excise/excise-invoices.service.js';
+import { askForKm } from '../../../core/excise/excise-notices.js';
 import { MAX_PHOTOS, photosToPdf } from '../../../core/excise/excise-photos.js';
 import {
   changeRateTableState,
@@ -77,6 +78,7 @@ import {
   updateVehicle,
   type ExciseActor,
 } from '../../../core/excise/excise-vehicles.service.js';
+import { admWindow } from '../../../core/excise/excise-window.js';
 import { requirePermission, requirePlatform } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
@@ -339,6 +341,7 @@ const RefundExportQuery = z
   .object({ quarter: z.string().max(7).optional(), format: z.enum(['pdf', 'xlsx']) })
   .strict();
 const FormatQuery = z.object({ format: z.enum(['pdf', 'xlsx']) }).strict();
+const KmRequestBody = z.object({ quarter: z.string().regex(/^\d{4}-Q[1-4]$/) }).strict();
 const PhotosBody = z
   .object({
     photos: z
@@ -654,6 +657,23 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
       }
     });
 
+    // ART-A5: the delegate asks the company for the km and vehicles of a quarter, in chat.
+    app.post(`${r.prefix}/km/request`, r.write, async (req, reply) => {
+      try {
+        const actor = await writer(req);
+        if (!actor.grantId) {
+          throw new ExciseError(
+            'La richiesta dei km la fa l’associazione che ha la delega',
+            'EXCISE_INVALID',
+          );
+        }
+        const { quarter } = KmRequestBody.parse(req.body);
+        return reply.send(ok(await askForKm(db, actor, quarter)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
     app.delete(`${r.prefix}/km/:id`, r.write, async (req, reply) => {
       try {
         const actor = await writer(req);
@@ -734,7 +754,21 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
       try {
         const { quarter } = RefundQuery.parse(req.query);
         const actor = await r.actor(req, 'read');
-        return reply.send(ok(await getRefund(db, actor, quarter)));
+        const view = await getRefund(db, actor, quarter);
+        // ART-A5: the ADM window of the quarter, and the end of the delegation used, if any.
+        const grant = actor.grantId
+          ? await db.accessGrant.findUnique({
+              where: { id: actor.grantId },
+              select: { validUntil: true },
+            })
+          : null;
+        return reply.send(
+          ok({
+            ...view,
+            window: admWindow(view.quarter),
+            delegationUntil: grant ? grant.validUntil.toISOString() : null,
+          }),
+        );
       } catch (err: unknown) {
         return sendError(reply, err);
       }

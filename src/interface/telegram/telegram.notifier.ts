@@ -3,7 +3,11 @@ import { DeliveryError } from '../../core/outbox/outbox.delivery.js';
 import { TelegramApiError } from './telegram.client.js';
 
 import type { TelegramClient } from './telegram.client.js';
-import type { OutboxDocument, TelegramNotifier } from '../../core/outbox/outbox.delivery.js';
+import type {
+  ChatMessageOptions,
+  OutboxDocument,
+  TelegramNotifier,
+} from '../../core/outbox/outbox.delivery.js';
 
 /**
  * Maps Bot API failures to delivery errors: 429 waits for `retry_after`, 400/403/404 (chat not
@@ -37,9 +41,21 @@ export function createTelegramNotifier(
         throw toDeliveryError(err);
       }
     },
-    async sendMessage(chatId: string, text: string) {
+    async sendMessage(chatId: string, text: string, options?: ChatMessageOptions) {
+      // Telegram accepts a Mini App button only with an https address.
+      const miniApp = options?.miniApp?.url.startsWith('https://') ? options.miniApp : undefined;
       try {
-        await client.sendMessage(chatId, text);
+        await client.sendMessage(
+          chatId,
+          text,
+          miniApp
+            ? {
+                reply_markup: {
+                  inline_keyboard: [[{ text: miniApp.label, web_app: { url: miniApp.url } }]],
+                },
+              }
+            : undefined,
+        );
       } catch (err: unknown) {
         throw toDeliveryError(err);
       }

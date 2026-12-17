@@ -22,6 +22,8 @@ export const SCHEDULER_TASK_TYPES = [
   'CHECK_PAC_REQUESTS_DUE',
   // Fase 7C-2: the HACCP readings missed in the period just closed.
   'CHECK_FOOD_READINGS_DUE',
+  // Fase ART-A5: the notices of the excise refund (invoices to review, km and vehicles).
+  'CHECK_EXCISE_NOTICES',
 ] as const;
 export type SchedulerTaskType = (typeof SCHEDULER_TASK_TYPES)[number];
 

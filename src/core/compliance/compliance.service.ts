@@ -50,6 +50,7 @@ export const COMPLIANCE_CATEGORY_LABELS: Record<ComplianceCategory, string> = {
   RIFIUTI: 'Rifiuti',
   HACCP: 'HACCP e autocontrollo',
   VITIVINICOLO: 'Cantina e registri vitivinicoli',
+  ACCISE: 'Rimborso accise gasolio',
 };
 
 export const DEADLINE_CERTAINTIES = [
@@ -119,7 +120,8 @@ export type DeadlineSource = {
     | 'waste'
     | 'food_safety'
     | 'food_recall'
-    | 'winery';
+    | 'winery'
+    | 'excise';
   id: string;
 };
 
@@ -145,6 +147,8 @@ function sourceOf(row: ComplianceDeadlineDTO): DeadlineSource | null {
   if (row.foodRecallId) return { kind: 'food_recall', id: row.foodRecallId };
   // Fase 7D-3b: the yearly obligation of a published rule on the cellar.
   if (row.wineObligationId) return { kind: 'winery', id: row.wineObligationId };
+  // ART-A5: the ADM window of a quarter, or the terms of the credit of a declaration.
+  if (row.exciseKey) return { kind: 'excise', id: row.exciseKey };
   return null;
 }
 

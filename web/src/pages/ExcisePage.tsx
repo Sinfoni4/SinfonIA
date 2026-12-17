@@ -570,6 +570,41 @@ function VehicleCard({
 
 // --- km --------------------------------------------------------------------------------------------
 
+/**
+ * ART-A5: the delegate asks the company, in chat, for the km and vehicles still missing in a
+ * quarter: once a day.
+ */
+function AskForKm({ base, quarter, missing }: { base: string; quarter: string; missing: number }) {
+  const { api } = useSession();
+  const ask = useMutation({
+    mutationFn: () =>
+      api<{ missingKm: string[]; toConfirm: string[] }>(`${base}/km/request`, {
+        method: 'POST',
+        body: { quarter },
+      }),
+  });
+  if (missing === 0 && !ask.isSuccess) return null;
+  return (
+    <div className="actions">
+      <button
+        type="button"
+        className="secondary"
+        disabled={ask.isPending || ask.isSuccess}
+        onClick={() => ask.mutate()}
+      >
+        Chiedi i km all’impresa
+      </button>
+      {ask.isSuccess && (
+        <span role="status">
+          Richiesta mandata in chat all’impresa: {ask.data.missingKm.length} km da scrivere,{' '}
+          {ask.data.toConfirm.length} mezzi da confermare.
+        </span>
+      )}
+      {ask.isError && <Problem error={ask.error} />}
+    </div>
+  );
+}
+
 function KmTab({
   scope,
   data,
@@ -632,6 +667,16 @@ function KmTab({
       </div>
       {data.missingReadings.length > 0 && (
         <p className="warn">Mancano i km di: {data.missingReadings.join(', ')}.</p>
+      )}
+      {scope.delegatedFor && canManage && (
+        <AskForKm
+          base={scope.base}
+          quarter={data.quarter}
+          missing={
+            data.missingReadings.length +
+            data.vehicles.filter((v) => !v.archived && v.status === 'TO_CONFIRM').length
+          }
+        />
       )}
       {data.readings.length === 0 ? (
         <p className="muted">Nessuna lettura per questo trimestre.</p>

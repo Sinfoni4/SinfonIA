@@ -172,6 +172,24 @@ Stato (17/12/2026): ART-A4b **sviluppata** sul ramo `feat/art-a4b-excise-review`
 
 Restano per **ART-A5**: notifiche in chat («3 fatture da rivedere per Rossi Srl»), richiesta dei km all'associato, promemoria della finestra ADM. **ART-A6** resta bloccata finché non c'è il tracciato record ufficiale.
 
+Stato (17/12/2026): ART-A4b **unita** con la PR #200.
+
+### Piano di ART-A5 (approvato il 17/12/2026 con le scelte consigliate)
+
+Una PR, circa 2–3 giorni. Riusa quello che SinfonIA ha già: la pagina «Scadenze» con i suoi promemoria in chat, il controllo giornaliero dalle 8:00 (mai di notte, con le ore di silenzio), gli avvisi su Telegram e WhatsApp e quelli ai delegati. Nessuna dipendenza nuova; **una migrazione** (categoria di scadenza «Accise», il legame delle scadenze con il trimestre o la dichiarazione, un registro degli avvisi mandati per non ripeterli). Il calcolo non cambia.
+
+- **Finestra ADM in «Scadenze».** Per ogni impresa con il rimborso accise attivo, dal primo giorno dell'ultimo mese del trimestre compare la scadenza «Dichiarazione accise del 4° trimestre 2026», con termine l'ultimo giorno del mese dopo il trimestre, spostato al primo giorno lavorativo (4° trimestre 2026 → lunedì 01/02/2027). Nasce **«da verificare»** finché qualcuno non la conferma sull'informativa ADM, come le altre scadenze incerte. Si chiude da sola quando la dichiarazione del trimestre risulta inviata. I promemoria sono quelli delle altre scadenze, all'impresa e anche alle persone dell'associazione con la delega sul rimborso accise.
+- **Termini del credito (solo compensazione F24).** Quando si annota l'invio: «Credito utilizzabile in F24 (codice 6740)» dal giorno dopo il silenzio-assenso di 30 giorni (solo via E.D.I.) e «Usa il credito entro il 31/12 dell'anno successivo». Entrambe «da verificare» finché l'ufficio non conferma i termini; l'esito «respinta» le chiude.
+- **Canale coerente con la scelta.** Con la compensazione F24 l'invio si annota solo via E.D.I. (obbligatorio dal 01/10/2026); la PEC solo per il rimborso in denaro; il cartaceo resta, con l'avviso che è residuale. Oggi il programma accetta qualsiasi canale.
+- **Avvisi in chat delle fatture.** Nel controllo giornaliero, se ci sono fatture nuove da rivedere, un solo messaggio al giorno: «3 fatture da rivedere per Rossi Srl», agli amministratori dell'impresa e alle persone dell'associazione con la delega. Ogni fattura si segnala una volta sola. Su Telegram il pulsante apre la schermata della Mini App; su WhatsApp il collegamento all'app web.
+- **Richiesta dei km e dei mezzi all'impresa.** Il primo giorno della finestra, e di nuovo 10 giorni prima della fine se manca ancora qualcosa, l'impresa riceve in chat: «Servono i km del 4° trimestre di AA000AA e BB000BB; da confermare: CC000CC», con il pulsante per la Mini App (dove km e conferma ci sono già). In più, nella pagina del rimborso, l'operatore con la delega ha «Chiedi i km all'impresa» (al massimo una volta al giorno). *Consigliato:* niente km scritti come testo libero nella chat del bot, solo la schermata, per evitare letture sbagliate.
+- **Delega valida.** Senza delega attiva l'associazione già non vede né approva nulla. In più: se la delega finisce prima della chiusura della finestra, la pagina del rimborso lo dice all'operatore e la scadenza lo ricorda.
+- **Test**: date della finestra (fine settimana e festivi), scadenze create una volta e chiuse con l'invio, canali rifiutati, avvisi una volta sola e alle persone giuste (anche delegati, mai a chi non ha la delega), richiesta dei km.
+
+Fuori da ART-A5: il file per ADM (ART-A6, bloccata), l'invio automatico, i km letti dalla chat.
+
+Stato (17/12/2026): ART-A5 **sviluppata** sul ramo `feat/art-a5-excise-notices` (da unire). Migrazione `20270219100000_excise_notices`. Il controllo giornaliero nuovo è «CHECK_EXCISE_NOTICES»; la finestra ADM entra in «Scadenze» con la sincronizzazione delle scadenze già esistente. La richiesta manuale dei km è `POST /grants/:grantId/excise/km/request`, solo per chi lavora con la delega. Il pulsante della Mini App compare solo se la piattaforma l'ha attivata per l'impresa sul rimborso accise.
+
 Dopo ART-A2: XML FatturaPA (stesso lettore e controlli, con `fast-xml-parser` da approvare allora), Mini App, chat ed email.
 
 Il calcolo resta fuori dal modello linguistico in ogni fase. Fuori perimetro come da specifica: invio automatico ad ADM, RPA del portale, F24, altri carburanti e il credito «caro gasolio».

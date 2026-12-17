@@ -21,6 +21,18 @@ import { InterpreterService } from '../src/ai/interpreter/interpreter.service.js
 import { NormalizerService } from '../src/ai/normalization/normalizer.service.js';
 import { DocumentWorker } from '../src/ai/ocr/document-worker.js';
 import { loadConfig } from '../src/config/config.js';
+import { exciseDelegates } from '../src/core/delegation/delegation.service.js';
+import { syncExciseDeadlines } from '../src/core/excise/excise-deadlines.js';
+import {
+  checkExciseNotices,
+  EXCISE_INVOICES_TO_REVIEW,
+  EXCISE_KM_REQUEST,
+  missingForQuarter,
+} from '../src/core/excise/excise-notices.js';
+import {
+  ExciseInvoicesToReviewHandler,
+  ExciseKmRequestHandler,
+} from '../src/core/outbox/excise.handler.js';
 import { PracticeApplicationService } from '../src/core/practice/practice.application.service.js';
 import { createPrismaClient } from '../src/data/db/prisma.js';
 import { TenantRepository } from '../src/data/repositories/tenant.repository.js';
@@ -44,6 +56,7 @@ import type {
   RefundView,
 } from '../src/core/excise/excise-refund.service.js';
 import type { ExciseOverview } from '../src/core/excise/excise-vehicles.service.js';
+import type { OutboxEventHandler, TelegramNotifier } from '../src/core/outbox/outbox.delivery.js';
 import type { PrismaClient } from '@prisma/client';
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -573,6 +586,7 @@ describe.runIf(Boolean(DATABASE_URL))('the declaration of the quarter (ART-A4a)'
     );
     expect(approved.status).toBe(201);
     const v3 = data<DeclarationSummary>(approved);
+    declarations.v3 = v3;
     expect(v3).toMatchObject({ version: 3, totalRefund: '899.95', viaDelegation: true });
     expect(v3.approvedBy).toContain('(con delega)');
     const stored = await prisma.exciseDeclaration.findUniqueOrThrow({ where: { id: v3.id } });
@@ -594,5 +608,265 @@ describe.runIf(Boolean(DATABASE_URL))('the declaration of the quarter (ART-A4a)'
       people.other,
     );
     expect(file.status).toBe(404);
+  });
+
+  describe('deadlines and notices of the refund (ART-A5)', () => {
+    const today = () =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date());
+    const deadline = (key: string) =>
+      prisma.complianceDeadline.findUnique({
+        where: { tenantId_exciseKey: { tenantId: org.haulier, exciseKey: key } },
+      });
+    const messages = (eventType: string) =>
+      prisma.outboxMessage.findMany({
+        where: { tenantId: org.haulier, eventType },
+        orderBy: { createdAt: 'asc' },
+      });
+
+    it('the sending goes with the choice: compensation in F24 only through E.D.I.', async () => {
+      const v3 = declarations.v3.id;
+      await prisma.complianceDeadline.create({
+        data: {
+          tenantId: org.haulier,
+          category: 'ACCISE',
+          exciseKey: `WINDOW:${QUARTER}`,
+          title: 'Finestra di prova',
+          dueDate: new Date(`${year + 1}-01-01T00:00:00Z`),
+          certainty: 'TO_VERIFY',
+        },
+      });
+      const pec = await haulier('POST', `/excise/declarations/${v3}/sent`, {
+        date: today(),
+        channel: 'PEC',
+      });
+      expect(pec.status).toBe(400);
+      expect(pec.body.error?.message).toMatch(/non si invia via PEC/);
+      const paper = await haulier('POST', `/excise/declarations/${v3}/sent`, {
+        date: today(),
+        channel: 'PAPER',
+      });
+      expect(paper.body.error?.message).toMatch(/solo con il servizio telematico E\.D\.I\./);
+
+      const sent = await haulier('POST', `/excise/declarations/${v3}/sent`, {
+        date: today(),
+        channel: 'EDI',
+      });
+      expect(sent.status).toBe(200);
+      expect(await deadline(`WINDOW:${QUARTER}`)).toMatchObject({ status: 'CLOSED' });
+      const from = await deadline(`CREDIT_FROM:${v3}`);
+      const until = await deadline(`CREDIT_UNTIL:${v3}`);
+      const plus31 = new Date(`${today()}T00:00:00Z`);
+      plus31.setUTCDate(plus31.getUTCDate() + 31);
+      expect(from).toMatchObject({ category: 'ACCISE', status: 'OPEN', certainty: 'TO_VERIFY' });
+      expect(from?.dueDate.toISOString().slice(0, 10)).toBe(plus31.toISOString().slice(0, 10));
+      expect(until?.dueDate.toISOString().slice(0, 10)).toBe(
+        `${Number(today().slice(0, 4)) + 1}-12-31`,
+      );
+      // Version 2 was a refund in money: no credit to use in F24.
+      expect(await deadline(`CREDIT_FROM:${declarations.v2.id}`)).toBeNull();
+
+      const rejected = await haulier('POST', `/excise/declarations/${v3}/outcome`, {
+        outcome: 'Respinta (dato di prova)',
+        rejected: true,
+      });
+      expect(rejected.status).toBe(200);
+      expect(await deadline(`CREDIT_FROM:${v3}`)).toMatchObject({ status: 'CLOSED' });
+      expect(await deadline(`CREDIT_UNTIL:${v3}`)).toMatchObject({ status: 'CLOSED' });
+    });
+
+    it('puts the ADM window of the quarter in «Scadenze» once, «da verificare»', async () => {
+      expect(
+        await syncExciseDeadlines(prisma, org.haulier, new Date(`${year}-11-30T12:00:00Z`)),
+      ).toBe(0);
+      expect(
+        await syncExciseDeadlines(prisma, org.haulier, new Date(`${year}-12-01T12:00:00Z`)),
+      ).toBe(1);
+      expect(
+        await syncExciseDeadlines(prisma, org.haulier, new Date(`${year}-12-20T12:00:00Z`)),
+      ).toBe(0);
+      const window = await deadline(`WINDOW:${year}-Q4`);
+      expect(window).toMatchObject({ category: 'ACCISE', certainty: 'TO_VERIFY', status: 'OPEN' });
+      // The last day of January, or the first working day after it.
+      const due = window!.dueDate.toISOString().slice(0, 10);
+      expect(due >= `${year + 1}-01-31` && due <= `${year + 1}-02-03`).toBe(true);
+      // An organization without the excise refund gets nothing.
+      expect(
+        await syncExciseDeadlines(prisma, org.assoc, new Date(`${year}-12-01T12:00:00Z`)),
+      ).toBe(0);
+    });
+
+    it('tells the invoices to review once, and asks the company for its km in the window', async () => {
+      const toReview = await prisma.exciseInvoice.count({
+        where: { orgId: org.haulier, state: 'TO_REVIEW' },
+      });
+      const first = await checkExciseNotices(
+        prisma,
+        org.haulier,
+        new Date(`${year + 1}-01-05T09:00:00Z`),
+      );
+      expect(first.invoices).toBe(toReview);
+      expect(await messages(EXCISE_INVOICES_TO_REVIEW)).toHaveLength(toReview > 0 ? 1 : 0);
+
+      const missing = await missingForQuarter(prisma, org.haulier, `${year}-Q4`);
+      const anything = missing.missingKm.length + missing.toConfirm.length > 0;
+      // The vehicles of the run have no km of the 4th quarter yet.
+      expect(missing.missingKm.length).toBeGreaterThan(0);
+      expect(first.kmRequest).toBe(anything ? 'OPEN' : null);
+      const again = await checkExciseNotices(
+        prisma,
+        org.haulier,
+        new Date(`${year + 1}-01-06T09:00:00Z`),
+      );
+      expect(again).toEqual({ invoices: 0, kmRequest: null });
+      const last = await checkExciseNotices(
+        prisma,
+        org.haulier,
+        new Date(`${year + 1}-01-28T09:00:00Z`),
+      );
+      expect(last.kmRequest).toBe(anything ? 'LAST' : null);
+      const km = await messages(EXCISE_KM_REQUEST);
+      expect(km).toHaveLength(anything ? 2 : 0);
+      if (anything) {
+        expect(km[0].payload).toMatchObject({ quarter: `${year}-Q4`, ...missing });
+      }
+    });
+
+    it('the association asks for the km by hand once a day; the company itself does not', async () => {
+      const g = await prisma.accessGrant.create({
+        data: {
+          grantorOrgId: org.haulier,
+          granteeType: 'ORGANIZATION',
+          granteeOrgId: org.assoc,
+          scope: { types: ['excise_refund'] },
+          operations: ['READ', 'UPDATE'],
+          validUntil: new Date(Date.now() + 10 * DAY),
+        },
+      });
+      await prisma.accessGrantBeneficiary.create({
+        data: { grantId: g.id, userId: people.assoc, status: 'ACTIVE' },
+      });
+      const { delegates } = await exciseDelegates(prisma, org.haulier);
+      expect(delegates.map((d) => d.userId)).toContain(people.assoc);
+
+      const missing = await missingForQuarter(prisma, org.haulier, `${year}-Q4`);
+      const asked = await call(
+        'POST',
+        `/grants/${g.id}/excise/km/request`,
+        org.assoc,
+        people.assoc,
+        { quarter: `${year}-Q4` },
+      );
+      if (missing.missingKm.length + missing.toConfirm.length === 0) {
+        expect(asked.status).toBe(400);
+      } else {
+        expect(asked.status).toBe(200);
+        const twice = await call(
+          'POST',
+          `/grants/${g.id}/excise/km/request`,
+          org.assoc,
+          people.assoc,
+          { quarter: `${year}-Q4` },
+        );
+        expect(twice.status).toBe(409);
+      }
+      const own = await haulier('POST', '/excise/km/request', { quarter: `${year}-Q4` });
+      expect(own.status).toBe(400);
+
+      // The refund says when the delegation ends, and the window of the quarter.
+      const view = data<RefundView & { window: { closes: string }; delegationUntil: string }>(
+        await call(
+          'GET',
+          `/grants/${g.id}/excise/refund?quarter=${QUARTER}`,
+          org.assoc,
+          people.assoc,
+        ),
+      );
+      expect(view.window.closes >= `${year}-10-31`).toBe(true);
+      expect(view.delegationUntil.slice(0, 10)).toBe(g.validUntil.toISOString().slice(0, 10));
+    });
+
+    it('the notices reach the administrators, and the delegates for the invoices', async () => {
+      const users = new UserRepository(prisma);
+      await users.createUser(org.haulier, {
+        email: `tg-admin-${run}@accise5.local`,
+        role: 'ADMIN',
+        telegramId: `a5-admin-${run}`,
+      });
+      const delegate = await users.createUser(org.assoc, {
+        email: `tg-assoc-${run}@accise5.local`,
+        role: 'MEMBER',
+        telegramId: `a5-assoc-${run}`,
+      });
+      const g = await prisma.accessGrant.create({
+        data: {
+          grantorOrgId: org.haulier,
+          granteeType: 'ORGANIZATION',
+          granteeOrgId: org.assoc,
+          scope: { types: ['excise_refund'] },
+          operations: ['READ'],
+          validUntil: new Date(Date.now() + 10 * DAY),
+        },
+      });
+      await prisma.accessGrantBeneficiary.create({
+        data: { grantId: g.id, userId: delegate.id, status: 'ACTIVE' },
+      });
+      // An invoice back to review.
+      expect((await haulier('POST', `/excise/invoices/${invoices.first}/reopen`)).status).toBe(200);
+      const checked = await checkExciseNotices(
+        prisma,
+        org.haulier,
+        new Date(`${year + 1}-02-10T09:00:00Z`),
+      );
+      expect(checked.invoices).toBe(1);
+
+      const sent: Array<{ chatId: string; text: string; options?: unknown }> = [];
+      const telegram: TelegramNotifier = {
+        sendDocument: () => Promise.resolve(),
+        sendMessage: (chatId, text, options) => {
+          sent.push({ chatId, text, options });
+          return Promise.resolve();
+        },
+      };
+      const urls = { appUrl: 'https://x.test/app', miniAppUrl: 'https://x.test/app/tg' };
+      const deliver = async (handler: OutboxEventHandler, eventType: string) => {
+        const [message] = (await messages(eventType)).slice(-1);
+        sent.length = 0;
+        const deliveries = await handler.resolveDeliveries({
+          ...message,
+          attempts: 1,
+          claimToken: randomUUID(),
+        });
+        for (const d of deliveries) await d.send();
+        return sent.filter((s) => s.chatId.startsWith('a5-'));
+      };
+
+      const toReview = await deliver(
+        new ExciseInvoicesToReviewHandler(prisma, { telegram }, urls),
+        EXCISE_INVOICES_TO_REVIEW,
+      );
+      expect(toReview.map((s) => s.chatId).sort()).toEqual(
+        [`a5-admin-${run}`, `a5-assoc-${run}`].sort(),
+      );
+      expect(toReview[0].text).toContain('1 fattura del gasolio da rivedere per Autotrasporti');
+      // The Mini App button only where the platform turned it on for the company.
+      expect(toReview.every((s) => s.options === undefined)).toBe(true);
+      await prisma.tenant.update({
+        where: { id: org.haulier },
+        data: { miniAppFeatures: ['excise_refund'] },
+      });
+
+      const km = await deliver(
+        new ExciseKmRequestHandler(prisma, { telegram }, urls),
+        EXCISE_KM_REQUEST,
+      );
+      expect(km.map((s) => s.chatId)).toEqual([`a5-admin-${run}`]);
+      expect(km[0].text).toContain(`Rimborso accise del 4° trimestre ${year}`);
+      expect(km[0].options).toEqual({
+        miniApp: {
+          label: 'Apri il rimborso accise',
+          url: 'https://x.test/app/tg/settore/excise_refund',
+        },
+      });
+    });
   });
 });

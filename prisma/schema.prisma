@@ -131,6 +131,7 @@ model Tenant {
   exciseInvoices         ExciseInvoice[]
   exciseKmQuadri         ExciseKmQuadro[]
   exciseDeclarations     ExciseDeclaration[]
+  exciseNotices          ExciseNotice[]
   exciseSettings         ExciseSettings?
   wineVessels            WineVessel[]
   wineProducts           WineProduct[]
@@ -486,6 +487,8 @@ enum ComplianceCategory {
   HACCP
   /// Fase 7D-3b: the yearly obligations of the cellar from published rules.
   VITIVINICOLO
+  /// ART-A5: the ADM window of the excise declaration and the terms of its credit.
+  ACCISE
 }
 
 enum ComplianceDeadlineStatus {
@@ -557,6 +560,9 @@ model ComplianceDeadline {
   foodRecallId       String? @unique @map("food_recall_id") @db.Uuid
   /// Fase 7D-3b: the yearly obligation of a published rule on the cellar, if any.
   wineObligationId   String? @unique @map("wine_obligation_id") @db.Uuid
+  /// ART-A5: what of the excise refund it follows: «WINDOW:2026-Q4» (the ADM window of a
+  /// quarter), «CREDIT_FROM:<declaration>» or «CREDIT_UNTIL:<declaration>» (the F24 credit).
+  exciseKey          String? @map("excise_key")
 
   tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   landTenure       LandTenure?          @relation(fields: [landTenureId], references: [id], onDelete: Cascade)
@@ -580,6 +586,7 @@ model ComplianceDeadline {
   practice         Practice?            @relation(fields: [practiceId], references: [id], onDelete: Cascade)
   reminders        ComplianceReminder[]
 
+  @@unique([tenantId, exciseKey])
   @@index([tenantId, status, dueDate])
   @@index([status, dueDate])
   @@map("compliance_deadline")
@@ -4945,4 +4952,21 @@ model ExciseDeclarationRow {
 
   @@index([declarationId])
   @@map("excise_declaration_row")
+}
+
+/// ART-A5: the notices of the excise refund already sent, so that each goes once: an invoice to
+/// review (key: the invoice), a request of km and vehicles (key: «2026-Q4:OPEN», «2026-Q4:LAST»
+/// or «2026-Q4:ASKED:2027-01-12» for one asked by hand, once a day).
+model ExciseNotice {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  kind      String
+  key       String
+  createdBy String?  @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  org Tenant @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, kind, key])
+  @@map("excise_notice")
 }
