@@ -10,7 +10,14 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router';
 
-import { describeError, ROLE_LABELS, sectorPath, type Me } from '../api/client';
+import {
+  allows,
+  dashboardSectorFeatures,
+  describeError,
+  ROLE_LABELS,
+  sectorPath,
+  type Me,
+} from '../api/client';
 import { CATEGORY_LABELS, daysLabel, isoToItalian } from '../api/compliance';
 import {
   actorLabel,
@@ -53,10 +60,13 @@ export function HomePage({ me }: { me: Me }) {
   const current = me.organizations.find((o) => o.orgId === me.current.orgId);
   const isAdmin = me.current.role === 'ADMIN';
   const own = me.current.role === 'MEMBER';
+  // A custom role without the practices (e.g. «Ufficio accise») has no summary: its sections.
+  const practices = allows(me, 'practice.read');
 
   const summary = useQuery({
     queryKey: ['summary', me.current.orgId],
     queryFn: () => api<Summary>('/dashboard/summary'),
+    enabled: practices,
   });
   const activity = useQuery({
     queryKey: ['audit', me.current.orgId, 'home'],
@@ -82,7 +92,8 @@ export function HomePage({ me }: { me: Me }) {
           {describeError(summary.error)}
         </p>
       )}
-      {summary.isPending && <p className="m-0 text-muted-foreground">Caricamento…</p>}
+      {practices && summary.isPending && <p className="m-0 text-muted-foreground">Caricamento…</p>}
+      {!practices && <YourSections me={me} />}
       {s && (
         <>
           <ul
@@ -345,6 +356,32 @@ function Kpi({
   );
 }
 
+/** The sections of the sector a person with a narrow role may open, as the home. */
+function YourSections({ me }: { me: Me }) {
+  const features = dashboardSectorFeatures(me);
+  return (
+    <Card className="gap-2" role="region" aria-labelledby="home-sections">
+      <CardHeader>
+        <CardTitle id="home-sections">Le tue sezioni</CardTitle>
+      </CardHeader>
+      {features.length === 0 ? (
+        <Empty>Il tuo ruolo non apre ancora nessuna sezione: chiedi all’amministratore.</Empty>
+      ) : (
+        <Rows>
+          {features.map((f) => (
+            <li key={f.id} className="flex flex-col gap-0.5 py-2">
+              <Link to={sectorPath(f.id)} className="font-medium">
+                {f.label}
+              </Link>
+              <span className="text-sm text-muted-foreground">{f.description}</span>
+            </li>
+          ))}
+        </Rows>
+      )}
+    </Card>
+  );
+}
+
 function Panel({
   id,
   title,
@@ -406,7 +443,7 @@ function OverviewPanels({ me }: { me: Me }) {
   const network = useQuery({
     queryKey: ['network-overview', me.current.orgId],
     queryFn: () => api<NetworkOverview>('/network/dashboard'),
-    enabled: isNetwork && me.current.role !== 'MEMBER',
+    enabled: isNetwork && me.current.role !== 'MEMBER' && allows(me, 'network.stats'),
     retry: false,
   });
   const o = overview.data;

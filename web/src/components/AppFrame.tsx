@@ -64,8 +64,8 @@ export function AppFrame(props: {
   brand: { to: string; icon: React.ReactNode; name: string };
   /** Under the brand: the organization, or what the console is. */
   context: React.ReactNode;
-  /** The main action, in black above the sections. */
-  action: { to: string; label: string; icon: React.ReactNode };
+  /** The main action, in black above the sections; none when the person may not use it. */
+  action?: { to: string; label: string; icon: React.ReactNode };
   groups: NavGroup[];
   /** At the foot of the sections: going to the other panel. */
   switcher?: React.ReactNode;
@@ -134,21 +134,23 @@ function Frame({
         </SidebarHeader>
 
         <SidebarContent>
-          <SidebarGroup>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  asChild
-                  className="bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground"
-                >
-                  <Link to={action.to}>
-                    {action.icon}
-                    <span>{action.label}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroup>
+          {action && (
+            <SidebarGroup>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    asChild
+                    className="bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground"
+                  >
+                    <Link to={action.to}>
+                      {action.icon}
+                      <span>{action.label}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroup>
+          )}
 
           <nav aria-label={navLabel} className="flex flex-col">
             {groups.map((group) => (

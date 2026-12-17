@@ -13,8 +13,10 @@ import {
   type Vehicle,
   type VehicleKind,
 } from '../api/excise';
+import { NETWORK_TYPES } from '../api/organization';
 import { useSession } from '../session/session';
 
+import { ExciseCompanies } from './ExciseCompanies';
 import { InvoicesTab } from './ExciseInvoices';
 import { RefundTab } from './ExciseRefund';
 
@@ -41,6 +43,9 @@ function Problem({ error }: { error: unknown }) {
 const orNull = (v: string): string | null => v.trim() || null;
 
 export function ExcisePage({ me }: { me: Me }) {
+  // An association works on the companies that delegated it, not on vehicles of its own.
+  const type = me.organizations.find((o) => o.orgId === me.current.orgId)?.type;
+  if (type !== undefined && NETWORK_TYPES.includes(type)) return <ExciseCompanies />;
   return (
     <ExciseContent
       scope={{ base: '/excise', delegatedFor: null, canManage: me.current.role !== 'MEMBER' }}
