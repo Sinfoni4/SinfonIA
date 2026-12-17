@@ -108,8 +108,8 @@ function ExciseContent({ scope }: { scope: Scope }) {
       <p className="muted">
         Mezzi, km, fatture del gasolio e rimborso del trimestre per l’accisa sul gasolio
         commerciale. Contano i mezzi di classe Euro 5 o superiore e di almeno 7,5 tonnellate;
-        l’ufficio può decidere diversamente, con il motivo. La dichiarazione arriva nella prossima
-        fase.
+        l’ufficio può decidere diversamente, con il motivo. La dichiarazione del trimestre si
+        approva nella scheda del rimborso.
       </p>
       <div className="actions" role="tablist" aria-label="Sezioni del rimborso accise">
         {(

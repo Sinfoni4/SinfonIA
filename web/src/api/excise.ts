@@ -270,6 +270,8 @@ export type InvoiceDetail = InvoiceSummary & {
   lines: InvoiceLine[];
   issues: CheckIssue[];
   creditCandidates: Array<{ id: string; number: string | null; issueDate: string | null }>;
+  /** ART-A4a: approved declarations in force that use its lines. */
+  inDeclarations?: Array<{ id: string; quarter: string; version: number }>;
 };
 
 export type InvoiceList = {
@@ -330,6 +332,57 @@ export type RefundAnomaly = {
   invoices: Array<{ id: string; label: string }>;
 };
 
+/** ART-A4a: the km of a vehicle per quadro, to confirm or correct. */
+export type KmPlan = {
+  plate: string;
+  unit: 'km' | 'ore';
+  total: number | null;
+  source: 'DECLARED' | 'PROPOSED' | null;
+  quadri: Array<{ quadro: string; km: number | null; liters: string }>;
+};
+
+export type RefundMode = 'COMPENSATION' | 'CASH';
+export type SendChannel = 'EDI' | 'PEC' | 'PAPER';
+
+export const MODE_OPTIONS: Array<{ value: RefundMode; label: string }> = [
+  { value: 'COMPENSATION', label: 'Compensazione in F24 (codice tributo 6740)' },
+  { value: 'CASH', label: 'Restituzione in denaro' },
+];
+
+export const CHANNEL_OPTIONS: Array<{ value: SendChannel; label: string }> = [
+  { value: 'EDI', label: 'Servizio telematico E.D.I.' },
+  { value: 'PEC', label: 'PEC' },
+  { value: 'PAPER', label: 'Cartaceo' },
+];
+
+/** An approved declaration of the quarter. */
+export type DeclarationSummary = {
+  id: string;
+  quarter: string;
+  version: number;
+  approvedAt: string;
+  approvedBy: string;
+  viaDelegation: boolean;
+  mode: RefundMode;
+  modeLabel: string;
+  totalLiters: string;
+  totalRefund: string;
+  rateTable: { version: number; verified: boolean };
+  ratesChecked: boolean;
+  reason: string | null;
+  superseded: boolean;
+  supersededAt: string | null;
+  sent: {
+    date: string;
+    channel: SendChannel;
+    channelLabel: string;
+    protocol: string | null;
+  } | null;
+  outcome: { text: string; at: string } | null;
+  pdfSha256: string;
+  fingerprint: string;
+};
+
 export type RefundView = {
   quarter: string;
   orgName: string;
@@ -344,4 +397,11 @@ export type RefundView = {
   anomalies: RefundAnomaly[];
   blocking: number;
   toReview: number;
+  kmPlan: KmPlan[];
+  fingerprint: string;
+  declarations: DeclarationSummary[];
+  current: DeclarationSummary | null;
+  changed: boolean;
+  canApprove: boolean;
+  canManage: boolean;
 };

@@ -131,6 +131,32 @@ Piano di dettaglio di ART-A2b (proposta del 17/12/2026, **approvata lo stesso gi
 - **Test**: con PostgreSQL, il PDF di prova caricato → validato → mezzi confermati → km inseriti → tabella del 3° trimestre pubblicata → riepilogo di **899,95 €** con le quattro righe attese, uguale nel PDF e nell'Excel; tabella non pubblicata; tabella non verificata; fattura da rivedere che compare come anomalia e non entra nel calcolo; nota di credito che toglie i suoi litri; riga esclusa; mezzo escluso; delega in lettura senza Esporta (vede, non scarica); un'altra impresa non vede nulla. Test della pagina web con l'API simulata.
 - Stima: 2 giorni. Poi la demo in locale come per ART-A2a.
 
+### Piano di ART-A4 (proposta del 17/12/2026, **approvata lo stesso giorno** con le scelte consigliate)
+
+Stato di ART-A4a (17/12/2026): **fatta in locale, con i test verdi**. Approvare è un permesso nuovo, `excise_refund.approve`, che hanno solo gli amministratori (oltre alla delega con «Approva»). Il PDF approvato è salvato nella dichiarazione stessa, con la sua impronta, e ne va una copia nell'archivio. Migrazione `20270218100000_excise_declarations` (km per quadro, dichiarazioni, righe), da installare su staging con le altre tre.
+
+ART-A2b (PR #198) è unita il 17/12/2026: il rimborso del trimestre si calcola dal vivo. ART-A4 lo trasforma nella **dichiarazione**: confermata, approvata da chi ne ha il potere, bloccata, con le versioni. Due PR.
+
+**ART-A4a — Km per quadro, approvazione, versioni (circa 3 giorni)**
+- **Km per quadro.** Nella scheda «Rimborso del trimestre» un mezzo con i km «proposti» (divisi per litri) si conferma con un clic, oppure si correggono i km di ogni quadro. La somma deve fare i km del trimestre letti in «Km del trimestre»; ogni conferma o correzione va nel registro delle attività. Il motore li riceve come «dichiarati» e l'anomalia «da confermare» sparisce.
+- **Litri oltre 1 per km** resta bloccante: il rimborso non si taglia da solo. Si risolve spostando i km tra i quadri o escludendo righe con il motivo.
+- **Approvazione** (pulsante «Approva la dichiarazione»), solo se non resta nessuna anomalia bloccante e la tabella del trimestre è pubblicata. Chi approva:
+  - per la propria impresa: solo un **amministratore**;
+  - per l'associazione: una delega valida e non scaduta che comprende l'operazione **Approva** (la delega si controlla al momento dell'approvazione).
+  - Prima di approvare si sceglie **compensazione in F24 (codice 6740) o restituzione in denaro** e si spunta la frase della dichiarazione sostitutiva (artt. 47-48 DPR 445/2000). Con una tabella **non verificata** c'è un'altra spunta esplicita: «Ho controllato le aliquote sull'informativa ADM».
+- **La dichiarazione approvata è una fotografia** salvata nel database: quadri e righe per targa (possesso, mezzo speciale, litri, km, rimborso), le righe di fattura che compongono ogni numero, versione della tabella, arrotondamento, chi ha approvato e quando, la modalità scelta, l'impronta SHA-256 del PDF. Non si modifica né si cancella (vincoli nel database, come per le fatture). Il PDF approvato va anche nell'archivio documenti dell'impresa.
+- **Versioni.** Se dopo l'approvazione cambiano fatture, mezzi o km, la scheda lo dice («il calcolo di oggi è diverso dalla versione 1 approvata») e si approva una **versione 2** con il motivo; la versione 1 resta leggibile come «sostituita». Nella revisione di una fattura già dentro una dichiarazione approvata compare l'avviso che ogni modifica richiede una nuova versione.
+- **Inviata.** Dopo l'invio fatto a mano (E.D.I., PEC o carta) si segna «Inviata» con data, canale e numero di protocollo; l'esito dell'Agenzia delle Dogane si annota dopo. Nessun invio automatico, come da specifica.
+- **File** della dichiarazione approvata in PDF ed Excel, con «Dichiarazione approvata – versione N» al posto di «riepilogo di lavoro».
+- Una **migrazione** nuova (dichiarazioni, righe, legami con le righe di fattura, km per quadro): andrà su staging con le altre tre, dopo il backup.
+- Test chiave: la fattura di prova con i km confermati, approvata, dà 899,95 € e resta 899,95 € anche dopo aver cambiato una fattura; la versione 2 sostituisce la 1; senza delega con Approva o da un operatore non si approva; con anomalie bloccanti non si approva; nessuno può modificare la fotografia, nemmeno dal database.
+
+**ART-A4b — Mini App e revisione accanto al PDF (circa 2–3 giorni)**
+- **Revisione** nell'app web con il PDF della fattura a sinistra e le righe a destra; cliccando una riga si va alla pagina da cui viene.
+- **Mini App** (Telegram e WhatsApp): elenco delle fatture da rivedere, caricamento del PDF o della foto, conferma di un mezzo, km del trimestre, rimborso del trimestre in sola lettura. L'approvazione resta nell'app web.
+
+Restano per **ART-A5**: notifiche in chat («3 fatture da rivedere per Rossi Srl»), richiesta dei km all'associato, promemoria della finestra ADM. **ART-A6** resta bloccata finché non c'è il tracciato record ufficiale.
+
 Dopo ART-A2: XML FatturaPA (stesso lettore e controlli, con `fast-xml-parser` da approvare allora), Mini App, chat ed email.
 
 Il calcolo resta fuori dal modello linguistico in ogni fase. Fuori perimetro come da specifica: invio automatico ad ADM, RPA del portale, F24, altri carburanti e il credito «caro gasolio».

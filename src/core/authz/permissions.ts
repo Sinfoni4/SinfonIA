@@ -54,6 +54,8 @@ const CORE_PERMISSIONS = [
   // Fase 4B: reviewing (approving, sending back) the entries of the field book and closing its
   // periods.
   'field_book.review',
+  // Fase ART-A4a: approving the declaration of the excise refund (an autocertification).
+  'excise_refund.approve',
 ] as const;
 
 /**
@@ -167,6 +169,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Partial<Record<Permission, Permi
     'document.confidential': 'tenant',
     // Fase 4B: the review of the field book.
     'field_book.review': 'tenant',
+    // Fase ART-A4a: only an administrator signs the excise declaration for the company.
+    'excise_refund.approve': 'tenant',
   },
   // D5: an OPERATOR exports its own practices; the organization only with an extra permission.
   // MF9: operators of a network read its aggregate statistics (D4).
