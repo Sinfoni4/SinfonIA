@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { tableFileName, type TableFormat } from '../../shared/table-file.js';
 import { todayInRome } from '../compliance/compliance.dates.js';
 
+import { exciseDeclarationRejected, exciseDeclarationSent } from './excise-deadlines.js';
 import { ExciseError, isQuarter } from './excise-rates.js';
 import {
   computeRefund,
@@ -18,6 +19,7 @@ import {
   type RefundCalc,
 } from './excise-refund.service.js';
 import { audit, requireExcise, type ExciseActor } from './excise-vehicles.service.js';
+import { EDI_ONLY_FROM } from './excise-window.js';
 
 import type { PrismaClient } from '@prisma/client';
 
@@ -345,6 +347,7 @@ async function findDeclaration(db: PrismaClient, actor: ExciseActor, id: string)
       supersededAt: true,
       sentAt: true,
       outcome: true,
+      mode: true,
     },
   });
   if (!found) throw new ExciseError('Dichiarazione non trovata', 'EXCISE_NOT_FOUND', 404);
@@ -389,6 +392,20 @@ export async function markSent(
       'EXCISE_INVALID',
     );
   }
+  // ART-A5: the channel goes with the choice. The compensation in F24 never by PEC (it is for the
+  // refund in money), and from 01/10/2026 only through the E.D.I. service.
+  if (d.mode === 'COMPENSATION' && input.channel === 'PEC') {
+    throw new ExciseError(
+      'Con la compensazione in F24 la dichiarazione non si invia via PEC: la PEC vale solo per il rimborso in denaro',
+      'EXCISE_INVALID',
+    );
+  }
+  if (d.mode === 'COMPENSATION' && input.channel !== 'EDI' && input.date >= EDI_ONLY_FROM) {
+    throw new ExciseError(
+      'Dal 01/10/2026 la compensazione in F24 si chiede solo con il servizio telematico E.D.I.',
+      'EXCISE_INVALID',
+    );
+  }
   await db.$transaction(async (tx) => {
     await tx.exciseDeclaration.update({
       where: { id },
@@ -407,11 +424,25 @@ export async function markSent(
       channel: input.channel,
       protocol: input.protocol?.trim() || null,
     });
+    await exciseDeclarationSent(tx, {
+      orgId: actor.orgId,
+      userId: actor.userId,
+      declarationId: id,
+      quarter: d.quarter,
+      mode: d.mode,
+      sentOn: input.date,
+    });
   });
   return summaryOf(db, actor.orgId, d.quarter, id);
 }
 
-export const OutcomeInput = z.object({ outcome: z.string().trim().min(3).max(1000) }).strict();
+export const OutcomeInput = z
+  .object({
+    outcome: z.string().trim().min(3).max(1000),
+    /** ART-A5: ADM rejected it: the deadlines of its credit close. */
+    rejected: z.boolean().optional(),
+  })
+  .strict();
 
 /** Notes what ADM answered, after the sending: once. */
 export async function recordOutcome(
@@ -435,7 +466,15 @@ export async function recordOutcome(
       quarter: d.quarter,
       version: d.version,
       outcome: input.outcome,
+      rejected: input.rejected === true,
     });
+    if (input.rejected) {
+      await exciseDeclarationRejected(tx, {
+        orgId: actor.orgId,
+        userId: actor.userId,
+        declarationId: id,
+      });
+    }
   });
   return summaryOf(db, actor.orgId, d.quarter, id);
 }

@@ -61,6 +61,10 @@ import {
 import { ComplianceReminderHandler } from './core/outbox/compliance-reminder.handler.js';
 import { DocumentOcrHandler } from './core/outbox/document-ocr.handler.js';
 import {
+  ExciseInvoicesToReviewHandler,
+  ExciseKmRequestHandler,
+} from './core/outbox/excise.handler.js';
+import {
   FoodNcClosedHandler,
   FoodNcOpenedHandler,
   FoodReadingsMissedHandler,
@@ -694,6 +698,16 @@ async function main() {
         outboxChannels,
         config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app` : undefined,
         true,
+      ),
+      // Fase ART-A5: the notices of the excise refund (invoices to review, km and vehicles).
+      ...[ExciseInvoicesToReviewHandler, ExciseKmRequestHandler].map(
+        (Handler) =>
+          new Handler(prisma, outboxChannels, {
+            ...(config.WEB_PUBLIC_URL ? { appUrl: `${config.WEB_PUBLIC_URL}/app` } : {}),
+            ...(config.TELEGRAM_MINIAPP && config.WEB_PUBLIC_URL?.startsWith('https://')
+              ? { miniAppUrl: `${config.WEB_PUBLIC_URL}/app/tg` }
+              : {}),
+          }),
       ),
       // Fase 7C-2: HACCP non-conformities and readings missed; 7C-3b-1: withdrawals and recalls.
       ...[

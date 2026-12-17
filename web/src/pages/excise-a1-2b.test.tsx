@@ -328,6 +328,34 @@ describe('«Rimborso accise» through a delegation (ART-A1-2b)', () => {
     expect(screen.queryByRole('form', { name: 'Nuovo mezzo' })).toBeNull();
   });
 
+  it('asks the company for the missing km in chat (ART-A5)', async () => {
+    stub('ADMIN', {
+      'GET /grants/received': () => ok([grant({ operations: ['READ', 'UPDATE'] })]),
+      [`GET /grants/${GRANT}/excise`]: () => ok(overview({ missingReadings: ['EF456GH'] })),
+      [`POST /grants/${GRANT}/excise/km/request`]: () =>
+        ok({ missingKm: ['EF456GH'], toConfirm: [] }),
+    });
+    openAt(`/deleghe/${GRANT}/rimborso-accise`);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Km del trimestre' }));
+    const ask = await screen.findByRole('button', { name: 'Chiedi i km all’impresa' });
+    await userEvent.click(ask);
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Richiesta mandata in chat all’impresa: 1 km da scrivere, 0 mezzi da confermare.',
+    );
+    expect(sent('POST', `/grants/${GRANT}/excise/km/request`)[0].body).toEqual({
+      quarter: shiftQuarter(overview().quarter, 0),
+    });
+    expect((ask as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('the company itself has no button to ask for its own km (ART-A5)', async () => {
+    stub('ADMIN', { 'GET /excise': () => ok(overview({ missingReadings: ['EF456GH'] })) });
+    openAt('/rimborso-accise');
+    await userEvent.click(await screen.findByRole('tab', { name: 'Km del trimestre' }));
+    await screen.findByText(/Mancano i km di/);
+    expect(screen.queryByRole('button', { name: 'Chiedi i km all’impresa' })).toBeNull();
+  });
+
   it('says it when the delegation does not cover it', async () => {
     stub('ADMIN', { 'GET /grants/received': () => ok([grant({ excise: false })]) });
     openAt(`/deleghe/${GRANT}/rimborso-accise`);

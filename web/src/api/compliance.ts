@@ -13,7 +13,8 @@ export type DeadlineCategory =
   | 'BANDO'
   | 'RIFIUTI'
   | 'HACCP'
-  | 'VITIVINICOLO';
+  | 'VITIVINICOLO'
+  | 'ACCISE';
 
 export type Deadline = {
   id: string;
@@ -49,7 +50,8 @@ export type DeadlineSource = {
     | 'waste'
     | 'food_safety'
     | 'food_recall'
-    | 'winery';
+    | 'winery'
+    | 'excise';
   id: string;
 };
 
@@ -89,6 +91,9 @@ export function sourceLink(source: DeadlineSource): { label: string; to: string 
     case 'food_recall':
       return { label: 'Da un ritiro o richiamo (termine da scrivere nel richiamo)', to: '/haccp' };
     // Fase 7D-3b: the yearly obligation of a published rule on the cellar.
+    // ART-A5: the ADM window of a quarter, or the terms of the credit of a declaration.
+    case 'excise':
+      return { label: 'Dal rimborso accise gasolio', to: '/rimborso-accise' };
     case 'winery':
       return { label: 'Da una regola vitivinicola pubblicata', to: '/cantina' };
   }
@@ -134,6 +139,7 @@ export const CATEGORY_LABELS: Record<DeadlineCategory, string> = {
   RIFIUTI: 'Rifiuti',
   HACCP: 'HACCP e autocontrollo',
   VITIVINICOLO: 'Cantina e registri vitivinicoli',
+  ACCISE: 'Rimborso accise gasolio',
 };
 
 /**

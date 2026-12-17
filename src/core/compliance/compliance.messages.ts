@@ -34,6 +34,34 @@ export function formatDelegateReminderMessage(
   ].join('\n');
 }
 
+/**
+ * ART-A5: a reminder of an excise deadline to a person of the association with the delegation on
+ * the excise refund, with the name of the company; it says so when the delegation ends first.
+ */
+export function formatExciseDelegateReminderMessage(
+  payload: ComplianceReminderPayload,
+  company: string,
+  delegationEnds: Date,
+): string {
+  const dueDate = parseIsoDate(payload.dueDate);
+  const endsFirst = dueDate !== null && delegationEnds.getTime() < dueDate.getTime();
+  return [
+    `${payload.thresholdDays < 0 ? '⚠️ Sollecito' : '⏰ Promemoria'} per ${company}: scadenza ${COMPLIANCE_CATEGORY_LABELS[payload.category]} ${whenText(payload.daysLeft)}`,
+    `📌 ${payload.title}`,
+    ...(payload.certainty === 'TO_VERIFY'
+      ? ['🔎 Da verificare: la data non è ancora stata confermata']
+      : []),
+    `📅 ${dueDate ? formatItalianDate(dueDate) : payload.dueDate}`,
+    ...(endsFirst
+      ? [
+          `❗ La delega di ${company} finisce il ${formatItalianDate(delegationEnds)}, prima della scadenza: chiedi di rinnovarla.`,
+        ]
+      : []),
+    '',
+    'Ti arriva perché l’azienda ti ha delegato il rimborso accise.',
+  ].join('\n');
+}
+
 /** Telegram text of a deadline reminder. */
 export function formatReminderMessage(payload: ComplianceReminderPayload): string {
   const icon = payload.daysLeft <= 1 ? '⚠️' : '⏰';

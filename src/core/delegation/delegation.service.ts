@@ -602,27 +602,29 @@ export async function setGrantOverdueReminders(
 }
 
 /**
- * Fase 6A-2: the people a delegation sends the overdue CAP deadlines of the grantor to, checked at
- * delivery time: delegation active, not expired, with the reminders on and covering the
- * campaigns, grantor active with delegations on; the person delegate, or the approved people of
- * the organization delegate who still work there. Each person once, with the grantor's name.
+ * The people of the delegations of a company that cover what `covers` says, active now: a
+ * delegated person, or the named people of a delegated organization still working in it. Each
+ * with the end of their delegation (the latest, when more than one).
  */
-export async function overdueReminderDelegates(
+async function delegatesOf(
   db: PrismaLike,
   grantorOrgId: string,
-  now = new Date(),
-): Promise<{ grantorName: string; userIds: string[] }> {
+  now: Date,
+  covers: (scope: unknown) => boolean,
+  remindOverdueOnly: boolean,
+): Promise<{ grantorName: string; delegates: Array<{ userId: string; validUntil: Date }> }> {
   const grants = await db.accessGrant.findMany({
     where: {
       grantorOrgId,
       status: 'ACTIVE',
-      remindOverdue: true,
+      ...(remindOverdueOnly ? { remindOverdue: true } : {}),
       validFrom: { lte: now },
       validUntil: { gt: now },
       grantor: { status: 'ACTIVE', NOT: { disabledFeatures: { has: 'delegations' } } },
     },
     select: {
       scope: true,
+      validUntil: true,
       granteeType: true,
       granteeOrgId: true,
       granteeUser: { select: { id: true, status: true } },
@@ -633,13 +635,17 @@ export async function overdueReminderDelegates(
       },
     },
   });
-  const userIds = new Set<string>();
+  const until = new Map<string, Date>();
+  const add = (userId: string, validUntil: Date) => {
+    const known = until.get(userId);
+    if (!known || known < validUntil) until.set(userId, validUntil);
+  };
   let grantorName = '';
   for (const g of grants) {
-    if (!coversPac(g.scope)) continue;
+    if (!covers(g.scope)) continue;
     grantorName = g.grantor.name;
     if (g.granteeType === 'USER') {
-      if (g.granteeUser?.status === 'ACTIVE') userIds.add(g.granteeUser.id);
+      if (g.granteeUser?.status === 'ACTIVE') add(g.granteeUser.id, g.validUntil);
       continue;
     }
     if (!g.granteeOrgId || g.beneficiaries.length === 0) continue;
@@ -652,9 +658,37 @@ export async function overdueReminderDelegates(
       },
       select: { userId: true },
     });
-    for (const m of working) userIds.add(m.userId);
+    for (const m of working) add(m.userId, g.validUntil);
   }
-  return { grantorName, userIds: [...userIds] };
+  return {
+    grantorName,
+    delegates: [...until].map(([userId, validUntil]) => ({ userId, validUntil })),
+  };
+}
+
+/**
+ * Fase 6A-2: the delegates who get the «solleciti» of the CAP deadlines of a company: its active
+ * delegations covering the CAP campaigns, with «avvisa anche il delegato» chosen.
+ */
+export async function overdueReminderDelegates(
+  db: PrismaLike,
+  grantorOrgId: string,
+  now = new Date(),
+): Promise<{ grantorName: string; userIds: string[] }> {
+  const { grantorName, delegates } = await delegatesOf(db, grantorOrgId, now, coversPac, true);
+  return { grantorName, userIds: delegates.map((d) => d.userId) };
+}
+
+/**
+ * Fase ART-A5: the delegates of the excise refund of a company (the association that works on
+ * it): they get its excise reminders and notices, with the end of their delegation.
+ */
+export function exciseDelegates(
+  db: PrismaLike,
+  grantorOrgId: string,
+  now = new Date(),
+): Promise<{ grantorName: string; delegates: Array<{ userId: string; validUntil: Date }> }> {
+  return delegatesOf(db, grantorOrgId, now, coversExcise, false);
 }
 
 /** D3.6: revocation at once, recorded on both sides. */

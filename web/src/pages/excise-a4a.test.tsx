@@ -19,6 +19,8 @@ import {
 import { App } from '../App';
 import { SessionProvider } from '../session/session';
 
+import type { ReceivedGrant } from '../api/delegations';
+
 type Call = { method: string; path: string; search: string; body: unknown };
 type Answer = { status: number; body?: unknown; file?: { name: string; type: string } };
 
@@ -462,12 +464,19 @@ describe('the declaration in «Rimborso del trimestre» (ART-A4a)', () => {
     expect(sent('GET', `/excise/declarations/${DECL}/export`)[0].search).toBe('?format=pdf');
 
     const sending = within(section).getByRole('form', { name: 'Segna come inviata' });
-    await userEvent.selectOptions(within(sending).getByLabelText('Canale'), 'PEC');
+    // ART-A5: the compensation in F24 is sent only through E.D.I.
+    const channel = within(sending).getByLabelText('Canale');
+    expect(
+      within(channel)
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('value')),
+    ).toEqual(['EDI']);
+    expect(sending.textContent).toContain('si invia solo con il servizio telematico E.D.I.');
     await userEvent.type(within(sending).getByLabelText('Protocollo'), 'PROT-1');
     await userEvent.click(within(sending).getByRole('button', { name: 'Segna come inviata' }));
     await waitFor(() => expect(sent('POST', `/excise/declarations/${DECL}/sent`)).toHaveLength(1));
     expect(sent('POST', `/excise/declarations/${DECL}/sent`)[0].body).toMatchObject({
-      channel: 'PEC',
+      channel: 'EDI',
       protocol: 'PROT-1',
     });
 
@@ -489,5 +498,96 @@ describe('the declaration in «Rimborso del trimestre» (ART-A4a)', () => {
       reason: 'Nota di credito arrivata dopo',
     });
     click.mockRestore();
+  });
+});
+
+describe('the ADM window, the channels and the outcome (ART-A5)', () => {
+  it('shows the window; the money in cash may go by PEC; paper is residual', async () => {
+    const cash = declaration({ mode: 'CASH', modeLabel: 'rimborso in denaro' });
+    stub('ADMIN', {
+      'GET /excise/refund': () =>
+        ok(
+          ready({
+            declarations: [cash],
+            current: cash,
+            window: { opens: '2026-10-01', closes: '2026-11-02' },
+            delegationUntil: null,
+          }),
+        ),
+    });
+    openAt('/rimborso-accise');
+    await openRefund();
+    expect(screen.getByText(/Finestra ADM per la dichiarazione/).textContent).toContain(
+      'dal 01/10/2026 al 02/11/2026',
+    );
+    expect(screen.queryByText(/La delega finisce/)).toBeNull();
+    const sending = screen.getByRole('form', { name: 'Segna come inviata' });
+    const options = within(within(sending).getByLabelText('Canale')).getAllByRole('option');
+    expect(options.map((o) => o.getAttribute('value'))).toEqual(
+      expect.arrayContaining(['EDI', 'PEC', 'PAPER']),
+    );
+    expect(options.find((o) => o.getAttribute('value') === 'PAPER')?.textContent).toContain(
+      '(residuale)',
+    );
+  });
+
+  it('notes that the Agency rejected the declaration', async () => {
+    const done = declaration({
+      sent: { date: '2026-10-20', channel: 'EDI', channelLabel: 'E.D.I.', protocol: null },
+    });
+    stub('ADMIN', {
+      'GET /excise/refund': () => ok(ready({ declarations: [done], current: done })),
+      [`POST /excise/declarations/${DECL}/outcome`]: () => ok(done),
+    });
+    openAt('/rimborso-accise');
+    await openRefund();
+    const form = screen.getByRole('form', { name: 'Esito dell’Agenzia delle Dogane' });
+    await userEvent.type(within(form).getByRole('textbox'), 'Respinta (dato di prova)');
+    await userEvent.click(within(form).getByLabelText('L’Agenzia ha respinto la dichiarazione'));
+    await userEvent.click(within(form).getByRole('button', { name: 'Annota l’esito' }));
+    await waitFor(() =>
+      expect(sent('POST', `/excise/declarations/${DECL}/outcome`)).toHaveLength(1),
+    );
+    expect(sent('POST', `/excise/declarations/${DECL}/outcome`)[0].body).toEqual({
+      outcome: 'Respinta (dato di prova)',
+      rejected: true,
+    });
+  });
+
+  it('through a delegation, warns when it ends before the window closes', async () => {
+    const GRANT = 'g0000000-0000-4000-8000-000000000001';
+    const grant: ReceivedGrant = {
+      id: GRANT,
+      grantor: { orgId: 'o-2', name: 'Autotrasporti Rossi (dato di prova)' },
+      granteeType: 'ORGANIZATION',
+      operations: ['READ', 'UPDATE'],
+      excise: true,
+      validUntil: '2026-10-15T00:00:00Z',
+      state: 'ACTIVE',
+      usable: true,
+      beneficiaries: [],
+    } as unknown as ReceivedGrant;
+    stub('ADMIN', {
+      'GET /grants/received': () => ok([grant]),
+      [`GET /grants/${GRANT}/excise`]: () => ok(overview()),
+      [`GET /grants/${GRANT}/excise/refund`]: () =>
+        ok(
+          ready({
+            window: { opens: '2026-10-01', closes: '2026-11-02' },
+            delegationUntil: '2026-10-15T00:00:00Z',
+          }),
+        ),
+    });
+    openAt(`/deleghe/${GRANT}/rimborso-accise`);
+    await openRefund();
+    expect(
+      screen
+        .getAllByRole('status')
+        .some((s) =>
+          s.textContent?.includes(
+            'La delega finisce il 15/10/2026, prima della chiusura della finestra ADM',
+          ),
+        ),
+    ).toBe(true);
   });
 });

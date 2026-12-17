@@ -4,6 +4,8 @@ import { log } from '../../shared/log.js';
 import { ComplianceService } from '../compliance/compliance.service.js';
 import { reconcileLinkedDeadlines } from '../compliance/linked-deadlines.js';
 import { GrantExpiryTask } from '../delegation/grant-reminders.js';
+import { syncExciseDeadlines } from '../excise/excise-deadlines.js';
+import { checkExciseNotices } from '../excise/excise-notices.js';
 import { featureEnabled, type Feature } from '../features/features.js';
 import { DAILY_CHECK_HOUR, romeClock } from '../notifications/quiet-hours.js';
 import { FoodReadingsDueTask } from '../outbox/food-safety.handler.js';
@@ -16,7 +18,7 @@ import { syncWineObligations } from '../winery/winery-deadlines.js';
 
 import { ComplianceDeadlinesTask, ExportPracticesTask } from './scheduler.tasks.js';
 
-import type { SchedulerTaskHandler } from './scheduler.tasks.js';
+import type { SchedulerTaskContext, SchedulerTaskHandler } from './scheduler.tasks.js';
 import type { PracticeApplicationService } from '../practice/practice.application.service.js';
 import type {
   SchedulerFrequency,
@@ -132,6 +134,8 @@ const SYSTEM_TASKS: Array<{ task: SchedulerTask; frequency: SchedulerFrequency }
   { task: { type: 'CHECK_PAC_REQUESTS_DUE' }, frequency: 'daily' },
   // Fase 7C-2: the HACCP readings missed in the period just closed.
   { task: { type: 'CHECK_FOOD_READINGS_DUE' }, frequency: 'daily' },
+  // Fase ART-A5: the invoices to review and the km asked to the company, in chat.
+  { task: { type: 'CHECK_EXCISE_NOTICES' }, frequency: 'daily' },
 ];
 const SYSTEM_TASK_TYPES = new Set<SchedulerTaskType>(SYSTEM_TASKS.map((s) => s.task.type));
 
@@ -147,7 +151,20 @@ const TASK_FEATURES: Record<SchedulerTaskType, Feature | null> = {
   CHECK_PAC_REQUESTS_DUE: null,
   // «HACCP e autocontrollo» is a function of the sector: the task checks it itself.
   CHECK_FOOD_READINGS_DUE: null,
+  // «Rimborso accise gasolio» is a function of the sector: the task checks it itself.
+  CHECK_EXCISE_NOTICES: null,
 };
+
+/** Fase ART-A5: the daily notices of the excise refund of a company (from 8:00 in Rome). */
+class ExciseNoticesTask implements SchedulerTaskHandler {
+  readonly type = 'CHECK_EXCISE_NOTICES' as const;
+
+  constructor(private readonly prisma: PrismaClient) {}
+
+  async run({ tenant, now }: SchedulerTaskContext): Promise<Record<string, unknown>> {
+    return checkExciseNotices(this.prisma, tenant.id, now);
+  }
+}
 
 export class SchedulerService {
   private readonly schedulerRepo: SchedulerRepository;
@@ -186,10 +203,21 @@ export class SchedulerService {
               'Scheduler: wine deadlines sync failed',
             );
           }
+          // ART-A5: the ADM window of the excise declaration of the quarter.
+          let exciseWindows = 0;
+          try {
+            exciseWindows = await syncExciseDeadlines(prisma, tenantId, now);
+          } catch (err: unknown) {
+            log.error(
+              { tenantId, error: errorLabel(err) },
+              'Scheduler: excise deadlines sync failed',
+            );
+          }
           return {
             ...(await reconcileLinkedDeadlines(prisma, tenantId, now)),
             pacCampaigns,
             wineObligations,
+            exciseWindows,
           };
         },
       ),
@@ -198,6 +226,7 @@ export class SchedulerService {
       new UsageQuotasTask(prisma),
       new PacRequestDueTask(prisma),
       new FoodReadingsDueTask(prisma),
+      new ExciseNoticesTask(prisma),
     ];
     this.handlers = new Map(handlers.map((h) => [h.type, h]));
   }

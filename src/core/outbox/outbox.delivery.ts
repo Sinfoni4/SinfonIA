@@ -37,9 +37,15 @@ export type OutboxDocument = {
 };
 
 /** A chat channel (Telegram, WhatsApp): `chatId` is the Telegram chat or the phone number. */
+/**
+ * ART-A5: what a message may carry besides its text. A Mini App button opens a screen of the
+ * Telegram Mini App (https only); WhatsApp has none, so the text carries its own link.
+ */
+export type ChatMessageOptions = { miniApp?: { label: string; url: string } };
+
 export interface ChatNotifier {
   sendDocument(chatId: string, document: OutboxDocument, caption: string): Promise<void>;
-  sendMessage(chatId: string, text: string): Promise<void>;
+  sendMessage(chatId: string, text: string, options?: ChatMessageOptions): Promise<void>;
 }
 
 export type TelegramNotifier = ChatNotifier;

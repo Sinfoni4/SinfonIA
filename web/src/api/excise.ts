@@ -404,4 +404,8 @@ export type RefundView = {
   changed: boolean;
   canApprove: boolean;
   canManage: boolean;
+  /** ART-A5: the ADM window of the quarter (to be checked on the ADM notice). */
+  window?: { opens: string; closes: string };
+  /** ART-A5: the end of the delegation used, when the page is opened through one. */
+  delegationUntil?: string | null;
 };

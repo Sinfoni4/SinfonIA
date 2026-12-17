@@ -26,7 +26,7 @@ import { useSession } from '../session/session';
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as DeadlineCategory[];
 /** «PAC» comes from the rules of the CAP (5C), «BANDO» from a call followed (7A-1): never by hand. */
 const CHOOSABLE = CATEGORIES.filter(
-  (c) => !['PAC', 'BANDO', 'RIFIUTI', 'HACCP', 'VITIVINICOLO'].includes(c),
+  (c) => !['PAC', 'BANDO', 'RIFIUTI', 'HACCP', 'VITIVINICOLO', 'ACCISE'].includes(c),
 );
 const CERTAINTIES = Object.keys(CERTAINTY_LABELS) as DeadlineCertainty[];
 

@@ -120,6 +120,21 @@ export function RefundTab({
       </div>
       {refund.isError && <Problem error={refund.error} />}
       {!view && !refund.isError && <p className="muted">Calcolo…</p>}
+      {view?.window && (
+        <p className="muted">
+          Finestra ADM per la dichiarazione: dal {dayLabel(view.window.opens)} al{' '}
+          {dayLabel(view.window.closes)} (da verificare sull’informativa ADM del trimestre; è in
+          «Scadenze»).
+        </p>
+      )}
+      {view?.window &&
+        view.delegationUntil &&
+        view.delegationUntil.slice(0, 10) < view.window.closes && (
+          <p className="warn" role="status">
+            La delega finisce il {dayLabel(view.delegationUntil.slice(0, 10))}, prima della chiusura
+            della finestra ADM: chiedi all’impresa di rinnovarla.
+          </p>
+        )}
       {view && !view.rateTable && (
         <p className="warn" role="status">
           La tabella delle aliquote del {quarterLabel(view.quarter)} non è ancora pubblicata nella
@@ -559,6 +574,11 @@ function SentPart({
   const [channel, setChannel] = useState<SendChannel>('EDI');
   const [protocol, setProtocol] = useState('');
   const [outcome, setOutcome] = useState('');
+  const [rejected, setRejected] = useState(false);
+  // ART-A5: the compensation in F24 is sent only through E.D.I.; the PEC is for money only.
+  const channels = CHANNEL_OPTIONS.filter((o) =>
+    declaration.mode === 'COMPENSATION' ? o.value === 'EDI' : true,
+  );
   const post = useMutation({
     mutationFn: ({ path, body }: { path: string; body: unknown }) =>
       api<DeclarationSummary>(`${base}/declarations/${declaration.id}${path}`, {
@@ -589,6 +609,9 @@ function SentPart({
         >
           <p className="muted">
             L’invio all’Agenzia delle Dogane si fa a mano, con i canali ufficiali: qui si annota.
+            {declaration.mode === 'COMPENSATION'
+              ? ' Con la compensazione in F24 si invia solo con il servizio telematico E.D.I.'
+              : ' Per il rimborso in denaro vale anche la PEC.'}
           </p>
           <div className="actions">
             <label>
@@ -598,9 +621,10 @@ function SentPart({
             <label>
               Canale
               <select value={channel} onChange={(e) => setChannel(e.target.value as SendChannel)}>
-                {CHANNEL_OPTIONS.map((o) => (
+                {channels.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
+                    {o.value === 'PAPER' ? ' (residuale)' : ''}
                   </option>
                 ))}
               </select>
@@ -626,7 +650,7 @@ function SentPart({
           aria-label="Esito dell’Agenzia delle Dogane"
           onSubmit={(e) => {
             e.preventDefault();
-            post.mutate({ path: '/outcome', body: { outcome } });
+            post.mutate({ path: '/outcome', body: { outcome, ...(rejected ? { rejected } : {}) } });
           }}
         >
           <label>
@@ -636,6 +660,14 @@ function SentPart({
               maxLength={1000}
               onChange={(e) => setOutcome(e.target.value)}
             />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={rejected}
+              onChange={(e) => setRejected(e.target.checked)}
+            />{' '}
+            L’Agenzia ha respinto la dichiarazione
           </label>
           <button type="submit" disabled={post.isPending || outcome.trim().length < 3}>
             Annota l’esito

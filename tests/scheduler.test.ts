@@ -186,7 +186,7 @@ describe('durable scheduler with PostgreSQL (Phase 2C)', () => {
       const tick = await schedulerService.tick(noon, tenant.id);
       // The export plus the daily checks every tenant gets (deadlines, delegations, requested
       // documents, usage quotas, requests on CAP campaigns, HACCP readings).
-      expect(tick.triggeredCount).toBe(7);
+      expect(tick.triggeredCount).toBe(8);
 
       const outbox = await prisma.outboxMessage.findFirst({ where: { tenantId: tenant.id } });
       expect((outbox?.payload as { practiceCount?: number }).practiceCount).toBe(2);
@@ -237,13 +237,13 @@ describe('durable scheduler with PostgreSQL (Phase 2C)', () => {
         const tick1 = await schedulerService.tick(now, tenant.id);
         // The export plus the daily checks every tenant gets (deadlines, delegations, requested
         // documents, usage quotas, requests on CAP campaigns, HACCP readings).
-        expect(tick1.triggeredCount).toBe(7);
+        expect(tick1.triggeredCount).toBe(8);
         expect(exportCount).toBe(1);
 
         // Second tick: should be skipped (idempotent, zero burst on restart/re-tick)
         const tick2 = await schedulerService.tick(now, tenant.id);
         expect(tick2.triggeredCount).toBe(0);
-        expect(tick2.skippedCount).toBe(7);
+        expect(tick2.skippedCount).toBe(8);
         expect(exportCount).toBe(1); // Not called again
 
         // Verify scheduler_run record in DB
