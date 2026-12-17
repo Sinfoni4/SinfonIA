@@ -116,6 +116,29 @@ describe('dashboard session (FE1)', () => {
     expect(JSON.stringify(localStorage)).not.toContain('tok-1');
   });
 
+  it('a demo account sees its code on screen, already filled in, and logs in', async () => {
+    api({
+      'POST /auth/login/start': () => ok({ challengeId: 'c-1', demoCode: '654321' }),
+      'POST /auth/login/verify': () => ok({ userId: 'u-1', organizations: [orgA] }),
+      'POST /auth/token': () => ok({ accessToken: 'tok-1', expiresIn: 600 }),
+      'GET /auth/me': () => me(),
+    });
+    renderApp();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Email'), 'direttore.demo@sinfonia.test');
+    await user.click(screen.getByRole('button', { name: 'Ricevi il codice di accesso' }));
+    expect((await screen.findByRole('note')).textContent).toContain(
+      'Utenza demo: nessuna email, il codice di accesso è 654321',
+    );
+    expect(screen.getByLabelText<HTMLInputElement>('Codice').value).toBe('654321');
+    await user.click(screen.getByRole('button', { name: 'Accedi' }));
+    expect(await screen.findByRole('heading', { name: 'Cooperativa Alfa' })).toBeTruthy();
+    expect(calls.find((c) => c.path === '/auth/login/verify')?.body).toEqual({
+      challengeId: 'c-1',
+      code: '654321',
+    });
+  });
+
   it('asks which organization to use when there are several', async () => {
     api({
       'POST /auth/login/start': () => ok({ challengeId: 'c-1' }),

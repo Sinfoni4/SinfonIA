@@ -81,6 +81,13 @@ const ConfigSchema = z
       .optional()
       .default('false')
       .transform((v) => v === 'true' || v === '1'),
+    // Demo of the staging server: the people with an address @sinfonia.test (never a real mailbox)
+    // get their login code on screen instead of by email. Off unless set.
+    DEMO_LOGIN: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((v) => v === 'true' || v === '1'),
     // Built dashboard served under /app (B2); absent: no dashboard.
     WEB_DIST_DIR: z.string().min(1).optional(),
     // Network address of the HTTP server. Absent: this PC only (127.0.0.1) when login codes are

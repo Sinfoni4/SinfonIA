@@ -12,6 +12,8 @@ export function LoginPage({ notice }: { notice?: string }) {
   const [code, setCode] = useState('');
   const [challengeId, setChallengeId] = useState('');
   const [devCode, setDevCode] = useState<string | undefined>();
+  // Demo (staging): an account @sinfonia.test gets its code here instead of by email.
+  const [demoCode, setDemoCode] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -23,7 +25,8 @@ export function LoginPage({ notice }: { notice?: string }) {
       const started = await startLogin(email.trim());
       setChallengeId(started.challengeId);
       setDevCode(started.devCode);
-      setCode('');
+      setDemoCode(started.demoCode);
+      setCode(started.demoCode ?? '');
       setStep('code');
     } catch (err: unknown) {
       setError(describeError(err));
@@ -75,10 +78,17 @@ export function LoginPage({ notice }: { notice?: string }) {
           </form>
         ) : (
           <form onSubmit={(e) => void checkCode(e)} noValidate>
-            <p className="muted">
-              Se l&apos;indirizzo <strong>{email}</strong> è registrato, ti abbiamo inviato un
-              codice di 6 cifre. Vale 10 minuti.
-            </p>
+            {demoCode ? (
+              <p className="dev-code" role="note">
+                Utenza demo: nessuna email, il codice di accesso è <strong>{demoCode}</strong> (già
+                inserito qui sotto). Vale 10 minuti.
+              </p>
+            ) : (
+              <p className="muted">
+                Se l&apos;indirizzo <strong>{email}</strong> è registrato, ti abbiamo inviato un
+                codice di 6 cifre. Vale 10 minuti.
+              </p>
+            )}
             {devCode && (
               <p className="dev-code" role="note">
                 Ambiente di sviluppo: il codice è <strong>{devCode}</strong>

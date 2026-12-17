@@ -94,6 +94,9 @@ function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
+/** Demo accounts (DEMO_LOGIN): a domain reserved for tests, never a real mailbox. */
+export const DEMO_EMAIL = /^[a-z0-9._+-]+@sinfonia\.test$/;
+
 export type LoginServiceOptions = {
   log?: Log;
   now?: () => Date;
@@ -102,6 +105,11 @@ export type LoginServiceOptions = {
    * with the simulated email. The configuration refuses it outside NODE_ENV=development.
    */
   exposeCodes?: boolean;
+  /**
+   * Demo (DEMO_LOGIN): a person with an address @sinfonia.test, a domain that is never a real
+   * mailbox, gets the login code on screen instead of by email. Never a platform administrator.
+   */
+  demoLogin?: boolean;
   /**
    * Public address of the dashboard (WEB_PUBLIC_URL): the invitation email carries a link to the
    * acceptance page, with the token after `#` so it never reaches server logs or other sites.
@@ -122,6 +130,7 @@ export class LoginService {
   private readonly log?: Log;
   private readonly now: () => Date;
   private readonly exposeCodes: boolean;
+  private readonly demoLogin: boolean;
   private readonly webUrl?: string;
 
   constructor(
@@ -133,6 +142,7 @@ export class LoginService {
     this.log = options.log;
     this.now = options.now ?? (() => new Date());
     this.exposeCodes = options.exposeCodes ?? false;
+    this.demoLogin = options.demoLogin ?? false;
     this.webUrl = options.webUrl?.replace(/\/+$/, '');
   }
 
@@ -141,6 +151,16 @@ export class LoginService {
   }
 
   /** The only active account with that email, or null (none, placeholder, or ambiguous). */
+  /** Demo (DEMO_LOGIN): an account @sinfonia.test that is not a platform administrator. */
+  private async isDemoAccount(userId: string, email: string): Promise<boolean> {
+    if (!this.demoLogin || !DEMO_EMAIL.test(normalizeEmail(email))) return false;
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { platformRole: true },
+    });
+    return user !== null && !isPlatformAdmin(user.platformRole);
+  }
+
   private async accountFor(email: string): Promise<string | null> {
     const normalized = normalizeEmail(email);
     if (!normalized.includes('@') || PLACEHOLDER_EMAIL.test(normalized)) return null;
@@ -188,13 +208,19 @@ export class LoginService {
    * Starts a login. The answer (a challenge id) is the same for any email: a challenge exists even
    * when no account matches, it just can never be verified and no email is sent.
    */
-  async startLogin(email: string): Promise<{ challengeId: string; devCode?: string }> {
+  async startLogin(
+    email: string,
+  ): Promise<{ challengeId: string; devCode?: string; demoCode?: string }> {
     const userId = await this.accountFor(email);
     const challenge = await this.createChallenge('LOGIN', email, userId);
     if (!challenge) {
       this.log?.warn({ email: emailRef(email) }, 'Login codes per hour exceeded');
       // Same shape of answer: a random id that matches no challenge.
       return { challengeId: randomUUID() };
+    }
+    if (userId && (await this.isDemoAccount(userId, email))) {
+      this.log?.info({ email: emailRef(email) }, 'Demo login: code shown on screen');
+      return { challengeId: challenge.id, demoCode: challenge.code };
     }
     if (userId) {
       await this.email.send({
