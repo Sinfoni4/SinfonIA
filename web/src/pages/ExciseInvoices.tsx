@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
 import {
   dayLabel,
@@ -305,6 +305,32 @@ function InvoiceReview({
   };
   const inv = detail.data;
   const editable = canManage && inv?.state === 'TO_REVIEW';
+  // ART-A4b: the PDF beside the lines, in the viewer of the browser; a line jumps to its page.
+  const [showPdf, setShowPdf] = useState(true);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [pdfFailed, setPdfFailed] = useState(false);
+  const [page, setPage] = useState(1);
+  const documentId = inv?.documentId ?? null;
+  useEffect(() => {
+    if (!documentId || !showPdf || typeof URL.createObjectURL !== 'function') return;
+    let url: string | null = null;
+    let stale = false;
+    download(`${base}/invoices/${id}/file`)
+      .then(({ blob }) => {
+        if (stale) return;
+        url = URL.createObjectURL(blob);
+        setPdfUrl(url);
+      })
+      .catch(() => {
+        if (!stale) setPdfFailed(true);
+      });
+    return () => {
+      stale = true;
+      if (url) URL.revokeObjectURL(url);
+      setPdfUrl(null);
+    };
+  }, [base, id, documentId, showPdf, download]);
+  const beside = showPdf && pdfUrl !== null;
   return (
     <>
       <p>
@@ -337,7 +363,12 @@ function InvoiceReview({
           <div className="actions">
             {inv.documentId && (
               <button type="button" className="secondary" onClick={() => void openPdf()}>
-                Apri il PDF
+                Apri il PDF in una scheda
+              </button>
+            )}
+            {inv.documentId && (
+              <button type="button" className="secondary" onClick={() => setShowPdf(!showPdf)}>
+                {showPdf ? 'Nascondi il PDF' : 'Mostra il PDF accanto'}
               </button>
             )}
             {editable && (
@@ -390,14 +421,35 @@ function InvoiceReview({
             </form>
           )}
           {error !== null && <Problem error={error} />}
-          <Issues inv={inv} editable={editable} act={act.mutate} />
-          <HeaderForm
-            key={`${inv.id}-${inv.state}`}
-            inv={inv}
-            editable={editable}
-            act={act.mutate}
-          />
-          <Lines inv={inv} editable={editable} act={act.mutate} />
+          {showPdf && pdfFailed && (
+            <p className="muted">Il PDF non si apre qui: usa «Apri il PDF in una scheda».</p>
+          )}
+          <div className={beside ? 'excise-split' : undefined}>
+            {beside && (
+              <div className="excise-pdf">
+                <iframe
+                  key={page}
+                  title={`PDF della fattura, pagina ${page}`}
+                  src={`${pdfUrl}#page=${page}`}
+                />
+              </div>
+            )}
+            <div>
+              <Issues inv={inv} editable={editable} act={act.mutate} />
+              <HeaderForm
+                key={`${inv.id}-${inv.state}`}
+                inv={inv}
+                editable={editable}
+                act={act.mutate}
+              />
+              <Lines
+                inv={inv}
+                editable={editable}
+                act={act.mutate}
+                {...(beside ? { onPage: setPage } : {})}
+              />
+            </div>
+          </div>
         </>
       )}
     </>
@@ -669,7 +721,18 @@ function LineFields({
   );
 }
 
-function Lines({ inv, editable, act }: { inv: InvoiceDetail; editable: boolean; act: Act }) {
+function Lines({
+  inv,
+  editable,
+  act,
+  onPage,
+}: {
+  inv: InvoiceDetail;
+  editable: boolean;
+  act: Act;
+  /** The PDF is beside the lines: a line shows its page there. */
+  onPage?: (page: number) => void;
+}) {
   const [editing, setEditing] = useState<{ id: string; form: LineForm } | null>(null);
   const [excluding, setExcluding] = useState<{ id: string; reason: string } | null>(null);
   const [adding, setAdding] = useState<LineForm | null>(null);
@@ -771,7 +834,23 @@ function Lines({ inv, editable, act }: { inv: InvoiceDetail; editable: boolean; 
               <td data-label="Importo">{numberLabel(l.amount)}</td>
               <td data-label="Letta da">
                 <span className="muted">
-                  {l.page ? `p. ${l.page}: ` : ''}
+                  {l.page && onPage ? (
+                    <>
+                      <button
+                        type="button"
+                        className="link"
+                        aria-label={`Mostra nel PDF la pagina ${l.page} della riga ${l.position}`}
+                        onClick={() => onPage(l.page ?? 1)}
+                      >
+                        {`p. ${l.page}`}
+                      </button>
+                      {': '}
+                    </>
+                  ) : l.page ? (
+                    `p. ${l.page}: `
+                  ) : (
+                    ''
+                  )}
                   {l.sourceText}
                   {l.edited ? ' · corretta a mano' : ''}
                 </span>

@@ -353,6 +353,44 @@ describe('«Fatture» of the excise refund (ART-A2a)', () => {
     );
   });
 
+  it('shows the PDF beside the lines, and a line takes it to its page (ART-A4b)', async () => {
+    const created: string[] = [];
+    Object.assign(URL, {
+      createObjectURL: () => {
+        created.push('blob:fattura');
+        return 'blob:fattura';
+      },
+      revokeObjectURL: () => undefined,
+    });
+    const two = detail();
+    two.lines = [two.lines[0], { ...two.lines[0], id: 'l-2', position: 2, page: 2 }];
+    stub('ADMIN', {
+      'GET /excise/invoices': () => ok(list()),
+      [`GET /excise/invoices/${INV}`]: () => ok(two),
+      [`GET /excise/invoices/${INV}/file`]: () => ({ status: 200, body: '%PDF-1.7' }),
+    });
+    try {
+      openAt('/rimborso-accise');
+      const table = await openInvoices();
+      await userEvent.click(within(table).getByRole('button', { name: /n\. 0001419\/2026/ }));
+      const frame = await screen.findByTitle('PDF della fattura, pagina 1');
+      expect(frame.getAttribute('src')).toBe('blob:fattura#page=1');
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Mostra nel PDF la pagina 2 della riga 2' }),
+      );
+      expect((await screen.findByTitle('PDF della fattura, pagina 2')).getAttribute('src')).toBe(
+        'blob:fattura#page=2',
+      );
+      expect(created).toHaveLength(1);
+      await userEvent.click(screen.getByRole('button', { name: 'Nascondi il PDF' }));
+      expect(screen.queryByTitle(/PDF della fattura/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /Mostra nel PDF/ })).toBeNull();
+    } finally {
+      Reflect.deleteProperty(URL, 'createObjectURL');
+      Reflect.deleteProperty(URL, 'revokeObjectURL');
+    }
+  });
+
   it('validates when nothing is left, and discards only with a reason', async () => {
     stub('ADMIN', {
       'GET /excise/invoices': () => ok(list()),

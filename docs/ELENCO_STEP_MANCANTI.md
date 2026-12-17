@@ -122,7 +122,7 @@ La **parte comune** (accesso, organizzazioni, reti e deleghe, ruoli, pratiche, d
 | Bandi e contributi | ❌ in preparazione (voce 1) |
 | Avvio e variazioni d'impresa (SCIA, albo delle imprese artigiane, pratiche camerali) | ❌ in preparazione (voce 1) |
 | Rifiuti: registri e MUD (carico e scarico, formulari, RENTRI) | ❌ in preparazione (voce 1) |
-| Rimborso accise sul gasolio commerciale (ART-32) | 🛠 motore di calcolo, tabelle aliquote e fornitori nella console, mezzi e km dell'impresa, fatture PDF di Argo con lettura, controlli e revisione, rimborso del trimestre per quadro e targa con export PDF ed Excel, km per quadro, dichiarazione approvata e bloccata con versioni, invio ed esito annotati (anche con delega); Mini App e revisione accanto al PDF in arrivo (ART-A4b) (docs/CRONOPROGRAMMA_CONFARTIGIANATO.md) |
+| Rimborso accise sul gasolio commerciale (ART-32) | 🛠 motore di calcolo, tabelle aliquote e fornitori nella console, mezzi e km dell'impresa, fatture PDF di Argo con lettura, controlli e revisione, rimborso del trimestre per quadro e targa con export PDF ed Excel, km per quadro, dichiarazione approvata e bloccata con versioni, invio ed esito annotati (anche con delega); revisione accanto al PDF e Mini App (fatture, foto, mezzi, km, rimborso in lettura) (ART-A4b) (docs/CRONOPROGRAMMA_CONFARTIGIANATO.md) |
 
 **Manca**: le 3 funzioni proprie (1), un'organizzazione di prova artigiana con dati dimostrativi (3), WhatsApp come canale principale (8, bloccato da Meta e costi).
 
