@@ -98,6 +98,8 @@ export type ServerDeps = {
   prisma?: PrismaClient;
   /** Email login and invitations (MF6); routes absent when not given. */
   login?: LoginService;
+  /** Fase IMP-2: the real import of member companies (it invites by email). */
+  memberImport?: { emailsPerMinute: number };
   /**
    * Email login is on (AUTH_EMAIL_LOGIN). `login` may exist without it, only for the Telegram
    * Mini App: then no email routes, invitations or platform console. Default on.
@@ -256,7 +258,10 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
     });
     void app.register(attachmentReviewRoutes, { prisma: deps.prisma });
     void app.register(assistanceRoutes, { prisma: deps.prisma });
-    void app.register(networkRoutes, { prisma: deps.prisma });
+    void app.register(networkRoutes, {
+      prisma: deps.prisma,
+      ...(deps.memberImport ? { memberImport: deps.memberImport } : {}),
+    });
     void app.register(communicationRoutes, { prisma: deps.prisma });
     void app.register(landRoutes, { prisma: deps.prisma });
     void app.register(pacRoutes, {

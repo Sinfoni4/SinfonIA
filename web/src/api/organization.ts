@@ -209,6 +209,8 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'NETWORK_MEMBERSHIP_ENDED',
       'NETWORK_STATS_VIEWED',
       'NETWORK_INFO_COMMUNICATIONS_CHANGED',
+      'MEMBER_IMPORT_RUN',
+      'CAA_DELEGATION_REQUESTED',
     ],
   },
   // Fase 3A: the land of the company.
@@ -506,7 +508,15 @@ export function actorLabel(
 ): string {
   if (event.details.byPlatform === true) return 'gestore della piattaforma';
   // Fase MOD-1: a network or a CAA, whose people are not members of the company.
-  if (event.type === 'MEMBER_FEATURE_CHANGED' && typeof event.details.organization === 'string') {
+  // Fase IMP-2: also the company created by the import of a network or a CAA, and its invitation.
+  if (
+    (event.type === 'MEMBER_FEATURE_CHANGED' ||
+      event.type === 'ORGANIZATION_CREATED' ||
+      event.type === 'INVITATION_CREATED' ||
+      event.type === 'CAA_DELEGATION_REQUESTED') &&
+    !event.actor &&
+    typeof event.details.organization === 'string'
+  ) {
     return event.details.organization;
   }
   if (!event.actor) return 'SinfonIA (automatico)';
@@ -566,6 +576,11 @@ export function describeEvent(event: AuditEvent): string {
         : `Ruolo su misura tolto a ${target}`;
     case 'INVITATION_CREATED':
       return `Invito inviato come ${roleName(d.role)}`;
+    // Fase IMP-2: the import of companies from a file, and what it does to a company.
+    case 'MEMBER_IMPORT_RUN':
+      return `Import aziende dal file ${typeof d.fileName === 'string' ? `«${d.fileName}»` : ''}: ${Number(d.rows ?? 0)} aziende invitate, di cui ${Number(d.count ?? 0)} registrate ora`;
+    case 'CAA_DELEGATION_REQUESTED':
+      return `Il CAA ${org} chiede la delega: si concede da «Deleghe»${typeof d.code === 'string' ? ` con il codice ${d.code}` : ''}`;
     case 'INVITATION_ACCEPTED':
       return `Invito accettato come ${roleName(d.role)}`;
     case 'INVITATION_REVOKED':
@@ -888,7 +903,9 @@ export function describeEvent(event: AuditEvent): string {
     case 'EXPORT_DELIVERED':
       return `Export consegnato a ${target}${channel}${rows}`;
     case 'ORGANIZATION_CREATED':
-      return 'Organizzazione creata dal gestore della piattaforma';
+      return typeof d.organization === 'string'
+        ? `Azienda registrata dall'import ${d.by === 'caa' ? 'del CAA' : 'della rete'} ${org}`
+        : 'Organizzazione creata dal gestore della piattaforma';
     case 'ORGANIZATION_SUSPENDED':
       return 'Organizzazione sospesa dal gestore della piattaforma';
     case 'ORGANIZATION_REACTIVATED':

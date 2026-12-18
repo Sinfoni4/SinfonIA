@@ -223,6 +223,11 @@ export function describePlatformAction(row: PlatformAuditRow): string {
         row.details.type && row.details.type in TYPE_LABELS
           ? ` (${TYPE_LABELS[row.details.type as OrganizationType].toLowerCase()})`
           : ''
+      }${
+        // Fase IMP-2: created by the import of a network or a CAA.
+        row.details.via === 'import' && row.details.organization
+          ? `, dall'import di «${row.details.organization}»`
+          : ''
       }`;
     case 'FIRST_ADMIN_INVITED':
       return `Invitato il primo amministratore di ${org}`;

@@ -212,6 +212,8 @@ const ConfigSchema = z
     SCHEDULER_INTERVAL_MS: z.coerce.number().int().min(1000).default(60_000),
     OUTBOX_DISPATCH_INTERVAL_MS: z.coerce.number().int().min(500).default(5_000),
     OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(8),
+    // Fase IMP-2: how many invitations of an import of member companies leave each minute.
+    MEMBER_IMPORT_EMAILS_PER_MINUTE: z.coerce.number().int().min(1).max(600).default(20),
     // AGX-08: background reads of a document whose first read failed, before the manual check.
     // Never more than OUTBOX_MAX_ATTEMPTS.
     OCR_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),

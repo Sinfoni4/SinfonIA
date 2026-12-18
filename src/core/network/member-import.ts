@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { AuditService } from '../../data/services/audit.service.js';
+import { withTransaction } from '../../data/transactions/transaction.js';
 import { headerKey, rowsOf } from '../land/land-import.js';
 import { LandError } from '../land/land.service.js';
 import {
@@ -9,7 +11,7 @@ import {
 } from '../organization/company-identifiers.js';
 
 import { requireManager, type ManagerKind } from './member-modules.service.js';
-import { NetworkError } from './network.service.js';
+import { inviteMemberInTx, NetworkError } from './network.service.js';
 
 import type { PrismaClient } from '@prisma/client';
 
@@ -237,6 +239,14 @@ async function check(
       select: { grantorOrgId: true },
     });
     for (const g of grants) membership.set(g.grantorOrgId, 'ACTIVE');
+    // Fase IMP-2: a company the CAA already imported waits for its delegation.
+    const imported = await prisma.memberImportCompany.findMany({
+      where: { managerOrgId: networkId, orgId: { in: companies.map((c) => c.id) } },
+      select: { orgId: true },
+    });
+    for (const i of imported) {
+      if (!membership.has(i.orgId)) membership.set(i.orgId, 'PENDING');
+    }
   }
   // A new company takes the name from the file, and names are unique on the platform.
   const names = [
@@ -388,4 +398,229 @@ export async function previewMemberImport(
   const manager = await requireManager(prisma, input.networkId);
   const rows = await check(prisma, manager, parse(await readRows(input.file)), new Date());
   return view(manager.name, manager.kind, rows, input.viewer);
+}
+
+// --- Fase IMP-2: the import ----------------------------------------------------------------------
+
+/** The outbox event of the invitation of the referent of a company created by an import. */
+export const MEMBER_IMPORT_INVITATION = 'MEMBER_IMPORT_INVITATION';
+
+/** The sectors a company created by an import can get (none of its functions is turned on). */
+export const IMPORT_MODULES = ['generic', 'agri', 'artisan'] as const;
+export type ImportModule = (typeof IMPORT_MODULES)[number];
+
+export type MemberImportResult = {
+  importId: string;
+  /** Companies created, whose referent gets an invitation by email. */
+  created: number;
+  /** Companies already on the platform, invited to join (or, for a CAA, asked for a delegation). */
+  invited: number;
+  /** Rows that changed since the preview and were left out (they show in a new preview). */
+  skipped: number;
+};
+
+type RowOutcome = 'created' | 'invited' | 'skipped';
+
+/**
+ * Fase IMP-2: imports the rows «invito di adesione» of the file. The file is checked again from
+ * the start: the other rows are left out, as the preview said.
+ *
+ * - A new company is created with the name, identifiers, municipality and sector of the file and
+ *   the sector chosen for the import, with no function turned on. Its referent gets a normal
+ *   invitation as first administrator, by email, from a queue (`emailsPerMinute`): no account is
+ *   created for anyone. For a network the membership starts «in attesa», confirmed by the company.
+ * - A company already on the platform is never changed and its referent gets nothing: for a
+ *   network its administrators find the invitation in «Adesioni»; for a CAA, a request of the
+ *   delegation in their log. Only the company grants a delegation.
+ * - Importing the same file again creates nothing twice: a company is found by its partita IVA,
+ *   and each one is recorded once per network or CAA.
+ */
+export async function runMemberImport(
+  prisma: PrismaClient,
+  input: {
+    networkId: string;
+    actorUserId: string;
+    module: ImportModule;
+    file: { fileName: string; content: Buffer };
+    emailsPerMinute: number;
+    now?: Date;
+  },
+): Promise<MemberImportResult> {
+  const now = input.now ?? new Date();
+  const manager = await requireManager(prisma, input.networkId);
+  const parsed = parse(await readRows(input.file));
+  const rows = await check(prisma, manager, parsed, now);
+  const cleanByLine = new Map(parsed.flatMap((p) => (p.clean ? [[p.line, p.clean]] : [])));
+  const todo = rows.flatMap((r) => {
+    const clean = cleanByLine.get(r.line);
+    return r.status === 'INVITE' && clean ? [{ line: r.line, clean }] : [];
+  });
+  if (todo.length === 0) {
+    throw new NetworkError('Nel file non ci sono aziende da invitare');
+  }
+  const record = await prisma.memberImport.create({
+    data: {
+      managerOrgId: manager.id,
+      createdBy: input.actorUserId,
+      fileName: input.file.fileName.slice(0, 200),
+      module: input.module,
+      rows: todo.length,
+      created: 0,
+    },
+    select: { id: true },
+  });
+  // The emails leave one at a time after those already queued, at the given pace.
+  const gapMs = Math.ceil(60_000 / Math.max(1, input.emailsPerMinute));
+  const last = await prisma.outboxMessage.aggregate({
+    where: { eventType: MEMBER_IMPORT_INVITATION, status: 'PENDING' },
+    _max: { nextAttemptAt: true },
+  });
+  let slot = Math.max(now.getTime(), (last._max.nextAttemptAt?.getTime() ?? 0) + gapMs);
+
+  const counts: Record<RowOutcome, number> = { created: 0, invited: 0, skipped: 0 };
+  // Each row in a transaction of its own: what was done stays, and is recorded, even if a later
+  // row fails; importing the file again goes on from there.
+  try {
+    await importRows();
+  } finally {
+    await withTransaction(prisma, async (tx) => {
+      await tx.memberImport.update({
+        where: { id: record.id },
+        data: { rows: counts.created + counts.invited, created: counts.created },
+      });
+      await new AuditService(tx).logEvent({
+        tenantId: manager.id,
+        userId: input.actorUserId,
+        eventType: 'MEMBER_IMPORT_RUN',
+        payload: {
+          fileName: input.file.fileName.slice(0, 200),
+          rows: counts.created + counts.invited,
+          count: counts.created,
+        },
+      });
+    });
+  }
+  return { importId: record.id, ...counts };
+
+  async function importRows() {
+    for (const { line, clean } of todo) {
+      const outcome = await withTransaction(prisma, async (tx): Promise<RowOutcome> => {
+        // Two imports of the same partita IVA at once: the second one waits and finds the company.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`member-import:${clean.vatNumber}`}))`;
+        const found = await tx.tenant.findMany({
+          where: { vatNumber: clean.vatNumber },
+          select: { id: true, status: true },
+          take: 2,
+        });
+        if (found.length > 1 || found[0]?.id === manager.id) return 'skipped';
+        const audit = new AuditService(tx);
+        const match = found[0];
+        let orgId = match?.id;
+        const created = !match;
+        if (match) {
+          if (match.status !== 'ACTIVE') return 'skipped';
+        } else {
+          const taken = await tx.tenant.count({
+            where: { name: { equals: clean.name, mode: 'insensitive' } },
+          });
+          if (taken > 0) return 'skipped';
+          const org = await tx.tenant.create({
+            data: {
+              name: clean.name,
+              type: 'COMPANY',
+              module: input.module,
+              vatNumber: clean.vatNumber,
+              taxCode: clean.taxCode,
+              municipality: clean.municipality,
+              sector: clean.sector,
+            },
+            select: { id: true },
+          });
+          orgId = org.id;
+          await audit.logEvent({
+            tenantId: orgId,
+            userId: null,
+            eventType: 'ORGANIZATION_CREATED',
+            payload: { organization: manager.name, by: manager.kind },
+          });
+          // The platform sees every company created on it, and by whom.
+          await tx.platformAuditLog.create({
+            data: {
+              actorUserId: input.actorUserId,
+              action: 'ORGANIZATION_CREATED',
+              orgId,
+              payload: {
+                name: clean.name,
+                type: 'COMPANY',
+                module: input.module,
+                via: 'import',
+                organization: manager.name,
+              },
+            },
+          });
+        }
+        if (manager.kind === 'network') {
+          try {
+            await inviteMemberInTx(tx, {
+              networkId: manager.id,
+              childOrgId: orgId,
+              actorUserId: input.actorUserId,
+            });
+          } catch (err) {
+            // Invited or joined since the preview: nothing to do for this company.
+            if (err instanceof NetworkError && !created) return 'skipped';
+            throw err;
+          }
+        } else if (!created) {
+          await audit.logEvent({
+            tenantId: orgId,
+            userId: null,
+            eventType: 'CAA_DELEGATION_REQUESTED',
+            payload: { organization: manager.name, code: manager.id },
+          });
+        }
+        const company = await tx.memberImportCompany.upsert({
+          where: { managerOrgId_orgId: { managerOrgId: manager.id, orgId } },
+          create: {
+            importId: record.id,
+            managerOrgId: manager.id,
+            orgId,
+            line,
+            created,
+            ...(created ? { email: clean.email, emailStatus: 'QUEUED' as const } : {}),
+          },
+          update: { importId: record.id, line },
+          select: { id: true },
+        });
+        if (created) {
+          await tx.outboxMessage.create({
+            data: {
+              tenantId: orgId,
+              eventType: MEMBER_IMPORT_INVITATION,
+              payload: { importCompanyId: company.id },
+              nextAttemptAt: new Date(slot),
+            },
+          });
+          slot += gapMs;
+        }
+        return created ? 'created' : 'invited';
+      });
+      counts[outcome]++;
+    }
+  }
+}
+
+/** Fase IMP-2: the lines added to the invitation of the referent of a created company. */
+export function importInvitationNote(manager: { id: string; name: string; type: string }) {
+  return manager.type === 'CAA'
+    ? [
+        `${manager.name} (CAA) ha registrato la tua azienda su SinfonIA e ti chiede la delega per seguirne le pratiche.`,
+        `Dopo l'accesso puoi concederla nella pagina «Deleghe», con il codice del CAA: ${manager.id}`,
+        'Senza la tua delega il CAA non vede i dati della tua azienda.',
+      ]
+    : [
+        `${manager.name} ha registrato la tua azienda su SinfonIA e ti invita ad aderire.`,
+        "Dopo l'accesso puoi confermare o rifiutare l'adesione nella pagina «Adesioni».",
+        "L'adesione non dà alla rete l'accesso ai dati della tua azienda.",
+      ];
 }

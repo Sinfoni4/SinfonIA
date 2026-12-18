@@ -5,32 +5,61 @@ import { describeError } from '../api/client';
 import { fileToBase64 } from '../api/land';
 import {
   CAA_IMPORT_STATUS_LABELS,
+  IMPORT_MODULE_LABELS,
   MEMBER_IMPORT_STATUS_LABELS,
+  proposedImportModule,
+  type ImportModule,
   type MemberImportPreview,
+  type MemberImportResult,
 } from '../api/network';
 import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
 
 /**
  * Fase IMP-1: the member companies of an association from a file, for the association («Import
- * aziende») and for the console (`platform`). This phase shows the preview only: nothing is
- * imported yet. The console also sees which companies are already on the platform. Fase IMP-CAA:
- * a CAA (`caa`) prepares the companies to invite to a delegation.
+ * aziende») and for the console (`platform`). The console sees the preview only, with which
+ * companies are already on the platform. Fase IMP-CAA: a CAA (`caa`) prepares the companies to
+ * invite to a delegation. Fase IMP-2: the association and the CAA import (`importPath`) after the
+ * preview, choosing the sector of the companies created.
  */
 export function MemberImportCard({
   templatePath,
   previewPath,
+  importPath,
+  module,
   platform = false,
   caa = false,
 }: {
   templatePath: string;
   previewPath: string;
+  importPath?: string;
+  /** The sector of the network or CAA, proposed for the companies created. */
+  module?: string;
   platform?: boolean;
   caa?: boolean;
 }) {
   const { api } = useSession();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<MemberImportPreview | null>(null);
+  const [sector, setSector] = useState<ImportModule>(proposedImportModule(module));
+  const [confirming, setConfirming] = useState(false);
+  const [result, setResult] = useState<MemberImportResult | null>(null);
+  const run = useMutation({
+    mutationFn: async () =>
+      api<MemberImportResult>(importPath!, {
+        method: 'POST',
+        body: {
+          fileName: file!.name,
+          contentBase64: await fileToBase64(file!),
+          module: sector,
+        },
+      }),
+    onSuccess: (r) => {
+      setResult(r);
+      setPreview(null);
+      setConfirming(false);
+    },
+  });
   const check = useMutation({
     mutationFn: async () =>
       api<MemberImportPreview>(previewPath, {
@@ -53,8 +82,10 @@ export function MemberImportCard({
       </h2>
       <p className="muted">
         Compila il modello (CSV, si apre con Excel) oppure un file Excel con le stesse colonne:
-        ragione sociale, partita IVA, codice fiscale, comune, settore ed email del referente. Per
-        ora vedi solo cosa succederebbe a ogni riga: non viene importato né inviato nulla.{' '}
+        ragione sociale, partita IVA, codice fiscale, comune, settore ed email del referente.{' '}
+        {importPath
+          ? 'Prima vedi cosa succede a ogni riga, poi importi.'
+          : 'Qui vedi solo cosa succederebbe a ogni riga: non viene importato né inviato nulla.'}{' '}
         {caa
           ? 'La delega al CAA la concede solo l’azienda, scegliendo cosa permettere.'
           : 'L’adesione partirà solo quando l’impresa la conferma e non darà accesso ai suoi dati.'}
@@ -75,7 +106,10 @@ export function MemberImportCard({
         onChange={(e) => {
           setFile(e.target.files?.[0] ?? null);
           setPreview(null);
+          setResult(null);
+          setConfirming(false);
           check.reset();
+          run.reset();
         }}
       />
       <button type="button" disabled={!file || check.isPending} onClick={() => check.mutate()}>
@@ -133,8 +167,72 @@ export function MemberImportCard({
               ))}
             </tbody>
           </table>
-          <p className="muted">L&apos;import vero e gli inviti arriveranno nella prossima fase.</p>
+          {importPath && counts.INVITE > 0 && (
+            <>
+              <label htmlFor="member-import-sector">Settore delle aziende nuove</label>
+              <select
+                id="member-import-sector"
+                value={sector}
+                onChange={(e) => setSector(e.target.value as ImportModule)}
+              >
+                {(Object.keys(IMPORT_MODULE_LABELS) as ImportModule[]).map((m) => (
+                  <option key={m} value={m}>
+                    {IMPORT_MODULE_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+              <p className="muted">
+                Le aziende non ancora su SinfonIA vengono registrate con questo settore, senza
+                funzioni attive: le accendi poi da «Moduli delle aziende». Il referente riceve un
+                invito email come primo amministratore; gli inviti partono a scaglioni. Le aziende
+                già presenti non vengono modificate.
+              </p>
+              {!confirming ? (
+                <button type="button" onClick={() => setConfirming(true)}>
+                  Importa {counts.INVITE} {counts.INVITE === 1 ? 'azienda' : 'aziende'}
+                </button>
+              ) : (
+                <div role="alertdialog" aria-labelledby="member-import-confirm">
+                  <p id="member-import-confirm">
+                    {caa
+                      ? `Confermi l'import di ${counts.INVITE} ${counts.INVITE === 1 ? 'azienda' : 'aziende'} e l'invito alla delega?`
+                      : `Confermi l'import di ${counts.INVITE} ${counts.INVITE === 1 ? 'impresa' : 'imprese'} e l'invito di adesione?`}{' '}
+                    Le righe da correggere, da verificare o già presenti restano fuori.
+                  </p>
+                  <button type="button" disabled={run.isPending} onClick={() => run.mutate()}>
+                    Sì, importa
+                  </button>{' '}
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={run.isPending}
+                    onClick={() => setConfirming(false)}
+                  >
+                    Annulla
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+          {run.isError && (
+            <p className="error" role="alert">
+              {describeError(run.error)}
+            </p>
+          )}
         </>
+      )}
+      {result && (
+        <p role="status">
+          Import fatto: {result.created} {result.created === 1 ? 'azienda nuova' : 'aziende nuove'}{' '}
+          (il referente riceve l&apos;invito email) ·{' '}
+          {caa
+            ? `${result.invited} già su SinfonIA, a cui è arrivata la richiesta di delega`
+            : `${result.invited} già su SinfonIA, invitate ad aderire`}
+          {result.skipped > 0
+            ? ` · ${result.skipped} cambiate nel frattempo e lasciate fuori: ricontrolla il file`
+            : ''}
+          .
+        </p>
       )}
     </section>
   );
