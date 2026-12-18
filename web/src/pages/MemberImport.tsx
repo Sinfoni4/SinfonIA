@@ -3,23 +3,30 @@ import { useState } from 'react';
 
 import { describeError } from '../api/client';
 import { fileToBase64 } from '../api/land';
-import { MEMBER_IMPORT_STATUS_LABELS, type MemberImportPreview } from '../api/network';
+import {
+  CAA_IMPORT_STATUS_LABELS,
+  MEMBER_IMPORT_STATUS_LABELS,
+  type MemberImportPreview,
+} from '../api/network';
 import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
 
 /**
- * Fase IMP-1: the member companies of an association from a file, for the association
- * («Aderenti») and for the console (`platform`). This phase shows the preview only: nothing is
- * imported yet. The console also sees which companies are already on the platform.
+ * Fase IMP-1: the member companies of an association from a file, for the association («Import
+ * aziende») and for the console (`platform`). This phase shows the preview only: nothing is
+ * imported yet. The console also sees which companies are already on the platform. Fase IMP-CAA:
+ * a CAA (`caa`) prepares the companies to invite to a delegation.
  */
 export function MemberImportCard({
   templatePath,
   previewPath,
   platform = false,
+  caa = false,
 }: {
   templatePath: string;
   previewPath: string;
   platform?: boolean;
+  caa?: boolean;
 }) {
   const { api } = useSession();
   const [file, setFile] = useState<File | null>(null);
@@ -37,16 +44,20 @@ export function MemberImportCard({
     onSuccess: (t) => saveBlob(new Blob([t.csv], { type: 'text/csv;charset=utf-8' }), t.fileName),
   });
   const counts = preview?.counts;
+  const labels = preview?.kind === 'caa' ? CAA_IMPORT_STATUS_LABELS : MEMBER_IMPORT_STATUS_LABELS;
 
   return (
     <section className="card form" aria-labelledby="member-import-title">
-      <h2 id="member-import-title">Importa le imprese aderenti da file</h2>
+      <h2 id="member-import-title">
+        {caa ? 'Importa le aziende assistite da file' : 'Importa le imprese aderenti da file'}
+      </h2>
       <p className="muted">
         Compila il modello (CSV, si apre con Excel) oppure un file Excel con le stesse colonne:
         ragione sociale, partita IVA, codice fiscale, comune, settore ed email del referente. Per
-        ora vedi solo cosa succederebbe a ogni riga: non viene importato né inviato nulla.
-        L&apos;adesione partirà solo quando l&apos;impresa la conferma e non darà accesso ai suoi
-        dati.
+        ora vedi solo cosa succederebbe a ogni riga: non viene importato né inviato nulla.{' '}
+        {caa
+          ? 'La delega al CAA la concede solo l’azienda, scegliendo cosa permettere.'
+          : 'L’adesione partirà solo quando l’impresa la conferma e non darà accesso ai suoi dati.'}
       </p>
       <button type="button" className="secondary" onClick={() => template.mutate()}>
         Scarica il modello
@@ -82,10 +93,18 @@ export function MemberImportCard({
             {platform && preview.newCompanies !== undefined
               ? ` (di cui ${preview.newCompanies} da creare)`
               : ''}{' '}
-            · già aderenti: {counts.MEMBER} · già invitate: {counts.PENDING} · ripetute nel file:{' '}
-            {counts.REPEATED} · da verificare: {counts.CHECK} · da correggere: {counts.ERROR}
+            · {preview.kind === 'caa' ? 'con delega già attiva' : 'già aderenti'}: {counts.MEMBER}
+            {preview.kind === 'caa' ? '' : ` · già invitate: ${counts.PENDING}`} · ripetute nel
+            file: {counts.REPEATED} · da verificare: {counts.CHECK} · da correggere: {counts.ERROR}
           </p>
-          <table className="list cards" aria-label="Anteprima dell'import delle imprese aderenti">
+          <table
+            className="list cards"
+            aria-label={
+              preview.kind === 'caa'
+                ? "Anteprima dell'import delle aziende assistite"
+                : "Anteprima dell'import delle imprese aderenti"
+            }
+          >
             <thead>
               <tr>
                 <th scope="col">Riga</th>
@@ -101,7 +120,7 @@ export function MemberImportCard({
                   <td data-label="Impresa">{r.name ?? '—'}</td>
                   <td data-label="Partita IVA">{r.vatNumber ?? '—'}</td>
                   <td data-label="Esito">
-                    {MEMBER_IMPORT_STATUS_LABELS[r.status]}
+                    {labels[r.status]}
                     {platform && r.status === 'INVITE' && r.existing !== undefined
                       ? r.existing
                         ? ' (già sulla piattaforma)'

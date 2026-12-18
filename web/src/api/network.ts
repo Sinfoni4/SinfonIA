@@ -97,6 +97,8 @@ export type MemberImportStatus = 'INVITE' | 'MEMBER' | 'PENDING' | 'REPEATED' | 
 
 export type MemberImportPreview = {
   network: string;
+  /** Fase IMP-CAA: an association (members) or a CAA (companies that delegate it). */
+  kind: 'network' | 'caa';
   rows: Array<{
     line: number;
     name: string | null;
@@ -118,4 +120,11 @@ export const MEMBER_IMPORT_STATUS_LABELS: Record<MemberImportStatus, string> = {
   REPEATED: 'ripetuta nel file',
   CHECK: 'da verificare',
   ERROR: 'da correggere',
+};
+
+/** Fase IMP-CAA: the same outcomes, as a CAA reads them (delegations, not memberships). */
+export const CAA_IMPORT_STATUS_LABELS: Record<MemberImportStatus, string> = {
+  ...MEMBER_IMPORT_STATUS_LABELS,
+  INVITE: 'invito alla delega',
+  MEMBER: 'delega già attiva',
 };

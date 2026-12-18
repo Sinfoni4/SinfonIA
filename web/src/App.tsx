@@ -37,8 +37,14 @@ import { InvitationPage } from './pages/InvitationPage';
 import { DelegatedLandPage, LandPage } from './pages/LandPage';
 import { LoginPage } from './pages/LoginPage';
 import { MemberCardPage } from './pages/MemberCardPage';
+import { MemberModulesPage } from './pages/MemberModulesPage';
 import { DelegatedModuleCatalogPage, ModuleCatalogPage } from './pages/ModuleCatalogPage';
-import { MembershipsPage, NetworkMembersPage, NetworkStatsPage } from './pages/NetworkPages';
+import {
+  ImportCompaniesPage,
+  MembershipsPage,
+  NetworkMembersPage,
+  NetworkStatsPage,
+} from './pages/NetworkPages';
 import { NewPracticePage } from './pages/NewPracticePage';
 import { DelegatedPacPage, PacPage } from './pages/PacPage';
 import { PeoplePage } from './pages/PeoplePage';
@@ -159,6 +165,8 @@ export function App() {
         <Route path="impostazioni" element={<SettingsPage me={me} />} />
         <Route path="profilo-aziendale" element={<CompanyProfilePage me={me} />} />
         <Route path="moduli-agricoli" element={<ModuleCatalogPage me={me} />} />
+        <Route path="moduli-aziende" element={<MemberModulesPage me={me} />} />
+        <Route path="import-aziende" element={<ImportCompaniesPage me={me} />} />
         <Route path="archivio" element={<ArchivePage me={me} />} />
         <Route path="archivio/:documentId" element={<ArchivePage me={me} />} />
         <Route path="profilo" element={<ProfilePage me={me} />} />

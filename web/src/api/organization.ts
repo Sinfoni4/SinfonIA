@@ -375,6 +375,8 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'ORGANIZATION_REACTIVATED',
       'ORGANIZATION_MODULES_CHANGED',
       'ORGANIZATION_FEATURE_CHANGED',
+      'MEMBER_FEATURE_CHANGED',
+      'MEMBER_COMPANY_FEATURE_CHANGED',
       'ORGANIZATION_IDENTIFIERS_CHANGED',
       'ORGANIZATION_LOGO_CHANGED',
       'ORGANIZATION_LOGO_REMOVED',
@@ -485,8 +487,14 @@ function priorityName(value: unknown): string {
 }
 
 /** Who did it: a person by email, a chat account, or SinfonIA by itself (scheduler, reminders). */
-export function actorLabel(event: Pick<AuditEvent, 'actor' | 'details'>): string {
+export function actorLabel(
+  event: Pick<AuditEvent, 'actor' | 'details'> & { type?: string },
+): string {
   if (event.details.byPlatform === true) return 'gestore della piattaforma';
+  // Fase MOD-1: a network or a CAA, whose people are not members of the company.
+  if (event.type === 'MEMBER_FEATURE_CHANGED' && typeof event.details.organization === 'string') {
+    return event.details.organization;
+  }
   if (!event.actor) return 'SinfonIA (automatico)';
   return event.actor.email ?? 'account della chat';
 }
@@ -588,6 +596,14 @@ export function describeEvent(event: AuditEvent): string {
       return d.by === 'network'
         ? `Adesione chiusa dalla rete (${org})`
         : `Adesione chiusa dall'azienda (${org})`;
+    // Fase MOD-1: a network or a CAA switched a function of a company it follows.
+    case 'MEMBER_FEATURE_CHANGED':
+    case 'MEMBER_COMPANY_FEATURE_CHANGED': {
+      const what = `${typeof d.name === 'string' ? `«${d.name}»` : 'Funzione'} ${d.action === 'disabled' ? 'disattivata' : 'attivata'}${channel}`;
+      return event.type === 'MEMBER_FEATURE_CHANGED'
+        ? `${what} ${d.by === 'caa' ? 'dal CAA' : 'dalla rete'} ${org}`
+        : `${what} per ${org}`;
+    }
     case 'NETWORK_STATS_VIEWED':
       return 'Statistiche della rete consultate';
     case 'NETWORK_INFO_COMMUNICATIONS_CHANGED':

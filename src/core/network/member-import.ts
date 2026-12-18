@@ -8,7 +8,8 @@ import {
   normalizeVatNumber,
 } from '../organization/company-identifiers.js';
 
-import { NetworkError, requireNetwork } from './network.service.js';
+import { requireManager, type ManagerKind } from './member-modules.service.js';
+import { NetworkError } from './network.service.js';
 
 import type { PrismaClient } from '@prisma/client';
 
@@ -78,7 +79,7 @@ const COLUMNS: Record<string, keyof MemberRow> = {
 export type MemberImportStatus =
   /** Will be invited: created first if it is not on the platform (only the platform sees which). */
   | 'INVITE'
-  /** Already a member of the association. */
+  /** Already a member of the association (for a CAA: it already delegates the CAA). */
   | 'MEMBER'
   /** Already invited, waiting for the company. */
   | 'PENDING'
@@ -101,6 +102,8 @@ export type MemberImportRow = {
 
 export type MemberImportPreview = {
   network: string;
+  /** Fase IMP-CAA: an association (members) or a CAA (companies that delegate it). */
+  kind: ManagerKind;
   rows: MemberImportRow[];
   counts: Record<MemberImportStatus, number>;
   /** Platform only: of the rows to invite, how many companies would be created. */
@@ -192,8 +195,9 @@ function parse(rows: string[][]): Parsed[] {
 /** What the import would do with each row, with the reasons the platform alone may read. */
 async function check(
   prisma: PrismaClient,
-  networkId: string,
+  manager: { id: string; kind: ManagerKind },
   parsed: Parsed[],
+  now: Date,
 ): Promise<Array<MemberImportRow & { reason?: string; existing?: boolean }>> {
   const vats = [...new Set(parsed.flatMap((p) => (p.clean ? [p.clean.vatNumber] : [])))];
   const companies = vats.length
@@ -208,17 +212,32 @@ async function check(
     list.push(c);
     byVat.set(c.vatNumber!, list);
   }
-  const relations = companies.length
-    ? await prisma.organizationRelation.findMany({
-        where: {
-          parentOrgId: networkId,
-          relationType: 'MEMBER_OF',
-          childOrgId: { in: companies.map((c) => c.id) },
-        },
-        select: { childOrgId: true, status: true },
-      })
-    : [];
-  const membership = new Map(relations.map((r) => [r.childOrgId, r.status]));
+  const networkId = manager.id;
+  const membership = new Map<string, string>();
+  if (companies.length && manager.kind === 'network') {
+    const relations = await prisma.organizationRelation.findMany({
+      where: {
+        parentOrgId: networkId,
+        relationType: 'MEMBER_OF',
+        childOrgId: { in: companies.map((c) => c.id) },
+      },
+      select: { childOrgId: true, status: true },
+    });
+    for (const r of relations) membership.set(r.childOrgId, r.status);
+  } else if (companies.length) {
+    // Fase IMP-CAA: a company that delegates the CAA now counts as already followed.
+    const grants = await prisma.accessGrant.findMany({
+      where: {
+        granteeOrgId: networkId,
+        grantorOrgId: { in: companies.map((c) => c.id) },
+        status: 'ACTIVE',
+        validFrom: { lte: now },
+        validUntil: { gt: now },
+      },
+      select: { grantorOrgId: true },
+    });
+    for (const g of grants) membership.set(g.grantorOrgId, 'ACTIVE');
+  }
   // A new company takes the name from the file, and names are unique on the platform.
   const names = [
     ...new Set(
@@ -260,7 +279,11 @@ async function check(
         return {
           ...base,
           status: 'ERROR' as const,
-          errors: ["È la partita IVA dell'associazione stessa"],
+          errors: [
+            manager.kind === 'caa'
+              ? 'È la partita IVA del CAA stesso'
+              : "È la partita IVA dell'associazione stessa",
+          ],
         };
       }
       const status = membership.get(match.id);
@@ -296,6 +319,7 @@ async function check(
 
 function view(
   network: string,
+  kind: ManagerKind,
   rows: Array<MemberImportRow & { reason?: string; existing?: boolean }>,
   viewer: MemberImportViewer,
 ): MemberImportPreview {
@@ -311,6 +335,7 @@ function view(
   if (viewer === 'network') {
     return {
       network,
+      kind,
       counts,
       rows: rows.map(({ line, name, vatNumber, status, errors }) => ({
         line,
@@ -324,6 +349,7 @@ function view(
   }
   return {
     network,
+    kind,
     counts,
     newCompanies: rows.filter((r) => r.status === 'INVITE' && r.existing === false).length,
     rows: rows.map(({ line, name, vatNumber, status, errors, reason, existing }) => ({
@@ -347,7 +373,10 @@ async function readRows(file: { fileName: string; content: Buffer }): Promise<st
   }
 }
 
-/** Fase IMP-1: what the import of the file would do, row by row. Nothing is saved. */
+/**
+ * Fase IMP-1: what the import of the file would do, row by row. Nothing is saved. Fase IMP-CAA:
+ * for a CAA too, with the companies that already delegate it in place of the members.
+ */
 export async function previewMemberImport(
   prisma: PrismaClient,
   input: {
@@ -356,7 +385,7 @@ export async function previewMemberImport(
     file: { fileName: string; content: Buffer };
   },
 ): Promise<MemberImportPreview> {
-  const network = await requireNetwork(prisma, input.networkId);
-  const rows = await check(prisma, network.id, parse(await readRows(input.file)));
-  return view(network.name, rows, input.viewer);
+  const manager = await requireManager(prisma, input.networkId);
+  const rows = await check(prisma, manager, parse(await readRows(input.file)), new Date());
+  return view(manager.name, manager.kind, rows, input.viewer);
 }

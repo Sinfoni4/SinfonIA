@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 import { networkOverview } from '../../../core/dashboard/overview.service.js';
 import { memberTemplateCsv, previewMemberImport } from '../../../core/network/member-import.js';
+import {
+  listMemberModules,
+  setMemberFeature,
+} from '../../../core/network/member-modules.service.js';
 import { networkStats } from '../../../core/network/network-stats.service.js';
 import {
   changeMembership,
@@ -9,6 +13,7 @@ import {
   listMyNetworks,
   listNetworkMembers,
 } from '../../../core/network/network.service.js';
+import { SECTOR_CHANNELS } from '../../../modules/registry.js';
 import { requirePermission } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
@@ -19,6 +24,15 @@ import type { FastifyPluginCallback, FastifyReply } from 'fastify';
 export type NetworkRoutesDeps = { prisma: PrismaClient };
 
 const IdParamsSchema = z.object({ id: z.string().uuid() });
+const OrgParamsSchema = z.object({ orgId: z.string().uuid() });
+/** Fase MOD-1: one function of a sector on or off for a company followed. */
+const MemberFeatureBodySchema = z
+  .object({
+    feature: z.string().min(1).max(64),
+    channel: z.enum(SECTOR_CHANNELS),
+    enabled: z.boolean(),
+  })
+  .strict();
 const InviteBodySchema = z.object({ orgId: z.string().trim().uuid() }).strict();
 /** Fase IMP-1: a file of member companies (CSV or Excel), for the preview of the import. */
 export const MemberImportBodySchema = z
@@ -128,6 +142,41 @@ export const networkRoutes: FastifyPluginCallback<NetworkRoutesDeps> = (app, dep
           actorOrgId: grant.principal.tenantId,
           actorUserId: grant.principal.userId,
           action: 'end',
+        });
+        return reply.send(ok(result));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // Fase MOD-1: the modules of the companies followed by a network or a CAA, switched directly.
+  app.get(
+    '/network/member-modules',
+    { config: { permission: 'network.manage' } },
+    async (req, reply) => {
+      try {
+        const grant = requirePermission(req, 'network.manage');
+        return reply.send(ok(await listMemberModules(deps.prisma, grant.principal.tenantId)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.post(
+    '/network/member-modules/:orgId/features',
+    { config: { permission: 'network.manage' } },
+    async (req, reply) => {
+      try {
+        const grant = requirePermission(req, 'network.manage');
+        const { orgId } = OrgParamsSchema.parse(req.params);
+        const body = MemberFeatureBodySchema.parse(req.body);
+        const result = await setMemberFeature(deps.prisma, {
+          managerOrgId: grant.principal.tenantId,
+          actorUserId: grant.principal.userId,
+          companyOrgId: orgId,
+          ...body,
         });
         return reply.send(ok(result));
       } catch (err: unknown) {
