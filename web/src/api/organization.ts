@@ -54,7 +54,21 @@ export function openPractices(summary: Summary): number {
 
 // --- activity log ----------------------------------------------------------------------------
 
-export type AuditPerson = { userId: string; email: string | null };
+export type AuditPerson = {
+  userId: string;
+  email: string | null;
+  /** Fase DEL-ATT: not a member, acted through a delegation (to an organization, or to them). */
+  delegate?: { organization: string | null };
+};
+
+/** A person as the activity names them: «email (CAA Demo, per delega)» for a delegate. */
+export function personLabel(person: AuditPerson): string {
+  const name = person.email ?? 'account della chat';
+  if (!person.delegate) return name;
+  return person.delegate.organization
+    ? `${name} (${person.delegate.organization}, per delega)`
+    : `${name} (per delega)`;
+}
 
 export type AuditEvent = {
   id: string;
@@ -417,7 +431,7 @@ export const FREQUENCY_LABELS: Record<Frequency, string> = {
 
 function who(person: AuditPerson | null): string {
   if (!person) return 'una persona';
-  return person.email ?? 'un account della chat';
+  return person.email ? personLabel(person) : `un ${personLabel(person)}`;
 }
 
 function roleName(value: unknown): string {
@@ -496,7 +510,7 @@ export function actorLabel(
     return event.details.organization;
   }
   if (!event.actor) return 'SinfonIA (automatico)';
-  return event.actor.email ?? 'account della chat';
+  return personLabel(event.actor);
 }
 
 /** What happened, in one Italian sentence (without who did it). */
