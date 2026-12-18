@@ -37,6 +37,34 @@ function NotForThisOrganization({ title, text }: { title: string; text: string }
 }
 
 /**
+ * Fase IMP-CAA: the import of companies from a file, a section of its own for the administrators
+ * of a network (its members) and of a CAA (the companies to invite to a delegation).
+ */
+export function ImportCompaniesPage({ me }: { me: Me }) {
+  const type = me.organizations.find((o) => o.orgId === me.current.orgId)?.type;
+  const caa = type === 'CAA';
+  if (me.current.role !== 'ADMIN' || !(caa || isNetwork(me))) {
+    return (
+      <NotForThisOrganization
+        title="Import aziende"
+        text="Questa pagina è per gli amministratori di reti, consorzi, associazioni e CAA."
+      />
+    );
+  }
+  return (
+    <>
+      <h1>Import aziende</h1>
+      <MemberImportCard
+        key={me.current.orgId}
+        templatePath="/network/members/import/template"
+        previewPath="/network/members/import/preview"
+        caa={caa}
+      />
+    </>
+  );
+}
+
+/**
  * P16 (MF9): the member companies of a network, with their minimal profile only; invitations by
  * membership code and end of a membership. Administrators of the network.
  */
@@ -128,10 +156,10 @@ export function NetworkMembersPage({ me }: { me: Me }) {
           </p>
         )}
       </form>
-      <MemberImportCard
-        templatePath="/network/members/import/template"
-        previewPath="/network/members/import/preview"
-      />
+      <p className="muted">
+        Per controllare un elenco di aziende da un file usa{' '}
+        <Link to="/import-aziende">Import aziende</Link>.
+      </p>
       {query.isError && (
         <p className="error" role="alert">
           {describeError(query.error)}

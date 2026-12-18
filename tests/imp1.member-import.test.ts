@@ -177,6 +177,7 @@ describe.runIf(Boolean(DATABASE_URL))('preview of the import of member companies
     const result = await preview('platform', rows());
     const r = byLine(result);
     expect(result.network).toBe(`Associazione import ${run}`);
+    expect(result.kind).toBe('network');
     expect(r.get(2)).toMatchObject({ status: 'INVITE', existing: false, vatNumber: vats.fresh });
     expect(r.get(3)).toMatchObject({ status: 'INVITE', existing: true });
     expect(r.get(4)).toMatchObject({ status: 'MEMBER' });
@@ -322,6 +323,53 @@ describe.runIf(Boolean(DATABASE_URL))('preview of the import of member companies
         )
       ).statusCode,
     ).toBe(401);
+  });
+
+  it('works for a CAA too, with the companies that delegate it in place of the members', async () => {
+    const caaVat = vat();
+    const caaId = (await new TenantRepository(prisma).createTenant({ name: `CAA import ${run}` }))
+      .id;
+    await prisma.tenant.update({ where: { id: caaId }, data: { type: 'CAA', vatNumber: caaVat } });
+    await prisma.accessGrant.createMany({
+      data: [
+        {
+          grantorOrgId: ids.member,
+          granteeType: 'ORGANIZATION',
+          granteeOrgId: caaId,
+          scope: { pac: true },
+          operations: ['READ'],
+          validUntil: new Date(Date.now() + 86_400_000),
+        },
+        {
+          // Expired: no longer counts.
+          grantorOrgId: ids.pending,
+          granteeType: 'ORGANIZATION',
+          granteeOrgId: caaId,
+          scope: { pac: true },
+          operations: ['READ'],
+          validFrom: new Date(Date.now() - 2 * 86_400_000),
+          validUntil: new Date(Date.now() - 86_400_000),
+        },
+      ],
+    });
+    const result = await previewMemberImport(prisma, {
+      networkId: caaId,
+      viewer: 'network',
+      file: {
+        fileName: 'aziende.csv',
+        content: csv([
+          [`Aderente ${run}`, vats.member, '', '', '', 'c@prova.test'],
+          [`Invitata ${run}`, vats.pending, '', '', '', 'd@prova.test'],
+          [`CAA import ${run}`, caaVat, '', '', '', 'i@prova.test'],
+        ]),
+      },
+    });
+    const r = byLine(result);
+    expect(result.kind).toBe('caa');
+    expect(r.get(2)!.status).toBe('MEMBER');
+    // The membership of the association does not count for the CAA.
+    expect(r.get(3)!.status).toBe('INVITE');
+    expect(r.get(4)!.errors).toEqual(['È la partita IVA del CAA stesso']);
   });
 
   it('works for networks only', async () => {

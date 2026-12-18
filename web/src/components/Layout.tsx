@@ -1,4 +1,5 @@
 import {
+  Blocks,
   Boxes,
   Building2,
   CalendarClock,
@@ -8,6 +9,7 @@ import {
   Contact,
   Download,
   FileSearch,
+  FileUp,
   FolderOpen,
   Gauge,
   Handshake,
@@ -190,6 +192,18 @@ function sections(me: Me): NavGroup[] {
           label: 'Aderenti',
           icon: <Network aria-hidden />,
           end: true,
+        }),
+        // Fase MOD-2: a network or a CAA switches the modules of the companies it follows.
+        ...item(admin && (isNetwork || current?.type === 'CAA'), {
+          to: '/moduli-aziende',
+          label: 'Moduli delle aziende',
+          icon: <Blocks aria-hidden />,
+        }),
+        // Fase IMP-CAA: the import of companies from a file, a section of its own.
+        ...item(admin && (isNetwork || current?.type === 'CAA'), {
+          to: '/import-aziende',
+          label: 'Import aziende',
+          icon: <FileUp aria-hidden />,
         }),
         ...item(admin, { to: '/adesioni', label: 'Adesioni', icon: <Building2 aria-hidden /> }),
         ...item(admin, { to: '/attivita', label: 'Attività', icon: <History aria-hidden /> }),

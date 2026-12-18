@@ -161,6 +161,7 @@ describe('networks (MF9)', () => {
       'POST /network/members/import/preview': () =>
         ok({
           network: 'Associazione di prova',
+          kind: 'network',
           counts: { INVITE: 1, MEMBER: 1, PENDING: 0, REPEATED: 0, CHECK: 1, ERROR: 1 },
           rows: [
             {
@@ -191,8 +192,9 @@ describe('networks (MF9)', () => {
           ],
         }),
     });
-    openAt('/rete');
+    openAt('/import-aziende');
     expect(await screen.findByText('Importa le imprese aderenti da file')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Import aziende' })).toBeTruthy();
     const csv =
       'Ragione sociale;Partita IVA;Email referente\r\nTrasporti di prova srl;01234567897;a@prova.test';
     await userEvent.upload(
@@ -215,6 +217,54 @@ describe('networks (MF9)', () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/già sulla piattaforma|nuova impresa|da creare/)).toBeNull();
+  });
+
+  it('gives a CAA the import too, in the words of a delegation', async () => {
+    api('ADMIN', 'CAA', {
+      'POST /network/members/import/preview': () =>
+        ok({
+          network: 'CAA di prova',
+          kind: 'caa',
+          counts: { INVITE: 1, MEMBER: 1, PENDING: 0, REPEATED: 0, CHECK: 0, ERROR: 0 },
+          rows: [
+            {
+              line: 2,
+              name: 'Nuova di prova',
+              vatNumber: '01234567897',
+              status: 'INVITE',
+              errors: [],
+            },
+            { line: 3, name: 'Delegante', vatNumber: '12345678903', status: 'MEMBER', errors: [] },
+          ],
+        }),
+    });
+    openAt('/import-aziende');
+    expect(await screen.findByText('Importa le aziende assistite da file')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Import aziende' })).toBeTruthy();
+    // A CAA has no members.
+    expect(screen.queryByRole('link', { name: 'Aderenti' })).toBeNull();
+    await userEvent.upload(
+      screen.getByLabelText('File (.csv o .xlsx)'),
+      new File(['x'], 'aziende.csv', { type: 'text/csv' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Controlla il file' }));
+    expect(
+      await screen.findByText(/Da invitare: 1 · con delega già attiva: 1 · ripetute/),
+    ).toBeTruthy();
+    expect(screen.getByText('invito alla delega')).toBeTruthy();
+    expect(screen.getByText('delega già attiva')).toBeTruthy();
+  });
+
+  it('keeps the import away from operators and companies', async () => {
+    api('OPERATOR', 'NETWORK');
+    const { unmount } = openAt('/import-aziende');
+    expect(await screen.findByText(/per gli amministratori di reti/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Import aziende' })).toBeNull();
+    unmount();
+    api('ADMIN', 'COMPANY');
+    openAt('/import-aziende');
+    expect(await screen.findByText(/per gli amministratori di reti/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Import aziende' })).toBeNull();
   });
 
   it('shows the statistics with «meno di 3» and «non disponibile»', async () => {
