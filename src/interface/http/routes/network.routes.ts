@@ -2,6 +2,11 @@ import { z } from 'zod';
 
 import { networkOverview } from '../../../core/dashboard/overview.service.js';
 import {
+  listImportedCompanies,
+  resendImportInvitation,
+  withdrawImportInvitation,
+} from '../../../core/network/member-import-status.service.js';
+import {
   IMPORT_MODULES,
   memberTemplateCsv,
   previewMemberImport,
@@ -181,6 +186,54 @@ export const networkRoutes: FastifyPluginCallback<NetworkRoutesDeps> = (app, dep
       }
     },
   );
+
+  // Fase IMP-3: the companies imported, with the state of each invitation.
+  app.get(
+    '/network/members/imported',
+    { config: { permission: 'network.manage' } },
+    async (req, reply) => {
+      try {
+        const grant = requirePermission(req, 'network.manage');
+        return reply.send(
+          ok(await listImportedCompanies(deps.prisma, { managerOrgId: grant.principal.tenantId })),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  for (const [action, run] of [
+    ['resend', resendImportInvitation],
+    ['withdraw', withdrawImportInvitation],
+  ] as const) {
+    app.post(
+      `/network/members/imported/:orgId/${action}`,
+      { config: { permission: 'network.manage' } },
+      async (req, reply) => {
+        try {
+          const grant = requirePermission(req, 'network.manage');
+          const { orgId } = OrgParamsSchema.parse(req.params);
+          if (action === 'resend' && !deps.memberImport) {
+            return reply
+              .status(503)
+              .send(fail('IMPORT_UNAVAILABLE', 'Inviti email spenti: non si può rinviare'));
+          }
+          return reply.send(
+            ok(
+              await run(deps.prisma, {
+                managerOrgId: grant.principal.tenantId,
+                actorUserId: grant.principal.userId,
+                orgId,
+              }),
+            ),
+          );
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
+  }
 
   app.post(
     '/network/members/:id/end',

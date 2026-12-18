@@ -44,6 +44,7 @@ export class MemberImportInvitationHandler implements OutboxEventHandler {
         orgId: true,
         email: true,
         created: true,
+        withdrawnAt: true,
         manager: { select: { id: true, name: true, type: true } },
         memberImport: { select: { createdBy: true } },
         org: {
@@ -58,6 +59,7 @@ export class MemberImportInvitationHandler implements OutboxEventHandler {
       !row ||
       row.orgId !== tenantId ||
       !row.created ||
+      row.withdrawnAt ||
       !row.email ||
       !row.memberImport.createdBy ||
       row.org.status !== 'ACTIVE' ||

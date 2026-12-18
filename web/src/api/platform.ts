@@ -232,7 +232,9 @@ export function describePlatformAction(row: PlatformAuditRow): string {
     case 'FIRST_ADMIN_INVITED':
       return `Invitato il primo amministratore di ${org}`;
     case 'ORGANIZATION_SUSPENDED':
-      return `Sospesa ${org}${row.details.reason ? `: ${row.details.reason}` : ''}`;
+      return row.details.via === 'import' && row.details.organization
+        ? `Sospesa ${org}: invito dell'import ritirato da «${row.details.organization}»`
+        : `Sospesa ${org}${row.details.reason ? `: ${row.details.reason}` : ''}`;
     case 'PLANT_PRODUCT_CREATED':
       return `Catalogo prodotti: aggiunto ${row.details.name ?? ''}`;
     case 'PLANT_PRODUCT_UPDATED':

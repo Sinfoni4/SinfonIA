@@ -5017,6 +5017,8 @@ model MemberImportCompany {
   emailStatus  MemberImportEmail @default(NONE) @map("email_status")
   emailError   String?           @map("email_error")
   sentAt       DateTime?         @map("sent_at")
+  /// Fase IMP-3: the network or CAA withdrew the invitation (a company it created is suspended).
+  withdrawnAt  DateTime?         @map("withdrawn_at")
   createdAt    DateTime          @default(now()) @map("created_at")
 
   memberImport MemberImport @relation(fields: [importId], references: [id], onDelete: Cascade)

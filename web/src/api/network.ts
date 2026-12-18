@@ -136,13 +136,76 @@ export function proposedImportModule(module: string | undefined): ImportModule {
   return module === 'agri' || module === 'artisan' ? module : 'generic';
 }
 
-/** Fase IMP-2: what the import did. */
+/**
+ * Fase IMP-2: what the import did. Fase IMP-3: one count of the companies invited, without
+ * telling which ones were already on SinfonIA.
+ */
 export type MemberImportResult = {
   importId: string;
-  created: number;
   invited: number;
   skipped: number;
 };
+
+// --- Fase IMP-3: the companies imported, and their invitations ---------------------------------
+
+export type ImportedCompanyStatus =
+  | 'CONFIRMED'
+  | 'PENDING'
+  | 'QUEUED'
+  | 'EXPIRED'
+  | 'EMAIL_FAILED'
+  | 'REFUSED'
+  | 'ENDED'
+  | 'WITHDRAWN';
+
+export type ImportedCompany = {
+  orgId: string;
+  name: string;
+  vatNumber: string | null;
+  status: ImportedCompanyStatus;
+  importedAt: string;
+  fileName: string;
+  canResend: boolean;
+  canWithdraw: boolean;
+};
+
+export type ImportedCompanies = { kind: 'network' | 'caa'; companies: ImportedCompany[] };
+
+export const IMPORTED_STATUS_LABELS: Record<ImportedCompanyStatus, string> = {
+  CONFIRMED: 'adesione confermata',
+  PENDING: 'in attesa',
+  QUEUED: 'invito in partenza',
+  EXPIRED: 'invito scaduto',
+  EMAIL_FAILED: 'email non partita',
+  REFUSED: 'adesione rifiutata',
+  ENDED: 'adesione chiusa',
+  WITHDRAWN: 'invito ritirato',
+};
+
+/** The same states, as a CAA reads them. */
+export const CAA_IMPORTED_STATUS_LABELS: Record<ImportedCompanyStatus, string> = {
+  ...IMPORTED_STATUS_LABELS,
+  CONFIRMED: 'delega attiva',
+};
+
+/** The list as a CSV file (semicolon, for Italian spreadsheets). */
+export function importedCompaniesCsv(list: ImportedCompanies): string {
+  const labels = list.kind === 'caa' ? CAA_IMPORTED_STATUS_LABELS : IMPORTED_STATUS_LABELS;
+  const cell = (v: string) => (/[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const lines = [
+    ['Azienda', 'Partita IVA', 'Stato', 'Importata il', 'File'],
+    ...list.companies.map((c) => [
+      c.name,
+      c.vatNumber ?? '',
+      labels[c.status],
+      new Date(c.importedAt).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }),
+      c.fileName,
+    ]),
+  ];
+  return (
+    String.fromCharCode(0xfeff) + lines.map((l) => l.map(cell).join(';')).join('\r\n') + '\r\n'
+  );
+}
 
 /** Fase IMP-CAA: the same outcomes, as a CAA reads them (delegations, not memberships). */
 export const CAA_IMPORT_STATUS_LABELS: Record<MemberImportStatus, string> = {

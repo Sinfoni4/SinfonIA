@@ -210,6 +210,9 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'NETWORK_STATS_VIEWED',
       'NETWORK_INFO_COMMUNICATIONS_CHANGED',
       'MEMBER_IMPORT_RUN',
+      'MEMBER_IMPORT_RESENT',
+      'MEMBER_IMPORT_WITHDRAWN',
+      'NETWORK_INVITATION_WITHDRAWN',
       'CAA_DELEGATION_REQUESTED',
     ],
   },
@@ -512,6 +515,8 @@ export function actorLabel(
   if (
     (event.type === 'MEMBER_FEATURE_CHANGED' ||
       event.type === 'ORGANIZATION_CREATED' ||
+      event.type === 'ORGANIZATION_SUSPENDED' ||
+      event.type === 'NETWORK_INVITATION_WITHDRAWN' ||
       event.type === 'INVITATION_CREATED' ||
       event.type === 'CAA_DELEGATION_REQUESTED') &&
     !event.actor &&
@@ -578,7 +583,14 @@ export function describeEvent(event: AuditEvent): string {
       return `Invito inviato come ${roleName(d.role)}`;
     // Fase IMP-2: the import of companies from a file, and what it does to a company.
     case 'MEMBER_IMPORT_RUN':
-      return `Import aziende dal file ${typeof d.fileName === 'string' ? `«${d.fileName}»` : ''}: ${Number(d.rows ?? 0)} aziende invitate, di cui ${Number(d.count ?? 0)} registrate ora`;
+      return `Import aziende dal file ${typeof d.fileName === 'string' ? `«${d.fileName}»` : ''}: ${Number(d.rows ?? 0)} aziende invitate`;
+    // Fase IMP-3: an invitation of the import sent again or withdrawn.
+    case 'MEMBER_IMPORT_RESENT':
+      return `Invito rinviato a ${org}`;
+    case 'MEMBER_IMPORT_WITHDRAWN':
+      return `Invito ritirato a ${org}`;
+    case 'NETWORK_INVITATION_WITHDRAWN':
+      return `Invito di adesione ritirato dalla rete ${org}`;
     case 'CAA_DELEGATION_REQUESTED':
       return `Il CAA ${org} chiede la delega: si concede da «Deleghe»${typeof d.code === 'string' ? ` con il codice ${d.code}` : ''}`;
     case 'INVITATION_ACCEPTED':
@@ -907,7 +919,9 @@ export function describeEvent(event: AuditEvent): string {
         ? `Azienda registrata dall'import ${d.by === 'caa' ? 'del CAA' : 'della rete'} ${org}`
         : 'Organizzazione creata dal gestore della piattaforma';
     case 'ORGANIZATION_SUSPENDED':
-      return 'Organizzazione sospesa dal gestore della piattaforma';
+      return typeof d.organization === 'string'
+        ? `Azienda sospesa: ${d.by === 'caa' ? 'il CAA' : 'la rete'} ${org} ha ritirato l'invito e nessuno era ancora entrato`
+        : 'Organizzazione sospesa dal gestore della piattaforma';
     case 'ORGANIZATION_REACTIVATED':
       return 'Organizzazione riattivata dal gestore della piattaforma';
     case 'ORGANIZATION_MODULES_CHANGED':

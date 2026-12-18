@@ -163,11 +163,13 @@ describe.runIf(Boolean(DATABASE_URL))('the import of member companies (IMP-2)', 
   it('creates the new companies, invites the existing ones and changes none of them', async () => {
     const res = await post('admin', networkRows());
     expect(res.statusCode).toBe(200);
-    expect(res.json<{ data: unknown }>().data).toMatchObject({
-      created: 1,
-      invited: 1,
-      skipped: 0,
-    });
+    // One count, as the preview: the network does not learn which companies were already here.
+    expect(Object.keys(res.json<{ data: object }>().data).sort()).toEqual([
+      'importId',
+      'invited',
+      'skipped',
+    ]);
+    expect(res.json<{ data: unknown }>().data).toMatchObject({ invited: 2, skipped: 0 });
 
     const fresh = await companyByVat(vats.fresh);
     expect(fresh).toMatchObject({
@@ -220,7 +222,7 @@ describe.runIf(Boolean(DATABASE_URL))('the import of member companies (IMP-2)', 
       }),
     ).toMatchObject({
       userId: user.admin,
-      payload: { fileName: 'aderenti.csv', rows: 2, count: 1 },
+      payload: { fileName: 'aderenti.csv', rows: 2 },
     });
     expect(
       await prisma.platformAuditLog.findFirst({
@@ -266,7 +268,7 @@ describe.runIf(Boolean(DATABASE_URL))('the import of member companies (IMP-2)', 
         ]),
       },
     });
-    expect(result).toMatchObject({ created: 2, invited: 0 });
+    expect(result).toMatchObject({ invited: 2 });
     const first = (await companyByVat(vats.a))!;
     const second = (await companyByVat(vats.b))!;
     created.push(first.id, second.id);
@@ -333,7 +335,7 @@ describe.runIf(Boolean(DATABASE_URL))('the import of member companies (IMP-2)', 
         ]),
       },
     });
-    expect(result).toMatchObject({ created: 1, invited: 1, skipped: 0 });
+    expect(result).toMatchObject({ invited: 2, skipped: 0 });
     const fresh = (await companyByVat(vatsCaa.fresh))!;
     created.push(fresh.id);
     expect(
