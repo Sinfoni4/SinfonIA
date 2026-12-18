@@ -92,7 +92,15 @@ const SHOWN_FIELDS = [
 
 type ShownField = (typeof SHOWN_FIELDS)[number];
 
-export type AuditPerson = { userId: string; email: string | null };
+export type AuditPerson = {
+  userId: string;
+  email: string | null;
+  /**
+   * Fase DEL-ATT: a person who is not a member and acted through a delegation given by this
+   * organization, with the delegated organization (null for a delegation to the person).
+   */
+  delegate?: { organization: string | null };
+};
 
 export type AuditEventView = {
   id: string;
@@ -125,6 +133,54 @@ function record(value: unknown): Record<string, unknown> {
 
 function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+/**
+ * Fase DEL-ATT: the people among `userIds` who acted through a delegation given by the
+ * organization: the delegated person, or a named person of a delegated organization, whatever the
+ * state of the delegation now (the same rule that lets their events into the log). The latest
+ * delegation names the organization. The organization already sees these people in «Deleghe».
+ */
+async function delegatesOf(
+  prisma: PrismaClient,
+  orgId: string,
+  userIds: string[],
+): Promise<Map<string, { email: string | null; organization: string | null }>> {
+  const found = new Map<string, { email: string | null; organization: string | null }>();
+  if (userIds.length === 0) return found;
+  const grants = await prisma.accessGrant.findMany({
+    where: {
+      grantorOrgId: orgId,
+      OR: [
+        { granteeUserId: { in: userIds } },
+        { beneficiaries: { some: { userId: { in: userIds } } } },
+      ],
+    },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      granteeUser: { select: { id: true, email: true } },
+      granteeOrg: { select: { name: true } },
+      beneficiaries: {
+        where: { userId: { in: userIds } },
+        select: { userId: true, user: { select: { email: true } } },
+      },
+    },
+  });
+  const email = (value: string) => (PLACEHOLDER_EMAIL.test(value) ? null : value);
+  for (const g of grants) {
+    if (g.granteeUser && userIds.includes(g.granteeUser.id) && !found.has(g.granteeUser.id)) {
+      found.set(g.granteeUser.id, { email: email(g.granteeUser.email), organization: null });
+    }
+    for (const b of g.beneficiaries) {
+      if (!found.has(b.userId)) {
+        found.set(b.userId, {
+          email: email(b.user.email),
+          organization: g.granteeOrg?.name ?? null,
+        });
+      }
+    }
+  }
+  return found;
 }
 
 export async function listAuditEvents(
@@ -193,9 +249,20 @@ export async function listAuditEvents(
   const emails = new Map(
     members.map((m) => [m.userId, PLACEHOLDER_EMAIL.test(m.user.email) ? null : m.user.email]),
   );
+  const delegates = await delegatesOf(
+    prisma,
+    input.tenantId,
+    [...userIds].filter((id) => !emails.has(id)),
+  );
   const names = new Map(practices.map((p) => [p.id, readPracticePayload(p.payload).name]));
-  const person = (userId: string | undefined | null): AuditPerson | null =>
-    userId && emails.has(userId) ? { userId, email: emails.get(userId) ?? null } : null;
+  const person = (userId: string | undefined | null): AuditPerson | null => {
+    if (!userId) return null;
+    if (emails.has(userId)) return { userId, email: emails.get(userId) ?? null };
+    const delegate = delegates.get(userId);
+    return delegate
+      ? { userId, email: delegate.email, delegate: { organization: delegate.organization } }
+      : null;
+  };
 
   const items = rows.map((r, i): AuditEventView => {
     const p = payloads[i];
