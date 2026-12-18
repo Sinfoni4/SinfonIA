@@ -1,11 +1,16 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { describeError } from '../api/client';
 import { fileToBase64 } from '../api/land';
 import {
   CAA_IMPORT_STATUS_LABELS,
+  CAA_IMPORTED_STATUS_LABELS,
   IMPORT_MODULE_LABELS,
+  IMPORTED_STATUS_LABELS,
+  importedCompaniesCsv,
+  type ImportedCompanies,
+  type ImportedCompany,
   MEMBER_IMPORT_STATUS_LABELS,
   proposedImportModule,
   type ImportModule,
@@ -39,6 +44,7 @@ export function MemberImportCard({
   caa?: boolean;
 }) {
   const { api } = useSession();
+  const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<MemberImportPreview | null>(null);
   const [sector, setSector] = useState<ImportModule>(proposedImportModule(module));
@@ -54,10 +60,11 @@ export function MemberImportCard({
           module: sector,
         },
       }),
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
       setResult(r);
       setPreview(null);
       setConfirming(false);
+      await queryClient.invalidateQueries({ queryKey: ['imported-companies'] });
     },
   });
   const check = useMutation({
@@ -223,16 +230,160 @@ export function MemberImportCard({
       )}
       {result && (
         <p role="status">
-          Import fatto: {result.created} {result.created === 1 ? 'azienda nuova' : 'aziende nuove'}{' '}
-          (il referente riceve l&apos;invito email) ·{' '}
-          {caa
-            ? `${result.invited} già su SinfonIA, a cui è arrivata la richiesta di delega`
-            : `${result.invited} già su SinfonIA, invitate ad aderire`}
+          Import fatto: {result.invited}{' '}
+          {result.invited === 1 ? 'azienda invitata' : 'aziende invitate'}{' '}
+          {caa ? 'alla delega' : 'ad aderire'}. Lo stato di ogni invito è nell&apos;elenco qui sotto
           {result.skipped > 0
             ? ` · ${result.skipped} cambiate nel frattempo e lasciate fuori: ricontrolla il file`
             : ''}
           .
         </p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Fase IMP-3: the companies imported, with the state of each invitation, as a CSV file too; the
+ * invitation sent again when it expired or could not leave, or withdrawn while the company has
+ * not answered. It never says which companies were already on SinfonIA.
+ */
+export function ImportedCompaniesCard({ caa = false }: { caa?: boolean }) {
+  const { api } = useSession();
+  const queryClient = useQueryClient();
+  const [withdrawing, setWithdrawing] = useState<ImportedCompany | null>(null);
+  const list = useQuery({
+    queryKey: ['imported-companies'],
+    queryFn: () => api<ImportedCompanies>('/network/members/imported'),
+  });
+  const act = useMutation({
+    mutationFn: ({ orgId, action }: { orgId: string; action: 'resend' | 'withdraw' }) =>
+      api<ImportedCompany>(`/network/members/imported/${orgId}/${action}`, { method: 'POST' }),
+    onSuccess: async () => {
+      setWithdrawing(null);
+      await queryClient.invalidateQueries({ queryKey: ['imported-companies'] });
+    },
+  });
+  const labels = caa ? CAA_IMPORTED_STATUS_LABELS : IMPORTED_STATUS_LABELS;
+  const companies = list.data?.companies ?? [];
+  const count = (status: ImportedCompany['status']) =>
+    companies.filter((c) => c.status === status).length;
+
+  return (
+    <section className="card" aria-labelledby="imported-title">
+      <h2 id="imported-title">{caa ? 'Aziende importate' : 'Imprese importate'}</h2>
+      {list.isPending && <p className="muted">Caricamento…</p>}
+      {list.isError && (
+        <p className="error" role="alert">
+          {describeError(list.error)}
+        </p>
+      )}
+      {list.isSuccess && companies.length === 0 && (
+        <p className="muted">Nessuna azienda importata finora.</p>
+      )}
+      {companies.length > 0 && (
+        <>
+          <p role="status">
+            {caa ? 'Delega attiva' : 'Confermate'}: {count('CONFIRMED')} · in attesa:{' '}
+            {count('PENDING') + count('QUEUED')} · inviti scaduti: {count('EXPIRED')} · email non
+            partite: {count('EMAIL_FAILED')}
+            {caa ? '' : ` · rifiutate: ${count('REFUSED')}`} · ritirate: {count('WITHDRAWN')}
+          </p>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() =>
+              saveBlob(
+                new Blob([importedCompaniesCsv(list.data!)], { type: 'text/csv;charset=utf-8' }),
+                caa ? 'aziende-importate.csv' : 'imprese-importate.csv',
+              )
+            }
+          >
+            Scarica l&apos;elenco (CSV)
+          </button>
+          {act.isError && (
+            <p className="error" role="alert">
+              {describeError(act.error)}
+            </p>
+          )}
+          {withdrawing && (
+            <div role="alertdialog" aria-labelledby="withdraw-confirm">
+              <p id="withdraw-confirm">
+                Ritiri l&apos;invito a {withdrawing.name}? Se nessuno è ancora entrato
+                nell&apos;azienda, l&apos;azienda registrata dall&apos;import viene sospesa e
+                l&apos;invito email annullato.
+              </p>
+              <button
+                type="button"
+                disabled={act.isPending}
+                onClick={() => act.mutate({ orgId: withdrawing.orgId, action: 'withdraw' })}
+              >
+                Sì, ritira
+              </button>{' '}
+              <button
+                type="button"
+                className="secondary"
+                disabled={act.isPending}
+                onClick={() => setWithdrawing(null)}
+              >
+                Annulla
+              </button>
+            </div>
+          )}
+          <div className="mt-2 w-full overflow-x-auto" data-slot="table-container">
+            <table className="list cards" aria-label="Aziende importate e stato degli inviti">
+              <thead>
+                <tr>
+                  <th scope="col">Azienda</th>
+                  <th scope="col">Partita IVA</th>
+                  <th scope="col">Stato</th>
+                  <th scope="col">Importata il</th>
+                  <th scope="col">
+                    <span className="sr-only">Azioni</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {companies.map((c) => (
+                  <tr key={c.orgId}>
+                    <td data-label="Azienda">{c.name}</td>
+                    <td data-label="Partita IVA">{c.vatNumber ?? '—'}</td>
+                    <td data-label="Stato">{labels[c.status]}</td>
+                    <td data-label="Importata il">
+                      {new Date(c.importedAt).toLocaleDateString('it-IT', {
+                        timeZone: 'Europe/Rome',
+                      })}
+                    </td>
+                    <td data-label="Azioni">
+                      {c.canResend && (
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={act.isPending}
+                          aria-label={`Rinvia l'invito a ${c.name}`}
+                          onClick={() => act.mutate({ orgId: c.orgId, action: 'resend' })}
+                        >
+                          Rinvia
+                        </button>
+                      )}{' '}
+                      {c.canWithdraw && (
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={act.isPending}
+                          aria-label={`Ritira l'invito a ${c.name}`}
+                          onClick={() => setWithdrawing(c)}
+                        >
+                          Ritira
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
   );

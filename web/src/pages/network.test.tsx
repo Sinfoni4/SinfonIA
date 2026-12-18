@@ -250,8 +250,7 @@ describe('networks (MF9)', () => {
             },
           ],
         }),
-      'POST /network/members/import': () =>
-        ok({ importId: 'i-1', created: 1, invited: 1, skipped: 0 }),
+      'POST /network/members/import': () => ok({ importId: 'i-1', invited: 2, skipped: 0 }),
     });
     openAt('/import-aziende');
     await userEvent.upload(
@@ -270,8 +269,9 @@ describe('networks (MF9)', () => {
       "Confermi l'import di 2 imprese e l'invito di adesione?",
     );
     await userEvent.click(screen.getByRole('button', { name: 'Sì, importa' }));
-    expect(await screen.findByText(/Import fatto: 1 azienda nuova/)).toBeTruthy();
-    expect(screen.getByText(/1 già su SinfonIA, invitate ad aderire/)).toBeTruthy();
+    expect(await screen.findByText(/Import fatto: 2 aziende invitate ad aderire/)).toBeTruthy();
+    // Never which companies were already on SinfonIA.
+    expect(screen.queryByText(/già su SinfonIA|nuov[ae]/)).toBeNull();
     const sent = calls.find((c) => c.path === '/network/members/import')?.body as {
       fileName: string;
       module: string;
@@ -319,6 +319,83 @@ describe('networks (MF9)', () => {
     expect(screen.getByRole('alertdialog').textContent).toContain(
       "Confermi l'import di 1 azienda e l'invito alla delega?",
     );
+  });
+
+  it('lists the imported companies, sends an invitation again and withdraws one', async () => {
+    let companies = [
+      {
+        orgId: 'o-1',
+        name: 'Scaduta di prova',
+        vatNumber: '01234567897',
+        status: 'EXPIRED',
+        importedAt: '2026-12-01T10:00:00Z',
+        fileName: 'aderenti.csv',
+        canResend: true,
+        canWithdraw: true,
+      },
+      {
+        orgId: 'o-2',
+        name: 'In attesa di prova',
+        vatNumber: '12345678903',
+        status: 'PENDING',
+        importedAt: '2026-12-01T10:00:00Z',
+        fileName: 'aderenti.csv',
+        canResend: false,
+        canWithdraw: true,
+      },
+      {
+        orgId: 'o-3',
+        name: 'Confermata di prova',
+        vatNumber: null,
+        status: 'CONFIRMED',
+        importedAt: '2026-12-01T10:00:00Z',
+        fileName: 'aderenti.csv',
+        canResend: false,
+        canWithdraw: false,
+      },
+    ];
+    api('ADMIN', 'TRADE_ASSOCIATION', {
+      'GET /network/members/imported': () => ok({ kind: 'network', companies }),
+      'POST /network/members/imported/o-1/resend': () => {
+        companies = companies.map((c) =>
+          c.orgId === 'o-1' ? { ...c, status: 'QUEUED', canResend: false } : c,
+        );
+        return ok(companies[0]);
+      },
+      'POST /network/members/imported/o-2/withdraw': () => {
+        companies = companies.map((c) =>
+          c.orgId === 'o-2' ? { ...c, status: 'WITHDRAWN', canWithdraw: false } : c,
+        );
+        return ok(companies[1]);
+      },
+    });
+    openAt('/import-aziende');
+    expect(await screen.findByText('Imprese importate')).toBeTruthy();
+    expect(
+      await screen.findByText(/Confermate: 1 · in attesa: 1 · inviti scaduti: 1/),
+    ).toBeTruthy();
+    expect(screen.getByText('invito scaduto')).toBeTruthy();
+    expect(screen.getByText('adesione confermata')).toBeTruthy();
+    // No action on a company that answered.
+    expect(
+      screen.queryByRole('button', { name: "Ritira l'invito a Confermata di prova" }),
+    ).toBeNull();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: "Rinvia l'invito a Scaduta di prova" }),
+    );
+    expect(await screen.findByText('invito in partenza')).toBeTruthy();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: "Ritira l'invito a In attesa di prova" }),
+    );
+    expect(calls.some((c) => c.path.endsWith('/withdraw'))).toBe(false);
+    expect(screen.getByRole('alertdialog').textContent).toContain(
+      "Ritiri l'invito a In attesa di prova?",
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Sì, ritira' }));
+    expect(await screen.findByText('invito ritirato')).toBeTruthy();
+    expect(screen.queryByText(/già su SinfonIA|nuova impresa/)).toBeNull();
   });
 
   it('keeps the import away from operators and companies', async () => {

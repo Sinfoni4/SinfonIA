@@ -241,7 +241,11 @@ async function check(
     for (const g of grants) membership.set(g.grantorOrgId, 'ACTIVE');
     // Fase IMP-2: a company the CAA already imported waits for its delegation.
     const imported = await prisma.memberImportCompany.findMany({
-      where: { managerOrgId: networkId, orgId: { in: companies.map((c) => c.id) } },
+      where: {
+        managerOrgId: networkId,
+        orgId: { in: companies.map((c) => c.id) },
+        withdrawnAt: null,
+      },
       select: { orgId: true },
     });
     for (const i of imported) {
@@ -409,11 +413,14 @@ export const MEMBER_IMPORT_INVITATION = 'MEMBER_IMPORT_INVITATION';
 export const IMPORT_MODULES = ['generic', 'agri', 'artisan'] as const;
 export type ImportModule = (typeof IMPORT_MODULES)[number];
 
+/**
+ * What the import did. Fase IMP-3: one count of the companies invited, as the preview says: the
+ * network or CAA does not learn which ones were already on the platform (the platform does, in
+ * `member_import.created`).
+ */
 export type MemberImportResult = {
   importId: string;
-  /** Companies created, whose referent gets an invitation by email. */
-  created: number;
-  /** Companies already on the platform, invited to join (or, for a CAA, asked for a delegation). */
+  /** Companies invited: created with an invitation to the referent, or already on the platform. */
   invited: number;
   /** Rows that changed since the preview and were left out (they show in a new preview). */
   skipped: number;
@@ -495,12 +502,15 @@ export async function runMemberImport(
         payload: {
           fileName: input.file.fileName.slice(0, 200),
           rows: counts.created + counts.invited,
-          count: counts.created,
         },
       });
     });
   }
-  return { importId: record.id, ...counts };
+  return {
+    importId: record.id,
+    invited: counts.created + counts.invited,
+    skipped: counts.skipped,
+  };
 
   async function importRows() {
     for (const { line, clean } of todo) {
@@ -589,7 +599,7 @@ export async function runMemberImport(
             created,
             ...(created ? { email: clean.email, emailStatus: 'QUEUED' as const } : {}),
           },
-          update: { importId: record.id, line },
+          update: { importId: record.id, line, withdrawnAt: null },
           select: { id: true },
         });
         if (created) {

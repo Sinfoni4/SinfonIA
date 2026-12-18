@@ -37,9 +37,23 @@ describe('events of the import of companies (IMP-2)', () => {
   });
 
   it('tells the network what its import did', () => {
+    expect(describeEvent(event('MEMBER_IMPORT_RUN', { fileName: 'aderenti.csv', rows: 12 }))).toBe(
+      'Import aziende dal file «aderenti.csv»: 12 aziende invitate',
+    );
+    expect(describeEvent(event('MEMBER_IMPORT_WITHDRAWN', { organization: 'Prova srl' }))).toBe(
+      'Invito ritirato a «Prova srl»',
+    );
+  });
+
+  it('tells a company the network withdrew its invitation, or why it was suspended', () => {
+    const withdrawn = event('NETWORK_INVITATION_WITHDRAWN', { organization: 'Rete di prova' });
+    expect(describeEvent(withdrawn)).toBe('Invito di adesione ritirato dalla rete «Rete di prova»');
+    expect(actorLabel(withdrawn)).toBe('Rete di prova');
     expect(
-      describeEvent(event('MEMBER_IMPORT_RUN', { fileName: 'aderenti.csv', rows: 12, count: 5 })),
-    ).toBe('Import aziende dal file «aderenti.csv»: 12 aziende invitate, di cui 5 registrate ora');
+      describeEvent(event('ORGANIZATION_SUSPENDED', { organization: 'CAA di prova', by: 'caa' })),
+    ).toBe(
+      "Azienda sospesa: il CAA «CAA di prova» ha ritirato l'invito e nessuno era ancora entrato",
+    );
   });
 
   it('shows the console the companies created by an import', () => {
@@ -53,5 +67,31 @@ describe('events of the import of companies (IMP-2)', () => {
       details: { type: 'COMPANY', via: 'import', organization: 'Rete di prova' },
     } as PlatformAuditRow;
     expect(describePlatformAction(row)).toContain("dall'import di «Rete di prova»");
+  });
+});
+
+describe('the list of imported companies as CSV (IMP-3)', () => {
+  it('has one row per company, with the state in words', async () => {
+    const { importedCompaniesCsv } = await import('./network');
+    const text = importedCompaniesCsv({
+      kind: 'caa',
+      companies: [
+        {
+          orgId: 'o-1',
+          name: 'Prova; srl',
+          vatNumber: '01234567897',
+          status: 'CONFIRMED',
+          importedAt: '2026-12-01T10:00:00Z',
+          fileName: 'a.csv',
+          canResend: false,
+          canWithdraw: false,
+        },
+      ],
+    });
+    expect(text.slice(1).split('\r\n')).toEqual([
+      'Azienda;Partita IVA;Stato;Importata il;File',
+      '"Prova; srl";01234567897;delega attiva;01/12/2026;a.csv',
+      '',
+    ]);
   });
 });

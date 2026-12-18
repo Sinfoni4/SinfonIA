@@ -19,7 +19,7 @@ import { PAC_STATE_LABELS } from '../api/pac';
 import { formatDate, STATE_LABELS } from '../api/practices';
 import { useSession } from '../session/session';
 
-import { MemberImportCard } from './MemberImport';
+import { ImportedCompaniesCard, MemberImportCard } from './MemberImport';
 import { NetworkUsageCards } from './UsagePages';
 
 function isNetwork(me: Me): boolean {
@@ -62,6 +62,7 @@ export function ImportCompaniesPage({ me }: { me: Me }) {
         module={org?.module}
         caa={caa}
       />
+      <ImportedCompaniesCard key={`imported-${me.current.orgId}`} caa={caa} />
     </>
   );
 }
