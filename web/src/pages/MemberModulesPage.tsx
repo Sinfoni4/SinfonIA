@@ -260,54 +260,56 @@ function Switches({
       </ul>
       <details>
         <summary className="cursor-pointer text-sm">Gestisci per azienda</summary>
-        <table className="list mt-2" aria-label={`Funzioni per azienda: ${label}`}>
-          <thead>
-            <tr>
-              <th scope="col">Azienda</th>
-              {features.map((f) => (
-                <th scope="col" key={f.id}>
-                  {f.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {companies.map((c) => (
-              <tr key={c.orgId}>
-                <th scope="row">{c.name}</th>
+        <div className="mt-2 w-full overflow-x-auto" data-slot="table-container">
+          <table className="list" aria-label={`Funzioni per azienda: ${label}`}>
+            <thead>
+              <tr>
+                <th scope="col">Azienda</th>
                 {features.map((f) => (
-                  <td key={f.id}>
-                    <div className="flex flex-col gap-1">
-                      {CHANNELS.map((channel) => {
-                        const on = isOn(f, c.orgId, channel);
-                        return (
-                          <label key={channel} className="flex items-center gap-1 text-sm">
-                            <input
-                              type="checkbox"
-                              checked={on}
-                              // A function «in preparazione» is turned on by the platform only.
-                              disabled={busy || (!on && !f.ready)}
-                              onChange={() =>
-                                onAsk({
-                                  orgId: c.orgId,
-                                  company: c.name,
-                                  feature: f,
-                                  channel,
-                                  enabled: !on,
-                                })
-                              }
-                            />
-                            {MEMBER_CHANNEL_LABELS[channel]}
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </td>
+                  <th scope="col" key={f.id}>
+                    {f.label}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {companies.map((c) => (
+                <tr key={c.orgId}>
+                  <th scope="row">{c.name}</th>
+                  {features.map((f) => (
+                    <td key={f.id}>
+                      <div className="flex flex-col gap-1">
+                        {CHANNELS.map((channel) => {
+                          const on = isOn(f, c.orgId, channel);
+                          return (
+                            <label key={channel} className="flex items-center gap-1 text-sm">
+                              <input
+                                type="checkbox"
+                                checked={on}
+                                // A function «in preparazione» is turned on by the platform only.
+                                disabled={busy || (!on && !f.ready)}
+                                onChange={() =>
+                                  onAsk({
+                                    orgId: c.orgId,
+                                    company: c.name,
+                                    feature: f,
+                                    channel,
+                                    enabled: !on,
+                                  })
+                                }
+                              />
+                              {MEMBER_CHANNEL_LABELS[channel]}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
     </>
   );
