@@ -1,0 +1,57 @@
+/**
+ * Fase IMP-2: the activity names the import of companies, and the network or CAA that did it.
+ */
+import { describe, expect, it } from 'vitest';
+
+import { actorLabel, describeEvent, type AuditEvent } from './organization';
+import { describePlatformAction, type PlatformAuditRow } from './platform';
+
+const event = (type: string, details: AuditEvent['details']): AuditEvent => ({
+  id: 'e-1',
+  at: '2026-12-18T10:00:00Z',
+  type,
+  actor: null,
+  target: null,
+  practice: null,
+  period: null,
+  details,
+});
+
+describe('events of the import of companies (IMP-2)', () => {
+  it('tells the company who registered it and who asks for a delegation', () => {
+    const created = event('ORGANIZATION_CREATED', { organization: 'Rete di prova', by: 'network' });
+    expect(describeEvent(created)).toBe(
+      "Azienda registrata dall'import della rete «Rete di prova»",
+    );
+    expect(actorLabel(created)).toBe('Rete di prova');
+    const asked = event('CAA_DELEGATION_REQUESTED', { organization: 'CAA di prova', code: 'c-1' });
+    expect(describeEvent(asked)).toBe(
+      'Il CAA «CAA di prova» chiede la delega: si concede da «Deleghe» con il codice c-1',
+    );
+    const invited = event('INVITATION_CREATED', { role: 'ADMIN', organization: 'CAA di prova' });
+    expect(actorLabel(invited)).toBe('CAA di prova');
+    // Created by the console, as before.
+    expect(describeEvent(event('ORGANIZATION_CREATED', { byPlatform: true }))).toBe(
+      'Organizzazione creata dal gestore della piattaforma',
+    );
+  });
+
+  it('tells the network what its import did', () => {
+    expect(
+      describeEvent(event('MEMBER_IMPORT_RUN', { fileName: 'aderenti.csv', rows: 12, count: 5 })),
+    ).toBe('Import aziende dal file «aderenti.csv»: 12 aziende invitate, di cui 5 registrate ora');
+  });
+
+  it('shows the console the companies created by an import', () => {
+    const row = {
+      id: 'p-1',
+      at: '2026-12-18T10:00:00Z',
+      action: 'ORGANIZATION_CREATED',
+      actorEmail: 'admin@rete.test',
+      organization: { id: 'o-1', name: 'Nuova di prova' },
+      targetEmail: null,
+      details: { type: 'COMPANY', via: 'import', organization: 'Rete di prova' },
+    } as PlatformAuditRow;
+    expect(describePlatformAction(row)).toContain("dall'import di «Rete di prova»");
+  });
+});

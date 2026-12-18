@@ -73,6 +73,7 @@ import {
 } from './core/outbox/food-safety.handler.js';
 import { GrantApplicationStateHandler } from './core/outbox/grant-application.handler.js';
 import { GrantCallPublishedHandler } from './core/outbox/grant-call.handler.js';
+import { MemberImportInvitationHandler } from './core/outbox/member-import.handler.js';
 import { OutboxDispatcher } from './core/outbox/outbox.dispatcher.js';
 import {
   PacCaseAssignedHandler,
@@ -473,6 +474,20 @@ async function main() {
     ...(config.WEB_PUBLIC_URL ? { appUrl: `${config.WEB_PUBLIC_URL}/app` } : {}),
   });
 
+  // Email login (MF6): only where enabled; in production only with SMTP (D11).
+  // Telegram Mini App: sessions without email login (no email routes, no console then).
+  const loginService =
+    config.AUTH_EMAIL_LOGIN || (config.TELEGRAM_MINIAPP && process.env.TELEGRAM_BOT_TOKEN?.trim())
+      ? new LoginService(prisma, emailSender, config.AUTH_SECRET, {
+          log: logger,
+          exposeCodes: config.AUTH_DEV_SHOW_CODE,
+          demoLogin: config.DEMO_LOGIN,
+          webUrl: config.WEB_PUBLIC_URL,
+        })
+      : undefined;
+  // Fase IMP-2: the import of member companies invites by email, so only with email login.
+  const memberImportInvitations = config.AUTH_EMAIL_LOGIN ? loginService : undefined;
+
   const app = buildServer(config, logger, {
     principals: createPrismaPrincipalResolver(prisma),
     uploadLinks,
@@ -480,19 +495,10 @@ async function main() {
     storage: storageService,
     documentService,
     ...(intake ? { emailIntake: intake.service } : {}),
-    // Email login (MF6): only where enabled; in production only with SMTP (D11).
-    // Telegram Mini App: sessions without email login (no email routes, no console then).
     emailLogin: config.AUTH_EMAIL_LOGIN,
-    ...(config.AUTH_EMAIL_LOGIN ||
-    (config.TELEGRAM_MINIAPP && process.env.TELEGRAM_BOT_TOKEN?.trim())
-      ? {
-          login: new LoginService(prisma, emailSender, config.AUTH_SECRET, {
-            log: logger,
-            exposeCodes: config.AUTH_DEV_SHOW_CODE,
-            demoLogin: config.DEMO_LOGIN,
-            webUrl: config.WEB_PUBLIC_URL,
-          }),
-        }
+    ...(loginService ? { login: loginService } : {}),
+    ...(memberImportInvitations
+      ? { memberImport: { emailsPerMinute: config.MEMBER_IMPORT_EMAILS_PER_MINUTE } }
       : {}),
     ...(channelLinks ? { channelLinks } : {}),
     chatInvites,
@@ -595,6 +601,10 @@ async function main() {
     quietHours: quietHoursResolver(prisma),
     sendLog: new NotificationLogService(prisma),
     handlers: [
+      // Fase IMP-2: the invitations of the companies created by an import, at a set pace.
+      ...(memberImportInvitations
+        ? [new MemberImportInvitationHandler(prisma, memberImportInvitations)]
+        : []),
       new PracticeExportHandler(prisma, outboxChannels),
       new ComplianceReminderHandler(prisma, outboxChannels),
       // A3 and H10: chat notices of practice states and of assistance requests.

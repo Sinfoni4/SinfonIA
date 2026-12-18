@@ -122,6 +122,28 @@ export const MEMBER_IMPORT_STATUS_LABELS: Record<MemberImportStatus, string> = {
   ERROR: 'da correggere',
 };
 
+/** Fase IMP-2: the sectors a company created by an import can get. */
+export type ImportModule = 'generic' | 'agri' | 'artisan';
+
+export const IMPORT_MODULE_LABELS: Record<ImportModule, string> = {
+  agri: 'Agricoltura',
+  artisan: 'Artigianato',
+  generic: 'Generico',
+};
+
+/** The sector proposed for the companies created: the one of the network or CAA, if it has one. */
+export function proposedImportModule(module: string | undefined): ImportModule {
+  return module === 'agri' || module === 'artisan' ? module : 'generic';
+}
+
+/** Fase IMP-2: what the import did. */
+export type MemberImportResult = {
+  importId: string;
+  created: number;
+  invited: number;
+  skipped: number;
+};
+
 /** Fase IMP-CAA: the same outcomes, as a CAA reads them (delegations, not memberships). */
 export const CAA_IMPORT_STATUS_LABELS: Record<MemberImportStatus, string> = {
   ...MEMBER_IMPORT_STATUS_LABELS,

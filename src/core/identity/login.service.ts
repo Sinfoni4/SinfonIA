@@ -517,7 +517,17 @@ export class LoginService {
     email: string,
     role: UserRole,
     /** `platform`: sent from the platform console, whose administrator is not a member. */
-    actor: { userId: string; platform?: boolean },
+    actor: {
+      userId: string;
+      platform?: boolean;
+      /**
+       * Fase IMP-2: sent by the import of a network or a CAA, whose administrator is not a member
+       * either: the log of the company names the organization, not the person.
+       */
+      organization?: string;
+    },
+    /** Fase IMP-2: lines added to the email, after the invitation. */
+    note: string[] = [],
   ): Promise<{ invitationId: string; devToken?: string }> {
     const normalized = normalizeEmail(email);
     if (!normalized.includes('@') || PLACEHOLDER_EMAIL.test(normalized)) {
@@ -542,12 +552,13 @@ export class LoginService {
       });
       await new AuditService(tx).logEvent({
         tenantId: orgId,
-        userId: actor.platform ? null : actor.userId,
+        userId: actor.platform || actor.organization ? null : actor.userId,
         eventType: 'INVITATION_CREATED',
         payload: {
           invitationId: created.id,
           role,
           ...(actor.platform ? { byPlatform: true } : {}),
+          ...(actor.organization ? { organization: actor.organization } : {}),
         },
       });
       return created;
@@ -558,7 +569,8 @@ export class LoginService {
       text:
         `Sei stato invitato a lavorare per ${org.name} su SinfonIA.\n` +
         (this.webUrl ? `Accetta l'invito: ${this.webUrl}/app/invito#${token}\n` : '') +
-        `Codice invito: ${token}\nVale 7 giorni e una sola volta.`,
+        `Codice invito: ${token}\nVale 7 giorni e una sola volta.` +
+        (note.length ? `\n\n${note.join('\n')}` : ''),
     });
     // Development only (F5): the administrator can try the acceptance without a real mailbox.
     return this.exposeCodes

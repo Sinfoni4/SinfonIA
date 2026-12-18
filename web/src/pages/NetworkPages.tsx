@@ -41,8 +41,8 @@ function NotForThisOrganization({ title, text }: { title: string; text: string }
  * of a network (its members) and of a CAA (the companies to invite to a delegation).
  */
 export function ImportCompaniesPage({ me }: { me: Me }) {
-  const type = me.organizations.find((o) => o.orgId === me.current.orgId)?.type;
-  const caa = type === 'CAA';
+  const org = me.organizations.find((o) => o.orgId === me.current.orgId);
+  const caa = org?.type === 'CAA';
   if (me.current.role !== 'ADMIN' || !(caa || isNetwork(me))) {
     return (
       <NotForThisOrganization
@@ -58,6 +58,8 @@ export function ImportCompaniesPage({ me }: { me: Me }) {
         key={me.current.orgId}
         templatePath="/network/members/import/template"
         previewPath="/network/members/import/preview"
+        importPath="/network/members/import"
+        module={org?.module}
         caa={caa}
       />
     </>

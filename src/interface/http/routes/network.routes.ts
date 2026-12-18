@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
 import { networkOverview } from '../../../core/dashboard/overview.service.js';
-import { memberTemplateCsv, previewMemberImport } from '../../../core/network/member-import.js';
+import {
+  IMPORT_MODULES,
+  memberTemplateCsv,
+  previewMemberImport,
+  runMemberImport,
+} from '../../../core/network/member-import.js';
 import {
   listMemberModules,
   setMemberFeature,
@@ -21,7 +26,11 @@ import { fail, ok } from '../errors/http.errors.js';
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyPluginCallback, FastifyReply } from 'fastify';
 
-export type NetworkRoutesDeps = { prisma: PrismaClient };
+export type NetworkRoutesDeps = {
+  prisma: PrismaClient;
+  /** Fase IMP-2: present where invitations go by email; without it the import is refused. */
+  memberImport?: { emailsPerMinute: number };
+};
 
 const IdParamsSchema = z.object({ id: z.string().uuid() });
 const OrgParamsSchema = z.object({ orgId: z.string().uuid() });
@@ -39,6 +48,14 @@ export const MemberImportBodySchema = z
   .object({
     fileName: z.string().min(1).max(200),
     contentBase64: z.string().max(8 * 1024 * 1024),
+  })
+  .strict();
+/** Fase IMP-2: the same file, with the sector of the companies the import creates. */
+export const MemberImportRunBodySchema = z
+  .object({
+    fileName: z.string().min(1).max(200),
+    contentBase64: z.string().max(8 * 1024 * 1024),
+    module: z.enum(IMPORT_MODULES),
   })
   .strict();
 /** A file of 5 MB in base64, with room for the rest of the body. */
@@ -117,6 +134,41 @@ export const networkRoutes: FastifyPluginCallback<NetworkRoutesDeps> = (app, dep
             await previewMemberImport(deps.prisma, {
               networkId: grant.principal.tenantId,
               viewer: 'network',
+              file: {
+                fileName: body.fileName,
+                content: Buffer.from(body.contentBase64, 'base64'),
+              },
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // Fase IMP-2: the import itself, after the preview.
+  app.post(
+    '/network/members/import',
+    { config: { permission: 'network.manage' }, bodyLimit: MEMBER_IMPORT_BODY_LIMIT },
+    async (req, reply) => {
+      try {
+        const grant = requirePermission(req, 'network.manage');
+        if (!deps.memberImport) {
+          return reply
+            .status(503)
+            .send(
+              fail('IMPORT_UNAVAILABLE', 'Import non disponibile: gli inviti email sono spenti'),
+            );
+        }
+        const body = MemberImportRunBodySchema.parse(req.body);
+        return reply.send(
+          ok(
+            await runMemberImport(deps.prisma, {
+              networkId: grant.principal.tenantId,
+              actorUserId: grant.principal.userId,
+              module: body.module,
+              emailsPerMinute: deps.memberImport.emailsPerMinute,
               file: {
                 fileName: body.fileName,
                 content: Buffer.from(body.contentBase64, 'base64'),

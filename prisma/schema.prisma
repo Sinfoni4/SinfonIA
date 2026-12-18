@@ -178,7 +178,12 @@ model Tenant {
 
   communicationPreferences      CommunicationPreference[] @relation("CommunicationPreferenceOrg")
   communicationPreferencesAbout CommunicationPreference[] @relation("CommunicationPreferenceSender")
+  memberImports                 MemberImport[]            @relation("MemberImportManager")
+  memberImportsAbout            MemberImportCompany[]     @relation("MemberImportCompanyOrg")
+  memberImportsManaged          MemberImportCompany[]     @relation("MemberImportCompanyManager")
 
+  // Fase IMP-2: the import of member companies finds a company by its partita IVA.
+  @@index([vatNumber])
   @@map("tenant")
 }
 
@@ -4969,4 +4974,57 @@ model ExciseNotice {
 
   @@unique([orgId, kind, key])
   @@map("excise_notice")
+}
+
+/// Fase IMP-2: an import of member companies by a network or a CAA (who, when, how many).
+model MemberImport {
+  id           String   @id @default(uuid()) @db.Uuid
+  managerOrgId String   @map("manager_org_id") @db.Uuid
+  createdBy    String?  @map("created_by") @db.Uuid
+  fileName     String   @map("file_name")
+  /// The sector given to the companies the import creates.
+  module       String
+  rows         Int
+  created      Int
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  manager   Tenant                @relation("MemberImportManager", fields: [managerOrgId], references: [id], onDelete: Cascade)
+  companies MemberImportCompany[]
+
+  @@index([managerOrgId, createdAt])
+  @@map("member_import")
+}
+
+enum MemberImportEmail {
+  /// No email: the company was already on the platform.
+  NONE
+  QUEUED
+  SENT
+  FAILED
+}
+
+/// Fase IMP-2: a company reached by imports of a network or a CAA, once per pair: importing the
+/// same file again finds it here. `created`: the import created it, and invited the referent.
+model MemberImportCompany {
+  id           String            @id @default(uuid()) @db.Uuid
+  importId     String            @map("import_id") @db.Uuid
+  managerOrgId String            @map("manager_org_id") @db.Uuid
+  orgId        String            @map("org_id") @db.Uuid
+  line         Int
+  created      Boolean
+  /// The referent of the file, invited as first administrator (only for a created company).
+  email        String?
+  emailStatus  MemberImportEmail @default(NONE) @map("email_status")
+  emailError   String?           @map("email_error")
+  sentAt       DateTime?         @map("sent_at")
+  createdAt    DateTime          @default(now()) @map("created_at")
+
+  memberImport MemberImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+  manager      Tenant       @relation("MemberImportCompanyManager", fields: [managerOrgId], references: [id], onDelete: Cascade)
+  org          Tenant       @relation("MemberImportCompanyOrg", fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([managerOrgId, orgId])
+  @@index([importId])
+  @@index([orgId])
+  @@map("member_import_company")
 }

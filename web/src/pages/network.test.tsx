@@ -219,6 +219,68 @@ describe('networks (MF9)', () => {
     expect(screen.queryByText(/già sulla piattaforma|nuova impresa|da creare/)).toBeNull();
   });
 
+  it('imports after the preview, with the sector of the new companies and a confirmation', async () => {
+    api('ADMIN', 'TRADE_ASSOCIATION', {
+      'POST /network/members/import/preview': () =>
+        ok({
+          network: 'Associazione di prova',
+          kind: 'network',
+          counts: { INVITE: 2, MEMBER: 0, PENDING: 0, REPEATED: 0, CHECK: 0, ERROR: 1 },
+          rows: [
+            {
+              line: 2,
+              name: 'Prima di prova',
+              vatNumber: '01234567897',
+              status: 'INVITE',
+              errors: [],
+            },
+            {
+              line: 3,
+              name: 'Seconda di prova',
+              vatNumber: '12345678903',
+              status: 'INVITE',
+              errors: [],
+            },
+            {
+              line: 4,
+              name: null,
+              vatNumber: '1',
+              status: 'ERROR',
+              errors: ['Partita IVA mancante'],
+            },
+          ],
+        }),
+      'POST /network/members/import': () =>
+        ok({ importId: 'i-1', created: 1, invited: 1, skipped: 0 }),
+    });
+    openAt('/import-aziende');
+    await userEvent.upload(
+      await screen.findByLabelText('File (.csv o .xlsx)'),
+      new File(['x'], 'aderenti.csv', { type: 'text/csv' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Controlla il file' }));
+    const sector = await screen.findByLabelText('Settore delle aziende nuove');
+    // A network without a sector proposes «Generico».
+    expect((sector as HTMLSelectElement).value).toBe('generic');
+    await userEvent.selectOptions(sector, 'agri');
+    await userEvent.click(screen.getByRole('button', { name: 'Importa 2 aziende' }));
+    // Nothing leaves before the confirmation.
+    expect(calls.some((c) => c.path === '/network/members/import')).toBe(false);
+    expect(screen.getByRole('alertdialog').textContent).toContain(
+      "Confermi l'import di 2 imprese e l'invito di adesione?",
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Sì, importa' }));
+    expect(await screen.findByText(/Import fatto: 1 azienda nuova/)).toBeTruthy();
+    expect(screen.getByText(/1 già su SinfonIA, invitate ad aderire/)).toBeTruthy();
+    const sent = calls.find((c) => c.path === '/network/members/import')?.body as {
+      fileName: string;
+      module: string;
+    };
+    expect(sent).toMatchObject({ fileName: 'aderenti.csv', module: 'agri' });
+    // The preview gives way to the result.
+    expect(screen.queryByRole('button', { name: /Importa \d/ })).toBeNull();
+  });
+
   it('gives a CAA the import too, in the words of a delegation', async () => {
     api('ADMIN', 'CAA', {
       'POST /network/members/import/preview': () =>
@@ -253,6 +315,10 @@ describe('networks (MF9)', () => {
     ).toBeTruthy();
     expect(screen.getByText('invito alla delega')).toBeTruthy();
     expect(screen.getByText('delega già attiva')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Importa 1 azienda' }));
+    expect(screen.getByRole('alertdialog').textContent).toContain(
+      "Confermi l'import di 1 azienda e l'invito alla delega?",
+    );
   });
 
   it('keeps the import away from operators and companies', async () => {

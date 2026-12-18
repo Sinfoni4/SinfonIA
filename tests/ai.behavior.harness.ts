@@ -316,6 +316,7 @@ async function main(): Promise<void> {
         SCHEDULER_INTERVAL_MS: 60_000,
         OUTBOX_DISPATCH_INTERVAL_MS: 5_000,
         OUTBOX_MAX_ATTEMPTS: 8,
+        MEMBER_IMPORT_EMAILS_PER_MINUTE: 20,
         TELEGRAM_MINIAPP: false,
         DEMO_ACCESS: false,
         BACKUP_KEEP: 14,
