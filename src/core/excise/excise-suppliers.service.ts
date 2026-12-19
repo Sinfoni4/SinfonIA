@@ -1,6 +1,8 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 
+import { normalizeVat } from '../../ai/perception/shared/normalize/index.js';
+
 import { ExciseError } from './excise-rates.js';
 
 import type { ExciseDateRule, ExcisePlantType, ExciseSupplier, PrismaClient } from '@prisma/client';
@@ -35,11 +37,8 @@ export const DATE_RULE_LABELS: Record<ExciseDateRule, string> = {
   EDAS: 'Giorno di arrivo del gasolio (e-DAS)',
 };
 
-/** Upper case, without spaces, dots or dashes; an Italian number may come with «IT» in front. */
-export function normalizeVat(raw: string): string {
-  const clean = raw.toUpperCase().replace(/[\s.\-_/]/g, '');
-  return /^IT\d{11}$/.test(clean) ? clean.slice(2) : clean;
-}
+// SPE (ADR-003): moved to the perception module, still exported from here.
+export { normalizeVat };
 
 const VAT = /^[A-Z0-9]{8,14}$/;
 

@@ -1,4 +1,12 @@
-import { normalizePlate } from './excise-engine.js';
+import {
+  cleanLine,
+  isoDay,
+  normalizePlate,
+  parseAmount,
+} from '../../ai/perception/shared/normalize/index.js';
+
+// SPE (ADR-003): the normalizers live in the perception module; still exported from here.
+export { cleanLine, parseAmount };
 
 /**
  * Fase ART-A2a (ART-32): the deterministic reader of a fuel invoice, from the text of its pages
@@ -55,42 +63,6 @@ export type ParsedInvoice = {
 
 // --- numbers and dates -----------------------------------------------------------------------------
 
-/**
- * An amount as printed: «2.283,35», «38,82», «1,4360», «-12,50», and the dot of an OCR read
- * («344.14», «1.4360»). A dot followed by exactly three digits, with no comma, is a thousands one.
- */
-export function parseAmount(token: string | null | undefined): string | null {
-  if (!token) return null;
-  let text = token.trim().replace(/[€\s]/g, '');
-  let negative = false;
-  if (/^-/.test(text) || /-$/.test(text)) {
-    negative = true;
-    text = text.replace(/^-|-$/g, '');
-  }
-  if (!/^[\d.,]+$/.test(text) || !/\d/.test(text)) return null;
-  if (text.includes(',')) {
-    if (!/^\d{1,3}(\.\d{3})*,\d+$|^\d+,\d+$/.test(text)) return null;
-    text = text.replace(/\./g, '').replace(',', '.');
-  } else if (/^\d{1,3}(\.\d{3})+$/.test(text)) {
-    text = text.replace(/\./g, '');
-  } else if (!/^\d+(\.\d+)?$/.test(text)) {
-    return null;
-  }
-  const [int, dec] = text.split('.');
-  const clean = `${String(Number(int))}${dec !== undefined ? `.${dec}` : ''}`;
-  return negative && Number(clean) !== 0 ? `-${clean}` : clean;
-}
-
-function isoDay(d: string, m: string, y: string): string | null {
-  const year = y.length === 2 ? `20${y}` : y;
-  const day = Number(d);
-  const month = Number(m);
-  if (!/^\d{4}$/.test(year) || month < 1 || month > 12 || day < 1 || day > 31) return null;
-  const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  const check = new Date(`${iso}T00:00:00Z`);
-  return check.getUTCDate() === day ? iso : null;
-}
-
 const NUMBER_TOKEN = /-?\d[\d.,]*\d-?|-?\d/g;
 
 function amountsIn(text: string): string[] {
@@ -98,16 +70,6 @@ function amountsIn(text: string): string[] {
 }
 
 // --- lines -----------------------------------------------------------------------------------------
-
-/** A line of text without the table pipes and Markdown marks, spaces collapsed. */
-export function cleanLine(raw: string): string {
-  return raw
-    .replace(/\*\*|__|`/g, '')
-    .replace(/^#+\s*/, '')
-    .replace(/[|¦]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 const BLOCK_HEADER = /Erogazioni\s+Scheda\s*(?:n\.?\s*)?([A-Z0-9]+)\s*[-–—]?\s*Targa\s*:?\s*(.*)$/i;
 const PRODUCT_LINE =

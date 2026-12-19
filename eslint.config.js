@@ -68,6 +68,28 @@ export default [
     },
   },
   {
+    // SPE (ADR-002): the perception module never imports a domain module; the domain modules
+    // register their schemas, layouts, checks and consumers in it. Also checked by
+    // tests/spe-f1.boundaries.test.ts.
+    files: ['src/ai/perception/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              // Allowed from src/core: the shared infrastructure only.
+              regex:
+                '(^|/)(core/(?!(audit|authz|delegation|errors|features|outbox|usage)/)|modules/|interface/)',
+              message:
+                'SPE non importa dai moduli di dominio (ADR-002): sono i moduli a registrarsi in SPE.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The service worker of the installable dashboard runs in the browser's worker scope.
     files: ['web/public/sw.js'],
     languageOptions: {

@@ -21,7 +21,12 @@ export type InvoiceReaders = {
   pdf: PdfExtractor;
   /** Null when the server has no Mistral OCR (EXCISE_CLOUD_OCR off). */
   mistral: PdfOcr | null;
-  tesseract: { extract(content: Buffer, kind: 'pdf'): Promise<{ text: string; pages: number }> };
+  tesseract: {
+    extract(
+      content: Buffer,
+      kind: 'pdf',
+    ): Promise<{ text: string; pages: number; pageTexts?: string[] }>;
+  };
 };
 
 // A real invoice has hundreds of characters of text; a scan has none or a few stray ones.
@@ -78,7 +83,8 @@ export async function readInvoicePdf(
   return {
     format: 'PDF_IMAGE',
     readBy: 'TESSERACT',
-    pages: [local.text],
+    // SPE (ADR-012): page by page, so each line keeps its page; one block if the reader gives none.
+    pages: local.pageTexts?.length ? local.pageTexts : [local.text],
     totalPages: layer.totalPages,
   };
 }

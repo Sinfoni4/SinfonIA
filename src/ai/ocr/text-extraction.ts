@@ -30,6 +30,11 @@ export interface TextExtractionResult {
   confidence?: number;
   /** True when the text comes from the preprocessed second read of a photo. */
   preprocessed?: boolean;
+  /**
+   * SPE (ADR-012): the OCR text of each page read, in order, for a scanned PDF; `text` is the same
+   * pages joined. Undefined for the other sources.
+   */
+  pageTexts?: string[];
 }
 
 /** `block` reads the image as one uniform block of text, which suits receipts and slips. */
@@ -242,6 +247,7 @@ export class DocumentTextExtractor {
       pages: pdf.totalPages,
       ocrPages: pdf.images.length,
       confidence,
+      pageTexts: texts,
     };
   }
 
