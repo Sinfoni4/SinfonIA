@@ -1,0 +1,266 @@
+[
+  {
+    "sample_path": "tests/fixtures/excise/invoice-savo-0001419.anon.json",
+    "type": "native_pdf",
+    "supplier_label": "<FORNITORE_A> (formato SAVO)",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "tests/fixtures/excise/invoice-savo-0001419.anon.json",
+    "notes": "Fattura del gasolio anonimizzata (dato di prova). tests/fixtures/excise/savo-invoice.ts la rende come testo di un PDF (savoPlainText), come Markdown di Mistral OCR (savoMarkdown) e come PDF generato con pdf-lib; ha anche copie manomesse per i controlli. È l'unico campione di fattura del gasolio e copre 3 percorsi: testo del PDF, Markdown OCR e PDF generato."
+  },
+  {
+    "sample_path": "tests/fixtures/ocr/certificate.png",
+    "type": "image",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "tests/fixtures/ocr/certificate.expected.json",
+    "notes": "Fixture del motore OCR generico (documento di prova nel repository); non è una fattura del gasolio."
+  },
+  {
+    "sample_path": "tests/fixtures/ocr/ddt-photo.jpg",
+    "type": "image",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "tests/fixtures/ocr/ddt-photo.expected.json",
+    "notes": "Fixture del motore OCR generico (documento di prova nel repository); non è una fattura del gasolio."
+  },
+  {
+    "sample_path": "tests/fixtures/ocr/ddt-scanned.pdf",
+    "type": "scanned_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "tests/fixtures/ocr/ddt-scanned.expected.json",
+    "notes": "Fixture del motore OCR generico (documento di prova nel repository); non è una fattura del gasolio."
+  },
+  {
+    "sample_path": "tests/fixtures/ocr/invoice-digital.pdf",
+    "type": "native_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "tests/fixtures/ocr/invoice-digital.expected.json",
+    "notes": "Fixture del motore OCR generico (documento di prova nel repository); non è una fattura del gasolio."
+  },
+  {
+    "sample_path": "tests/fixtures/ocr/invoice-photo.jpg",
+    "type": "image",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "tests/fixtures/ocr/invoice-photo.expected.json",
+    "notes": "Fixture del motore OCR generico (documento di prova nel repository); non è una fattura del gasolio."
+  },
+  {
+    "sample_path": "tests/fixtures/ocr/invoice.png",
+    "type": "image",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "tests/fixtures/ocr/invoice.expected.json",
+    "notes": "Fixture del motore OCR generico (documento di prova nel repository); non è una fattura del gasolio."
+  },
+  {
+    "sample_path": "tests/fixtures/ocr/receipt-photo.jpg",
+    "type": "image",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "tests/fixtures/ocr/receipt-photo.expected.json",
+    "notes": "Fixture del motore OCR generico (documento di prova nel repository); non è una fattura del gasolio."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/certificato-01-digital.pdf",
+    "type": "native_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/certificato-01-digital.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: digital); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/certificato-02-scan.pdf",
+    "type": "scanned_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/certificato-02-scan.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: scan); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/certificato-03-digital.pdf",
+    "type": "native_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/certificato-03-digital.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: digital); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/certificato-04-scan.pdf",
+    "type": "scanned_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/certificato-04-scan.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: scan); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/certificato-05-digital.pdf",
+    "type": "native_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/certificato-05-digital.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: digital); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/ddt-01-digital.pdf",
+    "type": "native_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/ddt-01-digital.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: digital); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/ddt-02-scan.pdf",
+    "type": "scanned_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/ddt-02-scan.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: scan); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/ddt-03-poor-scan.pdf",
+    "type": "scanned_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/ddt-03-poor-scan.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: poor-scan); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/ddt-04-digital.pdf",
+    "type": "native_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/ddt-04-digital.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: digital); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/ddt-05-scan.pdf",
+    "type": "scanned_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/ddt-05-scan.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: scan); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/ddt-06-poor-scan.pdf",
+    "type": "scanned_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/ddt-06-poor-scan.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: poor-scan); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/fattura-01-digital.pdf",
+    "type": "native_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/fattura-01-digital.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: digital); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/fattura-02-scan.pdf",
+    "type": "scanned_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/fattura-02-scan.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: scan); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/fattura-03-poor-scan.pdf",
+    "type": "scanned_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/fattura-03-poor-scan.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: poor-scan); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/fattura-04-two-pages.pdf",
+    "type": "native_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/fattura-04-two-pages.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: two-pages); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/fattura-05-digital.pdf",
+    "type": "native_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/fattura-05-digital.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: digital); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/fattura-06-scan.pdf",
+    "type": "scanned_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/fattura-06-scan.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: scan); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/fattura-07-poor-scan.pdf",
+    "type": "scanned_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/fattura-07-poor-scan.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: poor-scan); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/fattura-08-two-pages.pdf",
+    "type": "native_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/fattura-08-two-pages.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: two-pages); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/scontrino-01-digital.pdf",
+    "type": "native_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/scontrino-01-digital.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: digital); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/scontrino-02-scan.pdf",
+    "type": "scanned_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/scontrino-02-scan.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: scan); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/scontrino-03-poor-scan.pdf",
+    "type": "scanned_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/scontrino-03-poor-scan.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: poor-scan); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/scontrino-04-digital.pdf",
+    "type": "native_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/scontrino-04-digital.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: digital); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/pdf-sintetici/scontrino-05-scan.pdf",
+    "type": "scanned_pdf",
+    "supplier_label": "<SINTETICO>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/pdf-sintetici/scontrino-05-scan.expected.json",
+    "notes": "PDF sintetico generato da scripts/generate-ocr-pdf-samples.ts (resa: scan); cartella esclusa da git, solo su questo PC. Ultimo esito del motore generico: tutti i campi corretti (ocr-samples/pdf-sintetici-report.json, 19/11/2026)."
+  },
+  {
+    "sample_path": "ocr-samples/foto-bot-01.jpg",
+    "type": "image",
+    "supplier_label": "<FORNITORE_B>",
+    "expected_fields_source": "file di riferimento",
+    "expected_fields_path": "ocr-samples/foto-bot-01.expected.json",
+    "notes": "Foto inviata dal bot, esclusa da git. Potrebbe essere un documento reale: va verificato prima di usarla fuori da questo PC. Ultimo esito: 3 campi corretti su 4."
+  }
+]
