@@ -1,0 +1,31 @@
+{
+  "id": "common.invoice_header.v1",
+  "version": "1.0.0",
+  "title": "Testata di una fattura",
+  "reviewPolicy": "always",
+  "fields": [
+    {
+      "name": "documentKind",
+      "label": "Tipo di documento",
+      "type": "enum",
+      "required": false,
+      "values": ["invoice", "credit_note"]
+    },
+    {
+      "name": "supplierVat",
+      "label": "Partita IVA del fornitore",
+      "type": "vat_number",
+      "required": true
+    },
+    {
+      "name": "documentNumber",
+      "label": "Numero del documento",
+      "type": "string",
+      "required": true
+    },
+    { "name": "documentDate", "label": "Data del documento", "type": "date", "required": true },
+    { "name": "taxable", "label": "Imponibile", "type": "amount", "required": false },
+    { "name": "vat", "label": "IVA", "type": "amount", "required": false },
+    { "name": "total", "label": "Totale del documento", "type": "amount", "required": true }
+  ]
+}

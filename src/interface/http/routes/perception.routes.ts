@@ -22,7 +22,7 @@ import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastif
 
 /**
  * SPE F1b (ADR-006): the API v1 of the perception engine. Registered only with
- * PERCEPTION_API=true. In F1 a job is recorded and stays queued: the reading comes in F2.
+ * PERCEPTION_API=true. A job is recorded and queued; F2a reads it in the background (outbox).
  *
  * Permissions: sending files is `document.create` of the organization, reading jobs and drafts
  * `document.read` (own scope: only the own jobs). The schemas of the domain modules bring their

@@ -1,0 +1,189 @@
+import { PdfOcrError, type PdfOcr } from '../../ocr/mistral-ocr.js';
+
+import type { PdfExtractor } from '../../ocr/document-worker.js';
+import type { TextExtractionResult } from '../../ocr/text-extraction.js';
+import type { READ_ENGINES, READ_PATHS } from '../drafts/contracts.js';
+import type { PerceptionMediaKind, PerceptionMode } from '@prisma/client';
+
+/**
+ * SPE F2a: the read router. For each file of a job it picks one way of reading it and says why
+ * (ADR-007: the reason is always kept, in `perception_read`); a way not available yet is a reason
+ * too, never a silent error.
+ * - PDF with a text layer (at least 200 characters, as the excise invoices today): its text, page
+ *   by page, read on the server.
+ * - Scanned PDF or photo: Mistral OCR (EU) when the job runs `cloud_eu` and the organization did
+ *   not turn cloud OCR off; otherwise, or when Mistral still fails after its retries, Tesseract on
+ *   the server. `local_only` (staging, ADR-008) never sends a file out.
+ * - XML: not read until F4 (decision of 19/12/2026); audio: not until F5.
+ * The text read is returned to the caller and never logged.
+ */
+
+export type ReadPath = (typeof READ_PATHS)[number];
+export type ReadEngine = (typeof READ_ENGINES)[number] | 'none';
+
+export type MediaToRead = {
+  kind: PerceptionMediaKind;
+  mimeType: string;
+  content: Buffer;
+};
+
+export type RouterContext = {
+  mode: PerceptionMode;
+  /** The organization allows cloud OCR (perception_settings.ocr). */
+  orgCloudOcr: boolean;
+};
+
+export type ImageKind = 'jpeg' | 'png' | 'webp';
+
+export type RouterReaders = {
+  pdf: PdfExtractor;
+  /** Null when the server has no cloud OCR (PERCEPTION_CLOUD_OCR off). */
+  mistral: PdfOcr | null;
+  tesseract: {
+    extract(content: Buffer, kind: 'pdf' | ImageKind): Promise<TextExtractionResult>;
+  };
+  model?: string;
+  clock?: () => number;
+};
+
+export type MediaRead = {
+  path: ReadPath;
+  readBy: ReadEngine;
+  reason: string;
+  /** Pages read (for a photo, 1). */
+  pages: number;
+  durationMs: number;
+  model: string | null;
+  /** The text of each page; empty when the file could not be read. */
+  pageTexts: string[];
+  /** False when no reader exists yet for this kind of file. */
+  available: boolean;
+  /** Pages billed by the cloud provider, for OCR_PAGES. */
+  cloudPages: number;
+};
+
+/** A real invoice has hundreds of characters of text; a scan has none or a few stray ones. */
+export const MIN_TEXT_CHARS = 200;
+
+const IMAGE_KINDS: Record<string, ImageKind> = {
+  'image/jpeg': 'jpeg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+
+/** Why cloud OCR was not used, or null when it may be. */
+function cloudBlocked(ctx: RouterContext, readers: RouterReaders): string | null {
+  if (ctx.mode === 'LOCAL_ONLY') return 'mode=local_only';
+  if (ctx.mode === 'SELF_HOSTED') return 'mode=self_hosted;sidecar_not_available';
+  if (!readers.mistral) return 'cloud_ocr_unavailable_server';
+  if (!ctx.orgCloudOcr) return 'cloud_ocr_disabled_org';
+  return null;
+}
+
+function ocrFailure(err: unknown): string {
+  if (!(err instanceof PdfOcrError)) throw err;
+  return err.status ? `mistral_failed=http_${err.status}` : 'mistral_failed=no_answer';
+}
+
+const unavailable = (path: ReadPath, reason: string): Omit<MediaRead, 'durationMs'> => ({
+  path,
+  readBy: 'none',
+  reason,
+  pages: 0,
+  model: null,
+  pageTexts: [],
+  available: false,
+  cloudPages: 0,
+});
+
+async function readScan(
+  media: MediaToRead,
+  path: 'pdf_image' | 'photo',
+  prefix: string[],
+  ctx: RouterContext,
+  readers: RouterReaders,
+): Promise<Omit<MediaRead, 'durationMs'>> {
+  const why = [...prefix];
+  const blocked = cloudBlocked(ctx, readers);
+  if (blocked) {
+    why.push(blocked);
+  } else {
+    try {
+      const ocr = await readers.mistral!.read(
+        media.content,
+        path === 'photo' ? media.mimeType : undefined,
+      );
+      return {
+        path,
+        readBy: 'mistral_ocr',
+        reason: [...why, 'mode=cloud_eu'].join(';'),
+        pages: ocr.pages.length,
+        model: readers.model ?? null,
+        pageTexts: ocr.pages,
+        available: true,
+        cloudPages: ocr.pagesProcessed,
+      };
+    } catch (err: unknown) {
+      // Mistral down or refusing after its retries: read on the server rather than not at all.
+      why.push(ocrFailure(err), 'fallback=tesseract');
+    }
+  }
+  const kind = path === 'photo' ? IMAGE_KINDS[media.mimeType] : 'pdf';
+  if (!kind) return unavailable(path, [...why, `image_type_not_supported`].join(';'));
+  const local = await readers.tesseract.extract(media.content, kind);
+  // A layer of 30–199 characters: the server extractor keeps it as text instead of reading pixels.
+  const asText = local.source === 'pdf_text';
+  return {
+    path,
+    readBy: asText ? 'text' : 'tesseract',
+    reason: [...why, ...(asText ? ['short_text_layer_kept'] : [])].join(';'),
+    pages: local.ocrPages ?? local.pages,
+    model: null,
+    pageTexts: local.pageTexts?.length ? local.pageTexts : [local.text],
+    available: true,
+    cloudPages: 0,
+  };
+}
+
+export async function readMedia(
+  media: MediaToRead,
+  ctx: RouterContext,
+  readers: RouterReaders,
+): Promise<MediaRead> {
+  const clock = readers.clock ?? Date.now;
+  const started = clock();
+  let read: Omit<MediaRead, 'durationMs'>;
+  switch (media.kind) {
+    case 'PDF': {
+      // maxPages 0: a scan is not rendered here; the OCR below reads it.
+      const layer = await readers.pdf.extract(media.content, {
+        maxPages: 0,
+        minTextChars: MIN_TEXT_CHARS,
+      });
+      read =
+        layer.text !== null
+          ? {
+              path: 'pdf_text',
+              readBy: 'text',
+              reason: `text_layer>=${MIN_TEXT_CHARS}`,
+              pages: layer.totalPages,
+              model: null,
+              pageTexts: layer.pageTexts ?? [layer.text],
+              available: true,
+              cloudPages: 0,
+            }
+          : await readScan(media, 'pdf_image', [`text_layer<${MIN_TEXT_CHARS}`], ctx, readers);
+      break;
+    }
+    case 'IMAGE':
+      read = await readScan(media, 'photo', [], ctx, readers);
+      break;
+    case 'XML':
+      read = unavailable('xml', 'xml_reader_not_available');
+      break;
+    case 'AUDIO':
+      read = unavailable('audio', 'asr_not_available_until_F5');
+      break;
+  }
+  return { ...read, durationMs: Math.max(0, Math.round(clock() - started)) };
+}

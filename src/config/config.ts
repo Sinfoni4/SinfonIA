@@ -78,6 +78,14 @@ const ConfigSchema = z
       .optional()
       .default('false')
       .transform((v) => v === 'true' || v === '1'),
+    // SPE F2a (ADR-007, ADR-008): scans and photos of the perception engine read by Mistral OCR (EU),
+    // for the organizations that did not turn it off. Off unless set (jobs then run local_only);
+    // needs MISTRAL_API_KEY.
+    PERCEPTION_CLOUD_OCR: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((v) => v === 'true' || v === '1'),
     // Limits of one perception job: files (photos count one each), PDF pages, lines of a draft.
     PERCEPTION_MAX_FILES: z.coerce.number().int().min(1).max(50).default(12),
     PERCEPTION_MAX_PAGES: z.coerce.number().int().min(1).max(200).default(20),
@@ -302,6 +310,10 @@ const ConfigSchema = z
   .refine((c) => !c.EXCISE_CLOUD_OCR || Boolean(c.MISTRAL_API_KEY), {
     message: 'EXCISE_CLOUD_OCR needs MISTRAL_API_KEY',
     path: ['EXCISE_CLOUD_OCR'],
+  })
+  .refine((c) => !c.PERCEPTION_CLOUD_OCR || Boolean(c.MISTRAL_API_KEY), {
+    message: 'PERCEPTION_CLOUD_OCR needs MISTRAL_API_KEY',
+    path: ['PERCEPTION_CLOUD_OCR'],
   })
   .refine((c) => !c.VOICE_TRANSCRIPTION || Boolean(c.MISTRAL_API_KEY), {
     message: 'VOICE_TRANSCRIPTION needs MISTRAL_API_KEY',

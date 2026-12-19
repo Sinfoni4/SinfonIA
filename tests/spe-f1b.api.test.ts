@@ -146,6 +146,8 @@ describe.runIf(Boolean(DATABASE_URL))('API v1 of the perception engine (SPE F1b)
     await on?.close();
     await off?.close();
     await prisma?.perceptionJob.deleteMany({ where: { orgId: { in: [org.a, org.b] } } });
+    // F2a: each job queued a read; nobody reads them here.
+    await prisma?.outboxMessage.deleteMany({ where: { tenantId: { in: [org.a, org.b] } } });
     await prisma?.$disconnect();
     rmSync(storageDir, { recursive: true, force: true });
   });
@@ -166,7 +168,7 @@ describe.runIf(Boolean(DATABASE_URL))('API v1 of the perception engine (SPE F1b)
     const pdf = await pdfOf(2);
     const png = photo();
     const res = await send(admin(), [
-      { name: 'schemaId', content: 'artigianato.fuel_invoice.v1' },
+      { name: 'schemaId', content: 'common.invoice_header.v1' },
       { name: 'channel', content: 'web' },
       { name: 'role', content: 'invoice' },
       { name: 'screenHints', content: JSON.stringify({ plate: 'AB123CD' }) },
@@ -180,7 +182,7 @@ describe.runIf(Boolean(DATABASE_URL))('API v1 of the perception engine (SPE F1b)
       status: 'queued',
       channel: 'web',
       mode: 'local_only',
-      schemaId: 'artigianato.fuel_invoice.v1',
+      schemaId: 'common.invoice_header.v1',
       draftId: null,
     });
     expect(job.media).toEqual([

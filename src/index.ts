@@ -7,6 +7,9 @@ import { FieldBookExtractor } from './ai/field-book/field-book-extractor.js';
 import { InterpreterService } from './ai/interpreter/interpreter.service.js';
 import { NormalizerService } from './ai/normalization/normalizer.service.js';
 import { defaultDocumentOcrService } from './ai/ocr/document-ocr.service.js';
+import { createPerceptionReaders } from './ai/perception/documents/readers.js';
+import { PERCEPTION_JOB_QUEUED } from './ai/perception/jobs/events.js';
+import { PerceptionJobHandler } from './ai/perception/jobs/perception-job.handler.js';
 import { createDisabledLLMClient } from './ai/providers/disabled.provider.js';
 import {
   createAzureOpenAIProvider,
@@ -593,10 +596,34 @@ async function main() {
       }),
     ],
   });
+  // SPE F2a (ADR-004): the perception jobs, read one at a time by a dispatcher of their own; only
+  // with the API on (no job can be created otherwise).
+  const perceptionAttempts = Math.min(config.OCR_MAX_ATTEMPTS, config.OUTBOX_MAX_ATTEMPTS);
+  const perceptionDispatcher = config.PERCEPTION_API
+    ? new OutboxDispatcher(prisma, {
+        maxAttempts: perceptionAttempts,
+        log: logger,
+        only: true,
+        batchSize: 1,
+        handlers: [
+          new PerceptionJobHandler(prisma, {
+            storage: storageService,
+            maxAttempts: perceptionAttempts,
+            readers: createPerceptionReaders({
+              maxOcrPages: config.PERCEPTION_MAX_PAGES,
+              cloudOcr:
+                config.PERCEPTION_CLOUD_OCR && config.MISTRAL_API_KEY
+                  ? { apiKey: config.MISTRAL_API_KEY, model: config.MISTRAL_OCR_MODEL }
+                  : null,
+            }),
+          }),
+        ],
+      })
+    : null;
   const dispatcher = new OutboxDispatcher(prisma, {
     maxAttempts: config.OUTBOX_MAX_ATTEMPTS,
     log: logger,
-    except: [ATTACHMENT_OCR, DOCUMENT_OCR],
+    except: [ATTACHMENT_OCR, DOCUMENT_OCR, PERCEPTION_JOB_QUEUED],
     // Fase 2C: notices to people wait for the end of the quiet hours; every send is logged.
     quietHours: quietHoursResolver(prisma),
     sendLog: new NotificationLogService(prisma),
@@ -793,6 +820,15 @@ async function main() {
         intervalMs: config.OUTBOX_DISPATCH_INTERVAL_MS,
         run: () => ocrDispatcher.dispatchOnce(),
       },
+      ...(perceptionDispatcher
+        ? [
+            {
+              name: 'outbox-perception',
+              intervalMs: config.OUTBOX_DISPATCH_INTERVAL_MS,
+              run: () => perceptionDispatcher.dispatchOnce(),
+            },
+          ]
+        : []),
       ...(nightlyBackup
         ? [{ name: 'nightly-backup', intervalMs: 5 * 60_000, run: () => nightlyBackup.tick() }]
         : []),
