@@ -1,0 +1,417 @@
+{
+  "generated_at": "2026-12-19",
+  "implementations": [
+    {
+      "name": "Lettore fatture carburante (accise, ART-A2a)",
+      "path": "src/core/excise/ (excise-invoice-reader.ts, excise-invoice-parser.ts, excise-invoice-checks.ts, excise-invoices.service.ts, excise-photos.ts)",
+      "language": "TypeScript (Node.js)",
+      "distribution": "sinfonia_module",
+      "status": "in_use",
+      "last_commit": {
+        "date": "2026-12-17",
+        "message": "feat: ART-A4b invoice review beside the PDF and excise refund in the Mini App"
+      },
+      "input_sources": [
+        "upload PDF dall'app web (export da Argo)",
+        "da 1 a 6 foto dalla Mini App, unite in un PDF"
+      ],
+      "handles_native_pdf": true,
+      "handles_scanned_pdf": true,
+      "handles_fatturapa_xml": false,
+      "ocr_engine": "Mistral OCR (cloud, se EXCISE_CLOUD_OCR è acceso e l'impresa non l'ha spento) oppure Tesseract.js 7 ita (sul server, ripiego)",
+      "ai_providers": [
+        {
+          "provider": "Mistral AI",
+          "model": "mistral-ocr-latest",
+          "purpose": "Solo OCR dei PDF scansionati, testo in Markdown; nessun LLM interpreta i campi"
+        }
+      ],
+      "extracted_fields": [
+        {
+          "name": "kind",
+          "type": "enum",
+          "required": true,
+          "method": "regex"
+        },
+        {
+          "name": "number",
+          "type": "string",
+          "required": true,
+          "method": "regex"
+        },
+        {
+          "name": "issueDate",
+          "type": "date",
+          "required": true,
+          "method": "regex"
+        },
+        {
+          "name": "vatNumbers",
+          "type": "string[]",
+          "required": false,
+          "method": "regex"
+        },
+        {
+          "name": "taxable",
+          "type": "decimal",
+          "required": true,
+          "method": "regex"
+        },
+        {
+          "name": "vat",
+          "type": "decimal",
+          "required": false,
+          "method": "regex"
+        },
+        {
+          "name": "total",
+          "type": "decimal",
+          "required": true,
+          "method": "regex"
+        },
+        {
+          "name": "line.block",
+          "type": "string",
+          "required": false,
+          "method": "regex"
+        },
+        {
+          "name": "line.plate",
+          "type": "string",
+          "required": true,
+          "method": "regex"
+        },
+        {
+          "name": "line.product",
+          "type": "enum",
+          "required": true,
+          "method": "regex"
+        },
+        {
+          "name": "line.refuelDate",
+          "type": "date",
+          "required": true,
+          "method": "regex"
+        },
+        {
+          "name": "line.refuelTime",
+          "type": "time",
+          "required": false,
+          "method": "regex"
+        },
+        {
+          "name": "line.liters",
+          "type": "decimal",
+          "required": true,
+          "method": "regex"
+        },
+        {
+          "name": "line.price",
+          "type": "decimal",
+          "required": false,
+          "method": "regex"
+        },
+        {
+          "name": "line.amount",
+          "type": "decimal",
+          "required": false,
+          "method": "regex"
+        },
+        {
+          "name": "line.page",
+          "type": "integer",
+          "required": false,
+          "method": "layout"
+        },
+        {
+          "name": "line.sourceText",
+          "type": "string",
+          "required": false,
+          "method": "layout"
+        }
+      ],
+      "suppliers_supported": [
+        "Layout SAVO (blocchi «Erogazioni Scheda … Targa …»), scelto per partita IVA dal catalogo",
+        "GENERIC (sempre da rivedere)"
+      ],
+      "outputs": [
+        "database (excise_invoice, excise_invoice_line)",
+        "archivio documenti dell'impresa (PDF + proposta)",
+        "schermata di revisione",
+        "calcolo del rimborso: schermata, PDF, Excel, dichiarazione con versioni"
+      ],
+      "integrations": {
+        "argo": "nessuna API: export manuale del PDF e caricamento",
+        "adm": "nessun file: ART-A6 bloccata in attesa del tracciato record ufficiale",
+        "excel": "export con exceljs del riepilogo del trimestre e della dichiarazione; confronto con il foglio dell'ufficio non determinabile"
+      },
+      "tests": {
+        "present": true,
+        "passing": true,
+        "samples_count": 1
+      },
+      "secrets_env_vars": [
+        "MISTRAL_API_KEY"
+      ],
+      "licenses_flagged": [],
+      "reuse": [
+        {
+          "component": "router testo/OCR cloud/OCR locale",
+          "verdict": "adapt",
+          "reason": "logica valida ma legata alle accise; diventa il router comune"
+        },
+        {
+          "component": "client Mistral OCR",
+          "verdict": "as_is",
+          "reason": "piccolo, errori senza contenuto; aggiungere retry"
+        },
+        {
+          "component": "lettore SAVO (regex)",
+          "verdict": "adapt",
+          "reason": "da trasformare in regola di layout dichiarativa e versionata per fornitore"
+        },
+        {
+          "component": "lettore GENERIC",
+          "verdict": "rewrite",
+          "reason": "regge solo layout simili a SAVO; manca il ripiego con modello e schema rigido"
+        },
+        {
+          "component": "normalizzatori (importi, date, targhe, partite IVA)",
+          "verdict": "as_is",
+          "reason": "puri e testati sulle forme OCR"
+        },
+        {
+          "component": "controlli checkInvoice",
+          "verdict": "as_is",
+          "reason": "puri; rendere parametri l'IVA al 22% e le tolleranze"
+        },
+        {
+          "component": "associazione targa → mezzo → associato",
+          "verdict": "as_is",
+          "reason": "associato dal contesto di caricamento, mezzo confermato da una persona"
+        },
+        {
+          "component": "calcolo accise",
+          "verdict": "as_is",
+          "reason": "funzione pura decimale, tabella come dato; resta nel modulo accise"
+        },
+        {
+          "component": "fixture SAVO anonimizzata",
+          "verdict": "as_is",
+          "reason": "diventa subito test di regressione"
+        }
+      ]
+    },
+    {
+      "name": "Client Mistral OCR",
+      "path": "src/ai/ocr/mistral-ocr.ts",
+      "language": "TypeScript",
+      "distribution": "sinfonia_module",
+      "status": "incomplete",
+      "last_commit": {
+        "date": "2026-12-17",
+        "message": "feat: ART-A2a fuel invoices from the Argo PDF, read, checked and reviewed"
+      },
+      "input_sources": [
+        "PDF scansionato (buffer)"
+      ],
+      "handles_native_pdf": false,
+      "handles_scanned_pdf": true,
+      "handles_fatturapa_xml": false,
+      "ocr_engine": "Mistral OCR",
+      "ai_providers": [
+        {
+          "provider": "Mistral AI",
+          "model": "mistral-ocr-latest",
+          "purpose": "OCR"
+        }
+      ],
+      "extracted_fields": [
+        {
+          "name": "pages[].markdown",
+          "type": "string",
+          "required": true,
+          "method": "ai"
+        }
+      ],
+      "suppliers_supported": [],
+      "outputs": [
+        "testo Markdown per pagina"
+      ],
+      "integrations": {
+        "argo": "",
+        "adm": "",
+        "excel": ""
+      },
+      "tests": {
+        "present": true,
+        "passing": true,
+        "samples_count": 0
+      },
+      "secrets_env_vars": [
+        "MISTRAL_API_KEY"
+      ],
+      "licenses_flagged": [],
+      "reuse": [
+        {
+          "component": "client",
+          "verdict": "as_is",
+          "reason": "spento su staging finché manca l'accordo sul trattamento dei dati con Mistral; provato solo con fetch finto"
+        }
+      ]
+    },
+    {
+      "name": "Motore OCR/testo comune",
+      "path": "src/ai/ocr/text-extraction.ts, src/ai/ocr/document-worker.ts",
+      "language": "TypeScript",
+      "distribution": "sinfonia_module",
+      "status": "in_use",
+      "last_commit": {
+        "date": "2026-12-17",
+        "message": "feat: ART-A2a fuel invoices from the Argo PDF, read, checked and reviewed"
+      },
+      "input_sources": [
+        "PDF",
+        "JPEG/PNG/WEBP",
+        "testo"
+      ],
+      "handles_native_pdf": true,
+      "handles_scanned_pdf": true,
+      "handles_fatturapa_xml": false,
+      "ocr_engine": "Tesseract.js 7.0.0, modello ita 4.0.0_best_int; rendering con unpdf + @napi-rs/canvas a scala 2",
+      "ai_providers": [],
+      "extracted_fields": [
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "method": "layout"
+        }
+      ],
+      "suppliers_supported": [],
+      "outputs": [
+        "testo, sorgente, pagine, confidenza"
+      ],
+      "integrations": {
+        "argo": "",
+        "adm": "",
+        "excel": ""
+      },
+      "tests": {
+        "present": true,
+        "passing": true,
+        "samples_count": 31
+      },
+      "secrets_env_vars": [],
+      "licenses_flagged": [],
+      "reuse": [
+        {
+          "component": "worker PDF + Tesseract + seconda lettura",
+          "verdict": "as_is",
+          "reason": "già condiviso e testato"
+        }
+      ]
+    },
+    {
+      "name": "Lettore generico di documenti (fattura, DDT, scontrino, certificato)",
+      "path": "src/ai/ocr/document-ocr.service.ts",
+      "language": "TypeScript",
+      "distribution": "sinfonia_module",
+      "status": "in_use",
+      "last_commit": {
+        "date": "2026-12-03",
+        "message": "feat: AI proposal of field book entries in chat from a sentence or a label (Fase 4E-2)"
+      },
+      "input_sources": [
+        "archivio documenti",
+        "allegati delle pratiche",
+        "OCR asincrono via outbox"
+      ],
+      "handles_native_pdf": true,
+      "handles_scanned_pdf": true,
+      "handles_fatturapa_xml": false,
+      "ocr_engine": "Tesseract.js (sul server)",
+      "ai_providers": [],
+      "extracted_fields": [
+        {
+          "name": "supplierName",
+          "type": "string",
+          "required": false,
+          "method": "regex"
+        },
+        {
+          "name": "supplierVat",
+          "type": "string",
+          "required": false,
+          "method": "regex"
+        },
+        {
+          "name": "documentDate",
+          "type": "date",
+          "required": false,
+          "method": "regex"
+        },
+        {
+          "name": "documentNumber",
+          "type": "string",
+          "required": false,
+          "method": "regex"
+        },
+        {
+          "name": "taxableAmount",
+          "type": "number",
+          "required": false,
+          "method": "regex"
+        },
+        {
+          "name": "vatAmount",
+          "type": "number",
+          "required": false,
+          "method": "regex"
+        },
+        {
+          "name": "totalAmount",
+          "type": "number",
+          "required": false,
+          "method": "regex"
+        }
+      ],
+      "suppliers_supported": [
+        "generico"
+      ],
+      "outputs": [
+        "proposta InvoiceOcr/DeliveryNoteOcr/ReceiptOcr/CertificateOcr nell'archivio"
+      ],
+      "integrations": {
+        "argo": "",
+        "adm": "",
+        "excel": ""
+      },
+      "tests": {
+        "present": true,
+        "passing": true,
+        "samples_count": 31
+      },
+      "secrets_env_vars": [],
+      "licenses_flagged": [],
+      "reuse": [
+        {
+          "component": "classificazione e regex di testata",
+          "verdict": "adapt",
+          "reason": "non legge le righe del gasolio; utile per testate generiche"
+        }
+      ]
+    }
+  ],
+  "open_questions": [
+    "XML FatturaPA disponibile da Argo o dal fornitore? Approvazione di fast-xml-parser?",
+    "Data dell'accordo sul trattamento dei dati con Mistral per accendere EXCISE_CLOUD_OCR?",
+    "Altri fornitori di gasolio degli associati, con fatture anonimizzate?",
+    "Foglio Excel attuale dell'ufficio (colonne e formule)?",
+    "Tracciato record ADM e golden test (ART-A6)?",
+    "Regole ADM su arrotondamenti e IVA (sempre 22%)?",
+    "Per quanto tempo conservare PDF e testo delle righe?",
+    "Ripiego con modello generativo per layout sconosciuti accettabile?",
+    "Priorità di email e chat come canali di ingresso delle fatture?"
+  ]
+}

@@ -1,3 +1,5 @@
+import { normalizePlate } from '../../ai/perception/shared/normalize/index.js';
+
 import {
   checkRateTable,
   compareQuadri,
@@ -137,10 +139,8 @@ export type ExciseResult = {
 const LITERS = /^-?\d+(\.\d{1,3})?$/;
 const ITALIAN_PLATE = /^[A-Z]{2}\d{3}[A-Z]{2}$/;
 
-/** Upper case, without spaces, dots or dashes. */
-export function normalizePlate(plate: string | null | undefined): string {
-  return (plate ?? '').toUpperCase().replace(/[\s.\-_]/g, '');
-}
+// SPE (ADR-003): moved to the perception module, still exported from here.
+export { normalizePlate };
 
 const money = (d: Dec): string => d.toDecimalPlaces(2, Dec.ROUND_HALF_UP).toFixed(2);
 const liters = (d: Dec): string => d.toFixed(Math.max(2, d.decimalPlaces()));
