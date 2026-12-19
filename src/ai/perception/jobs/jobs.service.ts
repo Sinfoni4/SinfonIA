@@ -128,7 +128,7 @@ async function checkFiles(
 
 const jobInclude = {
   media: { orderBy: { createdAt: 'asc' as const } },
-  draft: { select: { id: true } },
+  drafts: { select: { id: true }, orderBy: { documentIndex: 'asc' as const } },
 };
 
 type JobRow = NonNullable<Awaited<ReturnType<typeof findJob>>>;
@@ -150,7 +150,9 @@ export function jobView(job: JobRow) {
     capturedAt: job.capturedAt.toISOString(),
     createdAt: job.createdAt.toISOString(),
     errorCode: job.errorCode,
-    draftId: job.draft?.id ?? null,
+    /** The first draft; `draftIds` has one per document found in the files (SPE F2b). */
+    draftId: job.drafts[0]?.id ?? null,
+    draftIds: job.drafts.map((d) => d.id),
     media: job.media.map((m) => ({
       id: m.id,
       kind: lower(m.kind),
@@ -315,6 +317,7 @@ export async function getDraft(db: PrismaLike, actor: PerceptionActor, id: strin
   return {
     id: draft.id,
     jobId: draft.jobId,
+    documentIndex: draft.documentIndex,
     orgId: draft.orgId,
     schemaId: draft.schemaId,
     schemaVersion: draft.schemaVersion,

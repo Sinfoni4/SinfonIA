@@ -1,0 +1,107 @@
+{
+  "id": "generic.v1",
+  "title": "Lettore generico delle fatture del carburante, per fornitori senza regole proprie",
+  "kind": "generic",
+  "numberFormat": "it",
+  "rows": {
+    "shape": "inline",
+    "start": "^(?=.*?\\b(GASOLIO|GASOLO|DIESEL|HVO|AD\\s*-?\\s*BLUE|CONTRIBUTO\\s+CARBURANTE|CONTRIBUTO\\s+UREA)\\b)(.*)$"
+  },
+  "values": "product",
+  "block": "Erogazioni\\s+Scheda\\s*(?:n\\.?\\s*)?([A-Z0-9]+)\\s*[-–—]?\\s*Targa\\s*:?\\s*(.*)$",
+  "plateFrom": "line",
+  "plateHeader": true,
+  "products": [
+    {
+      "match": "^\\W*CONTRIBUTO\\s+CARBURANTE",
+      "product": "FUEL_CONTRIBUTION"
+    },
+    {
+      "match": "^\\W*CONTRIBUTO\\s+UREA",
+      "product": "UREA_CONTRIBUTION"
+    },
+    {
+      "match": "^\\W*HVO\\b",
+      "product": "HVO"
+    },
+    {
+      "match": "^\\W*AD\\s*-?\\s*BLUE",
+      "product": "ADBLUE"
+    },
+    {
+      "match": "^\\W*(?:GASOLIO|GASOLO|DIESEL)\\b",
+      "product": "DIESEL"
+    }
+  ],
+  "header": {
+    "number": [
+      {
+        "label": "\\b(?:Fattura|Nota\\s+di\\s+credito|Documento)\\s+(?:n(?:r|um(?:ero)?)?\\.?|°|º)\\s*:?\\s*([A-Z]{0,3}[0-9][0-9/\\-A-Z]{0,15})",
+        "table": true
+      },
+      {
+        "label": "\\bNumero\\s*(?:documento|fattura)?\\s*:?\\s*([A-Z]{0,3}[0-9][0-9/\\-A-Z]{0,15})",
+        "table": true
+      },
+      {
+        "label": "\\bN(?:r|um)?\\.?\\s*(?:documento|fattura|doc\\.?)\\s*:?\\s*([A-Z]{0,3}[0-9][0-9/\\-A-Z]{0,15})",
+        "table": true
+      }
+    ],
+    "date": [
+      {
+        "label": "\\bData\\s*(?:documento|fattura|del\\s+documento|doc\\.?|emissione)?\\s*:?\\s*(\\d{1,2}[./-]\\d{1,2}[./-]\\d{4})",
+        "table": true
+      },
+      {
+        "label": "\\b(?:Fattura|Nota\\s+di\\s+credito|Documento)\\b[^\\n]{0,40}?\\bdel\\s+(\\d{1,2}[./-]\\d{1,2}[./-]\\d{4})",
+        "table": true
+      },
+      {
+        "label": "\\bData\\s*(?:documento|fattura|emissione)?\\s*:?\\s*(?:\\([^)]*\\))?\\s*(\\d{4}-\\d{2}-\\d{2})",
+        "table": true
+      }
+    ],
+    "taxable": [
+      {
+        "label": "\\bTotale\\s+imponibile\\b|\\bImponibile\\s+totale\\b",
+        "table": true
+      },
+      {
+        "label": "\\bTotale\\s+imponibile(?:/importo)?\\s*:",
+        "sum": true
+      }
+    ],
+    "vat": [
+      {
+        "label": "\\bTotale\\s+I\\.?\\s?V\\.?\\s?A\\.?(?!\\s*compresa)\\b|\\bImposta\\s+totale\\b",
+        "table": true
+      },
+      {
+        "label": "\\bTotale\\s+imposta\\b"
+      }
+    ],
+    "total": [
+      {
+        "label": "\\bTotale\\s+(?:documento|fattura|da\\s+pagare|a\\s+pagare|generale)\\b|\\bNetto\\s+a\\s+pagare\\b",
+        "table": true
+      },
+      {
+        "label": "\\bImporto\\s+totale\\s+documento\\b"
+      }
+    ],
+    "supplierVat": [
+      {
+        "label": "\\b(?:P\\.?\\s*IVA|Partita\\s+IVA|Identificativo\\s+fiscale)\\b",
+        "value": "(?:IT)?\\s?(\\d{11})\\b",
+        "within": 1,
+        "after": "\\b(?:cedente|prestatore|fornitore)\\b"
+      },
+      {
+        "label": "\\b(?:P\\.?\\s*IVA|Partita\\s+IVA)\\b",
+        "value": "(?:IT)?\\s?(\\d{11})\\b"
+      }
+    ],
+    "creditNote": "\\bNOTA\\s+(?:DI\\s+)?CREDITO\\b"
+  }
+}

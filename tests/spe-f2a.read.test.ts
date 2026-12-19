@@ -255,7 +255,7 @@ describe('Mistral OCR retries (SPE F2a)', () => {
 });
 
 describe('schema registry (SPE F2a)', () => {
-  const extract = () => ({ data: {}, checks: [] });
+  const extract = () => [{ data: {}, checks: [] }];
   const base = {
     id: 'prova.registro.v1',
     version: '1.0.0',
@@ -307,7 +307,9 @@ const TRANSMITTER = vatOf('0555555555');
 
 function header(pages: string[], readBy: 'text' | 'tesseract' = 'text') {
   const { schema, extract } = findSchema(DEFAULT_SCHEMA_ID)!;
-  return extract([{ mediaId: 'm1', readBy, pages }], schema);
+  const documents = extract([{ mediaId: 'm1', readBy, pages }], schema, { suppliers: [] });
+  expect(documents).toHaveLength(1);
+  return documents[0];
 }
 const codes = (checks: Array<{ code: string }>) => checks.map((c) => c.code);
 

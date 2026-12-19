@@ -33,10 +33,24 @@ export const SchemaDefinition = z
     title: z.string().min(1),
     reviewPolicy: z.enum(['always', 'on_issues']),
     fields: z.array(SchemaField).min(1),
+    /** SPE F2b: the lines of the document (a fuel invoice has one per refuelling). */
+    lines: z
+      .object({ label: z.string().min(1), fields: z.array(SchemaField).min(1) })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine((s) => new Set(s.fields.map((f) => f.name)).size === s.fields.length, {
     message: 'Due campi con lo stesso nome',
+  })
+  .refine(
+    (s) => !s.lines || new Set(s.lines.fields.map((f) => f.name)).size === s.lines.fields.length,
+    {
+      message: 'Due campi delle righe con lo stesso nome',
+    },
+  )
+  .refine((s) => !s.lines || !s.fields.some((f) => f.name === 'lines'), {
+    message: 'Il campo «lines» è riservato alle righe',
   });
 export type SchemaDefinition = z.infer<typeof SchemaDefinition>;
 
@@ -54,12 +68,32 @@ export type FieldResult = {
   };
 };
 
+/** One document found in the files: a PDF may hold several invoices (SPE F2b), one draft each. */
 export type Extraction = {
   data: Record<string, FieldResult>;
+  /** The lines, when the schema has them, each a record of fields. */
+  lines?: Array<Record<string, FieldResult>>;
   checks: CheckResult[];
+  /** How it was read: never the content (layout, how the supplier was recognized). */
+  meta?: { layoutId: string; layoutKind: LayoutKind; supplierInCatalog: boolean };
 };
 
-export type Extractor = (docs: readonly DocumentText[], schema: SchemaDefinition) => Extraction;
+/** `supplier`: rules of one supplier; `print`: a print used by many (SdI, AssoSoftware). */
+export type LayoutKind = 'supplier' | 'print' | 'generic';
+
+/** A supplier of the catalog of a domain, by VAT number, with its layout if it has one. */
+export type SupplierMatch = { vatNumber: string; layoutId: string | null };
+
+export type ExtractContext = {
+  /** The suppliers of the catalogs whose VAT number is in the files. */
+  suppliers: readonly SupplierMatch[];
+};
+
+export type Extractor = (
+  docs: readonly DocumentText[],
+  schema: SchemaDefinition,
+  context: ExtractContext,
+) => Extraction[];
 
 type Registered = { schema: SchemaDefinition; extract: Extractor };
 
@@ -70,6 +104,55 @@ export function registerSchema(raw: unknown, extract: Extractor): SchemaDefiniti
   if (registry.has(schema.id)) throw new Error(`Schema già registrato: ${schema.id}`);
   registry.set(schema.id, { schema, extract });
   return schema;
+}
+
+// --- what the domain modules register (ADR-002: they call SPE, never the other way) -------------
+
+/** Checks of a domain on a document read: pure, no database (the company's data come in F3). */
+export type DomainChecks = (doc: Extraction) => CheckResult[];
+
+/** The suppliers of a domain catalog among the VAT numbers found; read once per job. */
+export type SupplierCatalog = (
+  db: unknown,
+  vatNumbers: readonly string[],
+) => Promise<SupplierMatch[]>;
+
+const domainChecks = new Map<string, DomainChecks[]>();
+const catalogs: SupplierCatalog[] = [];
+
+/** Registering the same function twice is harmless (a module may register at every start). */
+export function registerChecks(schemaId: string, checks: DomainChecks): void {
+  const list = domainChecks.get(schemaId) ?? [];
+  if (!list.includes(checks)) domainChecks.set(schemaId, [...list, checks]);
+}
+
+export function checksOf(schemaId: string): readonly DomainChecks[] {
+  return domainChecks.get(schemaId) ?? [];
+}
+
+export function registerSupplierCatalog(catalog: SupplierCatalog): void {
+  if (!catalogs.includes(catalog)) catalogs.push(catalog);
+}
+
+/** Every catalog's suppliers among the VAT numbers, the first catalog winning on a repeat. */
+export async function suppliersOf(
+  db: unknown,
+  vatNumbers: readonly string[],
+): Promise<SupplierMatch[]> {
+  if (vatNumbers.length === 0) return [];
+  const found = new Map<string, SupplierMatch>();
+  for (const catalog of catalogs) {
+    for (const match of await catalog(db, vatNumbers)) {
+      if (!found.has(match.vatNumber)) found.set(match.vatNumber, match);
+    }
+  }
+  return [...found.values()];
+}
+
+/** Only for tests: forget what the domains registered. */
+export function resetDomainRegistrations(): void {
+  domainChecks.clear();
+  catalogs.length = 0;
 }
 
 export function findSchema(id: string): Registered | null {

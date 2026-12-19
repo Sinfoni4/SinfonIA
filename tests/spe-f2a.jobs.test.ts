@@ -189,7 +189,7 @@ describe.runIf(Boolean(DATABASE_URL))('perception jobs read in the background (S
 
     const stored = await prisma.perceptionJob.findUniqueOrThrow({
       where: { id: job.id },
-      include: { draft: { include: { evidence: true, checks: true } }, reads: true },
+      include: { drafts: { include: { evidence: true, checks: true } }, reads: true },
     });
     expect(stored.status).toBe('READ');
     expect(stored.errorCode).toBeNull();
@@ -202,7 +202,8 @@ describe.runIf(Boolean(DATABASE_URL))('perception jobs read in the background (S
       orgId: org.a,
       model: null,
     });
-    const draft = stored.draft!;
+    expect(stored.drafts).toHaveLength(1);
+    const draft = stored.drafts[0];
     expect(draft).toMatchObject({
       status: 'READY_FOR_REVIEW',
       schemaId: 'common.invoice_header.v1',
@@ -339,7 +340,7 @@ describe.runIf(Boolean(DATABASE_URL))('perception jobs read in the background (S
     await processJob(prisma, { ...(await messageOf(job.id)), attempts: 1 }, deps().d);
     const stored = await prisma.perceptionJob.findUniqueOrThrow({
       where: { id: job.id },
-      include: { reads: true, draft: { include: { checks: true } } },
+      include: { reads: true, drafts: { include: { checks: true } } },
     });
     expect(stored.status).toBe('READ');
     expect(stored.reads[0]).toMatchObject({
@@ -348,13 +349,13 @@ describe.runIf(Boolean(DATABASE_URL))('perception jobs read in the background (S
       reason: 'xml_reader_not_available',
       pages: 0,
     });
-    const blocking = stored.draft!.checks.filter((c) => c.severity === 'BLOCKING');
+    const blocking = stored.drafts[0].checks.filter((c) => c.severity === 'BLOCKING');
     expect(blocking[0]).toMatchObject({
       code: 'READ_NOT_AVAILABLE',
       ref: `media:${job.media[0].id}`,
       acceptable: false,
     });
-    expect(stored.draft!.status).toBe('READY_FOR_REVIEW');
+    expect(stored.drafts[0].status).toBe('READY_FOR_REVIEW');
   });
 
   it('goes back to the queue on a failure, and fails with a code after the last attempt', async () => {
