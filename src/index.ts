@@ -36,6 +36,7 @@ import { CompanyDocumentService, DOCUMENT_OCR } from './core/documents/company-d
 import { SimulatedEmailSender } from './core/email/email.sender.js';
 import { ImapMailbox, readMailbox } from './core/email-intake/email-intake.mailbox.js';
 import { EmailIntakeService } from './core/email-intake/email-intake.service.js';
+import { registerExcisePerception } from './core/excise/perception/register.js';
 import { ChannelLinkService } from './core/identity/channel-link.service.js';
 import { ChatInviteService } from './core/identity/chat-invite.service.js';
 import { LoginService } from './core/identity/login.service.js';
@@ -491,6 +492,9 @@ async function main() {
   // Fase IMP-2: the import of member companies invites by email, so only with email login.
   const memberImportInvitations = config.AUTH_EMAIL_LOGIN ? loginService : undefined;
 
+  // SPE F2b: the excise module registers in the perception engine the fuel invoice, its checks and
+  // its suppliers' layouts (ADR-002), before the API and the dispatcher can use them.
+  registerExcisePerception();
   const app = buildServer(config, logger, {
     principals: createPrismaPrincipalResolver(prisma),
     uploadLinks,

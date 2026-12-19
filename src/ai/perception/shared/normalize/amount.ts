@@ -29,3 +29,31 @@ export function parseAmount(token: string | null | undefined): string | null {
   const clean = `${String(Number(int))}${dec !== undefined ? `.${dec}` : ''}`;
   return negative && Number(clean) !== 0 ? `-${clean}` : clean;
 }
+
+/**
+ * SPE F2b: an amount of a print that always uses the dot for decimals (the SdI print of an
+ * electronic invoice: «1.815» litres at «1.815» euro is 1,815, never 1815). A comma is a thousands
+ * separator there. Returns a decimal string with a dot, or null.
+ */
+export function parseDotAmount(token: string | null | undefined): string | null {
+  if (!token) return null;
+  let text = token.trim().replace(/[€\s]/g, '');
+  let negative = false;
+  if (/^-/.test(text) || /-$/.test(text)) {
+    negative = true;
+    text = text.replace(/^-|-$/g, '');
+  }
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) text = text.replace(/,/g, '');
+  if (!/^\d+(\.\d+)?$/.test(text)) return null;
+  const [int, dec] = text.split('.');
+  const clean = `${String(Number(int))}${dec !== undefined ? `.${dec}` : ''}`;
+  return negative && Number(clean) !== 0 ? `-${clean}` : clean;
+}
+
+/** An amount in the number format a layout declares (`it`: as printed in Italy, `dot`: SdI). */
+export function parseAmountAs(
+  token: string | null | undefined,
+  format: 'it' | 'dot',
+): string | null {
+  return format === 'dot' ? parseDotAmount(token) : parseAmount(token);
+}

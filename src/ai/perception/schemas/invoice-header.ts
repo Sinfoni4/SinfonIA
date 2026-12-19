@@ -1,12 +1,6 @@
 import { cleanLine, isoDay, isValidItalianVat, parseAmount } from '../shared/normalize/index.js';
 
-import type {
-  DocumentText,
-  Extraction,
-  Extractor,
-  FieldResult,
-  SchemaDefinition,
-} from './registry.js';
+import type { DocumentText, Extraction, FieldResult, SchemaDefinition } from './registry.js';
 import type { CheckResult, Evidence } from '../drafts/contracts.js';
 
 /**
@@ -201,10 +195,11 @@ function check(
 
 const cents = (v: string) => Math.round(Number(v) * 100);
 
-export const extractInvoiceHeader: Extractor = (
+/** One header for all the files of the job (registered as an Extractor giving one document). */
+export function extractInvoiceHeader(
   docs: readonly DocumentText[],
   schema: SchemaDefinition,
-): Extraction => {
+): Extraction {
   const lines = linesOf(docs);
   const checks: CheckResult[] = [];
 
@@ -259,4 +254,4 @@ export const extractInvoiceHeader: Extractor = (
     );
   }
   return { data, checks };
-};
+}

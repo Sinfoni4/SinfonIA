@@ -5120,7 +5120,8 @@ model PerceptionJob {
   tenant Tenant            @relation(fields: [orgId], references: [id], onDelete: Cascade)
   media  PerceptionMedia[]
   reads  PerceptionRead[]
-  draft  PerceptionDraft?
+  /// One per document found in the files (SPE F2b: a PDF may hold several invoices).
+  drafts PerceptionDraft[]
 
   @@unique([id, orgId])
   @@unique([orgId, idempotencyKey])
@@ -5188,8 +5189,10 @@ model PerceptionRead {
 /// SPE: what was read, field by field, waiting for a person or for the domain module.
 model PerceptionDraft {
   id             String                 @id @default(uuid()) @db.Uuid
-  jobId          String                 @unique @map("job_id") @db.Uuid
+  jobId          String                 @map("job_id") @db.Uuid
   orgId          String                 @map("org_id") @db.Uuid
+  /// Which document of the files it is, from 0 in reading order (SPE F2b).
+  documentIndex  Int                    @default(0) @map("document_index")
   schemaId       String                 @map("schema_id")
   schemaVersion  String                 @map("schema_version")
   /// The fields of the schema, each a FieldValue (src/ai/perception/drafts/contracts.ts).
@@ -5207,7 +5210,8 @@ model PerceptionDraft {
   corrections PerceptionCorrection[]
 
   @@unique([id, orgId])
-  @@unique([jobId, orgId])
+  @@unique([jobId, documentIndex])
+  @@index([jobId, orgId])
   @@index([orgId, status])
   @@map("perception_draft")
 }

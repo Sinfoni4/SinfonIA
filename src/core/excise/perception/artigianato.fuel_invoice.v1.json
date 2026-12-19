@@ -1,0 +1,125 @@
+{
+  "id": "artigianato.fuel_invoice.v1",
+  "version": "1.0.0",
+  "title": "Fattura del carburante (rimborso accise)",
+  "reviewPolicy": "always",
+  "fields": [
+    {
+      "name": "documentKind",
+      "label": "Tipo di documento",
+      "type": "enum",
+      "required": false,
+      "values": [
+        "invoice",
+        "credit_note"
+      ]
+    },
+    {
+      "name": "supplierVat",
+      "label": "Partita IVA del fornitore",
+      "type": "vat_number",
+      "required": true
+    },
+    {
+      "name": "documentNumber",
+      "label": "Numero",
+      "type": "string",
+      "required": true
+    },
+    {
+      "name": "documentDate",
+      "label": "Data",
+      "type": "date",
+      "required": true
+    },
+    {
+      "name": "taxable",
+      "label": "Imponibile",
+      "type": "amount",
+      "required": true
+    },
+    {
+      "name": "vat",
+      "label": "IVA",
+      "type": "amount",
+      "required": false
+    },
+    {
+      "name": "total",
+      "label": "Totale",
+      "type": "amount",
+      "required": true
+    }
+  ],
+  "lines": {
+    "label": "Righe",
+    "fields": [
+      {
+        "name": "product",
+        "label": "Prodotto",
+        "type": "enum",
+        "required": true,
+        "values": [
+          "DIESEL",
+          "HVO",
+          "ADBLUE",
+          "FUEL_CONTRIBUTION",
+          "UREA_CONTRIBUTION",
+          "OTHER"
+        ]
+      },
+      {
+        "name": "block",
+        "label": "Scheda",
+        "type": "string",
+        "required": false
+      },
+      {
+        "name": "plate",
+        "label": "Targa",
+        "type": "string",
+        "required": false
+      },
+      {
+        "name": "refuelDate",
+        "label": "Data del rifornimento",
+        "type": "date",
+        "required": false
+      },
+      {
+        "name": "refuelTime",
+        "label": "Ora",
+        "type": "string",
+        "required": false
+      },
+      {
+        "name": "liters",
+        "label": "Litri",
+        "type": "amount",
+        "required": false
+      },
+      {
+        "name": "price",
+        "label": "Prezzo",
+        "type": "amount",
+        "required": false
+      },
+      {
+        "name": "amount",
+        "label": "Importo",
+        "type": "amount",
+        "required": false
+      },
+      {
+        "name": "litersDerived",
+        "label": "Litri ricavati da importo e prezzo",
+        "type": "enum",
+        "required": true,
+        "values": [
+          "true",
+          "false"
+        ]
+      }
+    ]
+  }
+}

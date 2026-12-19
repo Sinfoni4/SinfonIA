@@ -1,0 +1,90 @@
+{
+  "id": "fatturapa_sdi.v1",
+  "title": "Stampa SdI della fattura elettronica (foglio di stile ufficiale, uguale per ogni fornitore)",
+  "kind": "print",
+  "numberFormat": "dot",
+  "recognize": {
+    "anchors": [
+      "^FATTURA\\s+ELETTRONICA\\s*$",
+      "\\bDati\\s+del\\s+cedente\\s*/\\s*prestatore\\b",
+      "\\bNr\\.\\s*linea\\s*:",
+      "^Dati\\s+di\\s+riepilogo\\b",
+      "^Importo\\s+totale\\s+documento\\s*:"
+    ],
+    "min": 3
+  },
+  "documentStart": "^FATTURA\\s+ELETTRONICA\\s*$",
+  "rows": {
+    "shape": "keyvalue",
+    "start": "\\blinea\\s*:\\s*\\d+\\s*$",
+    "stop": "^Dati\\s+di\\s+riepilogo\\b",
+    "description": "^Descrizione[^:]*:\\s*",
+    "quantity": "^Quantit[àa]\\s*:\\s*",
+    "price": "^(?:Prezzo|Valore)\\s+unitario\\s*:\\s*",
+    "amount": "^(?:Prezzo|Valore)\\s+totale\\s*:\\s*"
+  },
+  "values": "product",
+  "block": "Erogazioni\\s+Scheda\\s*(?:n\\.?\\s*)?([A-Z0-9]+)\\s*[-–—]?\\s*Targa\\s*:?\\s*(.*)$",
+  "plateFrom": "line",
+  "plateHeader": false,
+  "products": [
+    {
+      "match": "^\\W*CONTRIBUTO\\s+CARBURANTE",
+      "product": "FUEL_CONTRIBUTION"
+    },
+    {
+      "match": "^\\W*CONTRIBUTO\\s+UREA",
+      "product": "UREA_CONTRIBUTION"
+    },
+    {
+      "match": "^\\W*HVO\\b",
+      "product": "HVO"
+    },
+    {
+      "match": "^\\W*AD\\s*-?\\s*BLUE",
+      "product": "ADBLUE"
+    },
+    {
+      "match": "^\\W*(?:GASOLIO|GASOLO|DIESEL)\\b",
+      "product": "DIESEL"
+    }
+  ],
+  "header": {
+    "number": [
+      {
+        "label": "^Numero\\s+documento\\s*:\\s*(\\S+)"
+      }
+    ],
+    "date": [
+      {
+        "label": "^Data\\s+documento\\s*:",
+        "value": "(\\d{4}-\\d{2}-\\d{2})"
+      }
+    ],
+    "taxable": [
+      {
+        "label": "^Totale\\s+imponibile(?:/importo)?\\s*:",
+        "sum": true
+      }
+    ],
+    "vat": [
+      {
+        "label": "^Totale\\s+imposta\\s*:",
+        "sum": true
+      }
+    ],
+    "total": [
+      {
+        "label": "^Importo\\s+totale\\s+documento\\s*:"
+      }
+    ],
+    "supplierVat": [
+      {
+        "label": "\\bIdentificativo\\s+fiscale\\s+ai\\s+fini\\s+IVA\\s*:",
+        "value": "(?:IT)?\\s*(\\d{11})\\b",
+        "after": "\\bDati\\s+del\\s+cedente\\b"
+      }
+    ],
+    "creditNote": "^Tipo\\s+documento\\s*:.*\\bTD0[48]\\b"
+  }
+}
