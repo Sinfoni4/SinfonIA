@@ -25,6 +25,9 @@ import type { PerceptionDraftStatus, PerceptionJobStatus, PrismaClient } from '@
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const HASH = (n: number) => n.toString(16).padStart(64, '0');
+// Refused by the trigger, or before it by the privileges of the application role (scripts/db/roles.ts,
+// applied in CI).
+const REFUSED_UPDATE = /updates are not allowed|permission denied/;
 
 /** The shortest way from the first state to each state, along the allowed passages. */
 function paths<S extends string>(initial: S, transitions: Readonly<Record<S, readonly S[]>>) {
@@ -232,13 +235,13 @@ describe.runIf(Boolean(DATABASE_URL))('the states in the database (SPE F1b)', ()
     });
     await expect(
       prisma.perceptionRead.update({ where: { id: read.id }, data: { reason: 'altro' } }),
-    ).rejects.toThrow(/updates are not allowed/);
+    ).rejects.toThrow(REFUSED_UPDATE);
     const correction = await prisma.perceptionCorrection.create({
       data: { draftId: draft.id, orgId: org.a, field: 'liters', final: '41.2', source: 'user' },
     });
     await expect(
       prisma.perceptionCorrection.update({ where: { id: correction.id }, data: { reason: 'x' } }),
-    ).rejects.toThrow(/updates are not allowed/);
+    ).rejects.toThrow(REFUSED_UPDATE);
     await expect(
       prisma.perceptionMedia.update({
         where: { id: media.id },
