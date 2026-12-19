@@ -79,6 +79,10 @@ Idempotenza: indice unico `(org_id, idempotency_key)` sul job e `(org_id, conten
 ## 4. Stati
 `queued → processing → read → extracted → (needs_clarification ↔ validating) → ready_for_review → approved → handoff_sent → completed | domain_rejected`, più `rejected`, `failed`, `expired`. Con `on_issues` e condizioni soddisfatte (ADR-009): `validating → auto_approved → handoff_sent`. Ogni transizione scrive un evento di audit.
 
+Dettaglio fissato in F1b (`src/ai/perception/states.ts`, stesso elenco nel trigger del database):
+- **Job**: `queued → processing | failed | expired`; `processing → read | failed | queued` (nuovo tentativo); `read → expired`; `failed → queued | expired`.
+- **Bozza**: `extracted → needs_clarification | validating | rejected | expired`; `needs_clarification → validating | rejected | expired`; `validating → needs_clarification | ready_for_review | auto_approved | rejected`; `ready_for_review → approved | needs_clarification | rejected | expired`; `auto_approved | approved → handoff_sent`; `handoff_sent → completed | domain_rejected`; `domain_rejected → ready_for_review | rejected`. Finali: `completed`, `rejected`, `expired`.
+
 ## 5. Modalità
 | Tipo | `local_only` (staging oggi) | `cloud_eu` (con accordo Mistral) | `self_hosted` (servizio Python, F9) |
 |------|-----------------------------|----------------------------------|-------------------------------------|

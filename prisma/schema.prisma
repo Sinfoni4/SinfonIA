@@ -181,6 +181,8 @@ model Tenant {
   memberImports                 MemberImport[]            @relation("MemberImportManager")
   memberImportsAbout            MemberImportCompany[]     @relation("MemberImportCompanyOrg")
   memberImportsManaged          MemberImportCompany[]     @relation("MemberImportCompanyManager")
+  perceptionJobs                PerceptionJob[]
+  perceptionSettings            PerceptionSettings?
 
   // Fase IMP-2: the import of member companies finds a company by its partita IVA.
   @@index([vatNumber])
@@ -5029,4 +5031,267 @@ model MemberImportCompany {
   @@index([importId])
   @@index([orgId])
   @@map("member_import_company")
+}
+
+// --- SPE F1b: SinfonIA Perception Engine (docs/perception/ARCHITECTURE.md §3) -------------------
+// Every table has the organization; the children point to their parent with (id, org_id), so a
+// media, a read or a draft can never belong to another organization than its job. The states are
+// checked by a trigger (migration 20270222100000_perception_f1b) and by src/ai/perception/states.ts.
+
+enum PerceptionChannel {
+  WEB
+  TMA
+  TELEGRAM_BOT
+  WHATSAPP
+  EMAIL
+  API
+}
+
+/// ADR-008: LOCAL_ONLY on staging until the agreement with Mistral is in force.
+enum PerceptionMode {
+  LOCAL_ONLY
+  CLOUD_EU
+  SELF_HOSTED
+}
+
+enum PerceptionJobStatus {
+  QUEUED
+  PROCESSING
+  READ
+  FAILED
+  EXPIRED
+}
+
+enum PerceptionMediaKind {
+  PDF
+  XML
+  IMAGE
+  AUDIO
+}
+
+enum PerceptionDraftStatus {
+  EXTRACTED
+  NEEDS_CLARIFICATION
+  VALIDATING
+  READY_FOR_REVIEW
+  AUTO_APPROVED
+  APPROVED
+  HANDOFF_SENT
+  COMPLETED
+  DOMAIN_REJECTED
+  REJECTED
+  EXPIRED
+}
+
+/// ADR-009: ON_ISSUES only for deterministic sources with no blocking check open.
+enum PerceptionReviewPolicy {
+  ALWAYS
+  ON_ISSUES
+}
+
+enum PerceptionCheckSeverity {
+  BLOCKING
+  WARNING
+}
+
+/// SPE: a request to read files (documents, photos, audio) for a schema of a domain module.
+model PerceptionJob {
+  id             String              @id @default(uuid()) @db.Uuid
+  orgId          String              @map("org_id") @db.Uuid
+  createdBy      String?             @map("created_by") @db.Uuid
+  /// Through a delegation: the organization of the person.
+  actorOrgId     String?             @map("actor_org_id") @db.Uuid
+  channel        PerceptionChannel
+  /// «dominio.nome.v1»; null: the engine recognizes the kind of document (F2).
+  schemaId       String?             @map("schema_id")
+  /// A draft the files are added to.
+  targetDraftId  String?             @map("target_draft_id") @db.Uuid
+  mode           PerceptionMode
+  status         PerceptionJobStatus @default(QUEUED)
+  idempotencyKey String?             @map("idempotency_key")
+  capturedAt     DateTime            @map("captured_at")
+  /// What the screen already knows (e.g. the plate chosen), as short texts.
+  screenHints    Json?               @map("screen_hints")
+  /// Why it failed: a code, never the content of a file.
+  errorCode      String?             @map("error_code")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @default(now()) @updatedAt @map("updated_at")
+
+  tenant Tenant            @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  media  PerceptionMedia[]
+  reads  PerceptionRead[]
+  draft  PerceptionDraft?
+
+  @@unique([id, orgId])
+  @@unique([orgId, idempotencyKey])
+  @@index([orgId, status])
+  @@index([orgId, createdAt])
+  @@map("perception_job")
+}
+
+/// SPE: a file of a job, kept in the storage of the organization.
+model PerceptionMedia {
+  id          String              @id @default(uuid()) @db.Uuid
+  jobId       String              @map("job_id") @db.Uuid
+  orgId       String              @map("org_id") @db.Uuid
+  kind        PerceptionMediaKind
+  /// invoice, document, product_label, machine_plate, receipt, environment, site, dictation.
+  role        String?
+  /// Recognized from the content, not from the name or the header of the request.
+  mimeType    String              @map("mime_type")
+  fileName    String              @map("file_name")
+  byteSize    Int                 @map("byte_size")
+  contentHash String              @map("content_hash")
+  pages       Int?
+  durationMs  Int?                @map("duration_ms")
+  storageKey  String              @map("storage_key")
+  /// After this date the file is deleted (retention of the organization).
+  expiresAt   DateTime?           @map("expires_at")
+  createdAt   DateTime            @default(now()) @map("created_at")
+
+  job      PerceptionJob        @relation(fields: [jobId, orgId], references: [id, orgId], onDelete: Cascade)
+  reads    PerceptionRead[]
+  evidence PerceptionEvidence[]
+
+  @@unique([id, orgId])
+  @@unique([jobId, contentHash])
+  @@index([orgId, contentHash])
+  @@map("perception_media")
+}
+
+/// SPE: how a file was read (ReadTrace). Written once.
+model PerceptionRead {
+  id         String   @id @default(uuid()) @db.Uuid
+  jobId      String   @map("job_id") @db.Uuid
+  mediaId    String   @map("media_id") @db.Uuid
+  orgId      String   @map("org_id") @db.Uuid
+  /// xml, pdf_text, pdf_image, photo, audio.
+  path       String
+  /// xml, text, mistral_ocr, tesseract, sidecar_ocr, voxtral, sidecar_asr, vlm.
+  readBy     String   @map("read_by")
+  /// Why this path, e.g. «text_layer_chars=37<200».
+  reason     String
+  pages      Int
+  durationMs Int      @map("duration_ms")
+  costEur    Decimal? @map("cost_eur") @db.Decimal(10, 4)
+  model      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  job   PerceptionJob   @relation(fields: [jobId, orgId], references: [id, orgId], onDelete: Cascade)
+  media PerceptionMedia @relation(fields: [mediaId, orgId], references: [id, orgId], onDelete: Cascade)
+
+  @@index([jobId])
+  @@index([orgId, createdAt])
+  @@map("perception_read")
+}
+
+/// SPE: what was read, field by field, waiting for a person or for the domain module.
+model PerceptionDraft {
+  id             String                 @id @default(uuid()) @db.Uuid
+  jobId          String                 @unique @map("job_id") @db.Uuid
+  orgId          String                 @map("org_id") @db.Uuid
+  schemaId       String                 @map("schema_id")
+  schemaVersion  String                 @map("schema_version")
+  /// The fields of the schema, each a FieldValue (src/ai/perception/drafts/contracts.ts).
+  data           Json                   @default("{}")
+  clarifications Json                   @default("[]")
+  conflicts      Json                   @default("[]")
+  reviewPolicy   PerceptionReviewPolicy @default(ALWAYS) @map("review_policy")
+  status         PerceptionDraftStatus  @default(EXTRACTED)
+  createdAt      DateTime               @default(now()) @map("created_at")
+  updatedAt      DateTime               @default(now()) @updatedAt @map("updated_at")
+
+  job         PerceptionJob          @relation(fields: [jobId, orgId], references: [id, orgId], onDelete: Cascade)
+  evidence    PerceptionEvidence[]
+  checks      PerceptionCheck[]
+  corrections PerceptionCorrection[]
+
+  @@unique([id, orgId])
+  @@unique([jobId, orgId])
+  @@index([orgId, status])
+  @@map("perception_draft")
+}
+
+/// SPE: where the value of a field was seen.
+model PerceptionEvidence {
+  id          String   @id @default(uuid()) @db.Uuid
+  draftId     String   @map("draft_id") @db.Uuid
+  orgId       String   @map("org_id") @db.Uuid
+  field       String
+  mediaId     String   @map("media_id") @db.Uuid
+  page        Int?
+  line        Int?
+  /// `{ x, y, width, height }` as fractions of the page or photo.
+  box         Json?
+  audioFromMs Int?     @map("audio_from_ms")
+  audioToMs   Int?     @map("audio_to_ms")
+  /// The text the value was read from, at most 300 characters.
+  text        String?  @db.VarChar(300)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  draft PerceptionDraft @relation(fields: [draftId, orgId], references: [id, orgId], onDelete: Cascade)
+  media PerceptionMedia @relation(fields: [mediaId, orgId], references: [id, orgId], onDelete: Cascade)
+
+  @@index([draftId, field])
+  @@map("perception_evidence")
+}
+
+/// SPE: a check on a draft; blocking ones stop the approval until fixed or accepted with a reason.
+model PerceptionCheck {
+  id             String                  @id @default(uuid()) @db.Uuid
+  draftId        String                  @map("draft_id") @db.Uuid
+  orgId          String                  @map("org_id") @db.Uuid
+  code           String
+  severity       PerceptionCheckSeverity
+  message        String
+  ref            String?
+  acceptable     Boolean
+  acceptedReason String?                 @map("accepted_reason")
+  acceptedBy     String?                 @map("accepted_by") @db.Uuid
+  acceptedAt     DateTime?               @map("accepted_at")
+  createdAt      DateTime                @default(now()) @map("created_at")
+
+  draft PerceptionDraft @relation(fields: [draftId, orgId], references: [id, orgId], onDelete: Cascade)
+
+  @@index([draftId])
+  @@map("perception_check")
+}
+
+/// SPE: a value changed by a person, with what was proposed. Written once.
+model PerceptionCorrection {
+  id        String   @id @default(uuid()) @db.Uuid
+  draftId   String   @map("draft_id") @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  field     String
+  proposed  Json?
+  final     Json?
+  /// Where the proposed value came from (FieldValue.source).
+  source    String
+  authorId  String?  @map("author_id") @db.Uuid
+  reason    String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  draft PerceptionDraft @relation(fields: [draftId, orgId], references: [id, orgId], onDelete: Cascade)
+
+  @@index([draftId])
+  @@index([orgId, createdAt])
+  @@map("perception_correction")
+}
+
+/// SPE: the switches of an organization by kind of reading (ADR-007), on top of those of the server.
+model PerceptionSettings {
+  orgId         String   @id @map("org_id") @db.Uuid
+  ocr           Boolean  @default(true)
+  asr           Boolean  @default(false)
+  llm           Boolean  @default(false)
+  vlm           Boolean  @default(false)
+  /// An LLM may copy a field no rule found (always with evidence, always reviewed).
+  llmFallback   Boolean  @default(false) @map("llm_fallback")
+  retentionDays Int      @default(30) @map("retention_days")
+  updatedBy     String?  @map("updated_by") @db.Uuid
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@map("perception_settings")
 }

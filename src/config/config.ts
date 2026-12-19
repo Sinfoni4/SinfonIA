@@ -71,6 +71,17 @@ const ConfigSchema = z
       .default('false')
       .transform((v) => v === 'true' || v === '1'),
     MISTRAL_OCR_MODEL: z.string().trim().min(1).default('mistral-ocr-latest'),
+    // SPE F1b (ADR-006): the API v1 of the perception engine (/v1/perception/*). Off unless set:
+    // with it off the routes do not exist.
+    PERCEPTION_API: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((v) => v === 'true' || v === '1'),
+    // Limits of one perception job: files (photos count one each), PDF pages, lines of a draft.
+    PERCEPTION_MAX_FILES: z.coerce.number().int().min(1).max(50).default(12),
+    PERCEPTION_MAX_PAGES: z.coerce.number().int().min(1).max(200).default(20),
+    PERCEPTION_MAX_LINES: z.coerce.number().int().min(1).max(5000).default(400),
     AUTH_SECRET: z.string().min(32, 'AUTH_SECRET must be at least 32 characters'),
     AUTH_ISSUER: z.string().min(1).default('sinfonia'),
     AUTH_AUDIENCE: z.string().min(1).default('sinfonia-api'),
