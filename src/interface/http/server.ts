@@ -36,6 +36,7 @@ import { networkRoutes } from './routes/network.routes.js';
 import { organizationRoutes } from './routes/organization.routes.js';
 import { platformPacRuleRoutes } from './routes/pac-rules.routes.js';
 import { pacRoutes, platformPacRoutes } from './routes/pac.routes.js';
+import { perceptionRoutes } from './routes/perception.routes.js';
 import { platformRoutes } from './routes/platform.routes.js';
 import { practiceRoutes } from './routes/practice.routes.js';
 import { platformProductRoutes, productRoutes } from './routes/products.routes.js';
@@ -125,6 +126,8 @@ export type ServerDeps = {
   uploadLinks?: UploadLinkService;
   /** ART-A2a (tests): the readers of the fuel invoices, and the OCR instead of Mistral. */
   exciseInvoices?: { readers?: InvoiceReaders; ocr?: PdfOcr | null };
+  /** SPE F1b (tests): the page count of a PDF without the worker thread. */
+  perception?: { countPdfPages?: (content: Buffer) => Promise<number> };
 };
 
 /** Access tokens issued by a login session last 10 minutes (§5, D7). */
@@ -301,6 +304,17 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
             : null,
       ...(deps.exciseInvoices?.readers ? { invoiceReaders: deps.exciseInvoices.readers } : {}),
     });
+    // SPE F1b (ADR-006): the API v1 of the perception engine, only when turned on.
+    if (config.PERCEPTION_API) {
+      void app.register(perceptionRoutes, {
+        prisma: deps.prisma,
+        ...(storage ? { storage } : {}),
+        maxFileBytes: config.ATTACHMENT_MAX_BYTES,
+        maxFiles: config.PERCEPTION_MAX_FILES,
+        maxPages: config.PERCEPTION_MAX_PAGES,
+        ...(deps.perception?.countPdfPages ? { countPdfPages: deps.perception.countPdfPages } : {}),
+      });
+    }
     // Fase 7D-1 (AGR-04): the cellar and its registers.
     void app.register(wineryRoutes, {
       prisma: deps.prisma,

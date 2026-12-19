@@ -11,6 +11,7 @@ import {
   InvalidAIOutputError,
 } from '../../../ai/interpreter/interpreter.types.js';
 import { NormalizationValidationError } from '../../../ai/normalization/normalizer.service.js';
+import { PerceptionError } from '../../../ai/perception/errors.js';
 import { LLMDisabledError } from '../../../ai/providers/disabled.provider.js';
 import { OpenAIProviderError } from '../../../ai/providers/openai.provider.js';
 import { ValidationError } from '../../../ai/validation/validation.errors.js';
@@ -131,7 +132,8 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
     err instanceof DuplicateDocumentError ||
     err instanceof EmailIntakeError ||
     err instanceof UploadLinkError ||
-    err instanceof VoiceInputError
+    err instanceof VoiceInputError ||
+    err instanceof PerceptionError
   ) {
     return { statusCode: err.statusCode, code: err.code, message: err.message };
   }

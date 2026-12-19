@@ -147,6 +147,8 @@ export function roleStatements(
     `REVOKE UPDATE, DELETE ON public.excise_declaration_row FROM ${ident(app)}`,
     // Notices of the excise refund (Fase ART-A5): written once, so that each goes once.
     `REVOKE UPDATE ON public.excise_notice FROM ${ident(app)}`,
+    // SPE F1b: how a file was read and what a person corrected are written once.
+    `REVOKE UPDATE, DELETE ON public.perception_read, public.perception_correction FROM ${ident(app)}`,
     // Migration history is for the owner only.
     `REVOKE ALL ON public._prisma_migrations FROM ${ident(app)}`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${ident(owner)} IN SCHEMA public
