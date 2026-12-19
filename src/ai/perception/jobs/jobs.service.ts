@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto';
 
+import { OutboxRepository } from '../../../data/repositories/outbox.repository.js';
 import { AuditService } from '../../../data/services/audit.service.js';
 import { withTransaction } from '../../../data/transactions/transaction.js';
 import { PerceptionError } from '../errors.js';
 import { detectMedia, type DetectedMedia } from '../intake/detect.js';
+import { findSchema } from '../schemas/index.js';
 import { canMoveDraft, canMoveJob } from '../states.js';
+
+import { PERCEPTION_JOB_QUEUED, type PerceptionJobPayload } from './events.js';
 
 import type { StorageService } from '../../../data/storage/storage.service.js';
 import type { PrismaLike, PrismaTx } from '../../../data/types/prisma.js';
@@ -18,7 +22,8 @@ import type {
 
 /**
  * SPE F1b: perception jobs, from the files that arrive to the draft waiting for a person.
- * In F1 a job stays QUEUED: the reading comes in F2. The service checks the files (kind from the
+ * F2a: a new job is queued in the outbox in the same transaction, and read by
+ * src/ai/perception/jobs/job-processor.ts. The service checks the files (kind from the
  * content, SHA-256, limits), keeps them in the storage of the organization, records the job once
  * per `Idempotency-Key`, and moves jobs and drafts only along src/ai/perception/states.ts, with an
  * audit event for each passage. Logs and audit carry ids, codes and counts, never file contents.
@@ -194,6 +199,9 @@ export async function createJob(
     const existing = await findJob(db, { orgId: actor.orgId, idempotencyKey: key });
     if (existing) return replay(existing, input.files);
   }
+  if (input.schemaId && !findSchema(input.schemaId)) {
+    throw new PerceptionError('Schema non conosciuto', 'PERCEPTION_UNKNOWN_SCHEMA');
+  }
   const files = await checkFiles(input.files, limits, deps);
   const now = (deps.now ?? (() => new Date()))();
   const settings = await db.perceptionSettings.findUnique({
@@ -260,6 +268,14 @@ export async function createJob(
           ...(actor.actorOrgId ? { actorOrgId: actor.actorOrgId } : {}),
         },
       });
+      await new OutboxRepository(tx).createMessage(
+        {
+          tenantId: actor.orgId,
+          eventType: PERCEPTION_JOB_QUEUED,
+          payload: { jobId: job.id } satisfies PerceptionJobPayload,
+        },
+        tx,
+      );
       return job.id;
     });
     const job = await findJob(db, { id: jobId, orgId: actor.orgId });

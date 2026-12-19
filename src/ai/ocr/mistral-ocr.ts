@@ -12,7 +12,8 @@ export type OcrPages = {
 };
 
 export interface PdfOcr {
-  read(pdf: Buffer): Promise<OcrPages>;
+  /** A PDF, or (SPE F2a) a photo when `mimeType` is an image type. */
+  read(content: Buffer, mimeType?: string): Promise<OcrPages>;
 }
 
 /** A refusal or a failure of the provider: only the HTTP status, never the document or its text. */
@@ -35,7 +36,7 @@ type MistralOcrResponse = {
   usage_info?: { pages_processed?: unknown };
 };
 
-/** `POST /v1/ocr` with the PDF as a data URL; no images are asked back. */
+/** `POST /v1/ocr` with the PDF (or the photo) as a data URL; no images are asked back. */
 export function createMistralOcr(config: {
   apiKey: string;
   model?: string;
@@ -44,7 +45,7 @@ export function createMistralOcr(config: {
 }): PdfOcr {
   const doFetch = config.fetchImpl ?? fetch;
   return {
-    async read(pdf) {
+    async read(content, mimeType) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), config.timeoutMs ?? DEFAULT_TIMEOUT_MS);
       let res: Response;
@@ -57,10 +58,15 @@ export function createMistralOcr(config: {
           },
           body: JSON.stringify({
             model: config.model ?? DEFAULT_OCR_MODEL,
-            document: {
-              type: 'document_url',
-              document_url: `data:application/pdf;base64,${pdf.toString('base64')}`,
-            },
+            document: mimeType?.startsWith('image/')
+              ? {
+                  type: 'image_url',
+                  image_url: `data:${mimeType};base64,${content.toString('base64')}`,
+                }
+              : {
+                  type: 'document_url',
+                  document_url: `data:application/pdf;base64,${content.toString('base64')}`,
+                },
             include_image_base64: false,
           }),
           signal: controller.signal,

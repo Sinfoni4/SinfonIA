@@ -312,6 +312,8 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
         maxFileBytes: config.ATTACHMENT_MAX_BYTES,
         maxFiles: config.PERCEPTION_MAX_FILES,
         maxPages: config.PERCEPTION_MAX_PAGES,
+        // ADR-007/008: cloud_eu only with the server switch; otherwise nothing leaves the server.
+        mode: config.PERCEPTION_CLOUD_OCR ? 'CLOUD_EU' : 'LOCAL_ONLY',
         ...(deps.perception?.countPdfPages ? { countPdfPages: deps.perception.countPdfPages } : {}),
       });
     }

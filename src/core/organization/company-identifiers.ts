@@ -1,3 +1,8 @@
+import { elevenDigitCheck, isValidItalianVat } from '../../ai/perception/shared/normalize/vat.js';
+
+// SPE F2a: the check digit is shared with the perception engine; still exported from here.
+export { elevenDigitCheck };
+
 /**
  * AGX-02: the identifiers of a company (TerreFVG, model A: one organization per farm).
  *
@@ -43,25 +48,6 @@ export function personCodeCheck(first15: string): string {
   return String.fromCharCode(65 + (sum % 26));
 }
 
-/** The check digit of an 11-digit number (partita IVA, or a company's codice fiscale). */
-export function elevenDigitCheck(first10: string): number {
-  let sum = 0;
-  for (let i = 0; i < 10; i++) {
-    const digit = first10.charCodeAt(i) - 48;
-    if (i % 2 === 0) sum += digit;
-    else sum += digit * 2 > 9 ? digit * 2 - 9 : digit * 2;
-  }
-  return (10 - (sum % 10)) % 10;
-}
-
-function validElevenDigits(value: string): boolean {
-  return (
-    /^\d{11}$/.test(value) &&
-    !/^0+$/.test(value) &&
-    elevenDigitCheck(value.slice(0, 10)) === Number(value[10])
-  );
-}
-
 const compact = (value: string) => value.replace(/[\s.-]/g, '').toUpperCase();
 
 /** null removes it; undefined leaves it as it is. */
@@ -75,7 +61,7 @@ export function normalizeTaxCode(value: string | null | undefined): string | nul
       'Codice fiscale / CUAA non valido: controlla i 16 caratteri.',
     );
   }
-  if (code.length === 11 && validElevenDigits(code)) return code;
+  if (code.length === 11 && isValidItalianVat(code)) return code;
   throw new CompanyIdentifiersError(
     'Codice fiscale / CUAA non valido: servono 16 caratteri (ditta individuale) o 11 cifre (società).',
   );
@@ -85,7 +71,7 @@ export function normalizeVatNumber(value: string | null | undefined): string | n
   if (value === undefined || value === null) return value;
   const number = compact(value).replace(/^IT/, '');
   if (number === '') return null;
-  if (validElevenDigits(number)) return number;
+  if (isValidItalianVat(number)) return number;
   throw new CompanyIdentifiersError('Partita IVA non valida: servono 11 cifre corrette.');
 }
 

@@ -342,6 +342,7 @@ async function main(): Promise<void> {
         EXCISE_CLOUD_OCR: false,
         MISTRAL_OCR_MODEL: 'mistral-ocr-latest',
         PERCEPTION_API: false,
+        PERCEPTION_CLOUD_OCR: false,
         PERCEPTION_MAX_FILES: 12,
         PERCEPTION_MAX_PAGES: 20,
         PERCEPTION_MAX_LINES: 400,
