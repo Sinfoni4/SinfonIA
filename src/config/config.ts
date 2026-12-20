@@ -71,6 +71,13 @@ const ConfigSchema = z
       .default('false')
       .transform((v) => v === 'true' || v === '1'),
     MISTRAL_OCR_MODEL: z.string().trim().min(1).default('mistral-ocr-latest'),
+    // SPE F3a: every fuel invoice uploaded to the excise module is also read by SPE, from the same
+    // pages, and the differences are kept (names of fields only). Off unless set.
+    EXCISE_SPE_SHADOW: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((v) => v === 'true' || v === '1'),
     // SPE F1b (ADR-006): the API v1 of the perception engine (/v1/perception/*). Off unless set:
     // with it off the routes do not exist.
     PERCEPTION_API: z

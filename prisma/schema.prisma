@@ -129,6 +129,7 @@ model Tenant {
   exciseVehicles         ExciseVehicle[]
   exciseKmReadings       ExciseKmReading[]
   exciseInvoices         ExciseInvoice[]
+  exciseInvoiceShadows   ExciseInvoiceShadow[]
   exciseKmQuadri         ExciseKmQuadro[]
   exciseDeclarations     ExciseDeclaration[]
   exciseNotices          ExciseNotice[]
@@ -4790,16 +4791,49 @@ model ExciseInvoice {
   createdAt        DateTime            @default(now()) @map("created_at")
   updatedAt        DateTime            @default(now()) @updatedAt @map("updated_at")
 
-  tenant   Tenant              @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  supplier ExciseSupplier?     @relation(fields: [supplierId], references: [id])
-  creditOf ExciseInvoice?      @relation("ExciseCreditNote", fields: [creditOfId], references: [id])
-  credits  ExciseInvoice[]     @relation("ExciseCreditNote")
+  tenant   Tenant               @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  supplier ExciseSupplier?      @relation(fields: [supplierId], references: [id])
+  creditOf ExciseInvoice?       @relation("ExciseCreditNote", fields: [creditOfId], references: [id])
+  credits  ExciseInvoice[]      @relation("ExciseCreditNote")
   lines    ExciseInvoiceLine[]
+  shadow   ExciseInvoiceShadow?
 
   @@unique([orgId, contentHash])
   @@index([orgId, state])
   @@index([orgId, issueDate])
   @@map("excise_invoice")
+}
+
+/// SPE F3a: what SPE read of an excise invoice compared with the reader of today (shadow). Only the
+/// names of the fields and the kind of each difference, never a value, a plate or a VAT number.
+model ExciseInvoiceShadow {
+  id          String              @id @default(uuid()) @db.Uuid
+  orgId       String              @map("org_id") @db.Uuid
+  invoiceId   String              @unique @map("invoice_id") @db.Uuid
+  /// UPLOAD: when the invoice was uploaded; BACKFILL: the invoices uploaded before, read again.
+  origin      String
+  todayReader String              @map("today_reader")
+  layoutId    String?             @map("layout_id")
+  documents   Int
+  outcome     ExciseShadowOutcome
+  /// [{ field: "lines.3.plate", kind: "spe_better" | "spe_worse" }]
+  differences Json                @default("[]")
+  errorCode   String?             @map("error_code")
+  createdAt   DateTime            @default(now()) @map("created_at")
+
+  tenant  Tenant        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  invoice ExciseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, outcome])
+  @@map("excise_invoice_shadow")
+}
+
+enum ExciseShadowOutcome {
+  SAME
+  SPE_BETTER
+  SPE_WORSE
+  DOCUMENTS
+  FAILED
 }
 
 /// A line of a fuel invoice, with where it was read and whether it counts.

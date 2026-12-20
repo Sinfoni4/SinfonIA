@@ -12,6 +12,7 @@ import { parseAmount, parseInvoice, type InvoiceReader } from './excise-invoice-
 import { readInvoicePdf, type InvoiceReaders } from './excise-invoice-reader.js';
 import { ExciseError } from './excise-rates.js';
 import { audit, dayOf, textOf, type ExciseActor } from './excise-vehicles.service.js';
+import { recordShadow } from './perception/shadow.js';
 
 import type { InvoiceOcr } from '../../ai/ocr/ocr.types.js';
 import type { PrismaLike, PrismaTx } from '../../data/types/prisma.js';
@@ -380,7 +381,25 @@ export type UploadOptions = {
    * returns the document. Null: the archive is not used (tests).
    */
   archive: ((ocr: InvoiceOcr) => Promise<string | null>) | null;
+  /** SPE F3a: SPE reads the same pages too and the differences are kept (EXCISE_SPE_SHADOW). */
+  shadow?: boolean;
 };
+
+/**
+ * Today's reading: the supplier is known by a VAT number of the catalog on the document, and its
+ * reader is used. Shared by the upload and by the shadow comparison of the invoices uploaded before.
+ */
+export async function readWithToday(db: PrismaClient, pages: readonly string[]) {
+  const found = parseInvoice(pages, 'GENERIC').vatNumbers;
+  const supplier = found.length
+    ? await db.exciseSupplier.findFirst({
+        where: { vatNumber: { in: found } },
+        select: { id: true, name: true, vatNumber: true, reader: true },
+      })
+    : null;
+  const reader = (supplier?.reader ?? 'GENERIC') as InvoiceReader;
+  return { supplier, reader, parsed: parseInvoice(pages, reader) };
+}
 
 const vatOf = (v: string | null | undefined) => {
   const digits = (v ?? '').replace(/\D/g, '');
@@ -448,16 +467,7 @@ export async function uploadInvoice(
     cloudOcr: settings?.cloudOcr ?? true,
   });
 
-  // The supplier is known by a VAT number of the catalog on the document: its reader is used.
-  const found = parseInvoice(text.pages, 'GENERIC').vatNumbers;
-  const supplier = found.length
-    ? await db.exciseSupplier.findFirst({
-        where: { vatNumber: { in: found } },
-        select: { id: true, name: true, vatNumber: true, reader: true },
-      })
-    : null;
-  const reader = (supplier?.reader ?? 'GENERIC') as InvoiceReader;
-  const parsed = parseInvoice(text.pages, reader);
+  const { supplier, reader, parsed } = await readWithToday(db, text.pages);
   if (parsed.lines.length > MAX_LINES) {
     throw new ExciseError(`Al massimo ${MAX_LINES} righe per fattura`, 'EXCISE_INVALID');
   }
@@ -533,6 +543,15 @@ export async function uploadInvoice(
     });
     return row;
   });
+  if (options.shadow) {
+    await recordShadow(db, { id: created.id, orgId: actor.orgId }, 'UPLOAD', {
+      pages: text.pages,
+      readBy: text.readBy,
+      reader,
+      supplierKnown: supplier !== null,
+      parsed,
+    });
+  }
   return getInvoice(db, actor, created.id);
 }
 

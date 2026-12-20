@@ -292,6 +292,8 @@ export type ExciseCompanyRoutesDeps = {
   invoiceOcr?: PdfOcr | null;
   /** Tests: the readers of the PDF. */
   invoiceReaders?: InvoiceReaders;
+  /** SPE F3a: the shadow comparison of the uploaded invoices (EXCISE_SPE_SHADOW). */
+  speShadow?: boolean;
 };
 
 const StateQuery = z.object({ state: z.enum(['TO_REVIEW', 'VALIDATED', 'DISCARDED']).optional() });
@@ -710,7 +712,11 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
           db,
           actor,
           { fileName: file.fileName, content: file.content },
-          { readers: readers(), archive: (proposal) => archiveInvoice(actor, file, proposal) },
+          {
+            readers: readers(),
+            archive: (proposal) => archiveInvoice(actor, file, proposal),
+            shadow: deps.speShadow ?? false,
+          },
         );
         return reply.status(201).send(ok(detail));
       } catch (err: unknown) {
@@ -732,6 +738,7 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
         const detail = await uploadInvoice(db, actor, file, {
           readers: readers(),
           archive: (proposal) => archiveInvoice(actor, file, proposal),
+          shadow: deps.speShadow ?? false,
         });
         return reply.status(201).send(ok(detail));
       } catch (err: unknown) {
