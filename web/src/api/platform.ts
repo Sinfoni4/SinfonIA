@@ -47,6 +47,22 @@ export type OrganizationRow = {
   lastActivityAt: string | null;
 };
 
+/** SPE F3b: who reads the fuel invoices of an organization, with its shadow comparison. */
+export type ExciseReading = {
+  orgId: string;
+  reader: 'LEGACY' | 'SPE';
+  autoValidateOcr: boolean;
+  shadow: {
+    total: number;
+    same: number;
+    better: number;
+    worse: number;
+    documents: number;
+    failed: number;
+    ready: boolean;
+  };
+};
+
 export type OrganizationPage = {
   items: OrganizationRow[];
   total: number;
@@ -96,7 +112,8 @@ export type PlatformAuditRow = {
       | 'organization'
       | 'feature'
       | 'featureLabel'
-      | 'channel',
+      | 'channel'
+      | 'reader',
       string
     >
   > & {
@@ -259,6 +276,10 @@ export function describePlatformAction(row: PlatformAuditRow): string {
       return `${row.details.name ?? 'Aliquote accise'}: respinta${because(row)}`;
     case 'EXCISE_RATES_PUBLISHED':
       return `${row.details.name ?? 'Aliquote accise'}: pubblicata`;
+    case 'EXCISE_READING_CHANGED':
+      return `Lettura fatture accise di ${org}: ${
+        row.details.reader === 'SPE' ? 'SPE' : 'lettore di prima'
+      }${row.details.enabled ? ', validazione automatica OCR accesa' : ''}`;
     case 'EXCISE_SUPPLIER_CREATED':
       return `Fornitori carburante: aggiunto ${row.details.name ?? ''}`;
     case 'EXCISE_SUPPLIER_UPDATED':

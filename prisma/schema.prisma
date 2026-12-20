@@ -4777,6 +4777,10 @@ model ExciseInvoice {
   pages            Int
   fileName         String              @map("file_name")
   contentHash      String              @map("content_hash")
+  /// SPE F3b: the invoice's place in its file (from 0); a file of three invoices gives three.
+  documentIndex    Int                 @default(0) @map("document_index")
+  /// SPE F3b: the layout of SPE that read it; null when read by the reader of before.
+  layoutId         String?             @map("layout_id")
   /// The file in the archive of the company.
   documentId       String?             @map("document_id") @db.Uuid
   state            ExciseInvoiceState  @default(TO_REVIEW)
@@ -4798,7 +4802,7 @@ model ExciseInvoice {
   lines    ExciseInvoiceLine[]
   shadow   ExciseInvoiceShadow?
 
-  @@unique([orgId, contentHash])
+  @@unique([orgId, contentHash, documentIndex])
   @@index([orgId, state])
   @@index([orgId, issueDate])
   @@map("excise_invoice")
@@ -4826,6 +4830,11 @@ model ExciseInvoiceShadow {
 
   @@index([orgId, outcome])
   @@map("excise_invoice_shadow")
+}
+
+enum ExciseInvoiceReading {
+  LEGACY
+  SPE
 }
 
 enum ExciseShadowOutcome {
@@ -4873,11 +4882,17 @@ model ExciseInvoiceLine {
 
 /// ART-A2a: the choices of a company for the excise refund.
 model ExciseSettings {
-  orgId     String   @id @map("org_id") @db.Uuid
+  orgId           String               @id @map("org_id") @db.Uuid
   /// Scanned invoices read by Mistral OCR (an external service in the EU); off: read on the server.
-  cloudOcr  Boolean  @default(true) @map("cloud_ocr")
-  updatedBy String?  @map("updated_by") @db.Uuid
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  cloudOcr        Boolean              @default(true) @map("cloud_ocr")
+  /// SPE F3b: who reads the uploaded invoices; LEGACY until the platform administrator moves the
+  /// organization to SPE (decision 4a), after the shadow comparison (decision 1a).
+  reader          ExciseInvoiceReading @default(LEGACY)
+  /// SPE F3b (ADR-009): invoices read by Mistral OCR with a known layout and no blocking check are
+  /// validated by themselves only when this is on; Tesseract always goes to a person.
+  autoValidateOcr Boolean              @default(false) @map("auto_validate_ocr")
+  updatedBy       String?              @map("updated_by") @db.Uuid
+  updatedAt       DateTime             @default(now()) @updatedAt @map("updated_at")
 
   tenant Tenant @relation(fields: [orgId], references: [id], onDelete: Cascade)
 

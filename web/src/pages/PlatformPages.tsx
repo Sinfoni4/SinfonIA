@@ -40,6 +40,7 @@ import {
   STATUS_LABELS,
   TYPE_LABELS,
   TYPES,
+  type ExciseReading,
   type OrganizationDetail,
   type OrganizationLinks,
   type OrganizationPage,
@@ -762,6 +763,9 @@ function OrganizationPage() {
             </section>
           )}
 
+          {(org.enabledFeatures ?? []).includes('excise_refund') && (
+            <ExciseReadingCard orgId={org.id} />
+          )}
           <NetworkLinksCard org={org} />
           <PlatformMemberImport org={org} />
 
@@ -1197,6 +1201,114 @@ function NetworkLinksCard({ org }: { org: OrganizationDetail }) {
             </p>
           )}
         </>
+      )}
+    </section>
+  );
+}
+
+/**
+ * SPE F3b (decision 4a): who reads the fuel invoices of the company, beside the shadow comparison
+ * (decision 1a: at least 20 invoices compared, none read worse by SPE).
+ */
+function ExciseReadingCard({ orgId }: { orgId: string }) {
+  const { api } = useSession();
+  const queryClient = useQueryClient();
+  const key = ['platform', 'organization', orgId, 'excise-reading'];
+  const reading = useQuery({
+    queryKey: key,
+    queryFn: () => api<ExciseReading>(`/platform/excise/organizations/${orgId}/reading`),
+  });
+  const [reader, setReader] = useState<ExciseReading['reader'] | null>(null);
+  const [autoOcr, setAutoOcr] = useState<boolean | null>(null);
+  const [anyway, setAnyway] = useState(false);
+  const save = useMutation({
+    mutationFn: (body: { reader: ExciseReading['reader']; autoValidateOcr: boolean }) =>
+      api<ExciseReading>(`/platform/excise/organizations/${orgId}/reading`, {
+        method: 'PUT',
+        body,
+      }),
+    onSuccess: async () => {
+      setReader(null);
+      setAutoOcr(null);
+      setAnyway(false);
+      await queryClient.invalidateQueries({ queryKey: key });
+    },
+  });
+
+  if (!reading.data) return null;
+  const current = reading.data;
+  const chosen = reader ?? current.reader;
+  const ocr = autoOcr ?? current.autoValidateOcr;
+  const { shadow } = current;
+  const toSpeUnready = chosen === 'SPE' && current.reader !== 'SPE' && !shadow.ready;
+  const changed = chosen !== current.reader || ocr !== current.autoValidateOcr;
+
+  return (
+    <section className="card form" aria-labelledby="excise-reading-title">
+      <h2 id="excise-reading-title">Lettura delle fatture accise</h2>
+      <p>
+        Confronto in ombra: {shadow.total} fatture confrontate — uguali {shadow.same}, meglio con
+        SPE {shadow.better}, più fatture nello stesso file {shadow.documents}, peggio con SPE{' '}
+        {shadow.worse}, errori {shadow.failed}.
+      </p>
+      <p className={shadow.ready ? 'notice' : 'muted'}>
+        {shadow.ready
+          ? 'Confronto superato: almeno 20 fatture, nessuna letta peggio da SPE.'
+          : 'Per passare a SPE servono almeno 20 fatture confrontate, nessuna letta peggio da SPE e nessun errore.'}
+      </p>
+      <fieldset>
+        <legend>Chi legge le fatture caricate</legend>
+        <label>
+          <input
+            type="radio"
+            name="excise-reader"
+            checked={chosen === 'LEGACY'}
+            onChange={() => setReader('LEGACY')}
+          />{' '}
+          Lettore di prima
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="excise-reader"
+            checked={chosen === 'SPE'}
+            onChange={() => setReader('SPE')}
+          />{' '}
+          SPE (più fatture in un file diventano più fatture)
+        </label>
+      </fieldset>
+      <label>
+        <input type="checkbox" checked={ocr} onChange={(e) => setAutoOcr(e.target.checked)} /> Con
+        SPE, valida da sole le fatture lette con Mistral OCR, con regole note e senza controlli
+        bloccanti (quelle lette sul server vanno sempre in revisione)
+      </label>
+      {toSpeUnready && (
+        <label>
+          <input type="checkbox" checked={anyway} onChange={(e) => setAnyway(e.target.checked)} />{' '}
+          Passo a SPE anche senza confronto superato
+        </label>
+      )}
+      <p className="muted">
+        Il cambio vale dal prossimo caricamento; le fatture già caricate non cambiano.
+      </p>
+      <span className="actions">
+        <button
+          type="button"
+          disabled={!changed || save.isPending || (toSpeUnready && !anyway)}
+          onClick={() => save.mutate({ reader: chosen, autoValidateOcr: ocr })}
+        >
+          Salva
+        </button>
+      </span>
+      {save.isSuccess && (
+        <p className="notice" role="status">
+          Salvato.
+        </p>
+      )}
+      {save.isError && (
+        <p className="error" role="alert">
+          {describeError(save.error)}
+        </p>
       )}
     </section>
   );

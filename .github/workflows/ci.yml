@@ -86,6 +86,13 @@ jobs:
           # Superuser only for the role test, which creates and drops its own database.
           DB_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/sinfonia
 
+      # SPE F3b: the excise invoice tests again, with the company's invoices read by SPE.
+      - name: Test excise with SPE
+        run: npx vitest run tests/art-a2a.excise-invoices.test.ts tests/art-a2b.excise-refund.test.ts tests/art-a4a.excise-declaration.test.ts
+        env:
+          DATABASE_URL: postgresql://sinfonia_app:ci-only-app-password@localhost:5432/sinfonia?schema=public
+          EXCISE_TEST_READER: SPE
+
       - name: Test web
         run: npm run web:test
 
