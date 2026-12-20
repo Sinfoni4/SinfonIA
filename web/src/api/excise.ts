@@ -272,6 +272,11 @@ export type InvoiceDetail = InvoiceSummary & {
   creditCandidates: Array<{ id: string; number: string | null; issueDate: string | null }>;
   /** ART-A4a: approved declarations in force that use its lines. */
   inDeclarations?: Array<{ id: string; quarter: string; version: number }>;
+  /** SPE F3b: the layout of SPE that read it (absent or null: the reader of before). */
+  layoutId?: string | null;
+  documentIndex?: number;
+  /** SPE F3b: the other invoices of the same file. */
+  sameFile?: Array<{ id: string; number: string | null; documentIndex: number }>;
 };
 
 export type InvoiceList = {

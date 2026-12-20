@@ -147,6 +147,14 @@ describe.runIf(Boolean(DATABASE_URL))('the refund of the quarter (ART-A2b)', () 
     org.other = await tenant('Altra impresa (dato di prova)', 'artisan', ['excise_refund']);
     org.assoc = await tenant('Associazione di categoria', 'generic', []);
     people.haulier = await user(org.haulier, 'haulier');
+    // SPE F3b: the same tests with the invoices read by SPE (EXCISE_TEST_READER=SPE).
+    if (process.env.EXCISE_TEST_READER === 'SPE') {
+      await prisma.exciseSettings.upsert({
+        where: { orgId: org.haulier },
+        create: { orgId: org.haulier, reader: 'SPE' },
+        update: { reader: 'SPE' },
+      });
+    }
     people.assoc = await user(org.assoc, 'assoc');
     people.other = await user(org.other, 'other');
     await prisma.exciseSupplier.upsert({

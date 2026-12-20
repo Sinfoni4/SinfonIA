@@ -5,11 +5,18 @@ import { Prisma } from '@prisma/client';
 import { detectFileKind } from '../../ai/ocr/text-extraction.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { toIsoDate } from '../compliance/compliance.dates.js';
+import { recordUsage } from '../usage/usage.service.js';
 
 import { normalizePlate } from './excise-engine.js';
 import { checkInvoice, openBlocking, type CheckIssue } from './excise-invoice-checks.js';
-import { parseAmount, parseInvoice, type InvoiceReader } from './excise-invoice-parser.js';
+import {
+  parseAmount,
+  parseInvoice,
+  type InvoiceReader,
+  type ParsedInvoice,
+} from './excise-invoice-parser.js';
 import { readInvoicePdf, type InvoiceReaders } from './excise-invoice-reader.js';
+import { readWithSpe, type SpeInvoice } from './excise-invoice-spe.js';
 import { ExciseError } from './excise-rates.js';
 import { audit, dayOf, textOf, type ExciseActor } from './excise-vehicles.service.js';
 import { recordShadow } from './perception/shadow.js';
@@ -57,6 +64,7 @@ const READ_BY_LABELS: Record<string, string> = {
 };
 
 const MAX_LINES = 400;
+const GENERIC_LAYOUT = 'generic.v1';
 const MAX_INVOICES_LISTED = 300;
 
 // --- views -----------------------------------------------------------------------------------------
@@ -118,6 +126,11 @@ export type InvoiceDetail = InvoiceSummary & {
    * ART-A4a: the approved declarations in force that use its lines: a change needs a new version.
    */
   inDeclarations: Array<{ id: string; quarter: string; version: number }>;
+  /** SPE F3b: the layout of SPE that read it; null when read by the reader of before. */
+  layoutId: string | null;
+  /** SPE F3b: its place in the file, and the other invoices of the same file. */
+  documentIndex: number;
+  sameFile: Array<{ id: string; number: string | null; documentIndex: number }>;
 };
 
 export type InvoiceList = {
@@ -170,6 +183,12 @@ async function duplicateOf(db: PrismaLike, row: ExciseInvoice) {
   return other ? { number: other.number, issueDate: iso(other.issueDate) } : null;
 }
 
+/** The rules the invoice was read by: SPE's layout when SPE read it, else the supplier's. */
+function readerOf(row: InvoiceRow): InvoiceReader {
+  if (row.layoutId) return row.layoutId === GENERIC_LAYOUT ? 'GENERIC' : 'SAVO';
+  return (row.supplier?.reader ?? 'GENERIC') as InvoiceReader;
+}
+
 async function issuesOf(db: PrismaLike, row: InvoiceRow, plates?: Set<string>) {
   return checkInvoice(
     {
@@ -182,7 +201,7 @@ async function issuesOf(db: PrismaLike, row: InvoiceRow, plates?: Set<string>) {
       creditOfId: row.creditOfId,
       customerVatFound: row.customerVatFound,
       supplierKnown: row.supplierId !== null,
-      reader: (row.supplier?.reader ?? 'GENERIC') as InvoiceReader,
+      reader: readerOf(row),
       duplicateOf: await duplicateOf(db, row),
     },
     row.lines
@@ -314,6 +333,11 @@ export async function getInvoice(
     select: { id: true, quarter: true, version: true },
     orderBy: { quarter: 'asc' },
   });
+  const sameFile = await db.exciseInvoice.findMany({
+    where: { orgId: actor.orgId, contentHash: row.contentHash, id: { not: row.id } },
+    orderBy: { documentIndex: 'asc' },
+    select: { id: true, number: true, documentIndex: true },
+  });
   return {
     ...summaryOf(row, issues),
     supplierVat: row.supplierVat,
@@ -335,6 +359,9 @@ export async function getInvoice(
       issueDate: iso(c.issueDate),
     })),
     inDeclarations: row.lines.length > 0 ? declarations : [],
+    layoutId: row.layoutId,
+    documentIndex: row.documentIndex,
+    sameFile,
   };
 }
 
@@ -448,8 +475,9 @@ export async function uploadInvoice(
     );
   }
   const contentHash = createHash('sha256').update(file.content).digest('hex');
-  const same = await db.exciseInvoice.findUnique({
-    where: { orgId_contentHash: { orgId: actor.orgId, contentHash } },
+  const same = await db.exciseInvoice.findFirst({
+    where: { orgId: actor.orgId, contentHash },
+    orderBy: { documentIndex: 'asc' },
     select: { number: true, createdAt: true },
   });
   if (same) {
@@ -463,96 +491,221 @@ export async function uploadInvoice(
     db.exciseSettings.findUnique({ where: { orgId: actor.orgId } }),
     db.tenant.findUnique({ where: { id: actor.orgId }, select: { vatNumber: true } }),
   ]);
-  const text = await readInvoicePdf(file.content, options.readers, {
-    cloudOcr: settings?.cloudOcr ?? true,
-  });
-
-  const { supplier, reader, parsed } = await readWithToday(db, text.pages);
-  if (parsed.lines.length > MAX_LINES) {
-    throw new ExciseError(`Al massimo ${MAX_LINES} righe per fattura`, 'EXCISE_INVALID');
-  }
+  const cloudOcr = settings?.cloudOcr ?? true;
   const orgVat = vatOf(org?.vatNumber);
-  const customerVatFound = orgVat ? parsed.vatNumbers.includes(orgVat) : null;
-  const supplierVat = supplier?.vatNumber ?? parsed.vatNumbers.find((v) => v !== orgVat) ?? null;
+  const reading =
+    settings?.reader === 'SPE'
+      ? await speReading(db, file.content, options.readers, cloudOcr)
+      : await todayReading(db, file.content, options.readers, cloudOcr);
+  const { text } = reading;
+  for (const doc of reading.invoices) {
+    if (doc.parsed.lines.length > MAX_LINES) {
+      throw new ExciseError(`Al massimo ${MAX_LINES} righe per fattura`, 'EXCISE_INVALID');
+    }
+  }
 
   let documentId: string | null = null;
   if (options.archive) {
-    documentId = await options.archive(archiveProposal(parsed, supplier, text));
+    const first = reading.invoices[0];
+    documentId = await options.archive(archiveProposal(first.parsed, first.supplier, text));
   }
 
-  const created = await withTransaction(db, async (tx) => {
-    const invoice = await tx.exciseInvoice.create({
-      data: {
-        orgId: actor.orgId,
-        supplierId: supplier?.id ?? null,
-        supplierVat,
-        number: parsed.number,
-        issueDate: parsed.issueDate ? dayOf(parsed.issueDate, 'Data') : null,
-        kind: parsed.kind,
-        taxable: parsed.taxable,
-        vat: parsed.vat,
-        total: parsed.total,
-        customerVatFound,
-        format: text.format,
-        readBy: text.readBy,
-        pages: text.totalPages,
-        fileName: file.fileName.slice(0, 200),
-        contentHash,
-        documentId,
-        uploadedBy: actor.userId,
-        actorOrgId: actor.actorOrgId ?? null,
-        lines: {
-          create: parsed.lines.map((l) => ({
-            orgId: actor.orgId,
-            position: l.position,
-            block: l.block,
-            plate: l.plate,
-            product: l.product,
-            refuelDate: l.refuelDate ? dayOf(l.refuelDate, 'Data') : null,
-            refuelTime: l.refuelTime,
-            // Not read: kept as 0, and the checks ask a person to write them.
-            liters: l.liters ?? '0',
-            price: l.price,
-            amount: l.amount,
-            litersDerived: l.litersDerived,
-            page: l.page,
-            sourceText: l.sourceText,
-          })),
+  const ids = await withTransaction(db, async (tx) => {
+    const created: string[] = [];
+    for (const [documentIndex, doc] of reading.invoices.entries()) {
+      const { parsed, supplier } = doc;
+      const supplierVat =
+        supplier?.vatNumber ??
+        doc.supplierVat ??
+        parsed.vatNumbers.find((v) => v !== orgVat) ??
+        null;
+      const invoice = await tx.exciseInvoice.create({
+        data: {
+          orgId: actor.orgId,
+          supplierId: supplier?.id ?? null,
+          supplierVat,
+          number: parsed.number,
+          issueDate: parsed.issueDate ? dayOf(parsed.issueDate, 'Data') : null,
+          kind: parsed.kind,
+          taxable: parsed.taxable,
+          vat: parsed.vat,
+          total: parsed.total,
+          customerVatFound: orgVat ? parsed.vatNumbers.includes(orgVat) : null,
+          format: text.format,
+          readBy: text.readBy,
+          pages: text.totalPages,
+          fileName: file.fileName.slice(0, 200),
+          contentHash,
+          documentIndex,
+          layoutId: doc.layoutId,
+          documentId,
+          uploadedBy: actor.userId,
+          actorOrgId: actor.actorOrgId ?? null,
+          lines: {
+            create: parsed.lines.map((l) => ({
+              orgId: actor.orgId,
+              position: l.position,
+              block: l.block,
+              plate: l.plate,
+              product: l.product,
+              refuelDate: l.refuelDate ? dayOf(l.refuelDate, 'Data') : null,
+              refuelTime: l.refuelTime,
+              // Not read: kept as 0, and the checks ask a person to write them.
+              liters: l.liters ?? '0',
+              price: l.price,
+              amount: l.amount,
+              litersDerived: l.litersDerived,
+              page: l.page,
+              sourceText: l.sourceText,
+            })),
+          },
         },
+        include: INCLUDE,
+      });
+      const plates = await addNewPlates(tx, actor, invoice.lines, invoice.id);
+      const issues = await issuesOf(tx, invoice, plates);
+      const clean = openBlocking(issues).length === 0;
+      const auto =
+        clean && autoValidates(reading.spe, text, doc, settings?.autoValidateOcr ?? false);
+      const row = auto
+        ? await tx.exciseInvoice.update({
+            where: { id: invoice.id },
+            data: { state: 'VALIDATED', validatedAt: new Date() },
+            include: INCLUDE,
+          })
+        : invoice;
+      await audit(tx, actor, 'excise.invoice.uploaded', {
+        invoiceId: row.id,
+        number: row.number,
+        format: row.format,
+        readBy: row.readBy,
+        lines: row.lines.length,
+        state: row.state,
+        blocking: openBlocking(issues).map((i) => i.code),
+        ...(reading.spe
+          ? {
+              reader: 'SPE',
+              layoutId: doc.layoutId,
+              documentIndex,
+              documents: reading.invoices.length,
+            }
+          : {}),
+      });
+      if (auto && reading.spe) {
+        await audit(tx, actor, 'excise.invoice.auto_validated', {
+          invoiceId: row.id,
+          readBy: row.readBy,
+          layoutId: doc.layoutId,
+        });
+      }
+      created.push(row.id);
+    }
+    // Mistral OCR pages, once per file (ADR-010).
+    await recordUsage(tx, [
+      {
+        key: `excise.ocr.pages:${contentHash}`,
+        tenantId: actor.orgId,
+        kind: 'OCR_PAGES',
+        quantity: reading.cloudPages,
+        actorOrgId: actor.actorOrgId ?? null,
+        userId: actor.userId,
       },
-      include: INCLUDE,
-    });
-    const plates = await addNewPlates(tx, actor, invoice.lines, invoice.id);
-    const issues = await issuesOf(tx, invoice, plates);
-    const clean = openBlocking(issues).length === 0;
-    const row = clean
-      ? await tx.exciseInvoice.update({
-          where: { id: invoice.id },
-          data: { state: 'VALIDATED', validatedAt: new Date() },
-          include: INCLUDE,
-        })
-      : invoice;
-    await audit(tx, actor, 'excise.invoice.uploaded', {
-      invoiceId: row.id,
-      number: row.number,
-      format: row.format,
-      readBy: row.readBy,
-      lines: row.lines.length,
-      state: row.state,
-      blocking: openBlocking(issues).map((i) => i.code),
-    });
-    return row;
+    ]);
+    return created;
   });
-  if (options.shadow) {
-    await recordShadow(db, { id: created.id, orgId: actor.orgId }, 'UPLOAD', {
+  if (options.shadow && !reading.spe) {
+    const today = reading.invoices[0];
+    await recordShadow(db, { id: ids[0], orgId: actor.orgId }, 'UPLOAD', {
       pages: text.pages,
       readBy: text.readBy,
-      reader,
-      supplierKnown: supplier !== null,
-      parsed,
+      reader: today.reader,
+      supplierKnown: today.supplier !== null,
+      parsed: today.parsed,
     });
   }
-  return getInvoice(db, actor, created.id);
+  return getInvoice(db, actor, ids[0]);
+}
+
+type ReadSupplier = { id: string; name: string; vatNumber: string; reader: string } | null;
+type ReadInvoice = {
+  parsed: ParsedInvoice;
+  supplier: ReadSupplier;
+  supplierVat: string | null;
+  reader: InvoiceReader;
+  layoutId: string | null;
+  layoutKind: SpeInvoice['layoutKind'];
+};
+type Reading = {
+  spe: boolean;
+  text: Awaited<ReturnType<typeof readInvoicePdf>>;
+  cloudPages: number;
+  invoices: ReadInvoice[];
+};
+
+/** The reader of before: one invoice per file, the rules of the supplier of the catalog. */
+async function todayReading(
+  db: PrismaClient,
+  content: Buffer,
+  readers: InvoiceReaders,
+  cloudOcr: boolean,
+): Promise<Reading> {
+  const text = await readInvoicePdf(content, readers, { cloudOcr });
+  const { supplier, reader, parsed } = await readWithToday(db, text.pages);
+  return {
+    spe: false,
+    text,
+    // As before: the excise module does not count the pages of Mistral OCR.
+    cloudPages: 0,
+    invoices: [{ parsed, supplier, supplierVat: null, reader, layoutId: null, layoutKind: null }],
+  };
+}
+
+/** SPE F3b: read by SPE, one invoice for each in the file (decision 3a). */
+async function speReading(
+  db: PrismaClient,
+  content: Buffer,
+  readers: InvoiceReaders,
+  cloudOcr: boolean,
+): Promise<Reading> {
+  const read = await readWithSpe(db, content, readers, { cloudOcr });
+  const vats = [...new Set(read.invoices.map((d) => d.supplierVat).filter((v) => v !== null))];
+  const suppliers = vats.length
+    ? await db.exciseSupplier.findMany({
+        where: { vatNumber: { in: vats } },
+        select: { id: true, name: true, vatNumber: true, reader: true },
+      })
+    : [];
+  return {
+    spe: true,
+    text: read.text,
+    cloudPages: read.cloudPages,
+    invoices: read.invoices.map((d) => ({
+      parsed: d.parsed,
+      supplier: suppliers.find((s) => s.vatNumber === d.supplierVat) ?? null,
+      supplierVat: d.supplierVat,
+      reader: d.layoutKind === 'generic' || !d.layoutKind ? 'GENERIC' : 'SAVO',
+      layoutId: d.layoutId,
+      layoutKind: d.layoutKind,
+    })),
+  };
+}
+
+/**
+ * Whether an invoice with no blocking check counts at once. Before SPE: always, as today. With SPE
+ * (ADR-009): the text of the PDF read by the rules of a supplier or a known print; Mistral OCR with
+ * such a layout only when the platform turned it on; Tesseract and the generic reader never.
+ */
+function autoValidates(
+  spe: boolean,
+  text: Reading['text'],
+  doc: ReadInvoice,
+  autoValidateOcr: boolean,
+): boolean {
+  if (!spe) return true;
+  if (doc.layoutKind !== 'supplier' && doc.layoutKind !== 'print') return false;
+  if (text.readBy === 'TEXT') return true;
+  if (text.readBy === 'MISTRAL') return autoValidateOcr;
+  return false;
 }
 
 /**

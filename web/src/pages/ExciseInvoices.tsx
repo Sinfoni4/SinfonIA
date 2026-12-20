@@ -66,6 +66,7 @@ export function InvoicesTab({
         id={open}
         canManage={canManage && (list.data?.canManage ?? true)}
         onClose={() => setOpen(null)}
+        onOpen={setOpen}
       />
     );
   }
@@ -160,9 +161,12 @@ function UploadInvoices({
             name: file.name,
             id: inv.id,
             text:
-              inv.state === 'VALIDATED'
+              (inv.state === 'VALIDATED'
                 ? `validata: ${numberLabel(inv.dieselLiters)} litri di gasolio`
-                : `da rivedere: ${inv.blocking} ${inv.blocking === 1 ? 'controllo' : 'controlli'} da risolvere`,
+                : `da rivedere: ${inv.blocking} ${inv.blocking === 1 ? 'controllo' : 'controlli'} da risolvere`) +
+              ((inv.sameFile ?? []).length > 0
+                ? ` · il file contiene ${(inv.sameFile ?? []).length + 1} fatture, le trovi nell'elenco`
+                : ''),
           });
         } catch (err: unknown) {
           done.push({ name: file.name, text: describeExciseError(err) });
@@ -253,11 +257,14 @@ function InvoiceReview({
   id,
   canManage,
   onClose,
+  onOpen,
 }: {
   base: string;
   id: string;
   canManage: boolean;
   onClose: () => void;
+  /** SPE F3b: another invoice of the same file. */
+  onOpen?: (id: string) => void;
 }) {
   const { api, download } = useSession();
   const qc = useQueryClient();
@@ -354,6 +361,27 @@ function InvoiceReview({
             {numberLabel(inv.dieselLiters)} litri
             {inv.discardReason ? ` · scartata: ${inv.discardReason}` : ''}
           </p>
+          {(inv.sameFile ?? []).length > 0 && (
+            <p className="notice" role="note">
+              Lo stesso PDF contiene {(inv.sameFile ?? []).length + 1} fatture: questa è la{' '}
+              {(inv.documentIndex ?? 0) + 1}ª. Le altre:{' '}
+              {(inv.sameFile ?? []).map((o, i) => (
+                <span key={o.id}>
+                  {i > 0 ? ', ' : ''}
+                  {onOpen ? (
+                    <button type="button" className="link" onClick={() => onOpen(o.id)}>
+                      {o.number ? `n. ${o.number}` : `fattura ${o.documentIndex + 1}`}
+                    </button>
+                  ) : o.number ? (
+                    `n. ${o.number}`
+                  ) : (
+                    `fattura ${o.documentIndex + 1}`
+                  )}
+                </span>
+              ))}
+              .
+            </p>
+          )}
           {(inv.inDeclarations ?? []).map((d) => (
             <p key={d.id} className="warn" role="note">
               È nella dichiarazione approvata del {quarterLabel(d.quarter)} (versione {d.version}):

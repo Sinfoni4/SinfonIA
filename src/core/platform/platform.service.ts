@@ -746,7 +746,8 @@ export type PlatformAuditRow = {
       | 'organization'
       | 'feature'
       | 'featureLabel'
-      | 'channel',
+      | 'channel'
+      | 'reader',
       string
     >
   > & {
@@ -813,6 +814,7 @@ export async function listPlatformAudit(
         'feature',
         'featureLabel',
         'channel',
+        'reader',
       ] as const;
       for (const key of keys) {
         if (typeof payload[key] === 'string') details[key] = payload[key];

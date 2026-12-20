@@ -56,6 +56,7 @@ import {
   RateStateInput,
 } from '../../../core/excise/excise-rate-tables.service.js';
 import { ExciseError } from '../../../core/excise/excise-rates.js';
+import { getReading, setReading } from '../../../core/excise/excise-reading.service.js';
 import { exportRefund, getRefund } from '../../../core/excise/excise-refund.service.js';
 import {
   createSupplier,
@@ -101,6 +102,9 @@ export type ExciseRoutesDeps = { prisma: PrismaClient };
 
 const IdParams = z.object({ id: z.string().uuid() });
 const ArchivedQuery = z.object({ archived: z.enum(['true', 'false']).optional() });
+const ReadingInput = z
+  .object({ reader: z.enum(['LEGACY', 'SPE']), autoValidateOcr: z.boolean() })
+  .strict();
 
 function sendError(reply: FastifyReply, err: unknown) {
   const mapped = mapErrorToHttp(err);
@@ -196,6 +200,28 @@ export const platformExciseRoutes: FastifyPluginCallback<ExciseRoutesDeps> = (ap
       const { userId } = requirePlatform(req);
       const { id } = IdParams.parse(req.params);
       return reply.send(ok(await setSupplierArchived(db, { userId }, id, true)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // SPE F3b (decision 4a): who reads the fuel invoices of an organization, with its shadow comparison.
+  app.get('/platform/excise/organizations/:id/reading', platform, async (req, reply) => {
+    try {
+      requirePlatform(req);
+      const { id } = IdParams.parse(req.params);
+      return reply.send(ok(await getReading(db, id)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.put('/platform/excise/organizations/:id/reading', platform, async (req, reply) => {
+    try {
+      const { userId } = requirePlatform(req);
+      const { id } = IdParams.parse(req.params);
+      const body = ReadingInput.parse(req.body);
+      return reply.send(ok(await setReading(db, { userId }, id, body)));
     } catch (err: unknown) {
       return sendError(reply, err);
     }

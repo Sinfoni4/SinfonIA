@@ -148,6 +148,11 @@ describe('platform helpers', () => {
         row({ action: 'PLATFORM_ADMIN_GRANTED', organization: null, targetEmail: 'b@s.it' }),
       ),
     ).toBe('b@s.it è ora gestore della piattaforma');
+    expect(
+      describePlatformAction(
+        row({ action: 'EXCISE_READING_CHANGED', details: { reader: 'SPE', enabled: true } }),
+      ),
+    ).toBe('Lettura fatture accise di «Cooperativa Alfa»: SPE, validazione automatica OCR accesa');
   });
 });
 
@@ -343,6 +348,41 @@ describe('platform console (FE7)', () => {
       within(card).getByText(/da valutare per ogni azienda \(funzioni già attive\)/),
     ).toBeTruthy();
     expect(within(card).getByText(/non attivano nulla/)).toBeTruthy();
+  });
+
+  it('moves the fuel invoices of a company to SPE only with the comparison beside it', async () => {
+    let reading = {
+      orgId: ORG,
+      reader: 'LEGACY',
+      autoValidateOcr: false,
+      shadow: { total: 3, same: 2, better: 1, worse: 0, documents: 0, failed: 0, ready: false },
+    };
+    api({
+      [`GET /platform/organizations/${ORG}`]: () =>
+        ok({ ...DETAIL, module: 'artisan', enabledFeatures: ['excise_refund'] }),
+      [`GET /platform/excise/organizations/${ORG}/reading`]: () => ok(reading),
+      [`PUT /platform/excise/organizations/${ORG}/reading`]: (c) => {
+        reading = { ...reading, ...(c.body as object) };
+        return ok(reading);
+      },
+    });
+    openAt(`/piattaforma/organizzazioni/${ORG}`, 'platform');
+    const card = await screen.findByRole('region', { name: 'Lettura delle fatture accise' });
+    expect(within(card).getByText(/3 fatture confrontate/)).toBeTruthy();
+    expect(within(card).getByText(/servono almeno 20 fatture/)).toBeTruthy();
+    const save = within(card).getByRole('button', { name: 'Salva' });
+    await userEvent.click(within(card).getByLabelText(/^SPE/));
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(within(card).getByLabelText(/anche senza confronto superato/));
+    await userEvent.click(save);
+    await waitFor(() =>
+      expect(
+        calls.find(
+          (c) => c.method === 'PUT' && c.path === `/platform/excise/organizations/${ORG}/reading`,
+        )?.body,
+      ).toEqual({ reader: 'SPE', autoValidateOcr: false }),
+    );
+    expect(await within(card).findByText('Salvato.')).toBeTruthy();
   });
 
   it('uploads the logo of the Mini App and previews it on the dark grey', async () => {
