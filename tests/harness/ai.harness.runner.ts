@@ -392,6 +392,7 @@ export async function runHarness(args: {
       PERCEPTION_API: false,
       PERCEPTION_CLOUD_OCR: false,
       EXCISE_SPE_SHADOW: false,
+      EXCISE_XML: false,
       PERCEPTION_MAX_FILES: 12,
       PERCEPTION_MAX_PAGES: 20,
       PERCEPTION_MAX_LINES: 400,

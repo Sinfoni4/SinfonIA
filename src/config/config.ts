@@ -78,6 +78,13 @@ const ConfigSchema = z
       .optional()
       .default('false')
       .transform((v) => v === 'true' || v === '1'),
+    // SPE F4: the excise module also takes electronic invoices (.xml, .xml.p7m), for every
+    // organization; each waits for a person. Off unless set.
+    EXCISE_XML: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((v) => v === 'true' || v === '1'),
     // SPE F1b (ADR-006): the API v1 of the perception engine (/v1/perception/*). Off unless set:
     // with it off the routes do not exist.
     PERCEPTION_API: z

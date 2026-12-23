@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { defaultDocumentOcrService } from '../../ai/ocr/document-ocr.service.js';
 import { detectFileKind, type DetectedFileKind } from '../../ai/ocr/text-extraction.js';
+import { detectMedia } from '../../ai/perception/intake/detect.js';
 import { NotFoundError } from '../../data/errors/errors.js';
 import { OutboxRepository } from '../../data/repositories/outbox.repository.js';
 import { personPracticesWhere } from '../../data/repositories/practice.repository.js';
@@ -233,6 +234,8 @@ export type DocumentUpload = {
   hint?: string;
   /** Where it came from: dashboard, telegram, whatsapp (a delegate is always `delegate`). */
   channel?: string;
+  /** SPE F4: the caller read it as an e-invoice (.xml, .xml.p7m), kept as it arrived. */
+  eInvoice?: boolean;
   /** The person confirmed keeping a file already there. */
   allowDuplicate?: boolean;
 };
@@ -776,7 +779,7 @@ export class CompanyDocumentService {
   // --- files -------------------------------------------------------------------------------------
 
   /** Size and format, from the content (never from what the sender says); the MIME type. */
-  private checkFile(content: Buffer | Uint8Array): string {
+  private checkFile(content: Buffer | Uint8Array, eInvoice = false): string {
     if (content.length === 0) {
       throw new AttachmentRejectedError('EMPTY_ATTACHMENT', 'Il file è vuoto');
     }
@@ -786,6 +789,10 @@ export class CompanyDocumentService {
         'ATTACHMENT_TOO_LARGE',
         `Il file supera il limite di ${maxMb} MB`,
       );
+    }
+    if (eInvoice) {
+      const media = detectMedia(Buffer.from(content));
+      if (media?.kind === 'XML') return media.mimeType;
     }
     const kind = detectFileKind(Buffer.from(content));
     if (!kind) {
@@ -875,7 +882,7 @@ export class CompanyDocumentService {
       },
     ) => Promise<{ documentId: string; versionId: string }>,
   ): Promise<{ documentId: string; ocr: DocumentOcrResult | undefined }> {
-    const mimeType = this.checkFile(upload.content);
+    const mimeType = this.checkFile(upload.content, upload.eInvoice);
     const contentHash = createHash('sha256').update(upload.content).digest('hex');
     if (!upload.allowDuplicate) {
       // Looked for where the person can read, not only among what they uploaded.

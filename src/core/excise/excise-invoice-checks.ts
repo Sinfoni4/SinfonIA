@@ -25,6 +25,7 @@ export type CheckCode =
   | 'TOTALS_VAT'
   | 'PLATE_MISSING'
   | 'PLATE_FORMAT'
+  | 'PRODUCT_CONFLICT'
   | 'DATE_MISSING'
   | 'DATE_AFTER_INVOICE'
   | 'QUARTER_SPAN'
@@ -60,6 +61,10 @@ export type CheckLine = {
   amount: string | null;
   litersDerived: boolean;
   excludedReason: string | null;
+  /** SPE F4: the XML names diesel and something else for the same row. */
+  productConflict?: boolean;
+  /** SPE F4: the XML has different plates for the row. */
+  plateConflict?: boolean;
 };
 
 export type CheckInvoice = {
@@ -222,12 +227,20 @@ export function checkInvoice(
         { ref: line.id, lineId: line.id },
       );
     }
+    if (line.productConflict) {
+      add(
+        'PRODUCT_CONFLICT',
+        'BLOCKING',
+        `${tag}: la descrizione e il codice del carburante non concordano, quindi non è contata nel rimborso. Se è gasolio, correggi il prodotto.`,
+        { ref: line.id, lineId: line.id, acceptable: true },
+      );
+    }
     if (isFuel) {
       if (!line.plate) {
-        add('PLATE_MISSING', 'BLOCKING', `${tag}: manca la targa, scrivila.`, {
-          ref: line.id,
-          lineId: line.id,
-        });
+        const why = line.plateConflict
+          ? 'il campo della targa e la descrizione non concordano, scrivi quella giusta.'
+          : 'manca la targa, scrivila.';
+        add('PLATE_MISSING', 'BLOCKING', `${tag}: ${why}`, { ref: line.id, lineId: line.id });
       } else if (!ITALIAN_PLATE.test(line.plate)) {
         add(
           'PLATE_FORMAT',

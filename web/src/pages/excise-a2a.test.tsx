@@ -391,6 +391,49 @@ describe('«Fatture» of the excise refund (ART-A2a)', () => {
     }
   });
 
+  it('takes electronic invoices only when the server does (SPE F4)', async () => {
+    stub('ADMIN', { 'GET /excise/invoices': () => ok(list({ xml: true })) });
+    openAt('/rimborso-accise');
+    await openInvoices();
+    const input = screen.getByLabelText<HTMLInputElement>('PDF o XML delle fatture');
+    expect(input.accept).toContain('.p7m');
+    expect(screen.getByText(/per ora resta sempre da rivedere/)).toBeTruthy();
+  });
+
+  it('an invoice with nothing to fix that waits for a person says what to do (SPE F4)', async () => {
+    stub('ADMIN', {
+      'GET /excise/invoices': () => ok(list({ xml: true, invoices: [] })),
+      'POST /excise/invoices': () => ok(detail({ format: 'XML', blocking: 0, issues: [] })),
+    });
+    openAt('/rimborso-accise');
+    await userEvent.click(await screen.findByRole('tab', { name: 'Fatture' }));
+    const input = await screen.findByLabelText('PDF o XML delle fatture');
+    await userEvent.upload(input, new File(['<x/>'], 'IT01.xml', { type: 'text/xml' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Carica la fattura' }));
+    const result = await screen.findByRole('list', { name: 'Esito del caricamento' });
+    expect(result.textContent).toBe('IT01.xml: nessun controllo da risolvere: aprila e validala');
+  });
+
+  it('shows the text of an electronic invoice, never its XML (SPE F4)', async () => {
+    stub('ADMIN', {
+      'GET /excise/invoices': () => ok(list({ xml: true })),
+      [`GET /excise/invoices/${INV}`]: () =>
+        ok(detail({ format: 'XML', readBy: 'XML', readByLabel: 'XML', documentId: 'd-1' })),
+      [`GET /excise/invoices/${INV}/text`]: () =>
+        ok({ lines: ['FATTURA ELETTRONICA', '<b>Consorzio</b>'], signed: true }),
+    });
+    openAt('/rimborso-accise');
+    const table = await openInvoices();
+    await userEvent.click(within(table).getByRole('button', { name: /n\. 0001419\/2026/ }));
+    const text = await screen.findByRole('region', { name: 'Testo della fattura elettronica' });
+    expect(await within(text).findByText(/<b>Consorzio<\/b>/)).toBeTruthy();
+    expect(within(text).getByText(/firma digitale del file non è stata verificata/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Scarica il file elettronico' })).toBeTruthy();
+    expect(sent('GET', `/excise/invoices/${INV}/file`)).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Nascondi la fattura' }));
+    expect(screen.queryByRole('region', { name: 'Testo della fattura elettronica' })).toBeNull();
+  });
+
   it('validates when nothing is left, and discards only with a reason', async () => {
     stub('ADMIN', {
       'GET /excise/invoices': () => ok(list()),

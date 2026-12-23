@@ -116,7 +116,7 @@ function lineOf(line: Record<string, FieldResult>, index: number): ParsedLine {
   };
 }
 
-function invoiceOf(doc: Extraction, vatNumbers: string[]): SpeInvoice {
+export function speInvoiceOf(doc: Extraction, vatNumbers: string[]): SpeInvoice {
   const v = (k: string) => valueOf(doc.data[k]);
   return {
     parsed: {
@@ -167,6 +167,6 @@ export async function readWithSpe(
   return {
     text,
     cloudPages: read.cloudPages,
-    invoices: docs.map((d) => invoiceOf(d, vatNumbers)),
+    invoices: docs.map((d) => speInvoiceOf(d, vatNumbers)),
   };
 }

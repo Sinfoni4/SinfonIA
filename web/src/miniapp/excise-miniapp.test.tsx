@@ -212,6 +212,35 @@ describe('Rimborso accise in the Mini App (ART-A4b)', () => {
     expect(await within(form).findByText(/Fattura n\. F1 .*: da rivedere/)).toBeTruthy();
   });
 
+  it('sends an electronic invoice as a document, and shows its text (SPE F4)', async () => {
+    const xml = { ...summary, id: 'i-3', format: 'XML', documentId: 'd-3', issues: [], lines: [] };
+    stub({
+      'GET /excise/invoices': () =>
+        ok({
+          invoices: [],
+          counts: {},
+          cloudOcr: { available: false, on: true },
+          xml: true,
+          canManage: true,
+        }),
+      'POST /excise/invoices': () => ok(xml),
+      'GET /excise/invoices/i-3': () => ok(xml),
+      'GET /excise/invoices/i-3/text': () => ok({ lines: ['Numero documento: X1'], signed: false }),
+    });
+    openFromTelegram();
+    const form = await screen.findByRole('form', { name: 'Carica una fattura' });
+    // A phone may not know the type of the file.
+    const file = new File(['<x/>'], 'IT01.xml.p7m', { type: '' });
+    await userEvent.upload(await within(form).findByLabelText(/Il PDF o l’XML/), file, {
+      applyAccept: false,
+    });
+    await userEvent.click(within(form).getByRole('button', { name: 'Carica' }));
+    await waitFor(() => expect(sent('POST', '/excise/invoices')).toHaveLength(1));
+    await userEvent.click(await within(form).findByRole('button', { name: 'Apri' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Leggi la fattura' }));
+    expect(await screen.findByText('Numero documento: X1')).toBeTruthy();
+  });
+
   it('confirms a vehicle, keeping its notes, and saves the km of the quarter', async () => {
     stub({
       'PUT /excise/vehicles/v-2': () => ok(vehicle),

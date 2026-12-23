@@ -283,8 +283,17 @@ export type InvoiceList = {
   invoices: InvoiceSummary[];
   counts: Record<InvoiceState, number>;
   cloudOcr: { available: boolean; on: boolean };
+  /** SPE F4: electronic invoices (.xml, .xml.p7m) can be uploaded. */
+  xml?: boolean;
   canManage: boolean;
 };
+
+/** SPE F4: an invoice read from its XML, as a text; `signed`: it came in a .p7m. */
+export type InvoiceTextView = { lines: string[]; signed: boolean };
+
+/** What the file picker offers for the electronic invoices. */
+export const XML_ACCEPT = '.xml,.p7m,application/xml,text/xml,application/pkcs7-mime';
+export const isXmlFile = (f: { name: string }) => /\.(xml|p7m)$/i.test(f.name);
 
 /** «2283.35» → «2.283,35»; the decimals as given (at least two). */
 export function numberLabel(value: string | null, decimals = 2): string {
