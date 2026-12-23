@@ -36,6 +36,7 @@ import {
   addInvoiceLine,
   discardInvoice,
   getInvoice,
+  getInvoiceText,
   listInvoices,
   reopenInvoice,
   setCloudOcr,
@@ -320,6 +321,8 @@ export type ExciseCompanyRoutesDeps = {
   invoiceReaders?: InvoiceReaders;
   /** SPE F3a: the shadow comparison of the uploaded invoices (EXCISE_SPE_SHADOW). */
   speShadow?: boolean;
+  /** SPE F4: electronic invoices (.xml, .xml.p7m) can be uploaded (EXCISE_XML). */
+  xmlInvoices?: boolean;
 };
 
 const StateQuery = z.object({ state: z.enum(['TO_REVIEW', 'VALIDATED', 'DISCARDED']).optional() });
@@ -531,6 +534,8 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
           content: file.content,
           hint: `Fattura carburante${proposal.documentNumber ? ` n. ${proposal.documentNumber}` : ''}`,
           channel: 'dashboard',
+          // Only an upload with EXCISE_XML on gets here with one.
+          eInvoice: true,
         },
       );
       return document.id;
@@ -722,6 +727,7 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
             await listInvoices(db, actor, {
               ...(state ? { state } : {}),
               cloudOcrAvailable: ocr !== null,
+              xmlAvailable: deps.xmlInvoices ?? false,
             }),
           ),
         );
@@ -742,6 +748,7 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
             readers: readers(),
             archive: (proposal) => archiveInvoice(actor, file, proposal),
             shadow: deps.speShadow ?? false,
+            xml: deps.xmlInvoices ?? false,
           },
         );
         return reply.status(201).send(ok(detail));
@@ -916,15 +923,33 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
           return reply.status(404).send(fail('EXCISE_NOT_FOUND', 'File non trovato'));
         }
         const file = await documents().download(actor.document, invoice.documentId);
+        // An XML is saved, never opened by the browser (it may carry its own style sheet).
+        const xml = invoice.format === 'XML';
         return reply
           .header('cache-control', 'no-store')
           .header('x-content-type-options', 'nosniff')
           .header(
             'content-disposition',
-            `inline; filename="${file.fileName.replace(/[^\w.-]/g, '_')}"`,
+            `${xml ? 'attachment' : 'inline'}; filename="${file.fileName.replace(/[^\w.-]/g, '_')}"`,
           )
-          .type('application/pdf')
+          .type(xml ? 'application/octet-stream' : 'application/pdf')
           .send(file.content);
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    });
+
+    // SPE F4: an invoice read from its XML, as a text to read next to its data.
+    app.get(`${r.prefix}/invoices/:id/text`, r.read, async (req, reply) => {
+      try {
+        const actor = await r.actor(req, 'read');
+        const view = await getInvoiceText(
+          db,
+          actor,
+          idOf(req),
+          async (documentId) => (await documents().download(actor.document, documentId)).content,
+        );
+        return reply.header('cache-control', 'no-store').send(ok(view));
       } catch (err: unknown) {
         return sendError(reply, err);
       }

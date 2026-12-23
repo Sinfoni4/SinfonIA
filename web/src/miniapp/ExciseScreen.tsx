@@ -5,15 +5,18 @@ import { Link } from 'react-router';
 import {
   dayLabel,
   describeExciseError,
+  isXmlFile,
   numberLabel,
   quarterLabel,
   shiftQuarter,
+  XML_ACCEPT,
   type ExciseOverview,
   type InvoiceDetail,
   type InvoiceList,
   type RefundView,
   type Vehicle,
 } from '../api/excise';
+import { InvoiceText } from '../components/InvoiceText';
 import { useSession } from '../session/session';
 
 import { BackIcon } from './icons';
@@ -203,7 +206,9 @@ export function ExciseScreen({ me, label }: { me: Me; label: string }) {
         </section>
       )}
 
-      {canManage && <UploadInvoice onDone={refresh} onOpen={setOpen} />}
+      {canManage && (
+        <UploadInvoice onDone={refresh} onOpen={setOpen} xml={invoices.data?.xml ?? false} />
+      )}
 
       {canManage && toConfirm.length > 0 && (
         <section className="ma-list" aria-label="Mezzi da confermare">
@@ -251,6 +256,7 @@ function InvoiceView({
     queryKey: ['miniapp', 'excise', 'invoice', id],
     queryFn: () => api<InvoiceDetail>(`/excise/invoices/${id}`),
   });
+  const [showText, setShowText] = useState(false);
   const validate = useMutation({
     mutationFn: () => api<InvoiceDetail>(`/excise/invoices/${id}/validate`, { method: 'POST' }),
     onSuccess: async () => {
@@ -298,9 +304,19 @@ function InvoiceView({
             </button>
           )}
           {inv.blocking > 0 && (
-            <p className="ma-muted">Le righe si correggono nella dashboard, accanto al PDF.</p>
+            <p className="ma-muted">
+              Le righe si correggono nella dashboard, accanto alla fattura.
+            </p>
           )}
           {validate.isError && <Problem error={validate.error} />}
+          {inv.format === 'XML' && inv.documentId && (
+            <>
+              <button type="button" className="ma-link" onClick={() => setShowText(!showText)}>
+                {showText ? 'Nascondi la fattura' : 'Leggi la fattura'}
+              </button>
+              {showText && <InvoiceText path={`/excise/invoices/${id}/text`} />}
+            </>
+          )}
         </>
       )}
     </section>
@@ -310,9 +326,12 @@ function InvoiceView({
 function UploadInvoice({
   onDone,
   onOpen,
+  xml,
 }: {
   onDone: () => Promise<void>;
   onOpen: (id: string) => void;
+  /** SPE F4: electronic invoices can be uploaded. */
+  xml: boolean;
 }) {
   const { api } = useSession();
   const [files, setFiles] = useState<File[]>([]);
@@ -320,13 +339,16 @@ function UploadInvoice({
   const [result, setResult] = useState<InvoiceDetail | null>(null);
   const upload = useMutation({
     mutationFn: async () => {
-      const pdfs = files.filter((f) => f.type === 'application/pdf');
+      // An XML often comes from a phone without its type: known by its name.
+      const documents = files.filter((f) => f.type === 'application/pdf' || (xml && isXmlFile(f)));
       const form = new FormData();
-      if (pdfs.length > 0) {
+      if (documents.length > 0) {
         if (files.length > 1) {
-          throw new Error('Carica un solo PDF, oppure le foto della stessa fattura');
+          throw new Error(
+            `Carica un solo ${xml ? 'file PDF o XML' : 'PDF'}, oppure le foto della stessa fattura`,
+          );
         }
-        form.append('file', pdfs[0], pdfs[0].name);
+        form.append('file', documents[0], documents[0].name);
         return api<InvoiceDetail>('/excise/invoices', { method: 'POST', form });
       }
       for (const [i, f] of files.entries()) {
@@ -352,11 +374,11 @@ function UploadInvoice({
       <label>
         {files.length > 0
           ? `📎 ${files.length === 1 ? files[0].name : `${files.length} foto`}`
-          : '📷 Il PDF della fattura, oppure le foto (anche più pagine)'}
+          : `📷 Il PDF${xml ? ' o l’XML' : ''} della fattura, oppure le foto (anche più pagine)`}
         <input
           key={inputKey}
           type="file"
-          accept="image/*,application/pdf"
+          accept={`image/*,application/pdf${xml ? `,${XML_ACCEPT}` : ''}`}
           multiple
           onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, 6))}
         />

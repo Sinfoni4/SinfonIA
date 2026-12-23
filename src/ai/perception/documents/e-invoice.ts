@@ -25,7 +25,15 @@ export type EInvoiceLine = {
   periodEnd: string | null;
   other: Array<{ type: string; text: string | null; date: string | null }>;
   /** The line of `text` of each value. */
-  at: { description: number; quantity?: number; unitPrice?: number; total?: number; end: number };
+  at: {
+    description: number;
+    codes: number[];
+    quantity?: number;
+    unitPrice?: number;
+    total?: number;
+    /** The dedicated fields: period and «AltriDatiGestionali». */
+    dedicated: number[];
+  };
 };
 
 export type EInvoice = {
@@ -136,7 +144,7 @@ function invoiceOf(header: XmlNode, body: XmlNode): EInvoice {
     const unitPrice = decimal(textAt(row, 'PrezzoUnitario'));
     const rowTotal = decimal(textAt(row, 'PrezzoTotale'));
     add('Nr. linea', textAt(row, 'NumeroLinea') ?? String(i + 1));
-    for (const c of codes) add('Codice articolo', `${c.type} ${c.value}`);
+    const atCodes = codes.map((c) => text.push(`Codice articolo: ${c.type} ${c.value}`));
     const atDescription = text.push(`Descrizione bene/servizio: ${description}`);
     const atQuantity = add('Quantità', quantity);
     add('Unità di misura', textAt(row, 'UnitaMisura'));
@@ -153,11 +161,13 @@ function invoiceOf(header: XmlNode, body: XmlNode): EInvoice {
     add('IVA (%)', textAt(row, 'AliquotaIVA'));
     const periodStart = day(textAt(row, 'DataInizioPeriodo'));
     const periodEnd = day(textAt(row, 'DataFinePeriodo'));
-    add('Data inizio periodo', periodStart);
-    add('Data fine periodo', periodEnd);
-    for (const o of other) {
-      add('Altri dati gestionali', [o.type, o.text, o.date].filter(Boolean).join(' '));
-    }
+    const dedicated = [
+      ...lineOf(add('Data inizio periodo', periodStart)),
+      ...lineOf(add('Data fine periodo', periodEnd)),
+      ...other.map((o) =>
+        text.push(`Altri dati gestionali: ${[o.type, o.text, o.date].filter(Boolean).join(' ')}`),
+      ),
+    ];
     return {
       description,
       codes,
@@ -173,7 +183,8 @@ function invoiceOf(header: XmlNode, body: XmlNode): EInvoice {
         ...(atQuantity ? { quantity: atQuantity } : {}),
         ...(atPrice ? { unitPrice: atPrice } : {}),
         ...(atRowTotal ? { total: atRowTotal } : {}),
-        end: text.length,
+        codes: atCodes,
+        dedicated,
       },
     };
   });

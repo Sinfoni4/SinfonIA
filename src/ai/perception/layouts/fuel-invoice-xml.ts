@@ -62,9 +62,14 @@ function recordOf(line: EInvoiceLine, lineAt: (n: number) => TextLine): RowRecor
     line.discounted && line.total && line.quantity && Number(line.quantity) !== 0
       ? String(Math.round((Number(line.total) / Number(line.quantity)) * 1e5) / 1e5)
       : line.unitPrice;
-  const from = [line.at.description, line.at.quantity, line.at.unitPrice, line.at.total];
-  // The dedicated fields are written after the numbers.
-  if (plates.length || date || oneDay) from.push(line.at.end);
+  const from = [
+    line.at.description,
+    ...(code ? line.at.codes : []),
+    ...(plates.length || date || oneDay ? line.at.dedicated : []),
+    line.at.quantity,
+    line.at.unitPrice,
+    line.at.total,
+  ];
   return {
     description: line.description,
     liters: line.quantity,

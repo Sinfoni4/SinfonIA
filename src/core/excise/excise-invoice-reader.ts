@@ -11,8 +11,8 @@ import { DocumentTextExtractor, TesseractOcrEngine } from '../../ai/ocr/text-ext
  */
 
 export type InvoiceText = {
-  format: 'PDF_TEXT' | 'PDF_IMAGE';
-  readBy: 'TEXT' | 'MISTRAL' | 'TESSERACT';
+  format: 'PDF_TEXT' | 'PDF_IMAGE' | 'XML';
+  readBy: 'TEXT' | 'MISTRAL' | 'TESSERACT' | 'XML';
   pages: string[];
   totalPages: number;
 };

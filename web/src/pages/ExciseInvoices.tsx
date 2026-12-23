@@ -7,6 +7,7 @@ import {
   LINE_PRODUCT_LABELS,
   numberLabel,
   quarterLabel,
+  XML_ACCEPT,
   type CheckIssue,
   type InvoiceDetail,
   type InvoiceLine,
@@ -14,6 +15,8 @@ import {
   type InvoiceState,
   type LineProduct,
 } from '../api/excise';
+import { saveBlob } from '../api/sector';
+import { InvoiceText } from '../components/InvoiceText';
 import { useSession } from '../session/session';
 
 /**
@@ -75,7 +78,14 @@ export function InvoicesTab({
   return (
     <>
       {list.isError && <Problem error={list.error} />}
-      {data && manage && <UploadInvoices base={base} onOpen={setOpen} cloudOcr={data.cloudOcr} />}
+      {data && manage && (
+        <UploadInvoices
+          base={base}
+          onOpen={setOpen}
+          cloudOcr={data.cloudOcr}
+          xml={data.xml ?? false}
+        />
+      )}
       <div className="actions" role="group" aria-label="Filtra le fatture">
         {STATE_FILTERS.map(([value, label]) => (
           <button
@@ -137,10 +147,12 @@ function UploadInvoices({
   base,
   onOpen,
   cloudOcr,
+  xml,
 }: {
   base: string;
   onOpen: (id: string) => void;
   cloudOcr: InvoiceList['cloudOcr'];
+  xml: boolean;
 }) {
   const { api } = useSession();
   const qc = useQueryClient();
@@ -163,7 +175,9 @@ function UploadInvoices({
             text:
               (inv.state === 'VALIDATED'
                 ? `validata: ${numberLabel(inv.dieselLiters)} litri di gasolio`
-                : `da rivedere: ${inv.blocking} ${inv.blocking === 1 ? 'controllo' : 'controlli'} da risolvere`) +
+                : inv.blocking === 0
+                  ? 'nessun controllo da risolvere: aprila e validala'
+                  : `da rivedere: ${inv.blocking} ${inv.blocking === 1 ? 'controllo' : 'controlli'} da risolvere`) +
               ((inv.sameFile ?? []).length > 0
                 ? ` · il file contiene ${(inv.sameFile ?? []).length + 1} fatture, le trovi nell'elenco`
                 : ''),
@@ -197,13 +211,15 @@ function UploadInvoices({
         Il PDF esportato da Argo, una o più fatture. Un PDF con il testo si legge sul server; una
         scansione si legge con l’OCR. Se i controlli passano la fattura conta subito, altrimenti
         resta qui da rivedere.
+        {xml &&
+          ' La fattura elettronica (.xml o .xml.p7m) si legge dai suoi dati, senza OCR, e per ora resta sempre da rivedere.'}
       </p>
-      <label htmlFor="invoice-files">PDF delle fatture</label>
+      <label htmlFor="invoice-files">{xml ? 'PDF o XML delle fatture' : 'PDF delle fatture'}</label>
       <input
         key={inputKey}
         id="invoice-files"
         type="file"
-        accept="application/pdf,.pdf"
+        accept={`application/pdf,.pdf${xml ? `,${XML_ACCEPT}` : ''}`}
         multiple
         onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
       />
@@ -299,6 +315,15 @@ function InvoiceReview({
     },
     onError: (err) => setError(err),
   });
+  const saveFile = async (name: string) => {
+    setError(null);
+    try {
+      const { blob } = await download(`${base}/invoices/${id}/file`);
+      saveBlob(blob, name);
+    } catch (err: unknown) {
+      setError(err);
+    }
+  };
   const openPdf = async () => {
     setError(null);
     try {
@@ -317,7 +342,8 @@ function InvoiceReview({
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfFailed, setPdfFailed] = useState(false);
   const [page, setPage] = useState(1);
-  const documentId = inv?.documentId ?? null;
+  const isXml = inv?.format === 'XML';
+  const documentId = isXml ? null : (inv?.documentId ?? null);
   useEffect(() => {
     if (!documentId || !showPdf || typeof URL.createObjectURL !== 'function') return;
     let url: string | null = null;
@@ -337,6 +363,7 @@ function InvoiceReview({
       setPdfUrl(null);
     };
   }, [base, id, documentId, showPdf, download]);
+  const textBeside = showPdf && isXml && Boolean(inv?.documentId);
   const beside = showPdf && pdfUrl !== null;
   return (
     <>
@@ -357,13 +384,13 @@ function InvoiceReview({
           <p className="muted">
             {inv.supplier ?? 'Fornitore non nel catalogo'}
             {inv.supplierVat ? ` (P.IVA ${inv.supplierVat})` : ''} · letta con {inv.readByLabel} ·{' '}
-            {inv.pages} {inv.pages === 1 ? 'pagina' : 'pagine'} · gasolio{' '}
+            {isXml ? '' : `${inv.pages} ${inv.pages === 1 ? 'pagina' : 'pagine'} · `}gasolio{' '}
             {numberLabel(inv.dieselLiters)} litri
             {inv.discardReason ? ` · scartata: ${inv.discardReason}` : ''}
           </p>
           {(inv.sameFile ?? []).length > 0 && (
             <p className="notice" role="note">
-              Lo stesso PDF contiene {(inv.sameFile ?? []).length + 1} fatture: questa è la{' '}
+              Lo stesso file contiene {(inv.sameFile ?? []).length + 1} fatture: questa è la{' '}
               {(inv.documentIndex ?? 0) + 1}ª. Le altre:{' '}
               {(inv.sameFile ?? []).map((o, i) => (
                 <span key={o.id}>
@@ -390,13 +417,23 @@ function InvoiceReview({
           ))}
           <div className="actions">
             {inv.documentId && (
-              <button type="button" className="secondary" onClick={() => void openPdf()}>
-                Apri il PDF in una scheda
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => void (isXml ? saveFile(inv.fileName) : openPdf())}
+              >
+                {isXml ? 'Scarica il file elettronico' : 'Apri il PDF in una scheda'}
               </button>
             )}
             {inv.documentId && (
               <button type="button" className="secondary" onClick={() => setShowPdf(!showPdf)}>
-                {showPdf ? 'Nascondi il PDF' : 'Mostra il PDF accanto'}
+                {isXml
+                  ? showPdf
+                    ? 'Nascondi la fattura'
+                    : 'Mostra la fattura accanto'
+                  : showPdf
+                    ? 'Nascondi il PDF'
+                    : 'Mostra il PDF accanto'}
               </button>
             )}
             {editable && (
@@ -452,7 +489,8 @@ function InvoiceReview({
           {showPdf && pdfFailed && (
             <p className="muted">Il PDF non si apre qui: usa «Apri il PDF in una scheda».</p>
           )}
-          <div className={beside ? 'excise-split' : undefined}>
+          <div className={beside || textBeside ? 'excise-split' : undefined}>
+            {textBeside && <InvoiceText path={`${base}/invoices/${id}/text`} />}
             {beside && (
               <div className="excise-pdf">
                 <iframe
@@ -874,7 +912,7 @@ function Lines({
                       </button>
                       {': '}
                     </>
-                  ) : l.page ? (
+                  ) : l.page && inv.format !== 'XML' ? (
                     `p. ${l.page}: `
                   ) : (
                     ''

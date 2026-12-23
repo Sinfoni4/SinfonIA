@@ -125,7 +125,12 @@ export type ServerDeps = {
   /** Upload links for external people (built with the email sender and the dashboard address). */
   uploadLinks?: UploadLinkService;
   /** ART-A2a (tests): the readers of the fuel invoices, and the OCR instead of Mistral. */
-  exciseInvoices?: { readers?: InvoiceReaders; ocr?: PdfOcr | null; speShadow?: boolean };
+  exciseInvoices?: {
+    readers?: InvoiceReaders;
+    ocr?: PdfOcr | null;
+    speShadow?: boolean;
+    xml?: boolean;
+  };
   /** SPE F1b (tests): the page count of a PDF without the worker thread. */
   perception?: { countPdfPages?: (content: Buffer) => Promise<number> };
 };
@@ -305,6 +310,8 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       ...(deps.exciseInvoices?.readers ? { invoiceReaders: deps.exciseInvoices.readers } : {}),
       // SPE F3a: the shadow comparison, only when turned on.
       speShadow: deps.exciseInvoices?.speShadow ?? config.EXCISE_SPE_SHADOW,
+      // SPE F4: the electronic invoices, only when turned on.
+      xmlInvoices: deps.exciseInvoices?.xml ?? config.EXCISE_XML,
     });
     // SPE F1b (ADR-006): the API v1 of the perception engine, only when turned on.
     if (config.PERCEPTION_API) {

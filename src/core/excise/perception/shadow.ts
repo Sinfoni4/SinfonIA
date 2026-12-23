@@ -44,6 +44,7 @@ const ENGINE_OF: Readonly<Record<InvoiceText['readBy'], ReadEngine>> = {
   TEXT: 'text',
   MISTRAL: 'mistral_ocr',
   TESSERACT: 'tesseract',
+  XML: 'xml',
 };
 const LINE_FIELDS = [
   'product',
@@ -359,7 +360,8 @@ export async function backfillShadow(
     failed: 0,
   };
   const invoices = await db.exciseInvoice.findMany({
-    where: options.orgId ? { orgId: options.orgId } : {},
+    // An XML is read by SPE only (F4): there is nothing to compare.
+    where: { format: { not: 'XML' }, ...(options.orgId ? { orgId: options.orgId } : {}) },
     select: { id: true, orgId: true, contentHash: true, shadow: { select: { id: true } } },
     orderBy: { createdAt: 'asc' },
   });

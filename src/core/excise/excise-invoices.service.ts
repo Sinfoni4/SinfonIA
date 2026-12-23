@@ -16,7 +16,15 @@ import {
   type ParsedInvoice,
 } from './excise-invoice-parser.js';
 import { readInvoicePdf, type InvoiceReaders } from './excise-invoice-reader.js';
-import { readWithSpe, type SpeInvoice } from './excise-invoice-spe.js';
+import { readWithSpe, type SpeInvoice, type SpeReading } from './excise-invoice-spe.js';
+import {
+  deniedFuel,
+  isEInvoiceFile,
+  plateUndecided,
+  readXmlInvoices,
+  type InvoiceTextView,
+  xmlTextView,
+} from './excise-invoice-xml.js';
 import { ExciseError } from './excise-rates.js';
 import { audit, dayOf, textOf, type ExciseActor } from './excise-vehicles.service.js';
 import { recordShadow } from './perception/shadow.js';
@@ -138,6 +146,8 @@ export type InvoiceList = {
   counts: Record<ExciseInvoiceState, number>;
   /** Scanned invoices are read by Mistral OCR: on the server and for this company. */
   cloudOcr: { available: boolean; on: boolean };
+  /** SPE F4: electronic invoices (.xml, .xml.p7m) can be uploaded. */
+  xml: boolean;
   canManage: boolean;
 };
 
@@ -218,6 +228,9 @@ async function issuesOf(db: PrismaLike, row: InvoiceRow, plates?: Set<string>) {
         amount: dec(l.amount),
         litersDerived: l.litersDerived,
         excludedReason: l.excludedReason,
+        ...(row.readBy === 'XML'
+          ? { productConflict: deniedFuel(l), plateConflict: plateUndecided(l) }
+          : {}),
       })),
     { knownPlates: plates ?? (await contextOf(db, row.orgId)), accepted: acceptedOf(row) },
   );
@@ -368,7 +381,7 @@ export async function getInvoice(
 export async function listInvoices(
   db: PrismaLike,
   actor: ExciseActor & { canManage: boolean },
-  options: { state?: ExciseInvoiceState; cloudOcrAvailable: boolean },
+  options: { state?: ExciseInvoiceState; cloudOcrAvailable: boolean; xmlAvailable?: boolean },
 ): Promise<InvoiceList> {
   const [rows, grouped, settings, plates] = await Promise.all([
     db.exciseInvoice.findMany({
@@ -393,8 +406,23 @@ export async function listInvoices(
     invoices,
     counts,
     cloudOcr: { available: options.cloudOcrAvailable, on: settings?.cloudOcr ?? true },
+    xml: options.xmlAvailable ?? false,
     canManage: actor.canManage,
   };
+}
+
+/** SPE F4: an invoice read from its XML, as a text; `file` gives the file kept in the archive. */
+export async function getInvoiceText(
+  db: PrismaLike,
+  actor: ExciseActor,
+  id: string,
+  file: (documentId: string) => Promise<Buffer>,
+): Promise<InvoiceTextView> {
+  const row = await rowOf(db, actor, id);
+  if (row.format !== 'XML' || !row.documentId) {
+    throw new ExciseError('File non trovato', 'EXCISE_NOT_FOUND', 404);
+  }
+  return xmlTextView(await file(row.documentId), row.documentIndex);
 }
 
 // --- upload ----------------------------------------------------------------------------------------
@@ -410,6 +438,8 @@ export type UploadOptions = {
   archive: ((ocr: InvoiceOcr) => Promise<string | null>) | null;
   /** SPE F3a: SPE reads the same pages too and the differences are kept (EXCISE_SPE_SHADOW). */
   shadow?: boolean;
+  /** SPE F4: the electronic invoices too, .xml and .xml.p7m (EXCISE_XML). */
+  xml?: boolean;
 };
 
 /**
@@ -455,7 +485,8 @@ function archiveProposal(
     warnings: [],
     reviewRequired: true,
     extraction: {
-      source: text.format === 'PDF_TEXT' ? 'pdf_text' : 'ocr_pdf',
+      source:
+        text.format === 'XML' ? 'plain_text' : text.format === 'PDF_TEXT' ? 'pdf_text' : 'ocr_pdf',
       pages: text.totalPages,
       confidence: null,
     },
@@ -468,9 +499,12 @@ export async function uploadInvoice(
   file: InvoiceFile,
   options: UploadOptions,
 ): Promise<InvoiceDetail> {
-  if (detectFileKind(file.content) !== 'pdf') {
+  const isXml = options.xml === true && isEInvoiceFile(file.content);
+  if (!isXml && detectFileKind(file.content) !== 'pdf') {
     throw new ExciseError(
-      'Carica il PDF della fattura, come esportato da Argo',
+      options.xml
+        ? 'Carica il PDF della fattura, oppure la fattura elettronica (.xml o .xml.p7m)'
+        : 'Carica il PDF della fattura, come esportato da Argo',
       'EXCISE_INVALID_FILE',
     );
   }
@@ -482,7 +516,7 @@ export async function uploadInvoice(
   });
   if (same) {
     throw new ExciseError(
-      `Questo PDF è già stato caricato il ${same.createdAt.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' })}${same.number ? ` (fattura n. ${same.number})` : ''}`,
+      `Questo file è già stato caricato il ${same.createdAt.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' })}${same.number ? ` (fattura n. ${same.number})` : ''}`,
       'EXCISE_DUPLICATE',
       409,
     );
@@ -493,9 +527,11 @@ export async function uploadInvoice(
   ]);
   const cloudOcr = settings?.cloudOcr ?? true;
   const orgVat = vatOf(org?.vatNumber);
-  const reading =
-    settings?.reader === 'SPE'
-      ? await speReading(db, file.content, options.readers, cloudOcr)
+  // SPE F4 (decision 3a): an XML is read by SPE for every organization; a PDF by its own reader.
+  const reading = isXml
+    ? await catalogued(db, readXmlInvoices(file.content))
+    : settings?.reader === 'SPE'
+      ? await catalogued(db, await readWithSpe(db, file.content, options.readers, { cloudOcr }))
       : await todayReading(db, file.content, options.readers, cloudOcr);
   const { text } = reading;
   for (const doc of reading.invoices) {
@@ -517,8 +553,8 @@ export async function uploadInvoice(
       const supplierVat =
         supplier?.vatNumber ??
         doc.supplierVat ??
-        parsed.vatNumbers.find((v) => v !== orgVat) ??
-        null;
+        // In an XML the supplier has a field of its own: not there, not guessed.
+        (isXml ? null : (parsed.vatNumbers.find((v) => v !== orgVat) ?? null));
       const invoice = await tx.exciseInvoice.create({
         data: {
           orgId: actor.orgId,
@@ -660,14 +696,8 @@ async function todayReading(
   };
 }
 
-/** SPE F3b: read by SPE, one invoice for each in the file (decision 3a). */
-async function speReading(
-  db: PrismaClient,
-  content: Buffer,
-  readers: InvoiceReaders,
-  cloudOcr: boolean,
-): Promise<Reading> {
-  const read = await readWithSpe(db, content, readers, { cloudOcr });
+/** SPE F3b: read by SPE, one invoice for each in the file (decision 3a), with its supplier. */
+async function catalogued(db: PrismaClient, read: SpeReading): Promise<Reading> {
   const vats = [...new Set(read.invoices.map((d) => d.supplierVat).filter((v) => v !== null))];
   const suppliers = vats.length
     ? await db.exciseSupplier.findMany({
@@ -693,7 +723,8 @@ async function speReading(
 /**
  * Whether an invoice with no blocking check counts at once. Before SPE: always, as today. With SPE
  * (ADR-009): the text of the PDF read by the rules of a supplier or a known print; Mistral OCR with
- * such a layout only when the platform turned it on; Tesseract and the generic reader never.
+ * such a layout only when the platform turned it on; Tesseract and the generic reader never. An XML
+ * always goes to a person until it is proven on real files (SPE F4, decision 4a).
  */
 function autoValidates(
   spe: boolean,
