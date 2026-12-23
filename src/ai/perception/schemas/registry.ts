@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import type { EInvoice } from '../documents/e-invoice.js';
 import type { ReadEngine } from '../documents/router.js';
 import type { CheckResult, Evidence, FIELD_SOURCES } from '../drafts/contracts.js';
 
@@ -55,7 +56,13 @@ export const SchemaDefinition = z
 export type SchemaDefinition = z.infer<typeof SchemaDefinition>;
 
 /** The text of one file of the job, page by page, as the router read it. */
-export type DocumentText = { mediaId: string; readBy: ReadEngine; pages: string[] };
+export type DocumentText = {
+  mediaId: string;
+  readBy: ReadEngine;
+  pages: string[];
+  /** SPE F4: the invoices of an XML file, field by field; `pages` is then the text of each. */
+  invoices?: EInvoice[];
+};
 
 export type FieldResult = {
   value: string | null;

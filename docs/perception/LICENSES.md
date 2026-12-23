@@ -19,8 +19,8 @@ Servizi esterni già in uso (non librerie): Mistral OCR, Voxtral, Mistral LLM, t
 ## 2. Candidate da approvare (nessuna installata)
 | Fase | Bisogno | Proposta | Licenza (da verificare) | Alternative | Note |
 |------|---------|----------|-------------------------|-------------|------|
-| F4 | XML FatturaPA | `fast-xml-parser` | MIT | `@xmldom/xmldom` (MIT), `sax` (ISC) | Già in attesa di approvazione dal cronoprogramma ART |
-| F4 | File firmati `.p7m` | `pkijs` + `asn1js` | BSD-3-Clause | `node-forge` (doppia licenza BSD/GPL: da evitare), `openssl` da riga di comando | Solo se arrivano fatture `.p7m` |
+| F4 | XML FatturaPA | `saxes` 6.0.0 | ISC | `fast-xml-parser` (MIT), scartata: 14 avvisi di sicurezza pubblicati | Approvata il 23/12/2026 (F4, 1a) |
+| F4 | File firmati `.p7m` | nessuna: estrattore nostro, senza verifica della firma | — | `node-forge` (doppia licenza BSD/GPL: da evitare), `openssl` da riga di comando | Approvato il 23/12/2026 (F4, 2a); `pkijs` + `asn1js` (BSD-3-Clause) solo se servirà verificare la firma |
 | F2 | Layout in YAML | `yaml` | ISC | JSON + Zod (**proposta di base**, nessuna dipendenza) | Vedi ADR-005 |
 | F5 | VAD (taglio dei silenzi) | `@ricky0123/vad-node` + `onnxruntime-node` (modello Silero) | ISC; MIT; MIT | VAD nel servizio Python; nessun VAD in `cloud_eu` (Voxtral accetta l'audio così com'è) | Si può rimandare: oggi il limite di 120 s basta |
 | F5 | Transcodifica audio | nessuna in `cloud_eu` | — | `ffmpeg` (LGPL/GPL secondo la build: **da segnalare**) solo nel servizio Python | Voxtral accetta ogg, webm e m4a |

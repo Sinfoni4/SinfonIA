@@ -162,7 +162,7 @@ describe('read router (SPE F2a)', () => {
     expect(read.reason).toBe('text_layer<200;mode=local_only;short_text_layer_kept');
   });
 
-  it('says that XML and audio are not read yet, without reading them', async () => {
+  it('says that an XML is not an invoice and audio is not read yet, without OCR', async () => {
     const { r, pdf, tesseract } = readers({ mistral: mistralOk() });
     const xml = await readMedia(
       { kind: 'XML', mimeType: 'application/xml', content: Buffer.from('<x/>') },
@@ -172,7 +172,7 @@ describe('read router (SPE F2a)', () => {
     expect(xml).toMatchObject({
       path: 'xml',
       readBy: 'none',
-      reason: 'xml_reader_not_available',
+      reason: 'xml_not_invoice',
       available: false,
       pageTexts: [],
     });

@@ -10,6 +10,7 @@ import {
   type ReadValue,
   type TextLine,
 } from './engine.js';
+import { readXmlInvoice, XML_LAYOUT_ID } from './fuel-invoice-xml.js';
 
 import type { LayoutDefinition } from './layout.js';
 import type { CheckResult, Evidence } from '../drafts/contracts.js';
@@ -69,7 +70,7 @@ function field(
 
 const read = (v: ReadValue | null) => field(v?.value ?? null, v?.lines ?? []);
 
-type Choice = { layout: LayoutDefinition; checks: CheckResult[] };
+type Choice = { layout: Pick<LayoutDefinition, 'id' | 'kind'>; checks: CheckResult[] };
 
 function genericLayout(): LayoutDefinition {
   const layout = findLayout(GENERIC_LAYOUT_ID);
@@ -85,7 +86,10 @@ function printOf(lines: readonly TextLine[]): LayoutDefinition | null {
 }
 
 /** The layout of the supplier, by the catalog (step 2 above). */
-function supplierChoice(lines: readonly TextLine[], suppliers: readonly SupplierMatch[]): Choice {
+function supplierChoice(
+  lines: readonly TextLine[],
+  suppliers: readonly SupplierMatch[],
+): Choice & { layout: LayoutDefinition } {
   const vats = new Set(vatNumbersOf(lines).map((v) => v.value));
   const ids = [
     ...new Set(
@@ -195,9 +199,28 @@ function extraction(doc: FuelDocument, choice: Choice, context: ExtractContext):
   };
 }
 
+/** An XML is read as a known print: whoever the supplier, its blocks are checked. */
+const XML_LAYOUT = { id: XML_LAYOUT_ID, kind: 'print' as const };
+
+function fromXml(read: Extraction): Extraction {
+  const mark = (fields: Record<string, FieldResult>) =>
+    Object.fromEntries(
+      Object.entries(fields).map(([k, f]) => [k, { ...f, source: 'xml' as const }]),
+    );
+  return { ...read, data: mark(read.data), lines: read.lines?.map(mark) };
+}
+
 export const extractFuelInvoice: Extractor = (docs, _schema, context) => {
   const out: Extraction[] = [];
   for (const doc of docs) {
+    if (doc.invoices) {
+      doc.invoices.forEach((invoice, i) => {
+        const { doc: fuel, checks } = readXmlInvoice(invoice, doc.mediaId, i + 1);
+        const read = extraction(fuel, { layout: XML_LAYOUT, checks }, context);
+        out.push(fromXml(read));
+      });
+      continue;
+    }
     const lines = textLines(doc);
     if (lines.length === 0) continue;
     const print = printOf(lines);
