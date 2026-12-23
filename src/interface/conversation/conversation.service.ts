@@ -120,6 +120,8 @@ export type InboundMessage = {
   text: string;
   file?: InboundFile;
   voice?: InboundVoice;
+  /** SPE F5a: when it was sent, as the channel says: «ieri» is relative to it. */
+  sentAt?: Date;
 };
 
 export interface ChannelIdentityProvider {
@@ -909,7 +911,15 @@ export class ConversationService {
       });
       if (heard === null) return;
       await reply(`🎙️ Ho capito: «${heard}»`);
-      await this.process({ senderId: message.senderId, text: heard }, reply, requestId);
+      await this.process(
+        {
+          senderId: message.senderId,
+          text: heard,
+          ...(message.sentAt ? { sentAt: message.sentAt } : {}),
+        },
+        reply,
+        requestId,
+      );
       return;
     }
     // Fase 2E: what this person can do in chat, for the menu and the help (asked only then).
@@ -938,6 +948,7 @@ export class ConversationService {
       actor,
       tenantName: tenant.name,
       via: this.channel.name,
+      ...(message.sentAt ? { sentAt: message.sentAt } : {}),
       ...(this.channel.miniAppUrl ? { miniAppUrl: this.channel.miniAppUrl } : {}),
       ...(downloadRef ? { download: (ref: string) => downloadRef(ref)() } : {}),
     };
