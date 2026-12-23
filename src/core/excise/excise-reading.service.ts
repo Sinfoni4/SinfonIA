@@ -9,8 +9,15 @@ import type { ExciseInvoiceReading, PrismaClient } from '@prisma/client';
  * the invoices already uploaded do not change.
  */
 
-/** Decision 1a. */
+/** Decision 1a: of the invoices that can be compared (F3c: not the files with several invoices). */
 export const SHADOW_READY_AT = 20;
+
+export const shadowReady = (n: {
+  total: number;
+  documents: number;
+  worse: number;
+  failed: number;
+}): boolean => n.total - n.documents >= SHADOW_READY_AT && n.worse === 0 && n.failed === 0;
 
 export type ReadingView = {
   orgId: string;
@@ -54,7 +61,7 @@ export async function getReading(db: PrismaClient, orgId: string): Promise<Readi
       worse,
       documents: count('DOCUMENTS'),
       failed,
-      ready: total >= SHADOW_READY_AT && worse === 0 && failed === 0,
+      ready: shadowReady({ total, documents: count('DOCUMENTS'), worse, failed }),
     },
   };
 }

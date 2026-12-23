@@ -188,7 +188,11 @@ export function checkInvoice(
 
   // The lines.
   if (fuel.length === 0) {
-    add('NO_FUEL_LINES', 'BLOCKING', 'Nessuna riga di gasolio letta: controlla il documento.');
+    add(
+      'NO_FUEL_LINES',
+      'BLOCKING',
+      'Nessuna riga di gasolio letta: se la fattura è di altro (canoni, servizi, bolli) non entra nel rimborso, altrimenti controlla il documento.',
+    );
   }
   for (const line of counted) {
     const tag = `Riga ${line.position}`;
@@ -228,7 +232,7 @@ export function checkInvoice(
         add(
           'PLATE_FORMAT',
           'BLOCKING',
-          `${tag}: la targa ${line.plate} non è nel formato italiano (rimorchio o targa estera?): controllala.`,
+          `${tag}: la targa ${line.plate} non è nel formato italiano (macchina agricola, rimorchio o targa estera?): controllala, e verifica che il mezzo abbia diritto al rimborso.`,
           { ref: line.id, lineId: line.id, acceptable: true },
         );
       }
@@ -301,7 +305,14 @@ export function checkInvoice(
           continue;
         }
         const paid = contributions.reduce((s, l) => s + (num(l.liters) ?? 0), 0);
-        if (!near(sum, paid, 0.01)) {
+        // Petrol pays the fuel contribution too: refuelled in the block, but never refunded.
+        const petrol =
+          product === 'DIESEL'
+            ? inBlock
+                .filter((l) => l.product === 'OTHER' && l.refuelDate !== null)
+                .reduce((s, l) => s + (num(l.liters) ?? 0), 0)
+            : 0;
+        if (!near(sum, paid, 0.01) && !(petrol !== 0 && near(sum + petrol, paid, 0.01))) {
           add(
             code,
             'BLOCKING',

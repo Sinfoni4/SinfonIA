@@ -32,6 +32,7 @@
     "storage:orphans": "tsx scripts/storage/report-orphans.ts",
     "spe:shadow-report": "tsx scripts/excise/spe-shadow-report.ts",
     "spe:shadow-backfill": "tsx scripts/excise/spe-shadow-backfill.ts",
+    "spe:local-check": "tsx scripts/excise/spe-local-check.ts",
     "staging:start": "tsx scripts/staging/start.ts",
     "postinstall": "prisma generate",
     "db:diag": "tsx src/devtools/runDbDiagnostics.ts",

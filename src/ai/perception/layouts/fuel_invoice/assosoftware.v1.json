@@ -20,12 +20,19 @@
     "start": "^(?:(?:GASOLIO|GASOLO|DIESEL|HVO|AD\\s*-?\\s*BLUE)\\s+del\\b|CONTRIBUTO\\b)",
     "numbers": "(-?[\\d.]*\\d,\\d+)\\s+(-?[\\d.]*\\d,\\d+)\\s+(\\S{1,4})\\s+(\\d{1,2},\\d{2})\\s+(-?[\\d.]*\\d,\\d+)",
     "vatGroup": 4,
-    "maxLines": 8
+    "maxLines": 8,
+    "article": {
+      "open": "\\(Codifica\\b",
+      "tag": "\\(ASW\\w*\\)",
+      "noise": ["\\(Codifica\\b", "\\bCedente\\b", "\\bPrestatore\\)"],
+      "stop": "^RIEPILOGHI\\s+IVA\\b"
+    }
   },
   "values": "product",
   "block": "Erogazioni\\s+Scheda\\s*(?:n\\.?\\s*)?([A-Z0-9]+)\\s*[-–—]?\\s*Targa\\s*:?\\s*(.*)$",
   "plateFrom": "line",
   "plateHeader": false,
+  "refuelHeader": "^(.*?)\\s*\\bErogazione\\s+del\\b",
   "products": [
     {
       "match": "^\\W*CONTRIBUTO\\s+CARBURANTE",
@@ -34,6 +41,10 @@
     {
       "match": "^\\W*CONTRIBUTO\\s+UREA",
       "product": "UREA_CONTRIBUTION"
+    },
+    {
+      "match": "^\\W*CONTRIBUTO(?:\\s+PER\\b|\\s*$)",
+      "product": "CONTRIBUTION"
     },
     {
       "match": "^\\W*HVO\\b",
@@ -46,35 +57,39 @@
     {
       "match": "^\\W*(?:GASOLIO|GASOLO|DIESEL)\\b",
       "product": "DIESEL"
+    },
+    {
+      "match": "^\\W*(?:BENZINA|SENZA\\s+PIOMBO)\\b",
+      "product": "OTHER"
     }
   ],
   "header": {
     "number": [
       {
         "label": "\\bNumero\\s+documento\\s+Data\\s+documento\\b",
-        "value": "^([A-Z0-9][A-Z0-9/\\-]*)\\s+\\d{2}[-./]\\d{2}[-./]\\d{4}\\b",
+        "value": "(?:^|\\s)([A-Z0-9][A-Z0-9/\\-]*)\\s+\\d{2}[-./]\\d{2}[-./]\\d{4}\\b",
         "within": 8
       }
     ],
     "date": [
       {
         "label": "\\bNumero\\s+documento\\s+Data\\s+documento\\b",
-        "value": "^[A-Z0-9][A-Z0-9/\\-]*\\s+(\\d{2}[-./]\\d{2}[-./]\\d{4})\\b",
+        "value": "(?:^|\\s)[A-Z0-9][A-Z0-9/\\-]*\\s+(\\d{2}[-./]\\d{2}[-./]\\d{4})\\b",
         "within": 8
       }
     ],
     "taxable": [
       {
-        "label": "^\\(esigibilit[àa][^)]*\\)\\S*",
-        "value": "^\\s*(\\d{1,2},\\d{2})\\s+(-?[\\d.]*\\d,\\d{2})\\s+(-?[\\d.]*\\d,\\d{2})",
+        "label": "^\\(esigibilit[àa][^)]*\\)\\S*|^N\\d(?:\\.\\d+)?(?=\\s+-?[\\d.]*\\d,\\d{2}\\s+-?[\\d.]*\\d,\\d{2}\\s*$)",
+        "value": "^\\s*(?:(\\d{1,2},\\d{2})\\s+)?(-?[\\d.]*\\d,\\d{2})\\s+(-?[\\d.]*\\d,\\d{2})",
         "group": 2,
         "sum": true
       }
     ],
     "vat": [
       {
-        "label": "^\\(esigibilit[àa][^)]*\\)\\S*",
-        "value": "^\\s*(\\d{1,2},\\d{2})\\s+(-?[\\d.]*\\d,\\d{2})\\s+(-?[\\d.]*\\d,\\d{2})",
+        "label": "^\\(esigibilit[àa][^)]*\\)\\S*|^N\\d(?:\\.\\d+)?(?=\\s+-?[\\d.]*\\d,\\d{2}\\s+-?[\\d.]*\\d,\\d{2}\\s*$)",
+        "value": "^\\s*(?:(\\d{1,2},\\d{2})\\s+)?(-?[\\d.]*\\d,\\d{2})\\s+(-?[\\d.]*\\d,\\d{2})",
         "group": 3,
         "sum": true
       }
@@ -82,7 +97,7 @@
     "total": [
       {
         "label": "\\bTotale\\s+documento\\s*$",
-        "value": "^(-?[\\d.]*\\d,\\d{2})$",
+        "value": "^(?:-?[\\d.]*\\d,\\d{2}\\s+)*(-?[\\d.]*\\d,\\d{2})$",
         "within": 3
       }
     ],
