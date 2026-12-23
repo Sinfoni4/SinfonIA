@@ -4,7 +4,7 @@ Le domande non bloccano F0–F2: dove serve si procede con un'**ASSUNZIONE** mar
 
 | # | Domanda | Blocca | Assunzione in uso |
 |---|---------|--------|-------------------|
-| 1 | XML FatturaPA disponibile da Argo o dai fornitori? Approvazione di `fast-xml-parser` (o alternativa)? | F4 (percorso XML) | Interfaccia e test con XML **sintetico** marcato come tale; flag spento |
+| 1 | XML FatturaPA disponibile da Argo o dai fornitori? Libreria approvata: `saxes` (23/12/2026); servono gli XML veri. | F4 (percorso XML) | Interfaccia e test con XML **sintetico** marcato come tale; flag spento |
 | 2 | Data dell'accordo sul trattamento dei dati con Mistral (OCR, LLM, trascrizione, visione)? | `cloud_eu` su staging | Staging in `local_only` (ADR-008) |
 | 3 | Altri fornitori di gasolio degli associati, con fatture anonimizzate? | Nuovi layout in F2–F4 | Solo SAVO + ripiego |
 | 4 | Foglio Excel attuale dell'ufficio (colonne e formule)? | Nessuna fase di SPE (export del modulo accise) | — |

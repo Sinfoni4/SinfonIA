@@ -19,7 +19,7 @@ const EVIDENCE_MAX = 300;
 function linesOf(docs: readonly DocumentText[]): Line[] {
   const out: Line[] = [];
   for (const doc of docs) {
-    const ocr = doc.readBy !== 'text';
+    const ocr = doc.readBy !== 'text' && doc.readBy !== 'xml';
     doc.pages.forEach((page, p) => {
       page.split(/\r?\n/).forEach((raw, l) => {
         const text = cleanLine(raw);

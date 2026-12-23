@@ -22,10 +22,17 @@ import {
   type PerceptionActor,
 } from '../src/ai/perception/jobs/jobs.service.js';
 import { elevenDigitCheck } from '../src/ai/perception/shared/normalize/index.js';
+import {
+  FUEL_INVOICE_SCHEMA_ID,
+  registerExcisePerception,
+} from '../src/core/excise/perception/register.js';
 import { createPrismaClient } from '../src/data/db/prisma.js';
 import { TenantRepository } from '../src/data/repositories/tenant.repository.js';
 import { UserRepository } from '../src/data/repositories/user.repository.js';
 import { LocalStorageService } from '../src/data/storage/storage.service.js';
+
+import { invoicesOfPrint, invoiceXml, p7m } from './fixtures/perception/e-invoice-xml.js';
+import { sdiPages } from './fixtures/perception/fuel-prints.js';
 
 import type { RouterReaders } from '../src/ai/perception/documents/router.js';
 import type { PerceptionMode, PrismaClient } from '@prisma/client';
@@ -332,7 +339,7 @@ describe.runIf(Boolean(DATABASE_URL))('perception jobs read in the background (S
     ).toBe(0);
   });
 
-  it('says that an XML invoice is not read yet, in a draft for a person', async () => {
+  it('says that an XML with no invoice in it was not read, in a draft for a person', async () => {
     const xml = Buffer.from(
       '<?xml version="1.0" encoding="UTF-8"?><p:FatturaElettronica versione="FPR12"/>',
     );
@@ -346,7 +353,7 @@ describe.runIf(Boolean(DATABASE_URL))('perception jobs read in the background (S
     expect(stored.reads[0]).toMatchObject({
       path: 'xml',
       readBy: 'none',
-      reason: 'xml_reader_not_available',
+      reason: 'xml_not_invoice',
       pages: 0,
     });
     const blocking = stored.drafts[0].checks.filter((c) => c.severity === 'BLOCKING');
@@ -356,6 +363,38 @@ describe.runIf(Boolean(DATABASE_URL))('perception jobs read in the background (S
       acceptable: false,
     });
     expect(stored.drafts[0].status).toBe('READY_FOR_REVIEW');
+  });
+
+  it('reads the fuel invoices of a signed XML into a draft each, for a person (SPE F4)', async () => {
+    registerExcisePerception();
+    const content = p7m(Buffer.from(invoiceXml(invoicesOfPrint(sdiPages()))));
+    const { job } = await createJob(
+      prisma,
+      actor('a'),
+      {
+        channel: 'API',
+        schemaId: FUEL_INVOICE_SCHEMA_ID,
+        files: [{ fileName: 'fattura.xml.p7m', content }],
+      },
+      limits,
+      { storage, countPdfPages: () => Promise.resolve(1), mode: 'LOCAL_ONLY' },
+    );
+    await processJob(prisma, { ...(await messageOf(job.id)), attempts: 1 }, deps().d);
+    const stored = await prisma.perceptionJob.findUniqueOrThrow({
+      where: { id: job.id },
+      include: { reads: true, drafts: true },
+    });
+    expect(stored.status).toBe('READ');
+    expect(stored.reads).toHaveLength(1);
+    expect(stored.reads[0]).toMatchObject({
+      path: 'xml',
+      readBy: 'xml',
+      reason: 'e_invoice;p7m_signature_not_verified',
+      pages: 3,
+    });
+    expect(stored.drafts.map((d) => d.status)).toEqual(Array(3).fill('READY_FOR_REVIEW'));
+    const view = await getDraft(prisma, actor('a'), stored.drafts[0].id);
+    expect(view.data).toMatchObject({ documentNumber: { source: 'xml' } });
   });
 
   it('goes back to the queue on a failure, and fails with a code after the last attempt', async () => {

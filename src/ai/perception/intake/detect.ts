@@ -1,10 +1,11 @@
 import { detectFileKind } from '../../ocr/text-extraction.js';
+import { isP7m } from '../documents/p7m.js';
 
 import type { PerceptionMediaKind } from '@prisma/client';
 
 /**
  * SPE F1b: the kind of a file from its first bytes. The name and the declared type are never
- * trusted. Documents (PDF, XML of the e-invoice), photos (JPEG, PNG, WebP) and audio (Ogg, WebM,
+ * trusted. Documents (PDF, XML of the e-invoice also in its signed .p7m envelope), photos (JPEG, PNG, WebP) and audio (Ogg, WebM,
  * MP3, WAV, MP4/M4A); anything else is refused.
  */
 export type DetectedMedia = { kind: PerceptionMediaKind; mimeType: string };
@@ -44,6 +45,9 @@ export function detectMedia(content: Buffer): DetectedMedia | null {
   if (file === 'webp') return { kind: 'IMAGE', mimeType: 'image/webp' };
   const audio = detectAudio(content);
   if (audio) return { kind: 'AUDIO', mimeType: audio };
+  if ((file === null || file === 'text') && isP7m(content)) {
+    return { kind: 'XML', mimeType: 'application/pkcs7-mime' };
+  }
   if (file === 'text' && isXml(content)) return { kind: 'XML', mimeType: 'application/xml' };
   return null;
 }

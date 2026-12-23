@@ -1,6 +1,8 @@
 /**
  * SPE F3c: how SPE reads the fuel invoices of a folder, on this computer only. The same invoice in
- * two prints (AssoSoftware and SdI), paired by number and date, must give the same header and rows.
+ * more than one form (the AssoSoftware and SdI prints, and since F4 its XML, also .p7m), paired by
+ * number and date, must give the same header and rows. The XML is the exact one: each print is
+ * compared with it when it is there.
  * Prints counts and names of fields, never a value, a plate, a name or a file name; writes nothing;
  * no database, no OCR, no external service. The files stay outside the repository.
  *
@@ -11,6 +13,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { DocumentWorker } from '../../src/ai/ocr/document-worker.js';
+import { readEInvoices } from '../../src/ai/perception/documents/e-invoice.js';
+import { EInvoiceError } from '../../src/ai/perception/documents/xml-tree.js';
+import { XML_LAYOUT_ID } from '../../src/ai/perception/layouts/fuel-invoice-xml.js';
 import { extractFuelInvoice } from '../../src/ai/perception/layouts/index.js';
 import { findSchema, type Extraction } from '../../src/ai/perception/schemas/index.js';
 import {
@@ -38,7 +43,7 @@ const tally = (names: string[]) => {
 
 async function main() {
   const folder = process.argv[2];
-  if (!folder || folder.startsWith('--')) throw new Error('Indica la cartella dei PDF');
+  if (!folder || folder.startsWith('--')) throw new Error('Indica la cartella delle fatture');
   const hold = months('--hold');
   const only = months('--only');
   registerExcisePerception();
@@ -46,6 +51,7 @@ async function main() {
   const worker = new DocumentWorker();
   const docs: Extraction[] = [];
   let scans = 0;
+  let refused = 0;
   try {
     for (const name of readdirSync(folder).filter((f) => /\.pdf$/i.test(f))) {
       const layer = await worker.extract(readFileSync(join(folder, name)), {
@@ -66,10 +72,26 @@ async function main() {
   } finally {
     await worker.terminate();
   }
+  for (const name of readdirSync(folder).filter((f) => /\.(xml|p7m)$/i.test(f))) {
+    try {
+      const invoices = readEInvoices(readFileSync(join(folder, name)));
+      const pages = invoices.map((i) => i.text.join('\n'));
+      docs.push(
+        ...extractFuelInvoice([{ mediaId: 'local', readBy: 'xml', pages, invoices }], schema, {
+          suppliers: [],
+        }),
+      );
+    } catch (err: unknown) {
+      if (!(err instanceof EInvoiceError)) throw err;
+      refused += 1;
+    }
+  }
   const head = (d: Extraction, f: string) => d.data[f]?.value ?? null;
   const month = (d: Extraction) => (head(d, 'documentDate') ?? '').slice(0, 7);
   const kept = docs.filter((d) => !hold?.has(month(d)) && (!only || only.has(month(d))));
-  console.log(`Fatture lette: ${kept.length} (PDF senza testo: ${scans})`);
+  console.log(
+    `Fatture lette: ${kept.length} (PDF senza testo: ${scans}, XML non leggibili: ${refused})`,
+  );
 
   const byLayout = new Map<string, Extraction[]>();
   for (const d of kept) {
@@ -95,7 +117,11 @@ async function main() {
   const key = (d: Extraction) => `${head(d, 'documentNumber')}|${head(d, 'documentDate')}`;
   const pairs = new Map<string, Extraction[]>();
   for (const d of kept) pairs.set(key(d), [...(pairs.get(key(d)) ?? []), d]);
-  const twice = [...pairs.values()].filter((p) => p.length === 2);
+  const xmlFirst = (a: Extraction, b: Extraction) =>
+    Number(b.meta?.layoutId === XML_LAYOUT_ID) - Number(a.meta?.layoutId === XML_LAYOUT_ID);
+  const twice = [...pairs.values()]
+    .map((p) => p.sort(xmlFirst))
+    .flatMap(([first, ...others]) => others.map((o) => [first, o] as const));
   const differences: string[] = [];
   let equal = 0;
   let rows = 0;
@@ -116,7 +142,7 @@ async function main() {
     if (differences.length === before) equal += 1;
   }
   console.log(
-    `Nelle due stampe: ${twice.length} fatture, uguali ${equal} (${rows} righe confrontate); senza coppia ${pairs.size - twice.length}`,
+    `Confronti tra forme della stessa fattura: ${twice.length}, uguali ${equal} (${rows} righe confrontate); fatture in una sola forma ${[...pairs.values()].filter((p) => p.length === 1).length}`,
   );
   console.log(`  differenze: ${tally(differences)}`);
 }

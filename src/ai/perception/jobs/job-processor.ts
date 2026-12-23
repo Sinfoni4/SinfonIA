@@ -48,7 +48,7 @@ export class JobReadError extends Error {
 const errorCode = (err: unknown) => (err instanceof JobReadError ? err.code : 'read_failed');
 
 const READ_NOT_AVAILABLE: Record<string, string> = {
-  xml: 'La lettura delle fatture XML arriva in una fase successiva: inserisci i dati a mano',
+  xml: 'Il file non è una fattura elettronica che si può leggere: controllalo o inserisci i dati a mano',
   audio: 'La lettura dei messaggi vocali arriva in una fase successiva',
 };
 
@@ -145,7 +145,12 @@ export async function processJob(
 
     const docs: DocumentText[] = reads
       .filter((r) => r.read.available)
-      .map((r) => ({ mediaId: r.mediaId, readBy: r.read.readBy, pages: r.read.pageTexts }));
+      .map((r) => ({
+        mediaId: r.mediaId,
+        readBy: r.read.readBy,
+        pages: r.read.pageTexts,
+        ...(r.read.invoices ? { invoices: r.read.invoices } : {}),
+      }));
     const { schema, extract } = registered;
     // The suppliers of the domain catalogs among the VAT numbers of the text (SPE F2b).
     const vatNumbers = [

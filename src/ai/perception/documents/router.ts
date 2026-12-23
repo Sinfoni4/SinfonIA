@@ -1,5 +1,9 @@
 import { PdfOcrError, type PdfOcr } from '../../ocr/mistral-ocr.js';
 
+import { readEInvoices, type EInvoice } from './e-invoice.js';
+import { isP7m } from './p7m.js';
+import { EInvoiceError } from './xml-tree.js';
+
 import type { PdfExtractor } from '../../ocr/document-worker.js';
 import type { TextExtractionResult } from '../../ocr/text-extraction.js';
 import type { READ_ENGINES, READ_PATHS } from '../drafts/contracts.js';
@@ -14,7 +18,8 @@ import type { PerceptionMediaKind, PerceptionMode } from '@prisma/client';
  * - Scanned PDF or photo: Mistral OCR (EU) when the job runs `cloud_eu` and the organization did
  *   not turn cloud OCR off; otherwise, or when Mistral still fails after its retries, Tesseract on
  *   the server. `local_only` (staging, ADR-008) never sends a file out.
- * - XML: not read until F4 (decision of 19/12/2026); audio: not until F5.
+ * - XML of an e-invoice, also in a .p7m envelope: its fields, on the server (SPE F4). The signature
+ *   is not verified. Audio: not until F5.
  * The text read is returned to the caller and never logged.
  */
 
@@ -56,7 +61,9 @@ export type MediaRead = {
   model: string | null;
   /** The text of each page; empty when the file could not be read. */
   pageTexts: string[];
-  /** False when no reader exists yet for this kind of file. */
+  /** SPE F4: the invoices of an XML file, field by field. */
+  invoices?: EInvoice[];
+  /** False when there is no reader for this kind of file, or an XML is not an invoice we read. */
   available: boolean;
   /** Pages billed by the cloud provider, for OCR_PAGES. */
   cloudPages: number;
@@ -145,6 +152,26 @@ async function readScan(
   };
 }
 
+function readXml(content: Buffer): Omit<MediaRead, 'durationMs'> {
+  try {
+    const invoices = readEInvoices(content);
+    return {
+      path: 'xml',
+      readBy: 'xml',
+      reason: isP7m(content) ? 'e_invoice;p7m_signature_not_verified' : 'e_invoice',
+      pages: invoices.length,
+      model: null,
+      pageTexts: invoices.map((i) => i.text.join('\n')),
+      invoices,
+      available: true,
+      cloudPages: 0,
+    };
+  } catch (err: unknown) {
+    if (err instanceof EInvoiceError) return unavailable('xml', err.code);
+    throw err;
+  }
+}
+
 export async function readMedia(
   media: MediaToRead,
   ctx: RouterContext,
@@ -179,7 +206,7 @@ export async function readMedia(
       read = await readScan(media, 'photo', [], ctx, readers);
       break;
     case 'XML':
-      read = unavailable('xml', 'xml_reader_not_available');
+      read = readXml(media.content);
       break;
     case 'AUDIO':
       read = unavailable('audio', 'asr_not_available_until_F5');

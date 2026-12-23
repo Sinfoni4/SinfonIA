@@ -66,7 +66,7 @@ export type FuelDocument = {
 /** The lines of a file with text, numbered per page as the evidence (1-based). */
 export function textLines(doc: DocumentText): TextLine[] {
   const out: TextLine[] = [];
-  const ocr = doc.readBy !== 'text';
+  const ocr = doc.readBy !== 'text' && doc.readBy !== 'xml';
   doc.pages.forEach((page, p) => {
     page.split(/\r?\n/).forEach((raw, l) => {
       const text = cleanLine(raw);
@@ -497,7 +497,8 @@ function articlesOf(
 
 const isZero = (v: string | null) => v !== null && Number(v) === 0;
 
-function rowsOf(layout: LayoutDefinition, lines: readonly TextLine[], credit: boolean): FuelRow[] {
+/** Where the rows of a document go, whatever they were read from, with the state between them. */
+function rowSink(layout: LayoutDefinition, credit: boolean) {
   const rows: FuelRow[] = [];
   const state: RowState = { block: null, blockPlate: null, headerPlate: null, group: null };
   const sign = (v: string | null) =>
@@ -553,6 +554,92 @@ function rowsOf(layout: LayoutDefinition, lines: readonly TextLine[], credit: bo
       group.product = product;
     }
   };
+  return { rows, state, push };
+}
+
+/** A row whose values are already apart (the XML of an e-invoice). */
+export type RowRecord = {
+  description: string;
+  liters: string | null;
+  price: string | null;
+  amount: string | null;
+  /** The plates written in a field of their own. */
+  plates: string[];
+  /** The day written in a field of its own; the description wins. */
+  date: string | null;
+  /** The product by the fuel code. */
+  coded: Product | null;
+  lines: TextLine[];
+};
+
+export type RowConflict = { kind: 'plate' | 'product'; position: number };
+
+const isFuel = (p: Product | null) => p === 'DIESEL' || p === 'HVO';
+
+/** Rows whose values are apart, their description read with the rules of a layout (SPE F4). */
+export function readRecords(
+  layout: LayoutDefinition,
+  records: readonly RowRecord[],
+  credit: boolean,
+): { rows: FuelRow[]; conflicts: RowConflict[] } {
+  const { rows, state, push } = rowSink(layout, credit);
+  const conflicts: RowConflict[] = [];
+  /** One plate from what was found; null and `clash` when they are not the same. */
+  const agree = (...found: Array<string | null>) => {
+    const plates = [...new Set(found.filter((p): p is string => p !== null))];
+    return { plate: plates.length === 1 ? plates[0] : null, clash: plates.length > 1 };
+  };
+  let headingClash = false;
+  for (const r of records) {
+    // A heading may have the plate in a field of its own: it holds for the rows after it.
+    if (blockHeader(layout, r.description, state)) {
+      const { plate, clash } = agree(state.blockPlate, ...r.plates);
+      state.blockPlate = plate;
+      headingClash = clash;
+      continue;
+    }
+    if (refuelHeader(layout, r.description, r.lines, state)) {
+      const group = state.group!;
+      if (r.plates.length) {
+        const { plate, clash } = agree(group.plate, ...r.plates);
+        group.plate = plate;
+        state.block ??= plate;
+        headingClash = clash;
+      } else if (group.plate) headingClash = false;
+      if (group.next) group.next.date ??= r.date;
+      continue;
+    }
+    const described = productOf(layout, r.description);
+    const fuel = described === 'DIESEL' || described === 'HVO';
+    const product = described === null || (fuel && r.coded) ? r.coded : described;
+    if (!product) continue;
+    const before = rows.length;
+    push(
+      described === 'HVO' && product === 'DIESEL' ? 'HVO' : product,
+      r.description,
+      { liters: r.liters, price: r.price, amount: r.amount, litersDerived: false },
+      r.lines,
+    );
+    if (rows.length === before) continue;
+    const row = rows[before];
+    const clashing = (fuel && product === 'OTHER') || (described === 'OTHER' && isFuel(r.coded));
+    if (clashing) conflicts.push({ kind: 'product', position: row.position });
+    if (row.product !== 'DIESEL' && row.product !== 'HVO' && row.product !== 'ADBLUE') {
+      if (row.product === 'OTHER') row.refuelDate ??= r.date;
+      continue;
+    }
+    const { plate, clash } = agree(row.plate, ...r.plates);
+    row.plate = plate;
+    row.refuelDate ??= r.date;
+    if (clash || (plate === null && headingClash)) {
+      conflicts.push({ kind: 'plate', position: row.position });
+    }
+  }
+  return { rows, conflicts };
+}
+
+function rowsOf(layout: LayoutDefinition, lines: readonly TextLine[], credit: boolean): FuelRow[] {
+  const { rows, state, push } = rowSink(layout, credit);
   const rowsShape = layout.rows;
 
   if (rowsShape.shape === 'inline') {
