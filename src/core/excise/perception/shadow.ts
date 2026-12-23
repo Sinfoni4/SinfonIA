@@ -15,11 +15,13 @@ import type { ExciseShadowOutcome, Prisma, PrismaClient } from '@prisma/client';
  * module is read as today, and SPE reads the same text of its pages (no second reading, no second
  * OCR). What differs is kept as the name of the field and the kind of the difference only:
  * - `spe_better`: SPE found a value today's reader left empty, or a check of today is gone;
- * - `spe_worse`: today's reader found a value SPE did not, the values differ, or SPE adds a check.
+ * - `spe_worse`: today's reader found a value SPE did not, the values differ, or SPE adds a check;
+ * - `spe_check` (F3c): several invoices in the file, that today's reader reads as one. There is
+ *   nothing to compare: only the blocking checks of each invoice of SPE are kept.
  * Never a value, a plate, a VAT number or a piece of text. The comparison never changes the upload.
  */
 
-export type ShadowKind = 'spe_better' | 'spe_worse';
+export type ShadowKind = 'spe_better' | 'spe_worse' | 'spe_check';
 export type ShadowDifference = { field: string; kind: ShadowKind };
 export type ShadowResult = {
   layoutId: string | null;
@@ -181,6 +183,23 @@ function compareLines(
 
 /** Pure: today's reading against the documents SPE read from the same pages. */
 export function diffReadings(today: TodayReading, drafts: readonly Extraction[]): ShadowResult {
+  if (drafts.length > 1) {
+    const blocking = drafts.flatMap((d, i) => [
+      ...new Set(
+        fuelInvoiceChecks(d)
+          .filter((c) => c.severity === 'BLOCKING')
+          .map((c) => `documents.${i + 1}.${c.code}`),
+      ),
+    ]);
+    return {
+      layoutId: drafts[0].meta?.layoutId ?? null,
+      documents: drafts.length,
+      outcome: 'DOCUMENTS',
+      differences: blocking
+        .map((field) => ({ field, kind: 'spe_check' as const }))
+        .slice(0, MAX_DIFFERENCES),
+    };
+  }
   const differences: ShadowDifference[] = [];
   const speChecks = drafts.map((d) => fuelInvoiceChecks(d).map((c) => c.code));
   const speAddsUp = speChecks.every((codes) => !codes.some((c) => MATH_CHECKS.has(c)));
@@ -226,11 +245,9 @@ export function diffReadings(today: TodayReading, drafts: readonly Extraction[])
   const unique = [...new Map(differences.map((x) => [`${x.field}:${x.kind}`, x])).values()];
   const outcome: ExciseShadowOutcome = unique.some((x) => x.kind === 'spe_worse')
     ? 'SPE_WORSE'
-    : drafts.length > 1
-      ? 'DOCUMENTS'
-      : unique.length > 0
-        ? 'SPE_BETTER'
-        : 'SAME';
+    : unique.length > 0
+      ? 'SPE_BETTER'
+      : 'SAME';
   return {
     layoutId: drafts[0]?.meta?.layoutId ?? null,
     documents: drafts.length,
@@ -393,7 +410,13 @@ async function readWithTodayRules(db: PrismaClient, pages: readonly string[]) {
 
 export type ShadowReport = {
   byOutcome: Array<{ outcome: ExciseShadowOutcome; layoutId: string | null; count: number }>;
-  byOrganization: Array<{ orgId: string; total: number; worse: number; failed: number }>;
+  byOrganization: Array<{
+    orgId: string;
+    total: number;
+    documents: number;
+    worse: number;
+    failed: number;
+  }>;
   worseFields: Array<{ field: string; count: number }>;
 };
 
@@ -410,8 +433,15 @@ export async function shadowReport(db: PrismaClient): Promise<ShadowReport> {
     const o = byOutcome.get(k) ?? { outcome: r.outcome, layoutId: r.layoutId, count: 0 };
     o.count += 1;
     byOutcome.set(k, o);
-    const g = byOrg.get(r.orgId) ?? { orgId: r.orgId, total: 0, worse: 0, failed: 0 };
+    const g = byOrg.get(r.orgId) ?? {
+      orgId: r.orgId,
+      total: 0,
+      documents: 0,
+      worse: 0,
+      failed: 0,
+    };
     g.total += 1;
+    if (r.outcome === 'DOCUMENTS') g.documents += 1;
     if (r.outcome === 'SPE_WORSE') g.worse += 1;
     if (r.outcome === 'FAILED') g.failed += 1;
     byOrg.set(r.orgId, g);

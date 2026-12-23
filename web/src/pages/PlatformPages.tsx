@@ -1248,8 +1248,8 @@ function ExciseReadingCard({ orgId }: { orgId: string }) {
       <h2 id="excise-reading-title">Lettura delle fatture accise</h2>
       <p>
         Confronto in ombra: {shadow.total} fatture confrontate — uguali {shadow.same}, meglio con
-        SPE {shadow.better}, più fatture nello stesso file {shadow.documents}, peggio con SPE{' '}
-        {shadow.worse}, errori {shadow.failed}.
+        SPE {shadow.better}, più fatture nello stesso file {shadow.documents} (fuori dal conto),
+        peggio con SPE {shadow.worse}, errori {shadow.failed}.
       </p>
       <p className={shadow.ready ? 'notice' : 'muted'}>
         {shadow.ready

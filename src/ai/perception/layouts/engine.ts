@@ -321,7 +321,7 @@ function joined(layout: LayoutDefinition, lines: readonly TextLine[]): Joined[] 
   return out;
 }
 
-function productOf(layout: LayoutDefinition, description: string): Product | null {
+function productOf(layout: LayoutDefinition, description: string): Product | 'CONTRIBUTION' | null {
   for (const p of layout.products) if (re(p.match).test(description)) return p.product;
   return null;
 }
@@ -355,6 +355,16 @@ type RowState = {
   block: string | null;
   blockPlate: string | null;
   headerPlate: string | null;
+  /** The group opened by a `refuelHeader`; null when the document has none (or a card opened). */
+  group: RefuelGroup | null;
+};
+
+type RefuelGroup = {
+  plate: string | null;
+  /** The product read last in the group: it says what a «CONTRIBUTO PER SERVIZI» is for. */
+  product: Product | null;
+  /** The refuelling of the next product; used once. */
+  next: { date: string | null; time: string | null; lines: TextLine[] } | null;
 };
 
 function plateOf(
@@ -372,6 +382,8 @@ function plateOf(
       ? `${anyPlate[1]}${anyPlate[2]}${anyPlate[3]}`
       : null;
   if (layout.plateFrom === 'block') return state.block ? state.blockPlate : onLine;
+  // In a group a product has the plate only with a refuelling of its own: never a guess.
+  if (state.group) return onLine ?? (state.group.next ? state.group.plate : null);
   return onLine ?? state.blockPlate ?? state.headerPlate;
 }
 
@@ -397,16 +409,101 @@ function blockHeader(layout: LayoutDefinition, text: string, state: RowState): b
   if (!header) return false;
   state.block = header[1].toUpperCase();
   state.blockPlate = plateAfter(header[2] ?? '');
+  state.group = null;
   return true;
 }
 
+/** «AB - AB123CD Erogazione del …»: the refuelling of the next product; true when it was one. */
+function refuelHeader(
+  layout: LayoutDefinition,
+  text: string,
+  src: TextLine[],
+  state: RowState,
+): boolean {
+  if (!layout.refuelHeader) return false;
+  const header = re(layout.refuelHeader).exec(text);
+  if (!header) return false;
+  const before = (header[1] ?? '').trim();
+  if (before || !state.group) {
+    const last = normalizePlate(before.split(/[-–—]/).pop() ?? '');
+    const plate =
+      /[-–—]/.test(before) && /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{5,8}$/.test(last) ? last : null;
+    state.group = { plate, product: null, next: null };
+    state.block = plate;
+    state.blockPlate = null;
+  }
+  state.group.next = { date: dateOf(layout, text), time: timeOf(text), lines: src };
+  return true;
+}
+
+/** A date broken by the end of a line or of a page: «01/10 /24», «01/10 . /24», «01 /10/24». */
+const whole = (text: string) =>
+  text
+    .replace(/(\d{1,2}[/.]\d{1,2})\s+(?:\.\s+)?([/.]\d{2,4})\b/g, '$1$2')
+    .replace(/\b(\d{1,2})\s+(?:\.\s+)?(\/\d{1,2}\/\d{2,4})\b/g, '$1$2');
+
+type Article = { text: string; src: TextLine[]; pages: number };
+
+/** The articles of a print that writes their codes, each without them (layout.ts, `article`). */
+function articlesOf(
+  rule: { open: string; tag: string; noise: string[]; stop: string },
+  lines: readonly TextLine[],
+): Article[] {
+  const out: Article[] = [];
+  const open = re(rule.open);
+  let code = '';
+  let current: TextLine[] | null = null;
+  let previous = '';
+  const close = () => {
+    if (!current) return;
+    let text = current.map((l) => l.text).join(' ');
+    const at = open.exec(text);
+    if (at) text = text.slice(at.index);
+    for (const n of rule.noise) text = text.replace(new RegExp(n, 'gi'), ' ');
+    text = text.replace(/\s+/g, ' ').trim();
+    const tag = re(rule.tag).exec(text);
+    if (tag) {
+      const head = text.slice(0, tag.index).trimEnd();
+      const own = code !== '' && (head === code || head.endsWith(` ${code}`));
+      const kept = own ? head.slice(0, head.length - code.length) : head;
+      text = `${kept} ${text.slice(tag.index + tag[0].length)}`.trim();
+      // The second code and its tag are on different pages: the code is the first word.
+      if (!own && code !== '' && text.startsWith(`${code} `)) text = text.slice(code.length + 1);
+    }
+    out.push({
+      text: whole(text.replace(/\s+/g, ' ').trim()),
+      src: current,
+      pages: new Set(current.map((l) => l.page)).size,
+    });
+    current = null;
+  };
+  for (const line of lines) {
+    const m = open.exec(line.text);
+    if (m) {
+      close();
+      // The code: before the mark on its line, else the line above.
+      code = line.text.slice(0, m.index).trim() || previous;
+      current = [line];
+    } else if (re(rule.stop).test(line.text)) {
+      close();
+    } else if (current) {
+      current.push(line);
+    }
+    previous = line.text;
+  }
+  close();
+  return out;
+}
+
+const isZero = (v: string | null) => v !== null && Number(v) === 0;
+
 function rowsOf(layout: LayoutDefinition, lines: readonly TextLine[], credit: boolean): FuelRow[] {
   const rows: FuelRow[] = [];
-  const state: RowState = { block: null, blockPlate: null, headerPlate: null };
+  const state: RowState = { block: null, blockPlate: null, headerPlate: null, group: null };
   const sign = (v: string | null) =>
     v && credit && !v.startsWith('-') && Number(v) !== 0 ? `-${v}` : v;
   const push = (
-    product: Product,
+    found: Product | 'CONTRIBUTION',
     text: string,
     values: Values,
     src: TextLine[],
@@ -415,19 +512,46 @@ function rowsOf(layout: LayoutDefinition, lines: readonly TextLine[], credit: bo
       time?: string | null;
     },
   ) => {
+    const group = state.group;
+    const last = rows.at(-1);
+    const paidFor = group ? group.product : state.block === last?.block ? last?.product : null;
+    const product: Product =
+      found !== 'CONTRIBUTION'
+        ? found
+        : paidFor === 'ADBLUE'
+          ? 'UREA_CONTRIBUTION'
+          : paidFor === 'DIESEL' || paidFor === 'HVO'
+            ? 'FUEL_CONTRIBUTION'
+            : 'OTHER';
+    if (layout.kind === 'print' && isZero(values.liters) && isZero(values.amount)) {
+      // A pump started and not used: printed with no litres and no amount, it is no refuelling.
+      if (group) group.next = null;
+      return;
+    }
+    const own = product.endsWith('_CONTRIBUTION') ? null : (group?.next ?? null);
     rows.push({
       position: rows.length + 1,
       block: state.block,
       plate: plateOf(layout, product, text, state),
       product,
-      refuelDate: extra?.date !== undefined ? extra.date : dateOf(layout, text),
-      refuelTime: extra?.time !== undefined ? extra.time : timeOf(text),
+      refuelDate:
+        extra?.date !== undefined ? extra.date : (dateOf(layout, text) ?? own?.date ?? null),
+      refuelTime: extra?.time !== undefined ? extra.time : (timeOf(text) ?? own?.time ?? null),
       liters: sign(values.liters),
       price: values.price,
       amount: sign(values.amount),
       litersDerived: values.litersDerived,
-      lines: src,
+      lines: own ? [...own.lines, ...src] : src,
     });
+    if (!group) return;
+    group.next = null;
+    if (product.endsWith('_CONTRIBUTION')) {
+      // The group is over: what follows without a plate of its own has none.
+      state.group = { plate: null, product: null, next: null };
+      state.block = null;
+    } else {
+      group.product = product;
+    }
   };
   const rowsShape = layout.rows;
 
@@ -465,6 +589,58 @@ function rowsOf(layout: LayoutDefinition, lines: readonly TextLine[], credit: bo
   if (rowsShape.shape === 'split') {
     const start = re(rowsShape.start);
     const numbers = new RegExp(`(?:${rowsShape.numbers})\\s*$`, 'i');
+    /** The numbers of a row, without the VAT rate and the unit. */
+    const valuesIn = (m: RegExpExecArray): Values => {
+      const values = m
+        .slice(1)
+        .map((g, i) => (i + 1 === rowsShape.vatGroup ? null : g))
+        .map((g) => (g === null || g === undefined ? null : parseAmountAs(g, layout.numberFormat)))
+        .filter((v): v is string => v !== null);
+      if (values.length === 3) {
+        // The columns in the order of the print, when they add up (one litre costs more than one).
+        const [liters, price, amount] = values;
+        if (near(Number(liters) * Number(price), Number(amount), 0.01)) {
+          return { liters, price, amount, litersDerived: false };
+        }
+      }
+      return layout.values === 'product' ? byProduct(values) : lastThree(values);
+    };
+
+    const article = rowsShape.article;
+    if (article && lines.some((l) => re(article.open).test(l.text))) {
+      const everyNumbers = new RegExp(rowsShape.numbers, 'gi');
+      const heading = (text: string, src: TextLine[]) =>
+        blockHeader(layout, text, state) || refuelHeader(layout, text, src, state);
+      for (const a of articlesOf(article, lines)) {
+        // One article, one row; but at the end of a page the words and the numbers of the next one
+        // come before its code, so they are here too.
+        let from = 0;
+        const found = [...a.text.matchAll(everyNumbers)];
+        found.forEach((m, i) => {
+          let description = a.text.slice(from, m.index).trim();
+          from = m.index + m[0].length;
+          // A heading ends with its unit («.»), then the words of the row.
+          const unit = description.lastIndexOf(' . ');
+          if (unit >= 0 && heading(description.slice(0, unit), a.src)) {
+            description = description.slice(unit + 3).trim();
+          }
+          if (i === found.length - 1 && a.pages > 1) description += ` ${a.text.slice(from)}`;
+          const product = productOf(layout, description);
+          if (!product) return;
+          const contribution = product.endsWith('CONTRIBUTION');
+          push(
+            product,
+            description,
+            valuesIn(m),
+            a.src,
+            contribution ? { date: null, time: null } : undefined,
+          );
+        });
+        heading(a.text.slice(from).trim(), a.src);
+      }
+      return rows;
+    }
+
     let open: Joined[] | null = null;
     for (const l of joined(layout, lines)) {
       if (blockHeader(layout, l.text, state)) {
@@ -482,16 +658,9 @@ function rowsOf(layout: LayoutDefinition, lines: readonly TextLine[], credit: bo
       }
       const description = text.slice(0, m.index).trim();
       const product = productOf(layout, description);
-      const values = m
-        .slice(1)
-        .map((g, i) => (i + 1 === rowsShape.vatGroup ? null : g))
-        .map((g) => (g === null || g === undefined ? null : parseAmountAs(g, layout.numberFormat)))
-        .filter((v): v is string => v !== null);
       const src = open.flatMap((o) => o.src);
       open = null;
-      if (!product) continue;
-      const v = layout.values === 'product' ? byProduct(values) : lastThree(values);
-      push(product, description, v, src);
+      if (product) push(product, description, valuesIn(m), src);
     }
     return rows;
   }
@@ -513,6 +682,7 @@ function rowsOf(layout: LayoutDefinition, lines: readonly TextLine[], credit: bo
     if (!r?.description) return;
     const description = r.description.value;
     if (blockHeader(layout, description, state)) return;
+    if (refuelHeader(layout, description, [r.description.line], state)) return;
     const product = productOf(layout, description);
     if (!product) return;
     const first = (v?: { value: string }) =>

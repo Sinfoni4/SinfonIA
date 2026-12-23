@@ -117,8 +117,17 @@ describe('the shadow comparison (SPE F3a)', () => {
     expect(result.documents).toBe(3);
     // Today's reader mixes the three into one that does not add up; SPE's three add up.
     expect(result.outcome).toBe('DOCUMENTS');
-    expect(result.differences.filter((d) => d.kind === 'spe_worse')).toEqual([]);
-    expect(result.differences.every((d) => FIELD.test(d.field))).toBe(true);
+    expect(result.differences).toEqual([]);
+  });
+
+  it('several invoices: nothing to compare, only the blocking checks of each (F3c)', () => {
+    const drafts = speOf(sdiPages());
+    drafts[1].lines![0].plate = { ...drafts[1].lines![0].plate, value: null };
+    const result = diffReadings(todayOf(sdiPages(), 'GENERIC', false), drafts);
+    expect(result).toMatchObject({
+      outcome: 'DOCUMENTS',
+      differences: [{ field: 'documents.2.PLATE_MISSING', kind: 'spe_check' }],
+    });
   });
 
   it('a value SPE loses, or reads differently, is worse', () => {

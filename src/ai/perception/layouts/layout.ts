@@ -64,6 +64,17 @@ const Rows = z.discriminatedUnion('shape', [
       numbers: Pattern,
       vatGroup: z.number().int().min(1).max(9).optional(),
       maxLines: z.number().int().min(1).max(12).default(8),
+      /**
+       * F3c: how a print writes the codes of an article («1 (Codifica Cedente Prestatore) 1 (ASW)»).
+       * When the document has them, an article is everything from one `open` to the next, without
+       * its codes: an article across two pages has code, words and numbers mixed. `start` is then
+       * not used. `tag` closes the second code; `noise` are the words of the codes; `stop` ends the
+       * articles.
+       */
+      article: z
+        .object({ open: Pattern, tag: Pattern, noise: z.array(Pattern), stop: Pattern })
+        .strict()
+        .optional(),
     })
     .strict(),
   /** «Etichetta: valore» lines, one record per row opened by `start` (the SdI print). */
@@ -108,7 +119,21 @@ export const LayoutDefinition = z
     plateFrom: z.enum(['block', 'line']),
     /** A line with only a plate («Targa AB123CD») holds for the rows after it. */
     plateHeader: z.boolean().default(false),
-    products: z.array(z.object({ match: Pattern, product: z.enum(PRODUCTS) }).strict()).min(1),
+    /**
+     * F3c: a row of its own, with no amount, that gives date and time to the next product
+     * («AB - AB123CD Erogazione del 01/10/24 - Ore 11:02»). Group 1 is what comes before: with
+     * something there a new group opens, with the plate after its last dash (none if it is not one);
+     * with nothing the refuelling is of the same vehicle. A contribution closes the group.
+     */
+    refuelHeader: Pattern.optional(),
+    /** `CONTRIBUTION`: of the fuel or of the urea, by the product of its group. */
+    products: z
+      .array(
+        z
+          .object({ match: Pattern, product: z.enum([...PRODUCTS, 'CONTRIBUTION'] as const) })
+          .strict(),
+      )
+      .min(1),
     header: z
       .object({
         number: z.array(HeaderRule).min(1),

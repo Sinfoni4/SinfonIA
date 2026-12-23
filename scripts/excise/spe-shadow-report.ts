@@ -6,10 +6,9 @@
  */
 import 'dotenv/config';
 
+import { shadowReady } from '../../src/core/excise/excise-reading.service.js';
 import { shadowReport } from '../../src/core/excise/perception/shadow.js';
 import { createPrismaClient } from '../../src/data/db/prisma.js';
-
-const READY_AT = 20;
 
 async function main() {
   const url = process.env.DATABASE_URL;
@@ -23,9 +22,9 @@ async function main() {
     }
     console.log('Per organizzazione (id):');
     for (const o of report.byOrganization) {
-      const ready = o.total >= READY_AT && o.worse === 0 && o.failed === 0;
+      const ready = shadowReady(o);
       console.log(
-        `  ${o.orgId}  fatture ${o.total}, SPE peggio ${o.worse}, errori ${o.failed}${ready ? '  → pronta per il passaggio (con la tua approvazione)' : ''}`,
+        `  ${o.orgId}  fatture ${o.total}, con più fatture nel file ${o.documents} (fuori dal conto), SPE peggio ${o.worse}, errori ${o.failed}${ready ? '  → pronta per il passaggio (con la tua approvazione)' : ''}`,
       );
     }
     console.log('Campi dove SPE legge peggio:');
