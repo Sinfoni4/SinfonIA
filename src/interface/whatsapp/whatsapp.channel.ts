@@ -36,6 +36,8 @@ export type WhatsAppIncoming = {
   media?: { id: string; mimeType?: string; filename?: string; isPhoto: boolean };
   /** Fase c: a voice message or audio file, by its media id. */
   audio?: { id: string; mimeType?: string };
+  /** SPE F5a: when it was sent. */
+  sentAt?: Date;
 };
 
 /**
@@ -63,6 +65,8 @@ type WebhookPayload = {
           id?: string;
           from?: string;
           type?: string;
+          /** Unix seconds, as text. */
+          timestamp?: string;
           text?: { body?: string };
           image?: { id?: string; mime_type?: string; caption?: string };
           document?: { id?: string; mime_type?: string; filename?: string; caption?: string };
@@ -80,7 +84,14 @@ export function parseWebhookPayload(payload: unknown): WhatsAppIncoming[] {
     for (const change of entry.changes ?? []) {
       for (const message of change.value?.messages ?? []) {
         if (!message.id || !message.from || !message.type) continue;
-        const base = { id: message.id, from: message.from, type: message.type };
+        const base = {
+          id: message.id,
+          from: message.from,
+          type: message.type,
+          ...(/^\d{1,11}$/.test(message.timestamp ?? '')
+            ? { sentAt: new Date(Number(message.timestamp) * 1000) }
+            : {}),
+        };
         if (message.type === 'text') {
           messages.push({ ...base, text: message.text?.body ?? '' });
         } else if (message.type === 'image' && message.image?.id) {
@@ -193,6 +204,7 @@ export class WhatsAppChannel {
           {
             senderId: message.from,
             text: '',
+            ...(message.sentAt ? { sentAt: message.sentAt } : {}),
             voice: {
               fileName: 'voice.ogg',
               mimeType: message.audio.mimeType?.split(';')[0]?.trim() || 'audio/ogg',
@@ -207,7 +219,11 @@ export class WhatsAppChannel {
         await reply(UNSUPPORTED_MESSAGE);
         return;
       }
-      const inbound: InboundMessage = { senderId: message.from, text: message.text };
+      const inbound: InboundMessage = {
+        senderId: message.from,
+        text: message.text,
+        ...(message.sentAt ? { sentAt: message.sentAt } : {}),
+      };
       if (message.media) {
         const media = message.media;
         const extension = media.isPhoto ? 'jpg' : 'pdf';

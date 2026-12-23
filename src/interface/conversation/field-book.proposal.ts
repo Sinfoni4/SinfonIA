@@ -3,12 +3,14 @@ import { sameText } from '../../core/land/field-book-link.js';
 import {
   askedFields,
   italianDay,
+  named,
   normal,
   number,
   numberProblem,
   parseAmount,
-  parseNumber,
+  parseArea,
   parseDay,
+  parseSpokenNumber,
 } from './field-book.parse.js';
 
 import type { FieldBookChoice, FieldBookOptions } from './field-book.flow.js';
@@ -39,7 +41,6 @@ export type SettledField = {
 type ProductFound = FieldBookChoice & { registrationNumber: string | null };
 
 const WHOLE_PLOT = /^tutto(?: l'appezzamento)?/i;
-const HECTARES = /\s*(?:ha|ettari|ettaro)\.?$/i;
 
 function unique<T>(list: readonly T[], match: (item: T) => boolean): T | null {
   const found = list.filter(match);
@@ -89,7 +90,7 @@ export async function settleProposal(input: {
     if (!v || !text) continue;
 
     if (field.key === 'plot' && kind.plotLink && options.plots.length > 0) {
-      const plot = unique(options.plots, (p) => sameText(p.name, text));
+      const plot = named(options.plots, text);
       if (!plot) continue;
       plotId = plot.id;
       settled.push({
@@ -125,7 +126,7 @@ export async function settleProposal(input: {
     if (kind.registryLink && (field.key === 'operator' || field.key === 'equipment')) {
       const list = field.key === 'operator' ? options.operators : options.equipment;
       if (list.length > 0) {
-        const found = unique(list, (r) => sameText(r.name, text));
+        const found = named(list, text);
         if (!found) continue;
         settled.push({
           key: field.key,
@@ -174,7 +175,7 @@ export async function settleProposal(input: {
         const plot = options.plots.find((p) => p.id === plotId);
         value = plot && plot.area > 0 ? Math.round(plot.area) / 10_000 : null;
       } else {
-        value = parseNumber(field.key === 'area' ? text.replace(HECTARES, '') : text);
+        value = field.key === 'area' ? parseArea(text) : parseSpokenNumber(text);
       }
       if (value === null || numberProblem(field, value)) continue;
       settled.push({

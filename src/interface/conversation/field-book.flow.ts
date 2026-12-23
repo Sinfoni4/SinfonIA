@@ -1,22 +1,27 @@
 import { randomUUID } from 'node:crypto';
 
 import { todayInRome } from '../../core/compliance/compliance.dates.js';
-import { sameText } from '../../core/land/field-book-link.js';
 
 import {
   askedFields,
   hectares,
   idleQualifier,
   italianDay,
+  named,
   normal,
   number,
   numberProblem,
   parseAmount,
+  parseArea,
   parseDay,
-  parseNumber,
+  parseSpokenNumber,
+  parseUnit,
+  PER_HECTOLITRE,
+  shareWord,
+  similarNames,
   UNIT_WORDS,
 } from './field-book.parse.js';
-import { settleProposal } from './field-book.proposal.js';
+import { MIN_CONFIDENCE, settleProposal } from './field-book.proposal.js';
 
 import type { ConversationMemory } from './conversation.memory.js';
 import type { Proposal, ProposalSource } from '../../ai/field-book/field-book-extractor.js';
@@ -44,6 +49,10 @@ import type { SectorRecordKind } from '../../modules/sector-records.js';
  * Only a proposal: the values are matched by fixed rules (field-book.proposal.ts), the rest is
  * asked, the summary says where each value comes from, «✏️ Correggi» changes any of them, and the
  * person always confirms. Without the AI, or when it fails, the chat goes on step by step.
+ *
+ * SPE F5a: numbers, quantities and days also as people say them. A plot named almost like one of
+ * the company's is asked, with the closest first; when the sentence and the label name different
+ * products, the chat says so and the person chooses.
  */
 
 export { parseAmount, parseDay, parseNumber } from './field-book.parse.js';
@@ -51,6 +60,7 @@ export { parseAmount, parseDay, parseNumber } from './field-book.parse.js';
 export const ENTRY_TTL_MS = 30 * 60_000;
 const MAX_PRODUCTS = 5;
 const MAX_TEXT = 300;
+const MAX_NAME = 80;
 
 type Button = { label: string; answer: string };
 type Reply = (
@@ -140,6 +150,8 @@ export type FieldBookContext = {
   tenantName: string;
   via: ChatChannel;
   miniAppUrl?: string;
+  /** SPE F5a: when the person sent the message, for «oggi» and «ieri»; now when absent. */
+  sentAt?: Date;
   /** Downloads again a photo from its id on the channel, to attach it once the entry is saved. */
   download?: (ref: string) => Promise<Buffer>;
 };
@@ -166,7 +178,23 @@ type EntryState = {
   proposals?: StoredProposal[];
   /** The photo of the label, attached to the entry once saved. */
   photo?: { ref: string; fileName: string };
+  /** SPE F5a: the plot named in a sentence, when it is not one of the company's as written. */
+  plotSaid?: string;
+  /** SPE F5a: the product named by each source; null id when it is not found in the catalog. */
+  products?: Partial<Record<ProposalSource, ProductSaid>>;
+  /** SPE F5a: the two sources name different products: the person chooses. */
+  productClash?: boolean;
+  /** The source of the product chosen between the two. */
+  productFrom?: ProposalSource;
 };
+
+type ProductSaid = { id: string | null; name: string; label: string };
+
+/** Different products: two of the catalog, or a name without a word of the other. */
+function differ(a: ProductSaid, b: ProductSaid): boolean {
+  if (!a.id && !b.id) return false;
+  return a.id && b.id ? a.id !== b.id : !shareWord(a.name, b.name);
+}
 
 const KIND_WORDS: Array<{ word: RegExp; kind: string }> = [
   { word: /^trattament/, kind: 'treatment' },
@@ -229,8 +257,10 @@ export class FieldBookFlow {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  private today(): string {
-    return todayInRome(this.now());
+  /** The day of the message in Rome: one read late, after a restart, keeps its own «oggi». */
+  private today(ctx: FieldBookContext): string {
+    const now = this.now();
+    return todayInRome(ctx.sentAt && ctx.sentAt < now ? ctx.sentAt : now);
   }
 
   /** Whether the person may write in the field book in chat (for the menu and the help). */
@@ -322,6 +352,11 @@ export class FieldBookFlow {
     return 'summary';
   }
 
+  private fieldKey(state: EntryState, kind: SectorRecordKind): string {
+    const field = this.current(state, kind);
+    return field === 'summary' ? field : field.key;
+  }
+
   private async save(ctx: FieldBookContext, state: EntryState): Promise<void> {
     state.expiresAt = this.now().getTime() + ENTRY_TTL_MS;
     await this.memory.setPendingEntry(ctx.actor.tenantId, ctx.actor.userId, state);
@@ -335,6 +370,18 @@ export class FieldBookFlow {
     reply: Reply,
     problem?: string,
   ): Promise<void> {
+    const asked = this.kindOf(state, options);
+    if (
+      state.productClash &&
+      state.sub === null &&
+      asked &&
+      this.fieldKey(state, asked) === 'product'
+    ) {
+      state.sub = 'pick';
+      state.picks = Object.values(state.products ?? {}).flatMap((p) =>
+        p.id ? [{ id: p.id, name: p.name, label: p.label }] : [],
+      );
+    }
     await this.save(ctx, state);
     const before = problem ? `⚠️ ${problem}\n` : '';
     const kind = this.kindOf(state, options);
@@ -388,13 +435,21 @@ export class FieldBookFlow {
       return;
     }
     if (state.sub === 'pick') {
-      await reply(`${before}Quale prodotto del catalogo?`, {
-        buttons: [
-          ...state.picks.map((p) => ({ label: p.label, answer: p.label })),
-          { label: `✍️ Lascia scritto a mano`, answer: 'altro' },
-          CANCEL_BUTTON,
-        ],
-      });
+      await reply(
+        before +
+          (state.productClash
+            ? 'La frase e l’etichetta indicano prodotti diversi: quale hai usato?'
+            : 'Quale prodotto del catalogo?'),
+        {
+          buttons: [
+            ...state.picks.map((p) => ({ label: p.label, answer: p.label })),
+            state.productClash
+              ? { label: '✍️ Altro (scrivilo)', answer: 'altro' }
+              : { label: `✍️ Lascia scritto a mano`, answer: 'altro' },
+            CANCEL_BUTTON,
+          ],
+        },
+      );
       return;
     }
     if (state.sub === 'unit') {
@@ -409,9 +464,17 @@ export class FieldBookFlow {
       return;
     }
     if (field.key === 'plot' && kind.plotLink && options.plots.length > 0) {
-      await reply(`${before}Su quale appezzamento?`, {
+      const near = state.plotSaid ? similarNames(options.plots, state.plotSaid) : [];
+      const question =
+        near.length > 0
+          ? `Ho letto «${state.plotSaid}», ma non è il nome di un tuo appezzamento. Quale intendi?`
+          : 'Su quale appezzamento?';
+      await reply(before + question, {
         buttons: [
-          ...options.plots.map((p) => ({ label: p.name, answer: p.name })),
+          ...[...near, ...options.plots.filter((p) => !near.includes(p))].map((p) => ({
+            label: p.name,
+            answer: p.name,
+          })),
           { label: '✍️ Altro (scrivilo)', answer: 'altro' },
           ...sentence,
           CANCEL_BUTTON,
@@ -421,7 +484,7 @@ export class FieldBookFlow {
     }
     if (field.key === 'crop') {
       const plot = options.plots.find((p) => p.id === state.data.plotId);
-      const crops = plot?.crops[this.today().slice(0, 4)] ?? [];
+      const crops = plot?.crops[this.today(ctx).slice(0, 4)] ?? [];
       await reply(
         `${before}${label}: ${crops.length ? 'scegli dal piano colturale o scrivila' : 'scrivila'}.`,
         {
@@ -539,6 +602,7 @@ export class FieldBookFlow {
       );
       if (!chosen) return again('Scegli il campo con un pulsante.');
       this.clear(state, kind, chosen.key);
+      if (chosen.key === 'product') delete state.products;
       state.sub = null;
       return this.ask(ctx, state, options, reply);
     }
@@ -583,9 +647,18 @@ export class FieldBookFlow {
     if (state.sub === 'unit') {
       const unitKey = kind.units?.[field.key];
       const unitField = kind.fields.find((f) => f.key === unitKey);
-      const option = unitField?.options?.find(
-        (o) => normal(o.label) === normal(text) || UNIT_WORDS[normal(text)] === o.value,
-      );
+      const option =
+        unitField?.options?.find(
+          (o) => normal(o.label) === normal(text) || UNIT_WORDS[normal(text)] === o.value,
+        ) ??
+        unitField?.options?.find(
+          (o) =>
+            o.value ===
+            parseUnit(
+              text,
+              (unitField.options ?? []).map((u) => u.value),
+            ),
+        );
       if (!unitKey || !option) return again('Scegli l’unità con un pulsante.');
       state.data[unitKey] = option.value;
       state.shown[field.key] = `${state.shown[field.key]} ${option.label}`;
@@ -596,6 +669,14 @@ export class FieldBookFlow {
 
     // A product of the catalog, chosen among those found.
     if (state.sub === 'pick') {
+      if (OTHER.test(text) && state.productClash) {
+        // Neither of the two: written by the person, without the photo of another product.
+        delete state.productClash;
+        state.sub = null;
+        state.picks = [];
+        await this.dropPhoto(state, reply);
+        return next();
+      }
       if (OTHER.test(text)) {
         const written = typeof state.data.product === 'string' ? state.data.product : '';
         set(written, `${written} (scritto a mano: la voce resterà incompleta)`);
@@ -605,6 +686,11 @@ export class FieldBookFlow {
       const pick = state.picks.find((p) => normal(p.label) === normal(text));
       if (!pick) return again('Scegli il prodotto con un pulsante.');
       state.data.productId = pick.id;
+      if (state.productClash) {
+        delete state.productClash;
+        state.productFrom = state.products?.label?.id === pick.id ? 'label' : 'text';
+        if (state.productFrom === 'text') await this.dropPhoto(state, reply);
+      }
       set(pick.name, `${pick.label} (dal catalogo)`);
       return next();
     }
@@ -637,17 +723,22 @@ export class FieldBookFlow {
     }
 
     if (field.key === 'plot' && kind.plotLink && options.plots.length > 0) {
-      const plot = options.plots.find((p) => sameText(p.name, text));
+      const plot = named(options.plots, text);
+      if (!plot && similarNames(options.plots, text).length > 0) {
+        state.plotSaid = text.slice(0, MAX_NAME);
+        return next();
+      }
       if (!plot) return again('Scegli l’appezzamento con un pulsante, o «Altro» per scriverlo.');
       state.data.plotId = plot.id;
+      delete state.plotSaid;
       set(plot.name, plot.name);
       return next();
     }
 
     if (field.type === 'date') {
-      const day = parseDay(text, this.today());
+      const day = parseDay(text, this.today(ctx));
       if (!day) return again('Non ho capito il giorno: scrivilo come gg/mm/aaaa.');
-      if (kind.pastOnly && day > this.today()) return again('La data non può essere dopo oggi.');
+      if (kind.pastOnly && day > this.today(ctx)) return again('La data non può essere dopo oggi.');
       set(day, italianDay(day));
       return next();
     }
@@ -658,7 +749,7 @@ export class FieldBookFlow {
         : null;
     if (registryKey) {
       const list = registryKey === 'operator' ? options.operators : options.equipment;
-      const found = list.find((r) => sameText(r.name, text));
+      const found = named(list, text);
       if (found) {
         state.data[`${registryKey}Id`] = found.id;
         set(found.name, found.name);
@@ -689,7 +780,10 @@ export class FieldBookFlow {
           (unitField?.options ?? []).map((o) => o.value),
         ));
       } else {
-        value = parseNumber(text);
+        value = field.key === 'area' ? parseArea(text) : parseSpokenNumber(text);
+      }
+      if (value === null && unitKey && PER_HECTOLITRE.test(text)) {
+        return again('Qui va la quantità per ettaro o quella totale, non la dose per ettolitro.');
       }
       if (value === null) return again('Non ho capito il numero: scrivilo come 2,5.');
       const problem = numberProblem(field, value);
@@ -832,10 +926,45 @@ export class FieldBookFlow {
         ...p,
         values: p.values.map((v) => ({
           ...v,
-          kept: outcome !== 'cancelled' && proposed[v.field]?.source === p.source,
+          kept:
+            outcome !== 'cancelled' &&
+            (proposed[v.field]?.source === p.source ||
+              (v.field === 'product' && state.productFrom === p.source)),
         })),
       })),
     });
+  }
+
+  /** The photo is of a product that was not used: it is not attached to the entry. */
+  private async dropPhoto(state: EntryState, reply: Reply): Promise<void> {
+    if (!state.photo) return;
+    delete state.photo;
+    await reply('ℹ️ Non allego la foto: è l’etichetta di un altro prodotto.');
+  }
+
+  /**
+   * SPE F5a: what each source says of the product; when they differ, no one is kept and the person
+   * is asked. True when they differ.
+   */
+  private compareProducts(state: EntryState, kind: SectorRecordKind, proposal: Proposal): boolean {
+    const said = proposal.values.find(
+      (v) => v.field === 'product' && v.confidence >= MIN_CONFIDENCE,
+    );
+    const found = state.proposed?.product?.source === proposal.source;
+    if (!said && !found) return false;
+    const products = (state.products ??= {});
+    products[proposal.source] = found
+      ? {
+          id: state.data.productId as string,
+          name: state.data.product as string,
+          label: state.shown.product.replace(/ \(dal catalogo\)$/, ''),
+        }
+      : { id: null, name: said!.text.slice(0, MAX_NAME), label: said!.text.slice(0, MAX_NAME) };
+    const { text, label } = products;
+    if (!text || !label || !differ(text, label)) return false;
+    this.clear(state, kind, 'product');
+    state.productClash = true;
+    return true;
   }
 
   /** Removes a field (and its id or unit) to ask it again. */
@@ -850,6 +979,10 @@ export class FieldBookFlow {
       if (k) delete state.data[k];
     }
     delete state.shown[key];
+    if (key === 'product') {
+      delete state.productClash;
+      delete state.productFrom;
+    }
     if (state.proposed) delete state.proposed[key];
     state.done = state.done.filter((k) => k !== key);
     state.picks = [];
@@ -892,7 +1025,7 @@ export class FieldBookFlow {
       kind,
       options,
       values: proposal.values,
-      today: this.today(),
+      today: this.today(ctx),
       ...(typeof state.data.plotId === 'string' ? { plotId: state.data.plotId } : {}),
       answered,
       products: (q) => this.port.products(ctx.actor, kind.kind, q),
@@ -904,6 +1037,8 @@ export class FieldBookFlow {
       if (!state.done.includes(f.key)) state.done.push(f.key);
       proposed[f.key] = { source: proposal.source, confidence: f.confidence };
     }
+    const plot = proposal.values.find((v) => v.field === 'plot' && v.confidence >= MIN_CONFIDENCE);
+    if (plot && !state.done.includes('plot')) state.plotSaid = plot.text.slice(0, MAX_NAME);
     state.sub = null;
     state.picks = [];
     (state.proposals ??= []).push({
@@ -918,6 +1053,9 @@ export class FieldBookFlow {
         confidence: v.confidence,
       })),
     });
+    if (!answered.has('product') && this.compareProducts(state, kind, proposal)) {
+      return settled.filter((f) => f.key !== 'product').length;
+    }
     return settled.length;
   }
 
@@ -970,6 +1108,15 @@ export class FieldBookFlow {
     }
     if (photo.ref) state.photo = { ref: photo.ref, fileName: photo.fileName };
     const count = await this.apply(ctx, state, options, kind, proposal);
+    if (state.productClash) {
+      const { text, label } = state.products ?? {};
+      await reply(
+        `⚠️ Nella frase c’è «${text?.name}», ma l’etichetta è di «${label?.name}»: ti chiedo quale ` +
+          'hai usato.',
+      );
+      await this.ask(ctx, state, options, reply);
+      return true;
+    }
     await reply(
       count > 0
         ? `🤖 Dall’etichetta: ${state.shown.product}. Controllalo nel riepilogo.`

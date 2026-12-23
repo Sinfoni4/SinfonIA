@@ -1,7 +1,19 @@
+import {
+  spokenDay,
+  spokenHectares,
+  spokenNumber,
+  spokenQuantity,
+  spokenUnit,
+} from '../../ai/perception/shared/normalize/index.js';
+
 import type { FieldDefinition } from '../../core/modules/module.contract.js';
 import type { SectorRecordKind } from '../../modules/sector-records.js';
 
-/** Fase 4E-1 and 4E-2: how the chat reads days, numbers and quantities of the field book. */
+/**
+ * Fase 4E-1 and 4E-2: how the chat reads days, numbers and quantities of the field book. SPE F5a:
+ * also as people say them («due litri e mezzo all'ettaro», «l'altro ieri»), by fixed rules; what
+ * can be understood in two ways is asked.
+ */
 
 /** Italian numbers: «2,5», «1.234,5», «12». */
 export function parseNumber(text: string): number | null {
@@ -34,25 +46,82 @@ export const UNIT_WORDS: Record<string, string> = {
   'piantine/ha': 'plants_ha',
 };
 
-/** «2,5 l/ha» → 2.5 and l_ha; the unit only when it is one of the kind's. */
+/** A number as the answer to a question: in figures or in letters. */
+export function parseSpokenNumber(text: string): number | null {
+  return parseNumber(text) ?? spokenNumber(text);
+}
+
+/** Hectares: «1,5», «1,5 ha», «un ettaro e mezzo», «5.000 metri quadri». */
+export function parseArea(text: string): number | null {
+  return parseNumber(text) ?? spokenHectares(text);
+}
+
+/** A dose for the water of the sprayer: not a quantity per hectare, nor what was used. */
+export const PER_HECTOLITRE = /(?:\/|\b(?:per|a|ad|ogni)\s+|all['’]\s?)(?:hl|ettolitr[oi])\b/i;
+
+/** Quintals and tonnes per hectare, which the field book keeps as kg/ha. */
+const KG_PER_HECTARE: Record<string, number> = { q: 100, t: 1000 };
+
+function unitsSaid(
+  said: { unit: string; factor: number; perHectare: boolean },
+  units: readonly string[],
+): { unit: string; factor: number } | null {
+  if (!said.perHectare) {
+    return units.includes(said.unit) ? { unit: said.unit, factor: said.factor } : null;
+  }
+  const same = `${said.unit}_ha`;
+  if (units.includes(same)) return { unit: same, factor: said.factor };
+  const kilos = KG_PER_HECTARE[said.unit];
+  return kilos && units.includes('kg_ha') ? { unit: 'kg_ha', factor: kilos } : null;
+}
+
+/** The answer to «In che unità?»: only a unit that leaves the number as it was written. */
+export function parseUnit(text: string, units: readonly string[]): string | null {
+  const said = spokenUnit(text);
+  const found = said && unitsSaid(said, units);
+  return found && found.factor === 1 ? found.unit : null;
+}
+
+/** A number in the words after the quantity: «2 chili e 200 grammi» is not 2. */
+const moreNumbers = (rest: string) =>
+  rest.split(/[\s/]+/).some((w) => /^\d/.test(w) || spokenNumber(w) !== null);
+
+/**
+ * «2,5 l/ha», «due litri e mezzo all'ettaro» → 2.5 and l_ha; «250 grammi» → 0.25 and kg. The unit
+ * only when it is one of the kind's; no value when the text says more than one number.
+ */
 export function parseAmount(
   text: string,
   units: readonly string[],
 ): { value: number | null; unit: string | null } {
+  const said = spokenQuantity(text);
+  const known = said && unitsSaid(said, units);
+  if (said && known) {
+    return { value: Math.round(said.value * known.factor * 1e6) / 1e6, unit: known.unit };
+  }
+  if (PER_HECTOLITRE.test(text)) return { value: null, unit: null };
+  const alone = spokenNumber(text);
+  if (alone !== null) return { value: alone, unit: null };
   const m = /^\s*(-?[\d.,]+)\s*(.*?)\s*$/.exec(text);
-  if (!m) return { value: null, unit: null };
+  if (!m || moreNumbers(m[2])) return { value: null, unit: null };
   const value = parseNumber(m[1]);
   const word = m[2].toLowerCase().replace(/\s+/g, '').replace('perettaro', '/ha');
   const unit = word ? (UNIT_WORDS[word] ?? null) : null;
   return { value, unit: unit && units.includes(unit) ? unit : null };
 }
 
-/** «oggi», «ieri», «12/03», «12/03/2026», «2026-03-12» → YYYY-MM-DD; null when not a day. */
+/**
+ * «oggi», «ieri», «12/03», «12/03/2026», «2026-03-12», and as said: «stamattina», «l'altro ieri»,
+ * «tre giorni fa», «12 marzo» → YYYY-MM-DD; null when not a day, or not one for sure.
+ */
 export function parseDay(text: string, today: string): string | null {
-  const t = text.trim().toLowerCase();
+  const said = spokenDay(text, today);
+  if (said) return said;
+  const t = text
+    .trim()
+    .toLowerCase()
+    .replace(/[.!]+$/, '');
   const base = new Date(`${today}T12:00:00Z`);
-  if (/^oggi$/.test(t)) return today;
-  if (/^ieri$/.test(t)) return new Date(base.getTime() - 86_400_000).toISOString().slice(0, 10);
   let y: number, mo: number, d: number;
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
   const it = /^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2}|\d{4}))?$/.exec(t);
@@ -78,8 +147,67 @@ export function normal(text: string): string {
   return text
     .trim()
     .replace(/^[^\p{L}\p{N}]+/u, '')
+    .replace(/[.!]+$/, '')
     .replace(/\s+/g, ' ')
     .toLocaleLowerCase('it-IT');
+}
+
+/** «sulla Vigna casa.» → «vigna casa»: the name without what comes before it in a sentence. */
+function nameSaid(text: string): string {
+  return normal(text).replace(
+    /^(?:(?:su|in|a|da|di|per)\s+)?(?:(?:(?:su|ne|a|da|de)l(?:l[aeo])?|sui|sugli|nei|negli|il|lo|la|i|gli|le)\s+|(?:(?:su|ne|a|da|de)ll|l)['’]\s?)?/,
+    '',
+  );
+}
+
+/** The one with this name: written the same, or the same but for what comes before it. */
+export function named<T extends { name: string }>(list: readonly T[], text: string): T | null {
+  const same = list.filter((x) => normal(x.name) === normal(text));
+  if (same.length > 0) return same.length === 1 ? same[0] : null;
+  const said = nameSaid(text);
+  const close = said ? list.filter((x) => nameSaid(x.name) === said) : [];
+  return close.length === 1 ? close[0] : null;
+}
+
+/** How many letters to change to go from one to the other. */
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    row = next;
+  }
+  return row[b.length];
+}
+
+const words = (text: string): string[] => nameSaid(text).match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Names that look like the one said («vigna cassa»), closest first: to ask, never to choose. */
+export function similarNames<T extends { name: string }>(list: readonly T[], text: string): T[] {
+  const said = nameSaid(text);
+  if (said.length < 3) return [];
+  return list
+    .map((x) => {
+      const name = nameSaid(x.name);
+      const [short, long] = [words(text), words(x.name)].sort((a, b) => a.length - b.length);
+      const within = short.length > 0 && short.every((w) => long.includes(w));
+      const letters = distance(name, said);
+      const close = letters <= Math.max(1, Math.floor(Math.min(name.length, said.length) / 4));
+      return { x, letters, near: within || close };
+    })
+    .filter((c) => c.near)
+    .sort((a, b) => a.letters - b.letters)
+    .slice(0, 5)
+    .map((c) => c.x);
+}
+
+/** Two product names that share a word may be the same one, written in part. */
+export function shareWord(a: string, b: string): boolean {
+  const of = (t: string) => words(t).filter((w) => w.length >= 3);
+  const second = of(b);
+  return of(a).some((w) => second.includes(w));
 }
 
 /** Asked first, in this order: where, what grows there, when. */

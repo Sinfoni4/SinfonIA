@@ -212,6 +212,7 @@ export function attachMessageHandler(bot: TelegramClient, deps: BotDeps): void {
         {
           senderId: String(msg.from.id),
           text: '',
+          sentAt: new Date(msg.date * 1000),
           voice: {
             ...(sound.duration !== undefined ? { duration: sound.duration } : {}),
             ...(sound.file_size !== undefined ? { fileSize: sound.file_size } : {}),
@@ -229,6 +230,7 @@ export function attachMessageHandler(bot: TelegramClient, deps: BotDeps): void {
     const inbound: InboundMessage = {
       senderId: String(msg.from.id),
       text: msg.text ?? msg.caption ?? '',
+      sentAt: new Date(msg.date * 1000),
     };
     if (msg.document) {
       inbound.file = {
