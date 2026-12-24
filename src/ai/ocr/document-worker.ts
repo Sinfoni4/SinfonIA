@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
-import { Worker } from 'node:worker_threads';
+
+import { WorkerThread } from './worker-thread.js';
 
 /**
  * CPU-bound document work in a worker thread: PDF parsing and page rendering, and image
@@ -126,28 +127,28 @@ parentPort.on('message', (request) => {
 });
 `;
 
-type Pending = {
-  resolve: (value: unknown) => void;
-  reject: (err: Error) => void;
-  timer: NodeJS.Timeout;
-};
-
-type WorkerReply =
-  { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string };
-
 export class DocumentWorker implements PdfExtractor, ImagePreprocessor {
-  private worker: Worker | null = null;
-  private nextId = 1;
-  private readonly pending = new Map<number, Pending>();
+  private readonly thread: WorkerThread;
 
   /** @param timeoutMs per document; on expiry the worker is restarted, so a stuck PDF cannot pile up. */
-  constructor(private readonly timeoutMs = 60_000) {}
+  constructor(timeoutMs = 60_000) {
+    this.thread = new WorkerThread('Document', timeoutMs, () => {
+      const require = createRequire(import.meta.url);
+      return {
+        source: WORKER_SOURCE,
+        data: {
+          unpdfPath: require.resolve('unpdf'),
+          canvasPath: require.resolve('@napi-rs/canvas'),
+        },
+      };
+    });
+  }
 
   async extract(
     content: Buffer,
     options: { maxPages: number; minTextChars: number },
   ): Promise<PdfExtraction> {
-    const result = (await this.request({ op: 'pdf', ...options }, content)) as {
+    const result = (await this.thread.request({ op: 'pdf', ...options }, content)) as {
       totalPages: number;
       text: string | null;
       images: Uint8Array[];
@@ -162,74 +163,13 @@ export class DocumentWorker implements PdfExtractor, ImagePreprocessor {
   }
 
   async preprocess(image: Buffer): Promise<Buffer> {
-    const result = (await this.request({ op: 'preprocess' }, image)) as { image: Uint8Array };
+    const result = (await this.thread.request({ op: 'preprocess' }, image)) as {
+      image: Uint8Array;
+    };
     return Buffer.from(result.image);
   }
 
-  async terminate(): Promise<void> {
-    const worker = this.worker;
-    this.worker = null;
-    this.failAll(new Error('Document worker terminated'));
-    await worker?.terminate();
-  }
-
-  private request(message: Record<string, unknown>, content: Buffer): Promise<unknown> {
-    const worker = this.getWorker();
-    const id = this.nextId++;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.failAll(new Error('Document processing timed out'));
-        void this.terminate();
-      }, this.timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
-      // A copy, transferred: the caller keeps its buffer (it is also stored as the attachment).
-      const data = new Uint8Array(content).buffer;
-      worker.postMessage({ ...message, id, data }, [data]);
-    });
-  }
-
-  private getWorker(): Worker {
-    if (this.worker) return this.worker;
-    const require = createRequire(import.meta.url);
-    const worker = new Worker(WORKER_SOURCE, {
-      eval: true,
-      workerData: {
-        unpdfPath: require.resolve('unpdf'),
-        canvasPath: require.resolve('@napi-rs/canvas'),
-      },
-    });
-    worker.on('message', (reply: WorkerReply) => this.settle(reply));
-    worker.on('error', (err: unknown) => {
-      this.failAll(err instanceof Error ? err : new Error(String(err)));
-      if (this.worker === worker) this.worker = null;
-    });
-    worker.on('exit', () => {
-      if (this.worker === worker) this.worker = null;
-      this.failAll(new Error('Document worker exited'));
-    });
-    // An idle worker must not keep the process alive (shutdown, tests).
-    worker.unref();
-    this.worker = worker;
-    return worker;
-  }
-
-  private settle(reply: WorkerReply): void {
-    const pending = this.pending.get(reply.id);
-    if (!pending) return;
-    this.pending.delete(reply.id);
-    clearTimeout(pending.timer);
-    if (reply.ok) {
-      pending.resolve(reply.result);
-    } else {
-      pending.reject(new Error(reply.error));
-    }
-  }
-
-  private failAll(err: Error): void {
-    for (const [id, pending] of this.pending) {
-      clearTimeout(pending.timer);
-      pending.reject(err);
-      this.pending.delete(id);
-    }
+  terminate(): Promise<void> {
+    return this.thread.terminate();
   }
 }

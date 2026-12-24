@@ -6,14 +6,17 @@ import { withTransaction } from '../../../data/transactions/transaction.js';
 import { readVoice, type VoiceDeps, type VoiceRead } from '../audio/voice.js';
 import { PerceptionError } from '../errors.js';
 import { detectMedia, type DetectedMedia } from '../intake/detect.js';
+import { checkPhoto } from '../intake/photo-check.js';
 import { DEFAULT_SCHEMA_ID, findSchema } from '../schemas/index.js';
 import { canMoveDraft, canMoveJob } from '../states.js';
+import { qualityView, type PhotoQuality } from '../vision/quality.js';
 
 import { PERCEPTION_JOB_QUEUED, type PerceptionJobPayload } from './events.js';
 
 import type { StorageService } from '../../../data/storage/storage.service.js';
 import type { PrismaLike, PrismaTx } from '../../../data/types/prisma.js';
 import type { CopyDeps } from '../extract/copied-fields.js';
+import type { PhotoReader } from '../vision/photo-reader.js';
 import type {
   PerceptionChannel,
   PerceptionDraftStatus,
@@ -48,6 +51,8 @@ export type IntakeDeps = {
   storage: StorageService;
   /** The pages of a PDF, counted in the worker thread (never parsed on the request thread). */
   countPdfPages: (content: Buffer) => Promise<number>;
+  /** SPE F6a: how well a photo can be read, measured in the worker thread. */
+  photos: Pick<PhotoReader, 'measure'>;
   mode: PerceptionMode;
   /** SPE F5b: without them a voice message is not read. */
   voice?: VoiceDeps;
@@ -72,7 +77,15 @@ const lower = <T extends string>(v: T) => v.toLowerCase();
 const sha256 = (content: Buffer) => createHash('sha256').update(content).digest('hex');
 const isUniqueViolation = (err: unknown) => (err as { code?: string }).code === 'P2002';
 
-type CheckedFile = IntakeFile & DetectedMedia & { hash: string; pages: number | null };
+type CheckedFile = IntakeFile &
+  DetectedMedia & {
+    /** SHA-256 of the file as it was sent. */
+    hash: string;
+    pages: number | null;
+    /** What is kept: of a photo, the copy without position and other metadata (F6a). */
+    kept: Buffer;
+    quality: PhotoQuality | null;
+  };
 
 async function checkFiles(
   files: IntakeFile[],
@@ -128,7 +141,16 @@ async function checkFiles(
         413,
       );
     }
-    checked.push({ ...file, ...media, hash, pages: filePages });
+    const photo =
+      media.kind === 'IMAGE' ? await checkPhoto(file.content, media.mimeType, deps.photos) : null;
+    checked.push({
+      ...file,
+      ...media,
+      hash,
+      pages: filePages,
+      kept: photo?.clean ?? file.content,
+      quality: photo?.quality ?? null,
+    });
   }
   return checked;
 }
@@ -169,6 +191,8 @@ export function jobView(job: JobRow) {
       byteSize: m.byteSize,
       contentHash: m.contentHash,
       pages: m.pages,
+      /** SPE F6a: what to tell the person about a photo, at once; null for the other files. */
+      quality: m.quality ? qualityView(m.quality as PhotoQuality) : null,
     })),
   };
 }
@@ -249,12 +273,7 @@ export async function createJob(
   try {
     for (const file of files) {
       if (file.kind === 'AUDIO') continue;
-      const saved = await deps.storage.save(
-        actor.orgId,
-        file.fileName,
-        file.content,
-        file.mimeType,
-      );
+      const saved = await deps.storage.save(actor.orgId, file.fileName, file.kept, file.mimeType);
       stored.push(saved.storagePath);
       keys.set(file.hash, saved.storagePath);
     }
@@ -283,6 +302,7 @@ export async function createJob(
                 contentHash: file.hash,
                 pages: file.pages,
                 storageKey: keys.get(file.hash) ?? null,
+                ...(file.quality ? { quality: file.quality } : {}),
                 // One after the other: the files are read back in the order they were sent.
                 createdAt: new Date(now.getTime() + i),
                 ...(voice

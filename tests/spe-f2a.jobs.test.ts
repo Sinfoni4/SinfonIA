@@ -33,6 +33,7 @@ import { LocalStorageService } from '../src/data/storage/storage.service.js';
 
 import { invoicesOfPrint, invoiceXml, p7m } from './fixtures/perception/e-invoice-xml.js';
 import { sdiPages } from './fixtures/perception/fuel-prints.js';
+import { goodPhotos } from './helpers/photos.js';
 
 import type { RouterReaders } from '../src/ai/perception/documents/router.js';
 import type { PerceptionMode, PrismaClient } from '@prisma/client';
@@ -92,6 +93,7 @@ describe.runIf(Boolean(DATABASE_URL))('perception jobs read in the background (S
       await createJob(prisma, actor(o), { channel: 'API', files }, limits, {
         storage,
         countPdfPages: () => Promise.resolve(1),
+        photos: goodPhotos,
         mode,
       })
     ).job;
@@ -179,7 +181,12 @@ describe.runIf(Boolean(DATABASE_URL))('perception jobs read in the background (S
           files: [{ fileName: 'a.pdf', content: await textPdf(['x']) }],
         },
         limits,
-        { storage, countPdfPages: () => Promise.resolve(1), mode: 'LOCAL_ONLY' },
+        {
+          storage,
+          countPdfPages: () => Promise.resolve(1),
+          photos: goodPhotos,
+          mode: 'LOCAL_ONLY',
+        },
       ),
     ).rejects.toMatchObject({ code: 'PERCEPTION_UNKNOWN_SCHEMA' });
     expect(await prisma.perceptionJob.count({ where: { orgId: org.a } })).toBe(before);
@@ -377,7 +384,7 @@ describe.runIf(Boolean(DATABASE_URL))('perception jobs read in the background (S
         files: [{ fileName: 'fattura.xml.p7m', content }],
       },
       limits,
-      { storage, countPdfPages: () => Promise.resolve(1), mode: 'LOCAL_ONLY' },
+      { storage, countPdfPages: () => Promise.resolve(1), photos: goodPhotos, mode: 'LOCAL_ONLY' },
     );
     await processJob(prisma, { ...(await messageOf(job.id)), attempts: 1 }, deps().d);
     const stored = await prisma.perceptionJob.findUniqueOrThrow({

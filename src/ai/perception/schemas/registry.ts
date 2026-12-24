@@ -10,6 +10,7 @@ import type {
   FIELD_SOURCES,
 } from '../drafts/contracts.js';
 import type { CopiedValue, CopyField } from '../extract/copied-fields.js';
+import type { PhotoCode } from '../vision/codes.js';
 
 /**
  * SPE F2a: the registry of the schemas (ADR-005: schemas in JSON, checked with Zod when they are
@@ -71,6 +72,8 @@ export type DocumentText = {
   invoices?: EInvoice[];
   /** SPE F5b: the pieces copied for the fields, from a voice message or from a label. */
   copied?: { from: 'voice' | 'label'; values: CopiedValue[] };
+  /** SPE F6a: the barcodes, QR and DataMatrix on a photo. An address in them is never opened. */
+  codes?: readonly PhotoCode[];
 };
 
 export type FieldResult = {

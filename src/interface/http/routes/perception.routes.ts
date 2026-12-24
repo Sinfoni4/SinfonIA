@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 import { DocumentWorker } from '../../../ai/ocr/document-worker.js';
 import { PerceptionError } from '../../../ai/perception/errors.js';
+import { detectMedia } from '../../../ai/perception/intake/detect.js';
+import { checkPhoto } from '../../../ai/perception/intake/photo-check.js';
 import {
   createJob,
   getDraft,
@@ -10,6 +12,8 @@ import {
   type IntakeFile,
   type PerceptionActor,
 } from '../../../ai/perception/jobs/jobs.service.js';
+import { PhotoWorker } from '../../../ai/perception/vision/photo-reader.js';
+import { qualityView } from '../../../ai/perception/vision/quality.js';
 import { defaultStorageService } from '../../../data/storage/storage.service.js';
 import { requirePermission } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
@@ -92,9 +96,12 @@ function sendError(reply: FastifyReply, err: unknown) {
 export const perceptionRoutes: FastifyPluginCallback<PerceptionRoutesDeps> = (app, deps, done) => {
   const db = deps.prisma;
   let worker: DocumentWorker | undefined;
+  // Its thread starts with the first photo.
+  const photos = new PhotoWorker();
   const intake: IntakeDeps = {
     storage: deps.storage ?? defaultStorageService,
     mode: deps.mode ?? 'LOCAL_ONLY',
+    photos,
     ...(deps.voice ? { voice: deps.voice } : {}),
     ...(deps.copy ? { copy: deps.copy } : {}),
     countPdfPages:
@@ -109,7 +116,7 @@ export const perceptionRoutes: FastifyPluginCallback<PerceptionRoutesDeps> = (ap
       }),
   };
   app.addHook('onClose', async () => {
-    await worker?.terminate();
+    await Promise.all([worker?.terminate(), photos.terminate()]);
   });
   const limits = {
     maxFiles: deps.maxFiles,
@@ -199,6 +206,34 @@ export const perceptionRoutes: FastifyPluginCallback<PerceptionRoutesDeps> = (ap
           intake,
         );
         return reply.status(result.replayed ? 200 : 201).send(ok(result.job));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // SPE F6a: whether a photo can be read, before sending it with the others. Nothing is stored.
+  app.post(
+    '/v1/perception/media/quality-check',
+    { ...create, bodyLimit: deps.maxFileBytes + 64 * 1024 },
+    async (req, reply) => {
+      try {
+        actorOf(req, 'document.create');
+        const { files } = await readUpload(req);
+        if (files.length !== 1) {
+          throw new PerceptionError('Invia una foto per volta', 'PERCEPTION_ONE_PHOTO');
+        }
+        const [{ content }] = files;
+        const media = content.length > 0 ? detectMedia(content) : null;
+        if (media?.kind !== 'IMAGE') {
+          throw new PerceptionError(
+            'Serve una foto: JPEG, PNG o WebP',
+            'PERCEPTION_NOT_A_PHOTO',
+            415,
+          );
+        }
+        const { quality } = await checkPhoto(content, media.mimeType, photos);
+        return reply.send(ok(qualityView(quality)));
       } catch (err: unknown) {
         return sendError(reply, err);
       }

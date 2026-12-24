@@ -36,6 +36,8 @@ import { TenantRepository } from '../src/data/repositories/tenant.repository.js'
 import { UserRepository } from '../src/data/repositories/user.repository.js';
 import { LocalStorageService } from '../src/data/storage/storage.service.js';
 
+import { goodPhotos, testPng } from './helpers/photos.js';
+
 import type { LLMClient } from '../src/ai/interpreter/interpreter.service.js';
 import type { Transcriber } from '../src/ai/speech/transcriber.js';
 import type { AITraceRecord } from '../src/ai/tracing/ai.tracer.js';
@@ -254,8 +256,7 @@ describe.runIf(Boolean(DATABASE_URL))('voice messages in the perception jobs (SP
   const traces: AITraceRecord[] = [];
   const limits = { maxFiles: 5, maxPages: 10, maxFileBytes: 10_000_000 };
   const ogg = () => Buffer.concat([Buffer.from('OggS'), randomBytes(64)]);
-  const png = () =>
-    Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(64)]);
+  const png = () => testPng();
 
   const principal = (o: 'a' | 'b'): Principal =>
     ({ tenantId: org[o], userId: people[o], role: 'ADMIN' }) as Principal;
@@ -317,6 +318,7 @@ describe.runIf(Boolean(DATABASE_URL))('voice messages in the perception jobs (SP
       {
         storage,
         countPdfPages: () => Promise.resolve(1),
+        photos: goodPhotos,
         mode: more.mode ?? 'CLOUD_EU',
         copy: { llm, trace: (r) => traces.push(r) },
         voice: perceptionVoice({
