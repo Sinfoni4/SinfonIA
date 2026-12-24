@@ -5,7 +5,11 @@ import {
   FieldBookFlow,
   type FieldBookPort,
 } from '../src/interface/conversation/field-book.flow.js';
-import { looksLikeSentence } from '../src/interface/conversation/field-book.parse.js';
+import {
+  daySaid,
+  looksLikeSentence,
+  wholeAmount,
+} from '../src/interface/conversation/field-book.parse.js';
 import { FIELD_BOOK_RECORDS } from '../src/modules/sector-records.js';
 
 import type { Proposal } from '../src/ai/field-book/field-book-extractor.js';
@@ -45,8 +49,39 @@ describe('a sentence or an answer', () => {
     'Peronospora e oidio della vite',
     'Rame 20 WG blu da 10 kg',
     'ho trattato',
+    'vigna nuova dell’altro ieri, zona l’argine',
   ])('«%s» is an answer', (text) => {
     expect(looksLikeSentence(text)).toBe(false);
+  });
+});
+
+describe('what a copied piece leaves out', () => {
+  it.each([
+    ['tre etti', TODAY, 'tre etti per ettaro'],
+    ['tre etti per ettaro', TODAY, 'tre etti per ettaro'],
+    ['due chili', YESTERDAY, 'due chili e mezzo per ettaro'],
+    ['3 etti', 'dato 3 etti di rame per ettaro', '3 etti per ettaro'],
+    ['2 kg', 'rame, 2 kg/ha', '2 kg /ha'],
+    ['200 grammi', 'rame, 200 grammi per ettolitro.', '200 grammi per ettolitro'],
+    ['due chili per ettaro', 'dato circa due chili per ettaro', 'circa due chili per ettaro'],
+    ['due chili', 'dato due chili circa', 'circa due chili'],
+    ['due chili', 'dato due chili e 200 grammi', 'due chili e 200 grammi'],
+    ['due chili', 'ieri ho dato due chili di rame', 'due chili'],
+  ])('«%s» in «%s»', (piece, sentence, whole) => {
+    expect(wholeAmount(piece, sentence)).toBe(whole);
+  });
+
+  it('is not guessed when «per ettaro» may be of another quantity', () => {
+    expect(wholeAmount('due chili', 'due chili di rame in 300 litri per ettaro')).toBeNull();
+  });
+
+  it('takes the day only when the sentence says one', () => {
+    expect(daySaid(TODAY)).toBe('Oggi');
+    expect(daySaid('L’altro ieri ho trattato')).toBe('L’altro ieri');
+    expect(daySaid(MONDAY)).toBeNull();
+    expect(daySaid('Ieri o oggi ho trattato')).toBeNull();
+    expect(daySaid('Ieri, 12 marzo, ho trattato')).toBeNull();
+    expect(daySaid('Ho trattato la vigna')).toBeNull();
   });
 });
 
@@ -161,7 +196,12 @@ describe('a whole sentence during an entry', () => {
     await c.say('Campo');
     await c.say(TODAY);
     expect(c.last().text).toContain('non la risposta a «Coltura»');
-    expect(c.last().buttons).toEqual(['✅ Usa la frase', '✍️ Tienila come risposta', '❌ Annulla']);
+    expect(c.last().buttons).toEqual([
+      '✅ Usa la frase',
+      '🌾 Nuova voce con questa frase',
+      '✍️ Tienila come risposta',
+      '❌ Annulla',
+    ]);
     expect(c.propose).not.toHaveBeenCalled();
     await c.say('usa la frase');
     await c.say('mais');
@@ -199,7 +239,11 @@ describe('a whole sentence during an entry', () => {
     await c.say('Campo');
     await c.say('vite');
     await c.say(MONDAY);
-    expect(c.last().buttons).toEqual(['✅ Usa la frase', '❌ Annulla']);
+    expect(c.last().buttons).toEqual([
+      '✅ Usa la frase',
+      '🌾 Nuova voce con questa frase',
+      '❌ Annulla',
+    ]);
     await c.say('tienila come risposta');
     expect(c.last().text).toContain('quando?');
   });
@@ -234,6 +278,57 @@ describe('a whole sentence during an entry', () => {
     expect(c.last().text).toContain('Cosa si è osservato');
     await c.say('Ho visto macchie sulle foglie basse');
     expect(await c.saved()).toMatchObject({ subject: 'Ho visto macchie sulle foglie basse' });
+  });
+
+  it('fills what the AI left out: the pieces copied on staging', async () => {
+    const c = chat({
+      [TODAY]: {
+        plot: 'vigna alta',
+        crop: 'vigna',
+        product: 'rame di prova',
+        quantity: 'tre etti',
+        area: 'ettaro',
+      },
+    });
+    await c.start();
+    await c.say(TODAY);
+    expect(c.last().text).toContain('ho capito «rame di prova»');
+    expect(c.last().buttons).toEqual(['✍️ Usa «rame di prova»', '❌ Annulla']);
+    await c.say('usa «rame di prova»');
+    const data = await c.saved();
+    expect(data).toMatchObject({
+      date: '2026-12-23',
+      quantity: 0.3,
+      unit: 'kg_ha',
+      product: 'rame di prova',
+    });
+    expect(data).not.toHaveProperty('area');
+  });
+
+  it('asks a quantity said with «circa», also when the AI leaves it out', async () => {
+    const text = 'Oggi ho dato circa due chili per ettaro di rame di prova sulla vigna alta';
+    const c = chat({
+      [text]: { plot: 'vigna alta', crop: 'vite', quantity: 'due chili per ettaro' },
+    });
+    await c.start();
+    await c.say(text);
+    await c.say('rame di prova');
+    expect(c.last().text).toContain('Quantità');
+  });
+
+  it('starts a new entry from the sentence, and leaves the one before unsaved', async () => {
+    const c = chat(READ);
+    await c.start();
+    await c.say(YESTERDAY);
+    await c.say(TODAY);
+    await c.say('nuova voce con questa frase');
+    expect(c.sent.some((m) => m.text.includes('Quella di prima non è stata registrata'))).toBe(
+      true,
+    );
+    await c.say('vite');
+    await c.say('rame di prova');
+    expect(await c.saved()).toMatchObject({ date: '2026-12-23', quantity: 0.3, unit: 'kg_ha' });
+    expect(c.save).toHaveBeenCalledTimes(1);
   });
 
   it('says why a dose for the water is not used', async () => {
