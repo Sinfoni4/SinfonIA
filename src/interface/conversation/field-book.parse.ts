@@ -203,6 +203,31 @@ export function similarNames<T extends { name: string }>(list: readonly T[], tex
     .map((c) => c.x);
 }
 
+/** «ho trattato», «abbiamo già dato», «è stata irrigata»; not «2 ha prato». */
+const DID =
+  /(?<![\p{L}\p{N}])(?:ho|abbiamo|hanno|(?<!\p{N}\s*)ha|è stat[oa]|sono stat[ei])\s+(?:(?:già|appena|anche|poi|solo)\s+)?\p{L}*(?:[aiu]t|tt|rs|ss|st|lt|rt)[oaie](?!\p{L})/iu;
+/** The same without the verb «ho»: «ieri trattato vigna alta con Rame 20». */
+const DONE =
+  /(?<!\p{L})(?:trattato|dato|concimato|fertilizzato|raccolto|seminato|trapiantato|lavorato|arato|irrigato|sparso|distribuito|irrorato)(?!\p{L})/iu;
+const DAY_SAID =
+  /(?<!\p{L})(?:oggi|ieri|stamattina|stamani|stamane|stasera|(?:lune|marte|mercole|giove|vener)d[iì]|sabato|domenica|giorni fa)(?!\p{L})/iu;
+const AMOUNT_SAID =
+  /(?<!\p{L})(?:kg|chil[io]|gramm[io]|ett[io]|l|lt|litr[io]|ml|quintal[ei]|q|tonnellat[ae])(?!\p{L})/iu;
+
+/**
+ * Whether a text tells what was done rather than answering one question: «ieri ho trattato la vigna
+ * alta con rame, due chili per ettaro» is not the name of a plot. By fixed rules: a verb of doing,
+ * or a day together with a quantity.
+ */
+export function looksLikeSentence(text: string): boolean {
+  const count = text.match(/[\p{L}\p{N}]+(?:[.,]\p{N}+)?/gu)?.length ?? 0;
+  if (count < 4) return false;
+  if (DID.test(text)) return true;
+  const day = DAY_SAID.test(text);
+  const amount = AMOUNT_SAID.test(text);
+  return (DONE.test(text) && (day || amount)) || (count >= 5 && day && amount);
+}
+
 /** Two product names that share a word may be the same one, written in part. */
 export function shareWord(a: string, b: string): boolean {
   const of = (t: string) => words(t).filter((w) => w.length >= 3);

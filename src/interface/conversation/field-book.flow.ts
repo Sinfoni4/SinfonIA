@@ -7,6 +7,7 @@ import {
   hectares,
   idleQualifier,
   italianDay,
+  looksLikeSentence,
   named,
   normal,
   number,
@@ -53,6 +54,9 @@ import type { SectorRecordKind } from '../../modules/sector-records.js';
  * SPE F5a: numbers, quantities and days also as people say them. A plot named almost like one of
  * the company's is asked, with the closest first; when the sentence and the label name different
  * products, the chat says so and the person chooses.
+ *
+ * A whole sentence is never taken as the answer to one question: before any answer it is read as
+ * with «✍️ Descrivi in una frase», later the chat asks whether to use it for the missing fields.
  */
 
 export { parseAmount, parseDay, parseNumber } from './field-book.parse.js';
@@ -169,7 +173,7 @@ type EntryState = {
   /** Fields answered or skipped. */
   done: string[];
   /** A step within a field: writing a plot by hand, choosing a product, the unit of a quantity. */
-  sub: 'text' | 'pick' | 'unit' | 'sentence' | 'fix' | null;
+  sub: 'text' | 'pick' | 'unit' | 'sentence' | 'fix' | 'said' | null;
   /** The products offered for the current step: the name, and the button with its number. */
   picks: Array<{ id: string; name: string; label: string }>;
   expiresAt: number;
@@ -178,6 +182,8 @@ type EntryState = {
   proposals?: StoredProposal[];
   /** The photo of the label, attached to the entry once saved. */
   photo?: { ref: string; fileName: string };
+  /** A whole sentence that came as an answer, until the person says what to do with it. */
+  said?: { text: string; sub: 'text' | null };
   /** SPE F5a: the plot named in a sentence, when it is not one of the company's as written. */
   plotSaid?: string;
   /** SPE F5a: the product named by each source; null id when it is not found in the catalog. */
@@ -236,6 +242,17 @@ const SKIP_BUTTON: Button = { label: '⏭️ Salta', answer: 'salta' };
 const CANCEL_BUTTON: Button = { label: '❌ Annulla', answer: 'annulla' };
 const SENTENCE_BUTTON: Button = { label: '✍️ Descrivi in una frase', answer: 'descrivi' };
 const FIX_BUTTON: Button = { label: '✏️ Correggi un campo', answer: 'correggi' };
+const USE_SAID = /^(?:✅\s*)?usa la frase[.!]?$/i;
+const KEEP_SAID = /^(?:✍️\s*)?tienila come risposta[.!]?$/i;
+/** A text field this long is a description («Cosa si è osservato»): a sentence is its answer. */
+const DESCRIPTION_LENGTH = 300;
+/** As much of a sentence as the AI reads. */
+const MAX_SAID = 1_000;
+const USE_SAID_BUTTON: Button = { label: '✅ Usa la frase', answer: 'usa la frase' };
+const KEEP_SAID_BUTTON: Button = {
+  label: '✍️ Tienila come risposta',
+  answer: 'tienila come risposta',
+};
 const NOT_READ = 'Non sono riuscito a leggerla, procediamo passo per passo.';
 const PROPOSAL_LABELS: Record<ProposalSource, string> = {
   text: 'dalla frase',
@@ -386,7 +403,8 @@ export class FieldBookFlow {
     const before = problem ? `⚠️ ${problem}\n` : '';
     const kind = this.kindOf(state, options);
     if (!kind) {
-      await reply(`${before}Che cosa registri?`, {
+      const kept = state.said ? 'Ho tenuto la frase: la leggo appena scegli. ' : '';
+      await reply(`${before}${kept}Che cosa registri?`, {
         buttons: [
           ...options.kinds.map((k) => ({ label: k.label, answer: k.label })),
           CANCEL_BUTTON,
@@ -406,6 +424,23 @@ export class FieldBookFlow {
       return;
     }
     const field = this.current(state, kind);
+    if (state.sub === 'said' && field !== 'summary') {
+      await reply(
+        `${before}Questa sembra una frase intera, non la risposta a «${field.label}». ` +
+          (this.canPropose(options)
+            ? 'Posso usarla per i campi che mancano, senza cambiare quelli già compilati; oppure '
+            : 'Per continuare ') +
+          'scrivi solo la risposta.',
+        {
+          buttons: [
+            ...(this.canPropose(options) ? [USE_SAID_BUTTON] : []),
+            ...(this.freeText(state, options, kind, field) ? [KEEP_SAID_BUTTON] : []),
+            CANCEL_BUTTON,
+          ],
+        },
+      );
+      return;
+    }
     if (field === 'summary') {
       await reply(before + this.summary(ctx, state, kind), {
         buttons: [
@@ -565,11 +600,58 @@ export class FieldBookFlow {
     await reply(`${before}${label}: scrivilo.`, { buttons: [...skip, ...sentence, CANCEL_BUTTON] });
   }
 
+  private canPropose(options: FieldBookOptions): boolean {
+    return options.ai === true && this.port.propose !== undefined;
+  }
+
+  /** Whether the current question takes any text as it is written. */
+  private freeText(
+    state: EntryState,
+    options: FieldBookOptions,
+    kind: SectorRecordKind,
+    field: FieldDefinition,
+  ): boolean {
+    if ((state.said?.sub ?? state.sub) === 'text') return true;
+    if (field.type !== 'text') return false;
+    if (field.key === 'plot') return !(kind.plotLink && options.plots.length > 0);
+    if (kind.registryLink && field.key === 'operator') return options.operators.length === 0;
+    if (kind.registryLink && field.key === 'equipment') return options.equipment.length === 0;
+    return true;
+  }
+
+  /** A whole sentence where one answer was asked; not when it does answer the question. */
+  private isWholeSentence(
+    ctx: FieldBookContext,
+    state: EntryState,
+    options: FieldBookOptions,
+    kind: SectorRecordKind,
+    field: FieldDefinition,
+    text: string,
+  ): boolean {
+    if (!looksLikeSentence(text)) return false;
+    if (field.type === 'text' && (field.maxLength ?? 0) >= DESCRIPTION_LENGTH) return false;
+    if (field.type === 'date' && parseDay(text, this.today(ctx))) return false;
+    if (field.type === 'number') {
+      const unitKey = kind.units?.[field.key];
+      const units = kind.fields.find((f) => f.key === unitKey)?.options ?? [];
+      const value = unitKey
+        ? parseAmount(
+            text,
+            units.map((o) => o.value),
+          ).value
+        : field.key === 'area'
+          ? parseArea(text)
+          : parseSpokenNumber(text);
+      if (value !== null || (unitKey && PER_HECTOLITRE.test(text))) return false;
+    }
+    // Without the AI, a question with its own check already refuses the sentence.
+    return this.canPropose(options) || this.freeText(state, options, kind, field);
+  }
+
   /** Before any answer, when the AI may propose: the sentence is offered. */
   private offersSentence(state: EntryState, options: FieldBookOptions): boolean {
     return (
-      options.ai === true &&
-      this.port.propose !== undefined &&
+      this.canPropose(options) &&
       state.sub === null &&
       state.done.length === 0 &&
       !(state.proposals ?? []).some((p) => p.source === 'text')
@@ -587,13 +669,42 @@ export class FieldBookFlow {
     const again = (problem: string) => this.ask(ctx, state, options, reply, problem);
     const kind = this.kindOf(state, options);
     if (!kind) {
+      const told = this.canPropose(options) && looksLikeSentence(text);
+      if (told) state.said = { text, sub: null };
       const t = normal(text);
       const chosen =
         options.kinds.find((k) => normal(k.label) === t) ??
         options.kinds.find((k) => KIND_WORDS.find((w) => w.word.test(t))?.kind === k.kind);
-      if (!chosen) return again('Scegli il tipo di voce con un pulsante.');
+      if (!chosen) {
+        return told
+          ? this.ask(ctx, state, options, reply)
+          : again('Scegli il tipo di voce con un pulsante.');
+      }
       state.kind = chosen.kind;
-      return this.ask(ctx, state, options, reply);
+      const sentence = state.said?.text;
+      delete state.said;
+      return sentence
+        ? this.fromSentence(ctx, state, options, chosen, sentence, reply)
+        : this.ask(ctx, state, options, reply);
+    }
+    // A whole sentence came as an answer: used for the missing fields, kept, or answered again.
+    let keep = false;
+    if (state.sub === 'said') {
+      const said = state.said;
+      if (said && USE_SAID.test(text) && this.canPropose(options)) {
+        delete state.said;
+        state.sub = null;
+        return this.fromSentence(ctx, state, options, kind, said.text, reply);
+      }
+      const asked = this.current(state, kind);
+      keep =
+        said !== undefined &&
+        asked !== 'summary' &&
+        KEEP_SAID.test(text) &&
+        this.freeText(state, options, kind, asked);
+      if (keep) text = said!.text;
+      state.sub = said?.sub ?? null;
+      delete state.said;
     }
     // Fase 4E-2: a field to correct, chosen from the summary or during the questions.
     if (state.sub === 'fix') {
@@ -625,6 +736,23 @@ export class FieldBookFlow {
 
     const field = this.current(state, kind);
     if (field === 'summary') return this.finish(ctx, state, kind, text, reply, again);
+
+    // The button of a sentence already used or left: never the answer to another question.
+    if (!keep && (USE_SAID.test(text) || KEEP_SAID.test(text))) {
+      return this.ask(ctx, state, options, reply);
+    }
+    if (
+      !keep &&
+      (state.sub === null || state.sub === 'text') &&
+      this.isWholeSentence(ctx, state, options, kind, field, text)
+    ) {
+      if (state.sub === null && state.done.length === 0 && this.canPropose(options)) {
+        return this.fromSentence(ctx, state, options, kind, text, reply);
+      }
+      state.said = { text: text.slice(0, MAX_SAID), sub: state.sub };
+      state.sub = 'said';
+      return this.ask(ctx, state, options, reply);
+    }
 
     const set = (value: unknown, shown: string) => {
       state.data[field.key] = value;
@@ -1002,11 +1130,21 @@ export class FieldBookFlow {
       : null;
     if (!proposal) return this.ask(ctx, state, options, reply, NOT_READ);
     const count = await this.apply(ctx, state, options, kind, proposal);
+    const forWater = proposal.values.some(
+      (v) =>
+        kind.units?.[v.field] !== undefined &&
+        !state.done.includes(v.field) &&
+        PER_HECTOLITRE.test(v.text),
+    );
     await reply(
-      count > 0
+      (count > 0
         ? `🤖 Ti ho proposto ${count === 1 ? 'un campo' : `${count} campi`}: li vedi nel ` +
-            'riepilogo con la loro provenienza. Ti chiedo il resto.'
-        : 'ℹ️ Non ho trovato campi sicuri nella frase: procediamo passo per passo.',
+          'riepilogo con la loro provenienza. Ti chiedo il resto.'
+        : 'ℹ️ Non ho trovato campi sicuri nella frase: procediamo passo per passo.') +
+        (forWater
+          ? '\n⚠️ Nella frase c’è una dose per ettolitro: non la uso come quantità, serve quella ' +
+            'per ettaro o quella totale.'
+          : ''),
     );
     return this.ask(ctx, state, options, reply);
   }
@@ -1020,7 +1158,12 @@ export class FieldBookFlow {
     proposal: Proposal,
   ): Promise<number> {
     const proposed = (state.proposed ??= {});
-    const answered = new Set(state.done.filter((k) => !proposed[k]));
+    // A second sentence completes the first one, it does not replace it.
+    const answered = new Set(
+      state.done.filter(
+        (k) => !proposed[k] || (proposal.source === 'text' && proposed[k].source === 'text'),
+      ),
+    );
     const settled = await settleProposal({
       kind,
       options,
