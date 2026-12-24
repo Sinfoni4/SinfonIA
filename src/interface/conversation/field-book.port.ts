@@ -72,6 +72,7 @@ export function createFieldBookPort(
         id: p.id,
         name: p.name,
         registrationNumber: p.registrationNumber,
+        problem: p.problem,
       }));
     },
     async save(actor, input) {

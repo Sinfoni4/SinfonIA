@@ -1895,27 +1895,41 @@ enum ProductVerification {
   VERIFIED
 }
 
+/// SPE F6b: the authorization of a product as the Ministry of Health publishes it.
+enum PlantProductAuthorization {
+  AUTHORIZED
+  EXPIRED
+  REVOKED
+  SUSPENDED
+}
+
 /// Fase 4A-1 (QD-02): a product of the catalog of the platform (orgId null) or of one company. Only
 /// the platform verifies; a product of a company is never verified. Nothing is inferred from it
 /// (no authorized crops, doses or intervals): it holds what its labels say, with their source.
 model PlantProduct {
-  id                 String              @id @default(uuid()) @db.Uuid
-  orgId              String?             @map("org_id") @db.Uuid
-  registrationNumber String?             @map("registration_number")
-  name               String
-  holder             String?
-  formulation        String?
-  activeSubstances   String?             @map("active_substances")
-  kind               PlantProductKind
+  id                     String                     @id @default(uuid()) @db.Uuid
+  orgId                  String?                    @map("org_id") @db.Uuid
+  registrationNumber     String?                    @map("registration_number")
+  name                   String
+  holder                 String?
+  formulation            String?
+  activeSubstances       String?                    @map("active_substances")
+  kind                   PlantProductKind
   /// Where the data come from (an import, a person of the company…).
-  source             String?
-  verification       ProductVerification @default(UNVERIFIED)
-  verifiedAt         DateTime?           @map("verified_at")
-  verifiedBy         String?             @map("verified_by") @db.Uuid
-  createdBy          String?             @map("created_by") @db.Uuid
-  archivedAt         DateTime?           @map("archived_at")
-  createdAt          DateTime            @default(now()) @map("created_at")
-  updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at")
+  source                 String?
+  verification           ProductVerification        @default(UNVERIFIED)
+  verifiedAt             DateTime?                  @map("verified_at")
+  verifiedBy             String?                    @map("verified_by") @db.Uuid
+  /// SPE F6b: from the open data of the Ministry of Health; empty for any other product.
+  authorization          PlantProductAuthorization?
+  /// The state as the Ministry writes it.
+  authorizationState     String?                    @map("authorization_state")
+  authorizationExpiresOn DateTime?                  @map("authorization_expires_on") @db.Date
+  revokedOn              DateTime?                  @map("revoked_on") @db.Date
+  createdBy              String?                    @map("created_by") @db.Uuid
+  archivedAt             DateTime?                  @map("archived_at")
+  createdAt              DateTime                   @default(now()) @map("created_at")
+  updatedAt              DateTime                   @default(now()) @updatedAt @map("updated_at")
 
   org    Tenant?             @relation(fields: [orgId], references: [id], onDelete: Cascade)
   labels PlantProductLabel[]

@@ -100,13 +100,15 @@ export type ProductChoice = {
   kind: string;
   verified: boolean;
   own: boolean;
+  /** SPE F6b: «autorizzazione scaduta il …», today. */
+  problem?: string | null;
 };
 
 /** How a product is shown in the list: «Rame 35 (reg. 12345)», «… · non verificato». */
 export function productChoiceLabel(c: ProductChoice): string {
   return `${c.name}${c.registrationNumber ? ` (reg. ${c.registrationNumber})` : ''}${
     c.verified ? '' : ' · non verificato'
-  }`;
+  }${c.problem ? ` · ${c.problem}` : ''}`;
 }
 
 /**

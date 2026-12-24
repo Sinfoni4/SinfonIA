@@ -13,13 +13,25 @@ import {
   similarNames,
 } from '../field-values.js';
 
+import {
+  ask,
+  authorizationCheck,
+  check,
+  EVIDENCE_MAX,
+  lineOf,
+  productNamed,
+  productQuestion,
+  digits,
+  type Named,
+  type Piece,
+  type ProductFound,
+} from './product-match.js';
+
 import type {
   CheckResult,
   Clarification,
   Conflict,
-  Evidence,
 } from '../../../ai/perception/drafts/contracts.js';
-import type { CopiedValue } from '../../../ai/perception/extract/copied-fields.js';
 import type {
   DocumentText,
   ExtractContext,
@@ -41,8 +53,6 @@ import type { RegistryChoice } from '../equipment-operators.js';
  * - nothing is filled in from the moment of the message: a day not said is missing.
  */
 
-export type ProductFound = { id: string; name: string; registrationNumber: string | null };
-
 export type TreatmentDomain = {
   plots: readonly PlotChoice[];
   operators: readonly RegistryChoice[];
@@ -56,31 +66,6 @@ export const NO_DOMAIN: TreatmentDomain = { plots: [], operators: [], equipment:
 export const TREATMENT = FIELD_BOOK_RECORDS.find((k) => k.kind === 'treatment')!;
 const UNITS = (TREATMENT.fields.find((f) => f.key === 'unit')?.options ?? []).map((o) => o.value);
 const WHOLE_PLOT = /^tutt[oa](?:\s|$)/i;
-const EVIDENCE_MAX = 300;
-
-type Piece = CopiedValue & { evidence: Evidence; from: 'voice' | 'label'; ocr: boolean };
-
-/** Registration numbers are written with and without the zeros in front. */
-export const digits = (number: string) => number.replace(/\D/g, '').replace(/^0+/, '');
-
-/** The line of the label where a piece is written. */
-function onLabel(doc: DocumentText, piece: string): Evidence {
-  const plain = (t: string) => t.replace(/\s+/g, ' ').trim().toLocaleLowerCase('it-IT');
-  for (const [p, page] of doc.pages.entries()) {
-    for (const [l, line] of page.split(/\r?\n/).entries()) {
-      if (plain(line).includes(plain(piece))) {
-        return {
-          mediaId: doc.mediaId,
-          page: p + 1,
-          line: l + 1,
-          text: line.trim().slice(0, EVIDENCE_MAX),
-        };
-      }
-    }
-  }
-  return { mediaId: doc.mediaId, page: 1, text: piece.slice(0, EVIDENCE_MAX) };
-}
-
 function piecesOf(docs: readonly DocumentText[], from: 'voice' | 'label'): Piece[] {
   return docs.flatMap((doc) =>
     doc.copied?.from !== from
@@ -94,7 +79,7 @@ function piecesOf(docs: readonly DocumentText[], from: 'voice' | 'label'): Piece
             evidence:
               from === 'voice'
                 ? { mediaId: doc.mediaId, text: v.text.slice(0, EVIDENCE_MAX) }
-                : onLabel(doc, v.text),
+                : lineOf(doc, v.text),
           })),
   );
 }
@@ -113,58 +98,6 @@ const said = (piece: Piece, value: string | null): FieldResult => ({
   evidence: [piece.evidence],
 });
 
-function check(
-  code: string,
-  severity: CheckResult['severity'],
-  message: string,
-  ref: string,
-): CheckResult {
-  return { code, severity, message, ref, acceptable: severity === 'WARNING', accepted: null };
-}
-
-const ask = (field: string, question: string, options: string[] = []): Clarification => ({
-  id: field,
-  field,
-  question,
-  options: options.slice(0, 5),
-  answeredAt: null,
-});
-
-type Named = {
-  /** What was said or read, for the evidence. */
-  pieces: Piece[];
-  /** The product of the catalog, when exactly one matches. */
-  found: ProductFound | null;
-  name: string | null;
-  registration: string | null;
-};
-
-function productNamed(pieces: Piece[], products: readonly ProductFound[]): Named | null {
-  const name = pieces.find((p) => p.field === 'product');
-  const number = pieces.find((p) => p.field === 'registrationNumber');
-  const registration = number ? digits(number.text) || null : null;
-  if (!name && !registration) return null;
-  const only = (match: (p: ProductFound) => boolean) => {
-    const all = products.filter(match);
-    return all.length === 1 ? all[0] : null;
-  };
-  const byNumber = registration
-    ? only((p) => p.registrationNumber !== null && digits(p.registrationNumber) === registration)
-    : null;
-  const byName = name ? only((p) => sameText(p.name, name.text)) : null;
-  // A number that is not the one of the product with that name: the name alone is not enough.
-  const contradicted =
-    byName?.registrationNumber &&
-    registration &&
-    digits(byName.registrationNumber) !== registration;
-  return {
-    pieces: [name, registration ? number : undefined].filter((p) => p !== undefined),
-    found: byNumber ?? (contradicted ? null : byName),
-    name: name?.text ?? null,
-    registration,
-  };
-}
-
 /** Whether the voice and the label name two different products. */
 function differ(voice: Named, label: Named): boolean {
   if (voice.found && label.found) return voice.found.id !== label.found.id;
@@ -175,7 +108,8 @@ function differ(voice: Named, label: Named): boolean {
   return a !== null && b !== null && !shareWord(a, b);
 }
 
-const shownName = (p: Named) => p.found?.name ?? p.name ?? `registrazione n. ${p.registration}`;
+const shownName = (p: Named) =>
+  p.found?.name ?? p.doubt?.name ?? p.name ?? `registrazione n. ${p.registration}`;
 
 export function extractTreatment(
   docs: readonly DocumentText[],
@@ -301,11 +235,21 @@ export function extractTreatment(
   }
 
   // --- with what: the label and the voice together ---
+  const labelText = docs
+    .filter((d) => d.copied?.from === 'label')
+    .flatMap((d) => d.pages)
+    .join('\n');
   const spoken = productNamed(
     voice.filter((p) => p.field === 'product'),
     domain.products,
   );
-  const read = productNamed(label, domain.products);
+  const read = productNamed(label, domain.products, labelText);
+  // The name said is as good as the one on the label.
+  const heard = spoken?.found?.name ?? spoken?.name;
+  if (read?.doubt && heard && shareWord(heard, read.doubt.name)) {
+    read.found = read.doubt;
+    read.doubt = null;
+  }
   const both = [spoken, read].filter((p) => p !== null);
   if (spoken && read && differ(spoken, read)) {
     const evidence = both.flatMap((p) => p.pieces.map((x) => x.evidence));
@@ -333,11 +277,24 @@ export function extractTreatment(
     );
   } else if (both.length > 0) {
     const known = [read, spoken].find((p) => p?.found);
+    const unsure = known ? undefined : both.find((p) => p.doubt || p.homonyms.length > 0);
     const best = known ?? [read, spoken].find((p) => p?.name) ?? both[0];
     const evidence = both.flatMap((p) => p.pieces.map((x) => x.evidence));
     const confidence = Math.min(...best.pieces.map((p) => p.confidence));
-    if (known?.found) {
+    if (unsure) {
+      const candidates = (unsure.doubt ? [unsure.doubt] : unsure.homonyms).map((p) => p.name);
+      data.product = {
+        value: null,
+        confidence: null,
+        source: unsure === spoken ? 'audio' : 'llm_copy',
+        evidence,
+        resolution: { status: 'ambiguous', candidates: [...new Set(candidates)] },
+      };
+      clarifications.push(productQuestion(unsure, data.date.value ?? today)!);
+    } else if (known?.found) {
       const { id, name, registrationNumber } = known.found;
+      // Without the day of the treatment nothing can be said of the authorization on it.
+      if (data.date.value) checks.push(...authorizationCheck(known.found, data.date.value));
       const resolution = { status: 'matched' as const, ref: id };
       data.product = { value: name, confidence, source: 'catalog', evidence, resolution };
       if (registrationNumber) {

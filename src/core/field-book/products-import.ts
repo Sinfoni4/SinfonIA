@@ -13,8 +13,8 @@ import {
 import type { PlantProductKind, PrismaClient } from '@prisma/client';
 
 /**
- * Fase 4A-1: the catalog of the platform from a file (CSV or Excel, our template). The official
- * source is still to be chosen: when it is, a reader of its format feeds the same rows. First a
+ * Fase 4A-1: the catalog of the platform from a file (CSV or Excel, our template). The file of the
+ * Ministry has its own reader (official-catalog.ts, SPE F6b). First a
  * preview row by row, then the import: new products come in «non verificato»; a product already
  * there (same registration number) is updated only if its data changed, and then must be verified
  * again; a label with a new date or source becomes its next version.

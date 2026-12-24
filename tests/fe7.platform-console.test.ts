@@ -166,6 +166,31 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
     await prisma?.$disconnect();
   });
 
+  it('takes the file of the Ministry, of its real size, for a preview (SPE F6b)', async () => {
+    const header =
+      'num_registrazione;denominazione_prodotto;ragione_sociale;data_scadenza_autorizzazione;descrizione_formulazione;sostanze_attive;contenuto_per_100g_di_prodotto;stato_amministrativo;data_decorrenza_revoca;altro';
+    const row = `990001;PRODOTTO DI PROVA ${run};TITOLARE;31/07/2099;POLVERE;ZOLFO;80.0 g;Autorizzato;-;`;
+    const body = {
+      fileName: 'PROD_FTS_6_20261221.csv',
+      // As large as the real one, in a column that is not used.
+      contentBase64: Buffer.from(`${header}\n${row}${'x'.repeat(6 * 1024 * 1024)}`).toString(
+        'base64',
+      ),
+    };
+    const url = '/platform/products/import-official';
+    const res = await post(url, body, bearer());
+    expect(res.statusCode).toBe(200);
+    expect(res.json<{ data: unknown }>().data).toMatchObject({
+      fileDate: '2026-12-21',
+      counts: { ERROR: 0 },
+    });
+    expect([401, 403]).toContain(
+      (await post(url, body, authHeaders(orgId, adminId, 'ADMIN'))).statusCode,
+    );
+    const wrong = await post(url, { ...body, fileName: 'x.csv' }, bearer());
+    expect(wrong.json<{ error: { code: string } }>().error.code).toBe('PRODUCT_INVALID');
+  }, 60_000);
+
   describe('access (G1, G2)', () => {
     it('gives a console token only to platform administrators', async () => {
       expect(token).not.toBe('');

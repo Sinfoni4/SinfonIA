@@ -28,6 +28,14 @@ export type Product = {
   source: string | null;
   verification: 'VERIFIED' | 'UNVERIFIED';
   verifiedAt: string | null;
+  /** SPE F6b: as the Ministry of Health publishes it; null for any other product. */
+  authorization?: {
+    state: string;
+    expiresOn: string | null;
+    revokedOn: string | null;
+    /** What is wrong with it today, in Italian. */
+    problem: string | null;
+  } | null;
   label: ProductLabel | null;
   archivedAt: string | null;
 };
@@ -56,6 +64,29 @@ export const PRODUCT_IMPORT_STATUS: Record<ProductImportPreview['rows'][number][
     REPEATED: 'ripetuto nel file',
     ERROR: 'da correggere',
   };
+
+/** SPE F6b: what the file of the Ministry would change. */
+export type OfficialImportPreview = {
+  fileDate: string;
+  newerImported: string | null;
+  counts: Record<'NEW' | 'UPDATE' | 'UNCHANGED' | 'ERROR', number>;
+  authorizations: Record<'AUTHORIZED' | 'EXPIRED' | 'REVOKED' | 'SUSPENDED', number>;
+  missing: number | null;
+  sample: Array<{
+    line: number;
+    registrationNumber: string | null;
+    name: string | null;
+    status: 'NEW' | 'UPDATE' | 'UNCHANGED' | 'ERROR';
+    note: string | null;
+  }>;
+};
+
+/** «Autorizzato, scade il 31/07/2027», «Revocato dal 14/07/1983». */
+export function authorizationText(a: NonNullable<Product['authorization']>): string {
+  const day = (iso: string) => iso.split('-').reverse().join('/');
+  if (a.revokedOn) return `${a.state}, revoca dal ${day(a.revokedOn)}`;
+  return a.expiresOn ? `${a.state}, scadenza ${day(a.expiresOn)}` : a.state;
+}
 
 /** «Verificato il 03/12/2026», «Non verificato», «Dell'azienda, non verificato». */
 export function verificationText(p: Pick<Product, 'scope' | 'verification' | 'verifiedAt'>) {

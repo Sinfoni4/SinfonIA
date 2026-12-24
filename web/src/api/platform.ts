@@ -264,6 +264,8 @@ export function describePlatformAction(row: PlatformAuditRow): string {
       return 'Catalogo prodotti: prodotti segnati come verificati';
     case 'PLANT_PRODUCTS_IMPORTED':
       return 'Catalogo prodotti: import da file';
+    case 'PLANT_PRODUCTS_OFFICIAL_IMPORTED':
+      return 'Catalogo prodotti: import del file del Ministero della Salute';
     case 'EXCISE_RATES_CREATED':
       return `${row.details.name ?? 'Aliquote accise'}: caricata come bozza`;
     case 'EXCISE_RATES_DELETED':

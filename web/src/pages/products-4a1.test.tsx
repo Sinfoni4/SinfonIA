@@ -9,7 +9,7 @@ import { BrowserRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { describeAnomaly } from '../api/land';
-import { verificationText } from '../api/products';
+import { authorizationText, verificationText } from '../api/products';
 import {
   dataToForm,
   formToData,
@@ -419,6 +419,40 @@ describe('catalog of products (Fase 4A-1)', () => {
         },
       }),
     );
+  });
+
+  it('says when a product is no longer authorized (SPE F6b)', () => {
+    expect(
+      productChoiceLabel({ ...CHOICES[0], problem: 'autorizzazione scaduta il 30/11/2026' }),
+    ).toBe('Rame 35 (reg. 12345) · autorizzazione scaduta il 30/11/2026');
+    expect(
+      authorizationText({
+        state: 'Revocato',
+        expiresOn: null,
+        revokedOn: '1983-07-14',
+        problem: 'x',
+      }),
+    ).toBe('Revocato, revoca dal 14/07/1983');
+    expect(
+      describeAnomaly({
+        kind: 'FIELD_BOOK_PRODUCT_AUTHORIZATION',
+        label: 'X',
+        recordId: 'r',
+        product: 'Rame',
+        state: 'EXPIRED',
+        since: '2026-11-30',
+      }),
+    ).toContain('«Rame» risulta scaduta il 30/11/2026');
+  });
+
+  it('asks for revoked products only when wanted (SPE F6b)', async () => {
+    api('MEMBER');
+    openAt('/prodotti');
+    await screen.findByRole('table', { name: 'Prodotti' });
+    const urls = () => vi.mocked(fetch).mock.calls.map((c) => c[0] as string);
+    expect(urls().some((u) => u.includes('all=true'))).toBe(false);
+    await userEvent.click(screen.getByLabelText('Anche revocati e scaduti'));
+    await waitFor(() => expect(urls().some((u) => u.includes('/products?all=true'))).toBe(true));
   });
 
   it('lets a member read the products without adding one', async () => {

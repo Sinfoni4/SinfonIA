@@ -1,7 +1,9 @@
 import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
-import { parseIsoDate, toIsoDate } from '../compliance/compliance.dates.js';
+import { parseIsoDate, todayInRome, toIsoDate } from '../compliance/compliance.dates.js';
+
+import { authorizationProblem, authorizationText, authorizedWhere } from './authorization.js';
 
 import type { PrismaLike } from '../../data/types/prisma.js';
 import type { PlantProductKind, Prisma, PrismaClient, ProductVerification } from '@prisma/client';
@@ -9,10 +11,10 @@ import type { PlantProductKind, Prisma, PrismaClient, ProductVerification } from
 /**
  * Fase 4A-1 (QD-02): the catalog of products for the field book.
  *
- * - The catalog of the platform: managed from the console, filled by hand or by importing a file
- *   (the official source is still to be chosen: the import is the plug). Everything comes in
- *   «non verificato»; only the platform marks a product «verificato», with who and when. A change
- *   of its data or a new label makes it «non verificato» again.
+ * - The catalog of the platform: managed from the console, by hand or from a file: these come
+ *   in «non verificato»; only the platform marks a product «verificato», with who and when. A
+ *   change of its data or a new label makes it «non verificato» again. The open data of the
+ *   Ministry (official-catalog.ts, SPE F6b) come in «verificato», with their authorization.
  * - The products of a company: written by the company when the catalog does not have them, seen
  *   only by it, never verified.
  * - Labels: versions with the day they apply from and where they are read; never changed.
@@ -67,6 +69,14 @@ export type ProductView = {
   source: string | null;
   verification: ProductVerification;
   verifiedAt: Date | null;
+  /** SPE F6b: the authorization as the Ministry publishes it; null for any other product. */
+  authorization: {
+    state: string;
+    expiresOn: string | null;
+    revokedOn: string | null;
+    /** What is wrong with it today, in Italian; null when nothing is. */
+    problem: string | null;
+  } | null;
   /** The latest version of its label, if any. */
   label: LabelView | null;
   archivedAt: Date | null;
@@ -82,6 +92,8 @@ export type ProductChoice = {
   kind: PlantProductKind;
   verified: boolean;
   own: boolean;
+  /** SPE F6b: «autorizzazione scaduta il …», today; null when nothing is wrong. */
+  problem: string | null;
 };
 
 type Text = string | null | undefined;
@@ -137,6 +149,11 @@ function labelView(l: Row['labels'][number]): LabelView {
   };
 }
 
+function problemToday(p: Row | Prisma.PlantProductGetPayload<object>): string | null {
+  const problem = authorizationProblem(p, todayInRome());
+  return problem && authorizationText(problem);
+}
+
 function view(p: Row): ProductView {
   const latest = [...p.labels].sort((a, b) => b.version - a.version)[0];
   return {
@@ -151,6 +168,14 @@ function view(p: Row): ProductView {
     source: p.source,
     verification: p.verification,
     verifiedAt: p.verifiedAt,
+    authorization: p.authorization
+      ? {
+          state: p.authorizationState ?? '',
+          expiresOn: p.authorizationExpiresOn ? toIsoDate(p.authorizationExpiresOn) : null,
+          revokedOn: p.revokedOn ? toIsoDate(p.revokedOn) : null,
+          problem: problemToday(p),
+        }
+      : null,
     label: latest ? labelView(latest) : null,
     archivedAt: p.archivedAt,
   };
@@ -163,8 +188,11 @@ function detail(p: Row): ProductDetail {
   };
 }
 
+/** «%» and «_» as they are written, not as wildcards. */
+const literal = (text: string) => text.replace(/[\\%_]/g, '\\$&');
+
 function searchWhere(search?: string): Prisma.PlantProductWhereInput {
-  const q = (search ?? '').trim();
+  const q = literal((search ?? '').trim());
   if (!q) return {};
   return {
     OR: [
@@ -196,13 +224,19 @@ async function logCompany(db: PrismaLike, actor: CompanyActor, eventType: string
   });
 }
 
+/** SPE F6b: without `all`, only what is authorized today (or not of the official catalog). */
 export async function listCompanyProducts(
   db: PrismaLike,
   orgId: string,
-  query: { search?: string; kind?: PlantProductKind; page?: number } = {},
+  query: { search?: string; kind?: PlantProductKind; page?: number; all?: boolean } = {},
 ): Promise<{ items: ProductView[]; total: number; page: number; totalPages: number }> {
   const where: Prisma.PlantProductWhereInput = {
-    AND: [companyWhere(orgId), searchWhere(query.search), query.kind ? { kind: query.kind } : {}],
+    AND: [
+      companyWhere(orgId),
+      searchWhere(query.search),
+      query.kind ? { kind: query.kind } : {},
+      query.all ? {} : authorizedWhere(todayInRome()),
+    ],
   };
   const page = Math.max(query.page ?? 1, 1);
   const [total, rows] = await Promise.all([
@@ -223,23 +257,58 @@ export async function listCompanyProducts(
   };
 }
 
-/** Products to choose in an entry, by name, registration number or active substance. */
+/** The ways a registration number is written: with and without the zeros in front. */
+function numberForms(text: string): string[] {
+  const number = text.trim();
+  if (!/^\d{1,6}$/.test(number)) return [];
+  const short = number.replace(/^0+/, '');
+  return short ? [number, ...[0, 4, 5, 6].map((n) => short.padStart(n, '0'))] : [];
+}
+
+/**
+ * Products to choose in an entry, by name, registration number or active substance. The catalog has
+ * thousands of them and only some are given: first the one with that very name or number, then what
+ * is authorized today, then the rest (an entry may be of a past day).
+ */
 export async function productChoices(
   db: PrismaLike,
   orgId: string,
   query: { q?: string; kinds?: PlantProductKind[] },
 ): Promise<ProductChoice[]> {
-  const rows = await db.plantProduct.findMany({
-    where: {
-      AND: [
-        companyWhere(orgId),
-        searchWhere(query.q),
-        query.kinds?.length ? { kind: { in: query.kinds } } : {},
-      ],
-    },
-    orderBy: [{ name: 'asc' }],
-    take: CHOICES,
-  });
+  const q = (query.q ?? '').trim();
+  const authorized = authorizedWhere(todayInRome());
+  const steps: Prisma.PlantProductWhereInput[] = [
+    ...(q
+      ? [
+          {
+            OR: [
+              { name: { equals: literal(q), mode: 'insensitive' as const } },
+              { registrationNumber: { in: numberForms(q) } },
+            ],
+          },
+        ]
+      : []),
+    { AND: [searchWhere(q), authorized] },
+    { AND: [searchWhere(q), { NOT: authorized }] },
+  ];
+  const rows: Array<Prisma.PlantProductGetPayload<object>> = [];
+  for (const step of steps) {
+    if (rows.length >= CHOICES) break;
+    rows.push(
+      ...(await db.plantProduct.findMany({
+        where: {
+          AND: [
+            companyWhere(orgId),
+            step,
+            query.kinds?.length ? { kind: { in: query.kinds } } : {},
+            { id: { notIn: rows.map((r) => r.id) } },
+          ],
+        },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        take: CHOICES - rows.length,
+      })),
+    );
+  }
   return rows.map((p) => ({
     id: p.id,
     name: p.name,
@@ -247,6 +316,7 @@ export async function productChoices(
     kind: p.kind,
     verified: p.verification === 'VERIFIED',
     own: p.orgId !== null,
+    problem: problemToday(p),
   }));
 }
 
@@ -485,11 +555,24 @@ export async function updateCatalogProduct(
   const data = cleanProduct(input);
   return withTransaction(prisma, async (tx) => {
     await sameRegistration(tx, data.registrationNumber, id);
+    const before = await tx.plantProduct.findFirst({
+      where: { id, orgId: null },
+      select: { registrationNumber: true },
+    });
     const done = await tx.plantProduct.updateMany({
       where: { id, orgId: null, archivedAt: null },
       data: {
         ...data,
         source: data.source ?? 'Inserito dalla piattaforma',
+        // Another number is another product: the authorization was of the first one.
+        ...(before && before.registrationNumber !== data.registrationNumber
+          ? {
+              authorization: null,
+              authorizationState: null,
+              authorizationExpiresOn: null,
+              revokedOn: null,
+            }
+          : {}),
         verification: 'UNVERIFIED',
         verifiedAt: null,
         verifiedBy: null,

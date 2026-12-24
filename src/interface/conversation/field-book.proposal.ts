@@ -1,4 +1,8 @@
-import { completeFromSentence, MIN_CONFIDENCE } from '../../core/field-book/field-values.js';
+import {
+  completeFromSentence,
+  MIN_CONFIDENCE,
+  shareWord,
+} from '../../core/field-book/field-values.js';
 import { sameText } from '../../core/land/field-book-link.js';
 
 import {
@@ -202,7 +206,14 @@ async function productOf(
   const reg = sure.get('registrationNumber');
   const regNumber = reg?.text.match(/\d{3,}/)?.[0];
   if (reg && regNumber) {
-    const found = unique(await products(regNumber), (p) => p.registrationNumber === regNumber);
+    const same = (n: string) => n.replace(/^0+/, '');
+    const found = unique(
+      await products(regNumber),
+      (p) => p.registrationNumber !== null && same(p.registrationNumber) === same(regNumber),
+    );
+    // SPE F6b: with one digit read wrong the number is of another product. It is asked.
+    const read = sure.get('product');
+    if (found && read && !shareWord(found.name, read.text)) return null;
     if (found) return { ...found, confidence: reg.confidence };
   }
   const name = sure.get('product');
