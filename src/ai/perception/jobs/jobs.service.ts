@@ -3,15 +3,17 @@ import { createHash } from 'node:crypto';
 import { OutboxRepository } from '../../../data/repositories/outbox.repository.js';
 import { AuditService } from '../../../data/services/audit.service.js';
 import { withTransaction } from '../../../data/transactions/transaction.js';
+import { readVoice, type VoiceDeps, type VoiceRead } from '../audio/voice.js';
 import { PerceptionError } from '../errors.js';
 import { detectMedia, type DetectedMedia } from '../intake/detect.js';
-import { findSchema } from '../schemas/index.js';
+import { DEFAULT_SCHEMA_ID, findSchema } from '../schemas/index.js';
 import { canMoveDraft, canMoveJob } from '../states.js';
 
 import { PERCEPTION_JOB_QUEUED, type PerceptionJobPayload } from './events.js';
 
 import type { StorageService } from '../../../data/storage/storage.service.js';
 import type { PrismaLike, PrismaTx } from '../../../data/types/prisma.js';
+import type { CopyDeps } from '../extract/copied-fields.js';
 import type {
   PerceptionChannel,
   PerceptionDraftStatus,
@@ -36,6 +38,8 @@ export type PerceptionActor = {
   actorOrgId?: string;
   /** May see every job of the organization; otherwise only the own ones. */
   readAll: boolean;
+  /** The person as authenticated, for the schemas that ask the right of their module (F5b). */
+  principal?: unknown;
 };
 
 export type IntakeLimits = { maxFiles: number; maxPages: number; maxFileBytes: number };
@@ -45,6 +49,9 @@ export type IntakeDeps = {
   /** The pages of a PDF, counted in the worker thread (never parsed on the request thread). */
   countPdfPages: (content: Buffer) => Promise<number>;
   mode: PerceptionMode;
+  /** SPE F5b: without them a voice message is not read. */
+  voice?: VoiceDeps;
+  copy?: CopyDeps;
   now?: () => Date;
 };
 
@@ -204,22 +211,44 @@ export async function createJob(
   if (input.schemaId && !findSchema(input.schemaId)) {
     throw new PerceptionError('Schema non conosciuto', 'PERCEPTION_UNKNOWN_SCHEMA');
   }
+  const options = findSchema(input.schemaId ?? DEFAULT_SCHEMA_ID)?.options;
+  await options?.authorize?.(db, actor.principal);
   const files = await checkFiles(input.files, limits, deps);
+  if (files.filter((f) => f.kind === 'AUDIO').length > 1) {
+    throw new PerceptionError('Un solo messaggio vocale per volta', 'PERCEPTION_ONE_VOICE');
+  }
   const now = (deps.now ?? (() => new Date()))();
   const settings = await db.perceptionSettings.findUnique({
     where: { orgId: actor.orgId },
-    select: { retentionDays: true },
+    select: { retentionDays: true, asr: true, llm: true },
   });
   const expiresAt = new Date(
     now.getTime() + (settings?.retentionDays ?? DEFAULT_RETENTION_DAYS) * 86_400_000,
   );
 
+  // SPE F5b: the voice message is read now, in memory: it is never stored.
+  const voices = new Map<string, VoiceRead>();
+  for (const file of files) {
+    if (file.kind !== 'AUDIO') continue;
+    voices.set(
+      file.hash,
+      await readVoice(
+        db,
+        { orgId: actor.orgId, userId: actor.userId, file, copy: options?.voice },
+        { mode: deps.mode, settings },
+        deps,
+      ),
+    );
+  }
+
   // The files first: a job never points to a file that is not there.
   const stored: string[] = [];
+  const keys = new Map<string, string>();
   const removeStored = () =>
     Promise.allSettled(stored.map((path) => deps.storage.delete(actor.orgId, path)));
   try {
     for (const file of files) {
+      if (file.kind === 'AUDIO') continue;
       const saved = await deps.storage.save(
         actor.orgId,
         file.fileName,
@@ -227,6 +256,7 @@ export async function createJob(
         file.mimeType,
       );
       stored.push(saved.storagePath);
+      keys.set(file.hash, saved.storagePath);
     }
     const jobId = await withTransaction(db, async (tx) => {
       const job = await tx.perceptionJob.create({
@@ -242,21 +272,50 @@ export async function createJob(
           ...(input.screenHints ? { screenHints: input.screenHints } : {}),
           media: {
             // The organization comes from the job (the relation is on job_id and org_id).
-            create: files.map((file, i) => ({
-              kind: file.kind,
-              role: input.role ?? null,
-              mimeType: file.mimeType,
-              fileName: file.fileName.slice(0, 200),
-              byteSize: file.content.length,
-              contentHash: file.hash,
-              pages: file.pages,
-              storageKey: stored[i],
-              expiresAt,
-            })),
+            create: files.map((file) => {
+              const voice = voices.get(file.hash);
+              return {
+                kind: file.kind,
+                role: input.role ?? null,
+                mimeType: file.mimeType,
+                fileName: file.fileName.slice(0, 200),
+                byteSize: file.content.length,
+                contentHash: file.hash,
+                pages: file.pages,
+                storageKey: keys.get(file.hash) ?? null,
+                ...(voice
+                  ? {
+                      ...(voice.said ? { said: voice.said } : {}),
+                      ...(voice.seconds !== null
+                        ? { durationMs: Math.round(voice.seconds * 1000) }
+                        : {}),
+                    }
+                  : { expiresAt }),
+              };
+            }),
           },
         },
-        select: { id: true },
+        select: { id: true, media: { select: { id: true, contentHash: true } } },
       });
+      const reads = job.media.flatMap((m) => {
+        const voice = voices.get(m.contentHash);
+        return voice ? [{ mediaId: m.id, voice }] : [];
+      });
+      if (reads.length) {
+        await tx.perceptionRead.createMany({
+          data: reads.map(({ mediaId, voice }) => ({
+            jobId: job.id,
+            mediaId,
+            orgId: actor.orgId,
+            path: 'audio',
+            readBy: voice.readBy,
+            reason: voice.reason,
+            pages: 0,
+            durationMs: voice.durationMs,
+            model: voice.model,
+          })),
+        });
+      }
       await new AuditService(tx).logEvent({
         tenantId: actor.orgId,
         userId: actor.userId,

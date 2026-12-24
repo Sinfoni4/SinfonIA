@@ -267,7 +267,6 @@ describe.runIf(Boolean(DATABASE_URL))('the states in the database (SPE F1b)', ()
         fileName: 'nota.ogg',
         byteSize: 10,
         contentHash: HASH(++seq),
-        storageKey: `${org.a}/nota.ogg`,
       },
     });
     const evidence = (audioFromMs: number, audioToMs: number) =>

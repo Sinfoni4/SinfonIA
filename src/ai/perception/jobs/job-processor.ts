@@ -1,7 +1,11 @@
+import { Prisma } from '@prisma/client';
+
 import { recordUsage } from '../../../core/usage/usage.service.js';
 import { AuditService } from '../../../data/services/audit.service.js';
 import { withTransaction } from '../../../data/transactions/transaction.js';
+import { copyBlocked } from '../audio/voice.js';
 import { readMedia, type MediaRead, type RouterReaders } from '../documents/router.js';
+import { copyFields, type CopiedValue, type CopyDeps } from '../extract/copied-fields.js';
 import {
   checksOf,
   DEFAULT_SCHEMA_ID,
@@ -9,6 +13,7 @@ import {
   suppliersOf,
   type DocumentText,
   type FieldResult,
+  type LabelCopy,
 } from '../schemas/index.js';
 import { canMoveDraft, canMoveJob, DRAFT_INITIAL } from '../states.js';
 
@@ -33,6 +38,8 @@ import type { PerceptionDraftStatus, PrismaClient } from '@prisma/client';
 export type ProcessorDeps = {
   storage: Pick<StorageService, 'read'>;
   readers: RouterReaders;
+  /** SPE F5b: the model that copies the fields of a label; without it only the fixed rules. */
+  copy?: CopyDeps;
   /** Attempts in the background, at most the outbox's own limit. */
   maxAttempts: number;
 };
@@ -45,14 +52,67 @@ export class JobReadError extends Error {
   }
 }
 
+const MAX_LABEL_TEXT = 4_000;
+
 const errorCode = (err: unknown) => (err instanceof JobReadError ? err.code : 'read_failed');
 
 const READ_NOT_AVAILABLE: Record<string, string> = {
   xml: 'Il file non è una fattura elettronica che si può leggere: controllalo o inserisci i dati a mano',
-  audio: 'La lettura dei messaggi vocali arriva in una fase successiva',
+  audio: 'La lettura dei messaggi vocali non è attiva: scrivi i dati',
 };
 
-function readChecks(reads: Array<{ mediaId: string; read: MediaRead }>): CheckResult[] {
+type Read = {
+  mediaId: string;
+  read: MediaRead;
+  /** SPE F5b: a voice message, read and recorded when it arrived: the pieces kept from it. */
+  voice?: CopiedValue[];
+};
+
+/** The voice message of a job: read on arrival (audio/voice.ts), here only what was kept of it. */
+function voiceOf(
+  media: { said: Prisma.JsonValue | null },
+  readBy: string | undefined,
+): Omit<Read, 'mediaId'> {
+  const available = readBy === 'voxtral';
+  return {
+    read: {
+      path: 'audio',
+      readBy: available ? 'voxtral' : 'none',
+      reason: 'audio_read_on_arrival',
+      pages: 0,
+      durationMs: 0,
+      model: null,
+      pageTexts: [],
+      available,
+      cloudPages: 0,
+    },
+    voice: Array.isArray(media.said) ? (media.said as unknown as CopiedValue[]) : [],
+  };
+}
+
+/** The fields of a label: the fixed rules first, then the model where it may be used. */
+async function labelFields(
+  text: string,
+  label: LabelCopy,
+  who: { tenantId: string; userId: string },
+  copy: CopyDeps | null,
+): Promise<CopiedValue[]> {
+  const values = new Map((label.read?.(text) ?? []).map((v) => [v.field, v]));
+  if (copy && text.trim()) {
+    const copied = await copyFields(copy, {
+      ...who,
+      fields: label.fields,
+      text: text.trim().slice(0, MAX_LABEL_TEXT),
+      what: label.what,
+      ...(label.rule ? { rule: label.rule } : {}),
+      action: 'perception_label',
+    });
+    for (const v of copied?.values ?? []) if (!values.has(v.field)) values.set(v.field, v);
+  }
+  return [...values.values()];
+}
+
+function readChecks(reads: Read[]): CheckResult[] {
   const checks: CheckResult[] = [];
   for (const { mediaId, read } of reads) {
     if (!read.available) {
@@ -66,12 +126,16 @@ function readChecks(reads: Array<{ mediaId: string; read: MediaRead }>): CheckRe
       });
     }
   }
-  const text = reads.some((r) => r.read.pageTexts.some((p) => p.trim() !== ''));
+  const text = reads.some(
+    (r) => r.read.pageTexts.some((p) => p.trim() !== '') || (r.voice?.length ?? 0) > 0,
+  );
   if (reads.some((r) => r.read.available) && !text) {
     checks.push({
       code: 'NO_TEXT',
       severity: 'BLOCKING',
-      message: 'Nessun testo letto: il documento è vuoto o illeggibile',
+      message: reads.some((r) => r.voice)
+        ? 'Nel messaggio vocale non ho riconosciuto nessun dato'
+        : 'Nessun testo letto: il documento è vuoto o illeggibile',
       ref: null,
       acceptable: false,
       accepted: null,
@@ -101,6 +165,13 @@ async function stepDraft(
   });
 }
 
+async function forgetSaid(db: PrismaTx | PrismaClient, orgId: string, jobId: string) {
+  await db.perceptionMedia.updateMany({
+    where: { jobId, orgId, kind: 'AUDIO' },
+    data: { said: Prisma.DbNull },
+  });
+}
+
 export async function processJob(
   db: PrismaClient,
   message: { tenantId: string; payload: unknown; attempts: number },
@@ -110,7 +181,9 @@ export async function processJob(
   const { jobId } = message.payload as PerceptionJobPayload;
   const job = await db.perceptionJob.findFirst({
     where: { id: jobId, orgId },
-    include: { media: { orderBy: { createdAt: 'asc' } } },
+    include: {
+      media: { orderBy: { createdAt: 'asc' }, include: { reads: { select: { readBy: true } } } },
+    },
   });
   // Done already, or never there: a repeated delivery does nothing twice. PROCESSING is a read cut
   // short (a restart): nothing of it was written, so it is read again.
@@ -124,12 +197,17 @@ export async function processJob(
     if (!registered) throw new JobReadError('schema_unknown');
     const settings = await db.perceptionSettings.findUnique({
       where: { orgId },
-      select: { ocr: true },
+      select: { ocr: true, llm: true },
     });
     const ctx = { mode: job.mode, orgCloudOcr: settings?.ocr ?? true };
 
-    const reads: Array<{ mediaId: string; read: MediaRead }> = [];
+    const reads: Read[] = [];
     for (const media of job.media) {
+      if (media.kind === 'AUDIO') {
+        reads.push({ mediaId: media.id, ...voiceOf(media, media.reads[0]?.readBy) });
+        continue;
+      }
+      if (!media.storageKey) throw new JobReadError('media_missing');
       const content = await deps.storage.read(orgId, media.storageKey).catch(() => {
         throw new JobReadError('media_missing');
       });
@@ -150,8 +228,24 @@ export async function processJob(
         readBy: r.read.readBy,
         pages: r.read.pageTexts,
         ...(r.read.invoices ? { invoices: r.read.invoices } : {}),
+        ...(r.voice ? { copied: { from: 'voice' as const, values: r.voice } } : {}),
       }));
-    const { schema, extract } = registered;
+    const { schema, extract, options } = registered;
+    const photos = new Set(reads.filter((r) => r.read.path === 'photo').map((r) => r.mediaId));
+    if (options.label && docs.some((d) => photos.has(d.mediaId))) {
+      const ctx = { mode: job.mode, llm: settings?.llm ?? false };
+      const blocked = await copyBlocked(db, orgId, ctx, deps.copy);
+      for (const doc of docs) {
+        if (!photos.has(doc.mediaId)) continue;
+        const values = await labelFields(
+          doc.pages.join('\n'),
+          options.label,
+          { tenantId: orgId, userId: job.createdBy ?? '' },
+          blocked || !job.createdBy ? null : deps.copy!,
+        );
+        doc.copied = { from: 'label', values };
+      }
+    }
     // The suppliers of the domain catalogs among the VAT numbers of the text (SPE F2b).
     const vatNumbers = [
       ...new Set(
@@ -161,7 +255,8 @@ export async function processJob(
       ),
     ];
     const suppliers = await suppliersOf(db, vatNumbers);
-    const documents = extract(docs, schema, { suppliers });
+    const domain = await options.load?.(db, { orgId, docs });
+    const documents = extract(docs, schema, { suppliers, capturedAt: job.capturedAt, domain });
     if (documents.length === 0) throw new JobReadError('no_document');
     const fileChecks = readChecks(reads);
     const drafts = documents.map((doc, documentIndex) => ({
@@ -176,17 +271,20 @@ export async function processJob(
 
     await withTransaction(db, async (tx) => {
       await tx.perceptionRead.createMany({
-        data: reads.map(({ mediaId, read }) => ({
-          jobId,
-          mediaId,
-          orgId,
-          path: read.path,
-          readBy: read.readBy,
-          reason: read.reason.slice(0, 200),
-          pages: read.pages,
-          durationMs: read.durationMs,
-          model: read.model,
-        })),
+        // A voice message has its read since it arrived.
+        data: reads
+          .filter((r) => !r.voice)
+          .map(({ mediaId, read }) => ({
+            jobId,
+            mediaId,
+            orgId,
+            path: read.path,
+            readBy: read.readBy,
+            reason: read.reason.slice(0, 200),
+            pages: read.pages,
+            durationMs: read.durationMs,
+            model: read.model,
+          })),
       });
       await recordUsage(
         tx,
@@ -208,6 +306,8 @@ export async function processJob(
             schemaId: schema.id,
             schemaVersion: schema.version,
             data: doc.lines ? { ...doc.data, lines: doc.lines } : doc.data,
+            ...(doc.conflicts?.length ? { conflicts: doc.conflicts as Prisma.InputJsonValue } : {}),
+            ...(doc.clarifications?.length ? { clarifications: doc.clarifications } : {}),
             reviewPolicy: schema.reviewPolicy === 'on_issues' ? 'ON_ISSUES' : 'ALWAYS',
             status: DRAFT_INITIAL,
           },
@@ -263,9 +363,16 @@ export async function processJob(
             blocking: checks.filter((c) => c.severity === 'BLOCKING').length,
           },
         });
-        await stepDraft(tx, draft, DRAFT_INITIAL, 'VALIDATING');
-        await stepDraft(tx, draft, 'VALIDATING', 'READY_FOR_REVIEW');
+        if (doc.clarifications?.length) {
+          // Something to ask before a person can review it (SPE F5b).
+          await stepDraft(tx, draft, DRAFT_INITIAL, 'NEEDS_CLARIFICATION');
+        } else {
+          await stepDraft(tx, draft, DRAFT_INITIAL, 'VALIDATING');
+          await stepDraft(tx, draft, 'VALIDATING', 'READY_FOR_REVIEW');
+        }
       }
+      // What was said stays only as evidence of the fields that used it.
+      await forgetSaid(tx, orgId, jobId);
 
       if (!canMoveJob('PROCESSING', 'READ')) throw new JobReadError('job_transition');
       const { count } = await tx.perceptionJob.updateMany({
@@ -295,5 +402,6 @@ export async function processJob(
       errorCode: last ? errorCode(err) : null,
     });
     if (!last) throw err;
+    await forgetSaid(db, orgId, jobId);
   }
 }

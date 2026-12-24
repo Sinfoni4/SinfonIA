@@ -201,7 +201,7 @@ describe.runIf(Boolean(DATABASE_URL))('API v1 of the perception engine (SPE F1b)
       }),
     ]);
     const stored = await prisma.perceptionMedia.findMany({ where: { jobId: job.id } });
-    expect(stored.every((m) => existsSync(path.join(storageDir, m.storageKey)))).toBe(true);
+    expect(stored.every((m) => existsSync(path.join(storageDir, m.storageKey!)))).toBe(true);
     expect(stored.every((m) => m.expiresAt && m.expiresAt > new Date())).toBe(true);
     const audit = await prisma.auditLog.findFirst({
       where: { tenantId: org.a, eventType: 'perception.job.created' },

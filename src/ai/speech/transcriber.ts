@@ -11,7 +11,15 @@ export type Transcription = {
 };
 
 export interface Transcriber {
-  transcribe(audio: Buffer, file: { fileName: string; mimeType: string }): Promise<Transcription>;
+  transcribe(
+    audio: Buffer,
+    file: {
+      fileName: string;
+      mimeType: string;
+      /** SPE F5b: terms expected in the recording, to spell them right (`context_bias`). */
+      hints?: readonly string[];
+    },
+  ): Promise<Transcription>;
 }
 
 /** A refusal or a failure of the provider: only the HTTP status, never the audio or the text. */
@@ -28,6 +36,7 @@ export class TranscriptionError extends Error {
 export const DEFAULT_TRANSCRIBE_MODEL = 'voxtral-mini-transcribe-3';
 const MISTRAL_TRANSCRIPTIONS_URL = 'https://api.mistral.ai/v1/audio/transcriptions';
 const DEFAULT_TIMEOUT_MS = 60_000;
+const MAX_HINTS = 100;
 
 type MistralTranscription = {
   text?: unknown;
@@ -51,6 +60,8 @@ export function createMistralTranscriber(config: {
       const form = new FormData();
       form.append('model', config.model ?? DEFAULT_TRANSCRIBE_MODEL);
       form.append('language', config.language ?? 'it');
+      // One entry per term, as in the documentation of the provider (24/12/2026).
+      for (const hint of (file.hints ?? []).slice(0, MAX_HINTS)) form.append('context_bias', hint);
       form.append(
         'file',
         new Blob([new Uint8Array(audio)], { type: file.mimeType }),

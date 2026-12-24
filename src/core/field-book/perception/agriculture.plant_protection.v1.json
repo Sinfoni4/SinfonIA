@@ -1,0 +1,30 @@
+{
+  "id": "agriculture.plant_protection.v1",
+  "version": "1.0.0",
+  "title": "Trattamento fitosanitario",
+  "reviewPolicy": "always",
+  "fields": [
+    { "name": "date", "label": "Data", "type": "date", "required": true },
+    { "name": "plot", "label": "Appezzamento", "type": "string", "required": true },
+    { "name": "crop", "label": "Coltura", "type": "string", "required": true },
+    { "name": "product", "label": "Prodotto commerciale", "type": "string", "required": true },
+    {
+      "name": "registrationNumber",
+      "label": "Numero di registrazione",
+      "type": "string",
+      "required": false
+    },
+    { "name": "quantity", "label": "Quantità", "type": "amount", "required": true },
+    {
+      "name": "unit",
+      "label": "Unità",
+      "type": "enum",
+      "required": true,
+      "values": ["kg_ha", "l_ha", "kg", "l", "q", "t"]
+    },
+    { "name": "area", "label": "Superficie (ha)", "type": "amount", "required": false },
+    { "name": "target", "label": "Avversità", "type": "string", "required": false },
+    { "name": "operator", "label": "Operatore", "type": "string", "required": false },
+    { "name": "equipment", "label": "Attrezzatura", "type": "string", "required": false }
+  ]
+}

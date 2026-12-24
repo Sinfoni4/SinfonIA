@@ -1,8 +1,8 @@
+import { completeFromSentence, MIN_CONFIDENCE } from '../../core/field-book/field-values.js';
 import { sameText } from '../../core/land/field-book-link.js';
 
 import {
   askedFields,
-  daySaid,
   italianDay,
   named,
   normal,
@@ -12,12 +12,13 @@ import {
   parseArea,
   parseDay,
   parseSpokenNumber,
-  wholeAmount,
 } from './field-book.parse.js';
 
 import type { FieldBookChoice, FieldBookOptions } from './field-book.flow.js';
 import type { ProposedValue } from '../../ai/field-book/field-book-extractor.js';
 import type { SectorRecordKind } from '../../modules/sector-records.js';
+
+export { completeFromSentence, MIN_CONFIDENCE };
 
 /**
  * Fase 4E-2: what the AI proposed becomes fields of the entry only through fixed rules, the same
@@ -29,8 +30,6 @@ import type { SectorRecordKind } from '../../modules/sector-records.js';
  * - days, numbers and quantities read as in the chat: never a day after today, a quantity only
  *   with one of the units of the kind, within the limits of the field.
  */
-
-export const MIN_CONFIDENCE = 0.7;
 
 export type SettledField = {
   key: string;
@@ -47,33 +46,6 @@ const WHOLE_PLOT = /^tutto(?: l'appezzamento)?/i;
 function unique<T>(list: readonly T[], match: (item: T) => boolean): T | null {
   const found = list.filter(match);
   return found.length === 1 ? found[0] : null;
-}
-
-/**
- * What the AI left out of a sentence, by fixed rules: «per ettaro» after a quantity (without it, a
- * dose would become a total), «circa», and the day when the sentence says only one.
- */
-export function completeFromSentence(
-  kind: SectorRecordKind,
-  values: readonly ProposedValue[],
-  sentence: string,
-): ProposedValue[] {
-  const completed = values.flatMap((v) => {
-    if (kind.units?.[v.field] === undefined) return [v];
-    const text = wholeAmount(v.text, sentence);
-    return text === null ? [] : [{ ...v, text }];
-  });
-  const day = daySaid(sentence);
-  const key = kind.dateField;
-  if (!day || !key) return completed;
-  const said = completed.find((v) => v.field === key);
-  if (!said) return [...completed, { field: key, text: day, confidence: 0.9 }];
-  // «ieri» copied from «l'altro ieri».
-  return completed.map((v) =>
-    v === said && normal(day) !== normal(v.text) && normal(day).includes(normal(v.text))
-      ? { ...v, text: day }
-      : v,
-  );
 }
 
 export async function settleProposal(input: {
