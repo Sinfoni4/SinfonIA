@@ -4,7 +4,7 @@
  * the same Idempotency-Key gives the same job, and a job or a draft is seen only by its
  * organization (and, with an own scope, only by the person who sent it). Dato di prova.
  */
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -27,12 +27,12 @@ import { buildServer } from '../src/interface/http/server.js';
 import { createLogger } from '../src/shared/logger.js';
 
 import { authHeaders, TEST_AUTH_ENV, testPrincipals } from './helpers/auth.js';
+import { testPng } from './helpers/photos.js';
 
 import type { JobView } from '../src/ai/perception/jobs/jobs.service.js';
 import type { PrismaClient } from '@prisma/client';
 
 const DATABASE_URL = process.env.DATABASE_URL;
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 async function pdfOf(pages: number): Promise<Buffer> {
   const doc = await PDFDocument.create();
@@ -40,7 +40,7 @@ async function pdfOf(pages: number): Promise<Buffer> {
   doc.setTitle(randomUUID());
   return Buffer.from(await doc.save());
 }
-const photo = () => Buffer.concat([PNG_SIGNATURE, randomBytes(64)]);
+const photo = () => testPng();
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
 type Part = { name?: string; fileName?: string; content: Buffer | string };
@@ -86,7 +86,7 @@ describe.runIf(Boolean(DATABASE_URL))('API v1 of the perception engine (SPE F1b)
   const send = (
     as: { orgId: string; userId: string; role?: 'ADMIN' | 'MEMBER' },
     parts: Part[],
-    extra: { key?: string; app?: typeof on } = {},
+    extra: { key?: string; app?: typeof on; url?: string } = {},
   ) => {
     const boundary = `----spe${run}`;
     const body = Buffer.concat([
@@ -103,7 +103,7 @@ describe.runIf(Boolean(DATABASE_URL))('API v1 of the perception engine (SPE F1b)
     ]);
     return (extra.app ?? on).inject({
       method: 'POST',
-      url: '/v1/perception/jobs',
+      url: extra.url ?? '/v1/perception/jobs',
       headers: {
         ...authHeaders(as.orgId, as.userId, as.role ?? 'ADMIN'),
         'content-type': `multipart/form-data; boundary=${boundary}`,
@@ -222,6 +222,33 @@ describe.runIf(Boolean(DATABASE_URL))('API v1 of the perception engine (SPE F1b)
     expect(job.media.map((m) => m.contentHash)).toEqual(files.map(sha256));
     const stored = await prisma.perceptionMedia.findMany({ where: { jobId: job.id } });
     expect(new Set(stored.map((m) => m.createdAt.getTime())).size).toBe(3);
+  });
+
+  it('says at once whether a photo can be read, and keeps nothing (F6a)', async () => {
+    const url = '/v1/perception/media/quality-check';
+    const jobs = () => prisma.perceptionJob.count({ where: { orgId: org.a } });
+    const before = await jobs();
+    const check = (content: Buffer, app = on) =>
+      send(admin(), [{ fileName: 'foto.jpg', content }], { url, app });
+    const good = await check(photo());
+    expect(good.statusCode, good.body).toBe(200);
+    expect(good.json<{ data: unknown }>().data).toEqual({
+      width: 1600,
+      height: 1200,
+      ok: true,
+      issues: [],
+    });
+    const dark = await check(testPng({ dark: 0.8 }));
+    expect(dark.json<{ data: unknown }>().data).toMatchObject({
+      ok: false,
+      issues: [{ code: 'DARK' }],
+    });
+    expect(errorOf(await check(testPng({ width: 200, height: 150 })))).toBe(
+      'PERCEPTION_PHOTO_TOO_SMALL',
+    );
+    expect(errorOf(await check(await pdfOf(1)))).toBe('PERCEPTION_NOT_A_PHOTO');
+    expect((await check(photo(), off)).statusCode).toBe(404);
+    expect(await jobs()).toBe(before);
   });
 
   it('gives the same job for the same Idempotency-Key, and refuses it with other files', async () => {

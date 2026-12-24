@@ -46,7 +46,7 @@ Configurazione: `VOICE_TRANSCRIPTION` (server, spento di base), `MISTRAL_TRANSCR
 
 ## 5. Foto e Mini App **[verificato]**
 - `web/src/miniapp/ExciseScreen.tsx`: `uprightJpeg` raddrizza la foto (`imageOrientation: 'from-image'`), lato lungo massimo 2400 px, JPEG qualità 0,85; schermate simili per sicurezza alimentare, rifiuti, settore.
-- `src/shared/exif.ts`: **legge** data, posizione GPS, marca e modello (JPEG, PNG, WEBP); usato da archivio documenti e controllo delle foto PAC. Non rimuove nulla: la rimozione della posizione è nuova (F6).
+- `src/shared/exif.ts`: **legge** data, posizione GPS, marca e modello (JPEG, PNG, WEBP); usato da archivio documenti e controllo delle foto PAC. Non rimuove nulla: per le foto di SPE lo fa `src/ai/perception/intake/photo-file.ts` (F6a); l'archivio resta com'era.
 - HEIC: oggi non è tra i formati accettati da `detectFileKind`.
 
 ## 6. Ingressi già pronti

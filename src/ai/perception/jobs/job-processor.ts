@@ -16,6 +16,7 @@ import {
   type LabelCopy,
 } from '../schemas/index.js';
 import { canMoveDraft, canMoveJob, DRAFT_INITIAL } from '../states.js';
+import { PHOTO_ADVICE, type PhotoQuality } from '../vision/quality.js';
 
 import { moveJob } from './jobs.service.js';
 
@@ -66,6 +67,8 @@ type Read = {
   read: MediaRead;
   /** SPE F5b: a voice message, read and recorded when it arrived: the pieces kept from it. */
   voice?: CopiedValue[];
+  /** SPE F6a: how well a photo can be read, measured when it arrived. */
+  quality?: PhotoQuality;
 };
 
 /** The voice message of a job: read on arrival (audio/voice.ts), here only what was kept of it. */
@@ -114,7 +117,17 @@ async function labelFields(
 
 function readChecks(reads: Read[]): CheckResult[] {
   const checks: CheckResult[] = [];
-  for (const { mediaId, read } of reads) {
+  for (const { mediaId, read, quality } of reads) {
+    if (quality?.issues.length) {
+      checks.push({
+        code: 'PHOTO_QUALITY',
+        severity: 'WARNING',
+        message: quality.issues.map((issue) => PHOTO_ADVICE[issue]).join('. '),
+        ref: `media:${mediaId}`,
+        acceptable: true,
+        accepted: null,
+      });
+    }
     if (!read.available) {
       checks.push({
         code: 'READ_NOT_AVAILABLE',
@@ -218,6 +231,7 @@ export async function processJob(
           ctx,
           deps.readers,
         ),
+        ...(media.quality ? { quality: media.quality as PhotoQuality } : {}),
       });
     }
 
@@ -228,6 +242,7 @@ export async function processJob(
         readBy: r.read.readBy,
         pages: r.read.pageTexts,
         ...(r.read.invoices ? { invoices: r.read.invoices } : {}),
+        ...(r.read.codes ? { codes: r.read.codes } : {}),
         ...(r.voice ? { copied: { from: 'voice' as const, values: r.voice } } : {}),
       }));
     const { schema, extract, options } = registered;
@@ -330,6 +345,7 @@ export async function processJob(
             mediaId: e.mediaId,
             page: e.page ?? null,
             line: e.line ?? null,
+            ...(e.box ? { box: e.box } : {}),
             text: e.text ?? null,
           })),
         );

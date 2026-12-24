@@ -7,6 +7,8 @@ import { EInvoiceError } from './xml-tree.js';
 import type { PdfExtractor } from '../../ocr/document-worker.js';
 import type { TextExtractionResult } from '../../ocr/text-extraction.js';
 import type { READ_ENGINES, READ_PATHS } from '../drafts/contracts.js';
+import type { PhotoCode } from '../vision/codes.js';
+import type { PhotoReader } from '../vision/photo-reader.js';
 import type { PerceptionMediaKind, PerceptionMode } from '@prisma/client';
 
 /**
@@ -18,6 +20,7 @@ import type { PerceptionMediaKind, PerceptionMode } from '@prisma/client';
  * - Scanned PDF or photo: Mistral OCR (EU) when the job runs `cloud_eu` and the organization did
  *   not turn cloud OCR off; otherwise, or when Mistral still fails after its retries, Tesseract on
  *   the server. `local_only` (staging, ADR-008) never sends a file out.
+ *   Its codes (barcodes, QR, DataMatrix) are always read on the server (SPE F6a).
  * - XML of an e-invoice, also in a .p7m envelope: its fields, on the server (SPE F4). The signature
  *   is not verified.
  * - Audio never gets here: it is read when it arrives and not stored (SPE F5b, audio/voice.ts).
@@ -48,6 +51,8 @@ export type RouterReaders = {
   tesseract: {
     extract(content: Buffer, kind: 'pdf' | ImageKind): Promise<TextExtractionResult>;
   };
+  /** SPE F6a: the barcodes, QR and DataMatrix on a photo; without it they are not looked for. */
+  photos?: Pick<PhotoReader, 'codes'>;
   model?: string;
   clock?: () => number;
 };
@@ -64,6 +69,8 @@ export type MediaRead = {
   pageTexts: string[];
   /** SPE F4: the invoices of an XML file, field by field. */
   invoices?: EInvoice[];
+  /** SPE F6a: the codes on a photo, always read on the server. */
+  codes?: PhotoCode[];
   /** False when there is no reader for this kind of file, or an XML is not an invoice we read. */
   available: boolean;
   /** Pages billed by the cloud provider, for OCR_PAGES. */
@@ -153,6 +160,21 @@ async function readScan(
   };
 }
 
+/** The codes on a photo; not reading them is a reason, and never stops the reading of the text. */
+async function withCodes(
+  read: Omit<MediaRead, 'durationMs'>,
+  content: Buffer,
+  photos: RouterReaders['photos'],
+): Promise<Omit<MediaRead, 'durationMs'>> {
+  if (!photos) return read;
+  const codes = await photos.codes(content).catch(() => null);
+  return {
+    ...read,
+    reason: `${read.reason};codes=${codes ? codes.length : 'failed'}`,
+    ...(codes?.length ? { codes } : {}),
+  };
+}
+
 function readXml(content: Buffer): Omit<MediaRead, 'durationMs'> {
   try {
     const invoices = readEInvoices(content);
@@ -204,7 +226,11 @@ export async function readMedia(
       break;
     }
     case 'IMAGE':
-      read = await readScan(media, 'photo', [], ctx, readers);
+      read = await withCodes(
+        await readScan(media, 'photo', [], ctx, readers),
+        media.content,
+        readers.photos,
+      );
       break;
     case 'XML':
       read = readXml(media.content);

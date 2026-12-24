@@ -298,6 +298,19 @@ export function readImageMeta(bytes: Uint8Array, mimeType: string): ImageMeta | 
   }
 }
 
+/** How the photo must be turned to be upright (EXIF orientation, 1–8); 1 when it does not say. */
+export function readOrientation(buf: Buffer, mimeType: string): number {
+  try {
+    const block = tiffOf(buf, mimeType);
+    if (!block || block.length < 8) return 1;
+    const tiff = new Tiff(block);
+    const value = tiff.number(tiff.ifd(tiff.firstIfd()).get(0x0112));
+    return value !== null && value >= 1 && value <= 8 ? value : 1;
+  } catch {
+    return 1;
+  }
+}
+
 /** Programs that change a photo (not the firmware of a camera or a phone). */
 const EDITORS = [
   'photoshop',

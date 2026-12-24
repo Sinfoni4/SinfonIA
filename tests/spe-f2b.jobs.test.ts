@@ -38,6 +38,7 @@ import {
   PRINT_SUPPLIER_VAT,
   printPdf,
 } from './fixtures/perception/fuel-prints.js';
+import { goodPhotos } from './helpers/photos.js';
 
 import type { PrismaClient } from '@prisma/client';
 
@@ -120,7 +121,7 @@ describe.runIf(Boolean(DATABASE_URL))('three invoices in one PDF, three drafts (
         files: [{ fileName: 'fatture.pdf', content: await printPdf(assoSoftwarePages()) }],
       },
       { maxFiles: 5, maxPages: 20, maxFileBytes: 5_000_000 },
-      { storage, countPdfPages: () => Promise.resolve(6), mode: 'LOCAL_ONLY' },
+      { storage, countPdfPages: () => Promise.resolve(6), photos: goodPhotos, mode: 'LOCAL_ONLY' },
     );
     const [message] = await prisma.outboxMessage.findMany({
       where: { eventType: PERCEPTION_JOB_QUEUED, payload: { path: ['jobId'], equals: job.id } },
@@ -199,7 +200,7 @@ describe.runIf(Boolean(DATABASE_URL))('three invoices in one PDF, three drafts (
         files: [{ fileName: 'b.pdf', content: await printPdf(['dato di prova']) }],
       },
       { maxFiles: 5, maxPages: 20, maxFileBytes: 5_000_000 },
-      { storage, countPdfPages: () => Promise.resolve(1), mode: 'LOCAL_ONLY' },
+      { storage, countPdfPages: () => Promise.resolve(1), photos: goodPhotos, mode: 'LOCAL_ONLY' },
     );
     const draft = (documentIndex: number) =>
       prisma.perceptionDraft.create({

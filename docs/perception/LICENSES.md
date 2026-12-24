@@ -13,6 +13,7 @@ Regola: **nessuna nuova dipendenza senza approvazione**; niente GPL, AGPL o lice
 | `exceljs` | 4.4.0 | MIT | export (resta nei moduli) |
 | `zod` | progetto | MIT | schemi, layout, contratti (ADR-005) |
 | `@prisma/client` | progetto | Apache-2.0 | dati, `Decimal` |
+| `zxing-wasm` | 3.1.9 | MIT (letta sul pacchetto) | codici a barre, QR, DataMatrix sul server (F6a) |
 
 Servizi esterni già in uso (non librerie): Mistral OCR, Voxtral, Mistral LLM, tutti con `MISTRAL_API_KEY`, dietro accordo sul trattamento dei dati (oggi spenti su staging).
 
@@ -24,7 +25,7 @@ Servizi esterni già in uso (non librerie): Mistral OCR, Voxtral, Mistral LLM, t
 | F2 | Layout in YAML | `yaml` | ISC | JSON + Zod (**proposta di base**, nessuna dipendenza) | Vedi ADR-005 |
 | F5 | VAD (taglio dei silenzi) | `@ricky0123/vad-node` + `onnxruntime-node` (modello Silero) | ISC; MIT; MIT | VAD nel servizio Python; nessun VAD in `cloud_eu` (Voxtral accetta l'audio così com'è) | Si può rimandare: oggi il limite di 120 s basta |
 | F5 | Transcodifica audio | nessuna in `cloud_eu` | — | `ffmpeg` (LGPL/GPL secondo la build: **da segnalare**) solo nel servizio Python | Voxtral accetta ogg, webm e m4a |
-| F6 | Codici a barre, QR, DataMatrix | `zxing-wasm` | MIT | `@zxing/library` (Apache-2.0, meno mantenuta) | Locale, nessun invio a terzi |
+| F6 | Codici a barre, QR, DataMatrix | `zxing-wasm` | MIT | `@zxing/library` (Apache-2.0, meno mantenuta) | Approvata il 24/12/2026 (F6, 2a), installata. Locale, nessun invio a terzi |
 | F6 | Foto HEIC (iPhone) | conversione a JPEG nel browser della Mini App | — | `libheif-js` / `heic-decode` (**LGPL-3.0: da segnalare**) | Oggi la Mini App manda già JPEG |
 | F6 | Somiglianza di testo per i cataloghi | implementazione interna (Levenshtein, trigrammi) | — | `fastest-levenshtein` (MIT); `pg_trgm` di PostgreSQL | Preferire `pg_trgm` se il catalogo sta nel database |
 | F7 | Sfocatura di volti e targhe | nel servizio Python (OpenCV + rilevatore) | Apache-2.0 (OpenCV) | — | Solo per le scene |
