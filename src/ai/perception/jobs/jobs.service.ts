@@ -272,7 +272,7 @@ export async function createJob(
           ...(input.screenHints ? { screenHints: input.screenHints } : {}),
           media: {
             // The organization comes from the job (the relation is on job_id and org_id).
-            create: files.map((file) => {
+            create: files.map((file, i) => {
               const voice = voices.get(file.hash);
               return {
                 kind: file.kind,
@@ -283,6 +283,8 @@ export async function createJob(
                 contentHash: file.hash,
                 pages: file.pages,
                 storageKey: keys.get(file.hash) ?? null,
+                // One after the other: the files are read back in the order they were sent.
+                createdAt: new Date(now.getTime() + i),
                 ...(voice
                   ? {
                       ...(voice.said ? { said: voice.said } : {}),
