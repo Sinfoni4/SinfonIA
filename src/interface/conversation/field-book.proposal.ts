@@ -2,6 +2,7 @@ import { sameText } from '../../core/land/field-book-link.js';
 
 import {
   askedFields,
+  daySaid,
   italianDay,
   named,
   normal,
@@ -11,6 +12,7 @@ import {
   parseArea,
   parseDay,
   parseSpokenNumber,
+  wholeAmount,
 } from './field-book.parse.js';
 
 import type { FieldBookChoice, FieldBookOptions } from './field-book.flow.js';
@@ -45,6 +47,33 @@ const WHOLE_PLOT = /^tutto(?: l'appezzamento)?/i;
 function unique<T>(list: readonly T[], match: (item: T) => boolean): T | null {
   const found = list.filter(match);
   return found.length === 1 ? found[0] : null;
+}
+
+/**
+ * What the AI left out of a sentence, by fixed rules: «per ettaro» after a quantity (without it, a
+ * dose would become a total), «circa», and the day when the sentence says only one.
+ */
+export function completeFromSentence(
+  kind: SectorRecordKind,
+  values: readonly ProposedValue[],
+  sentence: string,
+): ProposedValue[] {
+  const completed = values.flatMap((v) => {
+    if (kind.units?.[v.field] === undefined) return [v];
+    const text = wholeAmount(v.text, sentence);
+    return text === null ? [] : [{ ...v, text }];
+  });
+  const day = daySaid(sentence);
+  const key = kind.dateField;
+  if (!day || !key) return completed;
+  const said = completed.find((v) => v.field === key);
+  if (!said) return [...completed, { field: key, text: day, confidence: 0.9 }];
+  // «ieri» copied from «l'altro ieri».
+  return completed.map((v) =>
+    v === said && normal(day) !== normal(v.text) && normal(day).includes(normal(v.text))
+      ? { ...v, text: day }
+      : v,
+  );
 }
 
 export async function settleProposal(input: {

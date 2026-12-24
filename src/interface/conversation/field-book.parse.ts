@@ -212,7 +212,7 @@ const DONE =
 const DAY_SAID =
   /(?<!\p{L})(?:oggi|ieri|stamattina|stamani|stamane|stasera|(?:lune|marte|mercole|giove|vener)d[iì]|sabato|domenica|giorni fa)(?!\p{L})/iu;
 const AMOUNT_SAID =
-  /(?<!\p{L})(?:kg|chil[io]|gramm[io]|ett[io]|l|lt|litr[io]|ml|quintal[ei]|q|tonnellat[ae])(?!\p{L})/iu;
+  /(?<!\p{L})(?:kg|chil[io]|gramm[io]|ett[io]|l|lt|litr[io]|ml|quintal[ei]|q|tonnellat[ae])(?![\p{L}'’])/iu;
 
 /**
  * Whether a text tells what was done rather than answering one question: «ieri ho trattato la vigna
@@ -226,6 +226,56 @@ export function looksLikeSentence(text: string): boolean {
   const day = DAY_SAID.test(text);
   const amount = AMOUNT_SAID.test(text);
   return (DONE.test(text) && (day || amount)) || (count >= 5 && day && amount);
+}
+
+/** «per ettaro» or «per ettolitro», as said right after a quantity or elsewhere in a sentence. */
+const PER_SAID =
+  /(?:\s*\/\s*|(?<!\p{L})(?:per|a|ad|ogni)\s+|(?<!\p{L})all['’]\s?)(?:ha|ettaro|hl|ettolitr[oi])(?!\p{L})/iu;
+/** What goes on with a quantity: «e mezzo», «e 200 grammi», «e duecento grammi». */
+const GOES_ON =
+  /^\s+e\s+(?:mezz[oa]|un quarto|tre quarti|[\p{L}\d.,]+\s*(?:g|gr|gramm[io]|ett[io]|ml|kg|chil[io]|litr[io]))(?!\p{L})/iu;
+const ABOUT_BEFORE =
+  /(?<!\p{L})(?:circa|quasi|più o meno|suppergiù|all['’]incirca|sui|sulle)\s+$/iu;
+const ABOUT_AFTER = /^\s*,?\s*(?:circa|più o meno|all['’]incirca)(?!\p{L})/iu;
+
+/**
+ * A quantity copied from a sentence without a part of it: «tre etti» of «tre etti per ettaro» would
+ * be a total. What the sentence says is put back; null when it is not clear which quantity it is.
+ */
+export function wholeAmount(piece: string, sentence: string): string | null {
+  const text = sentence.replace(/\s+/g, ' ');
+  const at = text.toLocaleLowerCase('it-IT').indexOf(piece.toLocaleLowerCase('it-IT'));
+  if (at < 0) return piece;
+  const before = text.slice(0, at);
+  let rest = text.slice(at + piece.length);
+  let whole = piece;
+  const more = GOES_ON.exec(rest);
+  if (more) {
+    whole += more[0];
+    rest = rest.slice(more[0].length);
+  }
+  if (ABOUT_BEFORE.test(before) || ABOUT_AFTER.test(rest)) return `circa ${whole}`;
+  if (PER_SAID.test(whole)) return whole;
+  const next = PER_SAID.exec(rest);
+  if (next?.index === 0 || (next && /^\s+$/.test(rest.slice(0, next.index)))) {
+    return `${whole} ${next[0].trim()}`;
+  }
+  const per = next ?? PER_SAID.exec(before);
+  if (!per) return whole;
+  // «tre etti di rame per ettaro»: of this quantity, when it is the only one.
+  const others = new RegExp(AMOUNT_SAID.source, 'iu');
+  return others.test(before) || others.test(rest) ? null : `${whole} ${per[0].trim()}`;
+}
+
+const NEAR_DAY =
+  /(?<!\p{L})(?:l['’]\s?altro\s?ieri|ieri\s+l['’]altro|avant['’]?ieri|altro\s?ieri|stamattina|stamani|stamane|oggi|ieri)(?!\p{L})/giu;
+const OTHER_DAY =
+  /(?<!\p{L})(?:(?:lune|marte|mercole|giove|vener)d[iì]|sabato|domenica|domani|giorn[oi] fa|settiman[ae]|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)(?!\p{L})|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}\/\d{1,2}/iu;
+
+/** «oggi», «ieri», «l'altro ieri» in a sentence, when it is the only day it says. */
+export function daySaid(sentence: string): string | null {
+  const days = sentence.match(NEAR_DAY) ?? [];
+  return days.length === 1 && !OTHER_DAY.test(sentence) ? days[0] : null;
 }
 
 /** Two product names that share a word may be the same one, written in part. */

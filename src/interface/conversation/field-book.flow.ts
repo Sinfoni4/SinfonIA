@@ -22,7 +22,7 @@ import {
   similarNames,
   UNIT_WORDS,
 } from './field-book.parse.js';
-import { MIN_CONFIDENCE, settleProposal } from './field-book.proposal.js';
+import { completeFromSentence, MIN_CONFIDENCE, settleProposal } from './field-book.proposal.js';
 
 import type { ConversationMemory } from './conversation.memory.js';
 import type { Proposal, ProposalSource } from '../../ai/field-book/field-book-extractor.js';
@@ -244,6 +244,13 @@ const SENTENCE_BUTTON: Button = { label: '✍️ Descrivi in una frase', answer:
 const FIX_BUTTON: Button = { label: '✏️ Correggi un campo', answer: 'correggi' };
 const USE_SAID = /^(?:✅\s*)?usa la frase[.!]?$/i;
 const KEEP_SAID = /^(?:✍️\s*)?tienila come risposta[.!]?$/i;
+const NEW_SAID = /^(?:🌾\s*)?nuova voce con questa frase[.!]?$/i;
+const NEW_SAID_BUTTON: Button = {
+  label: '🌾 Nuova voce con questa frase',
+  answer: 'nuova voce con questa frase',
+};
+/** The product named in the sentence, taken as it is said: the label or the answer of its button. */
+const USE_NAME = /^(?:✍️\s*)?usa «(.+)»$/iu;
 /** A text field this long is a description («Cosa si è osservato»): a sentence is its answer. */
 const DESCRIPTION_LENGTH = 300;
 /** As much of a sentence as the AI reads. */
@@ -285,6 +292,21 @@ export class FieldBookFlow {
     return (await this.port.options(actor)) !== null;
   }
 
+  private blank(ctx: FieldBookContext, kind: string | null): EntryState {
+    return {
+      v: 1,
+      id: randomUUID(),
+      tenantId: ctx.actor.tenantId,
+      kind,
+      data: {},
+      shown: {},
+      done: [],
+      sub: null,
+      picks: [],
+      expiresAt: 0,
+    };
+  }
+
   /** Starts an entry, of a kind or asking it; an entry already in progress is replaced. */
   async start(ctx: FieldBookContext, kind: string | null, reply: Reply): Promise<void> {
     const options = await this.port.options(ctx.actor);
@@ -295,18 +317,7 @@ export class FieldBookFlow {
       );
       return;
     }
-    const state: EntryState = {
-      v: 1,
-      id: randomUUID(),
-      tenantId: ctx.actor.tenantId,
-      kind: kind && options.kinds.some((k) => k.kind === kind) ? kind : null,
-      data: {},
-      shown: {},
-      done: [],
-      sub: null,
-      picks: [],
-      expiresAt: 0,
-    };
+    const state = this.blank(ctx, kind && options.kinds.some((k) => k.kind === kind) ? kind : null);
     await reply(`🌾 Nuova voce nel quaderno di ${ctx.tenantName}. Scrivi «annulla» per uscire.`);
     await this.ask(ctx, state, options, reply);
   }
@@ -428,12 +439,13 @@ export class FieldBookFlow {
       await reply(
         `${before}Questa sembra una frase intera, non la risposta a «${field.label}». ` +
           (this.canPropose(options)
-            ? 'Posso usarla per i campi che mancano, senza cambiare quelli già compilati; oppure '
+            ? 'Posso usarla per i campi che mancano, senza cambiare quelli già compilati, o per una ' +
+              'voce nuova (quella aperta non viene registrata). Oppure '
             : 'Per continuare ') +
           'scrivi solo la risposta.',
         {
           buttons: [
-            ...(this.canPropose(options) ? [USE_SAID_BUTTON] : []),
+            ...(this.canPropose(options) ? [USE_SAID_BUTTON, NEW_SAID_BUTTON] : []),
             ...(this.freeText(state, options, kind, field) ? [KEEP_SAID_BUTTON] : []),
             CANCEL_BUTTON,
           ],
@@ -592,9 +604,20 @@ export class FieldBookFlow {
       return;
     }
     if (field.key === 'product' && kind.productLink) {
-      await reply(`${before}${label}: scrivi il nome o il numero di registrazione.`, {
-        buttons: [...skip, CANCEL_BUTTON],
-      });
+      const name = state.products?.text?.id === null ? state.products.text.name : null;
+      await reply(
+        name
+          ? `${before}${label}: ho capito «${name}», ma non lo trovo con certezza nel catalogo. ` +
+              'Lo uso, o scrivi il nome o il numero di registrazione?'
+          : `${before}${label}: scrivi il nome o il numero di registrazione.`,
+        {
+          buttons: [
+            ...(name ? [{ label: `✍️ Usa «${name}»`, answer: `usa «${name}»` }] : []),
+            ...skip,
+            CANCEL_BUTTON,
+          ],
+        },
+      );
       return;
     }
     await reply(`${before}${label}: scrivilo.`, { buttons: [...skip, ...sentence, CANCEL_BUTTON] });
@@ -696,6 +719,15 @@ export class FieldBookFlow {
         state.sub = null;
         return this.fromSentence(ctx, state, options, kind, said.text, reply);
       }
+      if (said && NEW_SAID.test(text) && this.canPropose(options)) {
+        await this.recordProposals(ctx, state, null, 'cancelled');
+        await reply(
+          `🌾 Nuova voce nel quaderno di ${ctx.tenantName}: ${kind.label}. Quella di prima non è ` +
+            'stata registrata.',
+        );
+        const fresh = this.blank(ctx, kind.kind);
+        return this.fromSentence(ctx, fresh, options, kind, said.text, reply);
+      }
       const asked = this.current(state, kind);
       keep =
         said !== undefined &&
@@ -738,7 +770,7 @@ export class FieldBookFlow {
     if (field === 'summary') return this.finish(ctx, state, kind, text, reply, again);
 
     // The button of a sentence already used or left: never the answer to another question.
-    if (!keep && (USE_SAID.test(text) || KEEP_SAID.test(text))) {
+    if (!keep && [USE_SAID, KEEP_SAID, NEW_SAID].some((b) => b.test(text))) {
       return this.ask(ctx, state, options, reply);
     }
     if (
@@ -936,7 +968,9 @@ export class FieldBookFlow {
     }
 
     // Text: a product is searched in the catalog first.
-    const written = text.replace(/\s+/g, ' ').trim();
+    const usedName =
+      field.key === 'product' && kind.productLink ? USE_NAME.exec(text.trim()) : null;
+    const written = (usedName?.[1] ?? text).replace(/\s+/g, ' ').trim();
     if (written.length > (field.maxLength ?? MAX_TEXT)) {
       return again(`Al massimo ${field.maxLength ?? MAX_TEXT} caratteri.`);
     }
@@ -1081,6 +1115,8 @@ export class FieldBookFlow {
     const found = state.proposed?.product?.source === proposal.source;
     if (!said && !found) return false;
     const products = (state.products ??= {});
+    // A second sentence without a product of the catalog keeps the name said in the first one.
+    if (proposal.source === 'text' && !found && products.text) return false;
     products[proposal.source] = found
       ? {
           id: state.data.productId as string,
@@ -1125,10 +1161,12 @@ export class FieldBookFlow {
     text: string,
     reply: Reply,
   ): Promise<void> {
-    const proposal = this.port.propose
+    const read = this.port.propose
       ? await this.port.propose(ctx.actor, kind.kind, text).catch(() => null)
       : null;
-    if (!proposal) return this.ask(ctx, state, options, reply, NOT_READ);
+    if (!read) return this.ask(ctx, state, options, reply, NOT_READ);
+    const proposal = { ...read, values: completeFromSentence(kind, read.values, text) };
+    const more = state.done.length > 0;
     const count = await this.apply(ctx, state, options, kind, proposal);
     const forWater = proposal.values.some(
       (v) =>
@@ -1140,7 +1178,9 @@ export class FieldBookFlow {
       (count > 0
         ? `🤖 Ti ho proposto ${count === 1 ? 'un campo' : `${count} campi`}: li vedi nel ` +
           'riepilogo con la loro provenienza. Ti chiedo il resto.'
-        : 'ℹ️ Non ho trovato campi sicuri nella frase: procediamo passo per passo.') +
+        : more
+          ? 'ℹ️ Nella frase non ho trovato altri campi da compilare: ti chiedo il resto.'
+          : 'ℹ️ Non ho trovato campi sicuri nella frase: procediamo passo per passo.') +
         (forWater
           ? '\n⚠️ Nella frase c’è una dose per ettolitro: non la uso come quantità, serve quella ' +
             'per ettaro o quella totale.'
