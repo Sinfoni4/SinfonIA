@@ -17,7 +17,7 @@ import {
   createOpenAIProvider,
 } from './ai/providers/openai.provider.js';
 import { createMistralTranscriber } from './ai/speech/transcriber.js';
-import { AITracer } from './ai/tracing/ai.tracer.js';
+import { AITracer, type AITraceRecord } from './ai/tracing/ai.tracer.js';
 import {
   validateBeforeDecision,
   validateResolvedCommand,
@@ -37,6 +37,7 @@ import { SimulatedEmailSender } from './core/email/email.sender.js';
 import { ImapMailbox, readMailbox } from './core/email-intake/email-intake.mailbox.js';
 import { EmailIntakeService } from './core/email-intake/email-intake.service.js';
 import { registerExcisePerception } from './core/excise/perception/register.js';
+import { registerFieldBookPerception } from './core/field-book/perception/register.js';
 import { ChannelLinkService } from './core/identity/channel-link.service.js';
 import { ChatInviteService } from './core/identity/chat-invite.service.js';
 import { LoginService } from './core/identity/login.service.js';
@@ -110,7 +111,7 @@ import { DocumentRequestDueHandler } from './core/practice/request-reminders.js'
 import { SchedulerService } from './core/scheduler/scheduler.service.js';
 import { SectorRecordService } from './core/sector/sector-records.service.js';
 import { UploadLinkService } from './core/upload-links/upload-link.service.js';
-import { VoiceRateLimiter } from './core/voice/voice-input.js';
+import { perceptionVoice, VoiceRateLimiter } from './core/voice/voice-input.js';
 import { createVoiceTranscription } from './core/voice/voice-transcription.js';
 import { parseBackupKey } from './data/backup/encrypted-backup.js';
 import { databaseName } from './data/backup/pg-tools.js';
@@ -495,6 +496,11 @@ async function main() {
   // SPE F2b: the excise module registers in the perception engine the fuel invoice, its checks and
   // its suppliers' layouts (ADR-002), before the API and the dispatcher can use them.
   registerExcisePerception();
+  // SPE F5b: the agricultural module registers the treatment, from a voice message and a label.
+  registerFieldBookPerception();
+  // The model that copies the fields; used only by jobs in cloud_eu, for the organizations that
+  // turned it on (perception_settings).
+  const perceptionCopy = { llm, trace: (record: AITraceRecord) => tracer.record(record) };
   const app = buildServer(config, logger, {
     principals: createPrismaPrincipalResolver(prisma),
     uploadLinks,
@@ -509,6 +515,18 @@ async function main() {
       : {}),
     ...(channelLinks ? { channelLinks } : {}),
     chatInvites,
+    perception: {
+      copy: perceptionCopy,
+      ...(transcribeVoice
+        ? {
+            voice: perceptionVoice({
+              transcribe: transcribeVoice,
+              limiter: voiceLimiter,
+              model: config.MISTRAL_TRANSCRIBE_MODEL,
+            }),
+          }
+        : {}),
+    },
     // Dictation in the Mini App and the dashboard: the same transcription as the chat's voices.
     ...(transcribeVoice
       ? { dictation: { transcribe: transcribeVoice, limiter: voiceLimiter, log: logger } }
@@ -613,6 +631,7 @@ async function main() {
           new PerceptionJobHandler(prisma, {
             storage: storageService,
             maxAttempts: perceptionAttempts,
+            copy: perceptionCopy,
             readers: createPerceptionReaders({
               maxOcrPages: config.PERCEPTION_MAX_PAGES,
               cloudOcr:

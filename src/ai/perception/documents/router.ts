@@ -19,7 +19,8 @@ import type { PerceptionMediaKind, PerceptionMode } from '@prisma/client';
  *   not turn cloud OCR off; otherwise, or when Mistral still fails after its retries, Tesseract on
  *   the server. `local_only` (staging, ADR-008) never sends a file out.
  * - XML of an e-invoice, also in a .p7m envelope: its fields, on the server (SPE F4). The signature
- *   is not verified. Audio: not until F5.
+ *   is not verified.
+ * - Audio never gets here: it is read when it arrives and not stored (SPE F5b, audio/voice.ts).
  * The text read is returned to the caller and never logged.
  */
 
@@ -209,7 +210,7 @@ export async function readMedia(
       read = readXml(media.content);
       break;
     case 'AUDIO':
-      read = unavailable('audio', 'asr_not_available_until_F5');
+      read = unavailable('audio', 'audio_read_on_arrival');
       break;
   }
   return { ...read, durationMs: Math.max(0, Math.round(clock() - started)) };

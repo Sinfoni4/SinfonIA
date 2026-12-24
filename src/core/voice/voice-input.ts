@@ -88,7 +88,29 @@ export type TranscribeVoice = (input: {
   fileName: string;
   mimeType: string;
   duration?: number;
+  hints?: readonly string[];
 }) => Promise<{ text: string; seconds: number }>;
+
+/**
+ * SPE F5b: the same transcription, limits and hourly count for the voice messages of the
+ * perception engine, which does not import this module (ADR-002).
+ */
+export function perceptionVoice(input: {
+  transcribe: TranscribeVoice;
+  limiter: VoiceRateLimiter;
+  model: string;
+}) {
+  return {
+    transcribe: async (voice: Parameters<TranscribeVoice>[0]) => {
+      const { text, seconds } = await input.transcribe(voice);
+      return { text: cleanTranscript(text), seconds };
+    },
+    take: (userId: string) => input.limiter.take(userId),
+    maxBytes: VOICE_MAX_BYTES,
+    maxSeconds: VOICE_MAX_SECONDS,
+    model: input.model,
+  };
+}
 
 export type DictationDeps = {
   transcribe: TranscribeVoice;

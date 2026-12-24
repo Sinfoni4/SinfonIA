@@ -13,6 +13,8 @@ export type VoiceInput = {
   mimeType: string;
   /** The duration given by the channel, used when the provider gives none. */
   duration?: number;
+  /** SPE F5b: public terms that help the transcription. */
+  hints?: readonly string[];
 };
 
 /**
@@ -27,6 +29,7 @@ export function createVoiceTranscription(
     const result = await transcriber.transcribe(input.audio, {
       fileName: input.fileName,
       mimeType: input.mimeType,
+      ...(input.hints?.length ? { hints: input.hints } : {}),
     });
     const seconds = Math.ceil(result.seconds || input.duration || 0);
     await recordUsage(prisma, [

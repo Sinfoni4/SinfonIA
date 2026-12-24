@@ -5194,7 +5194,10 @@ model PerceptionMedia {
   contentHash String              @map("content_hash")
   pages       Int?
   durationMs  Int?                @map("duration_ms")
-  storageKey  String              @map("storage_key")
+  /// Null for a voice message: the audio is never stored (SPE F5b).
+  storageKey  String?             @map("storage_key")
+  /// SPE F5b: the pieces copied from a voice message, until the job is read; never the whole text.
+  said        Json?
   /// After this date the file is deleted (retention of the organization).
   expiresAt   DateTime?           @map("expires_at")
   createdAt   DateTime            @default(now()) @map("created_at")

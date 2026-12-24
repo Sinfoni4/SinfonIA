@@ -2,7 +2,14 @@ import { z } from 'zod';
 
 import type { EInvoice } from '../documents/e-invoice.js';
 import type { ReadEngine } from '../documents/router.js';
-import type { CheckResult, Evidence, FIELD_SOURCES } from '../drafts/contracts.js';
+import type {
+  CheckResult,
+  Clarification,
+  Conflict,
+  Evidence,
+  FIELD_SOURCES,
+} from '../drafts/contracts.js';
+import type { CopiedValue, CopyField } from '../extract/copied-fields.js';
 
 /**
  * SPE F2a: the registry of the schemas (ADR-005: schemas in JSON, checked with Zod when they are
@@ -62,6 +69,8 @@ export type DocumentText = {
   pages: string[];
   /** SPE F4: the invoices of an XML file, field by field; `pages` is then the text of each. */
   invoices?: EInvoice[];
+  /** SPE F5b: the pieces copied for the fields, from a voice message or from a label. */
+  copied?: { from: 'voice' | 'label'; values: CopiedValue[] };
 };
 
 export type FieldResult = {
@@ -71,6 +80,8 @@ export type FieldResult = {
   evidence: Evidence[];
   resolution?: {
     status: 'matched' | 'ambiguous' | 'not_found';
+    /** The id of what was matched in the catalog or in the lists of the company. */
+    ref?: string;
     candidates?: string[];
   };
 };
@@ -81,6 +92,9 @@ export type Extraction = {
   /** The lines, when the schema has them, each a record of fields. */
   lines?: Array<Record<string, FieldResult>>;
   checks: CheckResult[];
+  /** SPE F5b: two sources that say different things, and what to ask the person. */
+  conflicts?: Conflict[];
+  clarifications?: Clarification[];
   /** How it was read: never the content (layout, how the supplier was recognized). */
   meta?: { layoutId: string; layoutKind: LayoutKind; supplierInCatalog: boolean };
 };
@@ -94,6 +108,10 @@ export type SupplierMatch = { vatNumber: string; layoutId: string | null };
 export type ExtractContext = {
   /** The suppliers of the catalogs whose VAT number is in the files. */
   suppliers: readonly SupplierMatch[];
+  /** When the files were made: «oggi» and «ieri» count from here (SPE F5b). */
+  capturedAt?: Date;
+  /** What the domain loaded for this job (`SchemaOptions.load`). */
+  domain?: unknown;
 };
 
 export type Extractor = (
@@ -102,14 +120,47 @@ export type Extractor = (
   context: ExtractContext,
 ) => Extraction[];
 
-type Registered = { schema: SchemaDefinition; extract: Extractor };
+/** SPE F5b: what a voice message may say for a schema. */
+export type VoiceCopy = {
+  fields: readonly CopyField[];
+  /** What the text is, for the model. */
+  what: string;
+  /** Fixed rules on the whole sentence, the only moment it exists: what the model left out. */
+  complete?: (values: readonly CopiedValue[], sentence: string) => CopiedValue[];
+  /** Words that help the transcription: public terms only, never data of the company. */
+  hints?: (db: unknown) => Promise<string[]>;
+};
+
+/** SPE F5b: what is read on the photo of a label. */
+export type LabelCopy = {
+  fields: readonly CopyField[];
+  what: string;
+  rule?: string;
+  /** Fixed rules on the text of the label: they win over the model, and work without it. */
+  read?: (text: string) => CopiedValue[];
+};
+
+export type SchemaOptions = {
+  voice?: VoiceCopy;
+  label?: LabelCopy;
+  /** What the extractor needs of the company (plots, products): read once per job. */
+  load?: (db: unknown, input: { orgId: string; docs: readonly DocumentText[] }) => Promise<unknown>;
+  /** Throws when the person may not use the module; asked before anything is read. */
+  authorize?: (db: unknown, principal: unknown) => Promise<void>;
+};
+
+type Registered = { schema: SchemaDefinition; extract: Extractor; options: SchemaOptions };
 
 const registry = new Map<string, Registered>();
 
-export function registerSchema(raw: unknown, extract: Extractor): SchemaDefinition {
+export function registerSchema(
+  raw: unknown,
+  extract: Extractor,
+  options: SchemaOptions = {},
+): SchemaDefinition {
   const schema = SchemaDefinition.parse(raw);
   if (registry.has(schema.id)) throw new Error(`Schema già registrato: ${schema.id}`);
-  registry.set(schema.id, { schema, extract });
+  registry.set(schema.id, { schema, extract, options });
   return schema;
 }
 

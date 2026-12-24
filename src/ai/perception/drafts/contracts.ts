@@ -53,9 +53,14 @@ export const MediaRef = z
     pages: z.number().int().positive().optional(),
     /** Audio: seconds, as given by the channel or measured. */
     seconds: z.number().nonnegative().optional(),
-    storageKey: z.string().min(1),
+    /** Null for a voice message: the audio is never stored (SPE F5b). */
+    storageKey: z.string().min(1).nullable(),
   })
-  .strict();
+  .strict()
+  .refine((m) => (m.kind === 'audio') === (m.storageKey === null), {
+    message: 'Solo un vocale non ha il file salvato',
+    path: ['storageKey'],
+  });
 export type MediaRef = z.infer<typeof MediaRef>;
 
 /** Generalizes `format` / `readBy` of the excise invoices (ADR-007: the reason is always kept). */
@@ -180,6 +185,7 @@ export const Clarification = z
     answeredAt: IsoDateTime.nullable(),
   })
   .strict();
+export type Clarification = z.infer<typeof Clarification>;
 
 export const Conflict = z
   .object({
@@ -189,6 +195,7 @@ export const Conflict = z
       .min(2),
   })
   .strict();
+export type Conflict = z.infer<typeof Conflict>;
 
 export const JOB_STATUSES = ['queued', 'processing', 'read', 'failed', 'expired'] as const;
 export const JobStatus = z.enum(JOB_STATUSES);

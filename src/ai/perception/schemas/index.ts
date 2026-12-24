@@ -18,9 +18,12 @@ export type {
   ExtractContext,
   Extraction,
   FieldResult,
+  LabelCopy,
   SchemaDefinition,
   SupplierCatalog,
+  SchemaOptions,
   SupplierMatch,
+  VoiceCopy,
 } from './registry.js';
 
 /** SPE F2a: the schema of a job sent without one, until the engine recognizes documents. */

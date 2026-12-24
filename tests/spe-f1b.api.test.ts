@@ -201,7 +201,7 @@ describe.runIf(Boolean(DATABASE_URL))('API v1 of the perception engine (SPE F1b)
       }),
     ]);
     const stored = await prisma.perceptionMedia.findMany({ where: { jobId: job.id } });
-    expect(stored.every((m) => existsSync(path.join(storageDir, m.storageKey)))).toBe(true);
+    expect(stored.every((m) => existsSync(path.join(storageDir, m.storageKey!)))).toBe(true);
     expect(stored.every((m) => m.expiresAt && m.expiresAt > new Date())).toBe(true);
     const audit = await prisma.auditLog.findFirst({
       where: { tenantId: org.a, eventType: 'perception.job.created' },
@@ -210,6 +210,18 @@ describe.runIf(Boolean(DATABASE_URL))('API v1 of the perception engine (SPE F1b)
     expect(audit?.payload).toMatchObject({ jobId: job.id, files: 2, kinds: ['PDF', 'IMAGE'] });
     // Only ids and counts in the log, never names or contents.
     expect(JSON.stringify(audit?.payload)).not.toContain('fattura.pdf');
+  });
+
+  it('keeps the files in the order they were sent, whatever their hash', async () => {
+    const files = [photo(), photo(), photo()].sort((a, b) => (sha256(a) < sha256(b) ? 1 : -1));
+    const res = await send(
+      admin(),
+      files.map((content, i) => ({ fileName: `foto-${i}.png`, content })),
+    );
+    const job = res.json<{ data: JobView }>().data;
+    expect(job.media.map((m) => m.contentHash)).toEqual(files.map(sha256));
+    const stored = await prisma.perceptionMedia.findMany({ where: { jobId: job.id } });
+    expect(new Set(stored.map((m) => m.createdAt.getTime())).size).toBe(3);
   });
 
   it('gives the same job for the same Idempotency-Key, and refuses it with other files', async () => {

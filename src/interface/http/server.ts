@@ -36,7 +36,7 @@ import { networkRoutes } from './routes/network.routes.js';
 import { organizationRoutes } from './routes/organization.routes.js';
 import { platformPacRuleRoutes } from './routes/pac-rules.routes.js';
 import { pacRoutes, platformPacRoutes } from './routes/pac.routes.js';
-import { perceptionRoutes } from './routes/perception.routes.js';
+import { perceptionRoutes, type PerceptionRoutesDeps } from './routes/perception.routes.js';
 import { platformRoutes } from './routes/platform.routes.js';
 import { practiceRoutes } from './routes/practice.routes.js';
 import { platformProductRoutes, productRoutes } from './routes/products.routes.js';
@@ -132,7 +132,7 @@ export type ServerDeps = {
     xml?: boolean;
   };
   /** SPE F1b (tests): the page count of a PDF without the worker thread. */
-  perception?: { countPdfPages?: (content: Buffer) => Promise<number> };
+  perception?: Pick<PerceptionRoutesDeps, 'countPdfPages' | 'voice' | 'copy'>;
 };
 
 /** Access tokens issued by a login session last 10 minutes (§5, D7). */
@@ -323,7 +323,7 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
         maxPages: config.PERCEPTION_MAX_PAGES,
         // ADR-007/008: cloud_eu only with the server switch; otherwise nothing leaves the server.
         mode: config.PERCEPTION_CLOUD_OCR ? 'CLOUD_EU' : 'LOCAL_ONLY',
-        ...(deps.perception?.countPdfPages ? { countPdfPages: deps.perception.countPdfPages } : {}),
+        ...deps.perception,
       });
     }
     // Fase 7D-1 (AGR-04): the cellar and its registers.

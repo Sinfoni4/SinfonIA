@@ -37,6 +37,9 @@ export type PerceptionRoutesDeps = {
   mode?: PerceptionMode;
   /** Tests: the page count of a PDF without the worker thread. */
   countPdfPages?: (content: Buffer) => Promise<number>;
+  /** SPE F5b: the transcriber and the model that copies the fields; without them, no voice. */
+  voice?: IntakeDeps['voice'];
+  copy?: IntakeDeps['copy'];
 };
 
 const IdParams = z.object({ id: z.string().uuid() });
@@ -92,6 +95,8 @@ export const perceptionRoutes: FastifyPluginCallback<PerceptionRoutesDeps> = (ap
   const intake: IntakeDeps = {
     storage: deps.storage ?? defaultStorageService,
     mode: deps.mode ?? 'LOCAL_ONLY',
+    ...(deps.voice ? { voice: deps.voice } : {}),
+    ...(deps.copy ? { copy: deps.copy } : {}),
     countPdfPages:
       deps.countPdfPages ??
       (async (content) => {
@@ -120,6 +125,7 @@ export const perceptionRoutes: FastifyPluginCallback<PerceptionRoutesDeps> = (ap
       orgId: grant.principal.tenantId,
       userId: grant.principal.userId,
       readAll: grant.scope === 'tenant',
+      principal: grant.principal,
     };
   };
 
