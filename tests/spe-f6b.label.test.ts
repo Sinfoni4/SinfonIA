@@ -435,9 +435,9 @@ describe.runIf(Boolean(DATABASE_URL))('the catalog of the Ministry with PostgreS
     // Written by hand without the zeros in front: the same product.
     const short = randomInt(1000, 9000);
     const byHand = await prisma.plantProduct.create({
-      data: { name: `A MANO ${run}`, registrationNumber: String(short), kind: 'FITOSANITARIO' },
+      data: { name: `ABACO ${run}`, registrationNumber: String(short), kind: 'FITOSANITARIO' },
     });
-    const padded = row(0, 'A MANO').replace(number(0), String(short).padStart(6, '0'));
+    const padded = row(0, 'ABACO').replace(number(0), String(short).padStart(6, '0'));
     const lines = [
       row(1, 'ALFA'),
       row(3, 'GAMMA', { state: 'Scaduto', expires: '30/11/2025', holder: 'NUOVO TITOLARE' }),
@@ -464,12 +464,12 @@ describe.runIf(Boolean(DATABASE_URL))('the catalog of the Ministry with PostgreS
   it('shows a company what is authorized, and the rest when asked', async () => {
     const names = async (all: boolean) =>
       (await listCompanyProducts(prisma, orgId, { search: run, all })).items.map((p) => p.name);
-    expect(await names(false)).toEqual([`A MANO ${run}`, `ALFA ${run}`]);
+    expect(await names(false)).toEqual([`ABACO ${run}`, `ALFA ${run}`]);
     expect(await names(true)).toContain(`BETA ${run}`);
     const choices = await productChoices(prisma, orgId, { q: run });
     // The revoked one can still be chosen (an entry of a past day), after the others.
     expect(choices.map((c) => [c.name, c.problem])).toEqual([
-      [`A MANO ${run}`, null],
+      [`ABACO ${run}`, null],
       [`ALFA ${run}`, null],
       [`BETA ${run}`, 'autorizzazione revocata dal 10/03/2026'],
     ]);
