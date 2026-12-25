@@ -1,14 +1,11 @@
+import { ask, check, EVIDENCE_MAX, lineOf } from '../../../ai/perception/drafts/build.js';
 import { isoDay } from '../../../ai/perception/shared/normalize/index.js';
 import { todayInRome } from '../../compliance/compliance.dates.js';
 import { MIN_CONFIDENCE } from '../field-values.js';
 
 import {
-  ask,
   authorizationCheck,
-  check,
   digits,
-  EVIDENCE_MAX,
-  lineOf,
   productNamed,
   productQuestion,
   registrationNumbers,

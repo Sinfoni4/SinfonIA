@@ -1,0 +1,12 @@
+{
+  "id": "common.machine_plate.v1",
+  "version": "1.0.0",
+  "title": "Targhetta di una macchina",
+  "reviewPolicy": "always",
+  "fields": [
+    { "name": "manufacturer", "label": "Costruttore", "type": "string", "required": true },
+    { "name": "model", "label": "Modello", "type": "string", "required": false },
+    { "name": "serialNumber", "label": "Matricola", "type": "string", "required": true },
+    { "name": "year", "label": "Anno di costruzione", "type": "string", "required": false }
+  ]
+}
