@@ -297,14 +297,14 @@ describe.runIf(Boolean(DATABASE_URL))('the plate of a machine through a job (SPE
   });
 
   it('joins two photos in one draft, which waits for the doubtful serial number', async () => {
-    const image = (text: string) => {
+    // Shapes and no text: a server without fonts draws every word the same.
+    const image = (bars: number) => {
       const canvas = createCanvas(1200, 900);
       const g = canvas.getContext('2d');
       g.fillStyle = '#ddd';
       g.fillRect(0, 0, 1200, 900);
       g.fillStyle = '#111';
-      g.font = 'bold 60px sans-serif';
-      g.fillText(text, 80, 300);
+      for (let i = 0; i < bars; i++) g.fillRect(80, 150 + i * 120, 700, 50);
       return canvas.toBuffer('image/png');
     };
     const { job } = await createJob(
@@ -313,7 +313,7 @@ describe.runIf(Boolean(DATABASE_URL))('the plate of a machine through a job (SPE
       {
         channel: 'API',
         schemaId: MACHINE_PLATE_SCHEMA_ID,
-        files: ['uno', 'due'].map((n) => ({ fileName: `${n}.png`, content: image(n) })),
+        files: [3, 5].map((n) => ({ fileName: `${n}.png`, content: image(n) })),
       },
       { maxFiles: 3, maxPages: 5, maxFileBytes: 20_000_000 },
       { storage, countPdfPages: () => Promise.resolve(1), photos: worker, mode: 'LOCAL_ONLY' },
