@@ -109,7 +109,9 @@ export type FieldBookPort = {
     actor: Principal,
     kind: string,
     query: string,
-  ): Promise<Array<FieldBookChoice & { registrationNumber: string | null }>>;
+  ): Promise<
+    Array<FieldBookChoice & { registrationNumber: string | null; problem?: string | null }>
+  >;
   /** Saves the entry; what the review says of it. */
   save(
     actor: Principal,
@@ -990,7 +992,10 @@ export class FieldBookFlow {
       state.picks = found.slice(0, MAX_PRODUCTS).map((p) => ({
         id: p.id,
         name: p.name,
-        label: p.registrationNumber ? `${p.name} (reg. ${p.registrationNumber})` : p.name,
+        label:
+          (p.registrationNumber ? `${p.name} (reg. ${p.registrationNumber})` : p.name) +
+          // SPE F6b: said to the person, who may choose it all the same.
+          (p.problem ? ` ⚠️ ${p.problem}` : ''),
       }));
       return next();
     }

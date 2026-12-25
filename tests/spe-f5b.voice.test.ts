@@ -18,10 +18,10 @@ import { processJob } from '../src/ai/perception/jobs/job-processor.js';
 import { createJob, getDraft } from '../src/ai/perception/jobs/jobs.service.js';
 import { findSchema, type DocumentText } from '../src/ai/perception/schemas/index.js';
 import { createMistralTranscriber } from '../src/ai/speech/transcriber.js';
+import { registrationOnLabel } from '../src/core/field-book/perception/product-match.js';
 import {
   PLANT_PROTECTION_SCHEMA_ID,
   registerFieldBookPerception,
-  registrationOnLabel,
   transcriptionHints,
 } from '../src/core/field-book/perception/register.js';
 import {

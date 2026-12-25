@@ -1,4 +1,9 @@
 import { parseIsoDate, toIsoDate, todayInRome } from '../compliance/compliance.dates.js';
+import {
+  AUTHORIZATION_SELECT,
+  authorizationProblem,
+  type AuthorizationProblem,
+} from '../field-book/authorization.js';
 
 import { listPlots, parcelLabel, tenureActiveOn, today } from './land.service.js';
 
@@ -163,6 +168,15 @@ export type FieldBookCheck =
   | { kind: 'FIELD_BOOK_PRODUCT_UNKNOWN'; label: string; recordId: string; product: string }
   /** Fase 4A-1: the product is not verified (of the company, or not yet checked). */
   | { kind: 'FIELD_BOOK_PRODUCT_UNVERIFIED'; label: string; recordId: string; product: string }
+  /** SPE F6b: on the day of the entry the authorization had expired or was revoked. */
+  | {
+      kind: 'FIELD_BOOK_PRODUCT_AUTHORIZATION';
+      label: string;
+      recordId: string;
+      product: string;
+      state: AuthorizationProblem['state'];
+      since: string | null;
+    }
   /** Fase 4A-2: the operator of a treatment is written by hand. */
   | { kind: 'FIELD_BOOK_OPERATOR_UNKNOWN'; label: string; recordId: string; operator: string }
   /** Fase 4A-2: the operator has no licence, or it had expired on the day of the treatment. */
@@ -364,7 +378,7 @@ function entryLabel(r: { title: string; occurredOn: Date | null }): string {
   return `${r.title}${date ? ` del ${date.split('-').reverse().join('/')}` : ''}`;
 }
 
-/** Fase 4A-1: products written by hand or not verified. */
+/** Fase 4A-1: products written by hand or not verified; SPE F6b: no longer authorized that day. */
 async function productChecks(db: PrismaLike, rows: EntryRow[]): Promise<FieldBookCheck[]> {
   const withProduct = rows.filter((r) => PRODUCT_KINDS.includes(r.kind));
   const ids = [
@@ -374,13 +388,13 @@ async function productChecks(db: PrismaLike, rows: EntryRow[]): Promise<FieldBoo
         .filter((v): v is string => typeof v === 'string'),
     ),
   ];
-  const verified = new Set(
+  const verified = new Map(
     (
       await db.plantProduct.findMany({
         where: { id: { in: ids }, verification: 'VERIFIED', orgId: null },
-        select: { id: true },
+        select: { id: true, ...AUTHORIZATION_SELECT },
       })
-    ).map((p) => p.id),
+    ).map((p) => [p.id, p]),
   );
   const out: FieldBookCheck[] = [];
   for (const r of withProduct) {
@@ -401,6 +415,17 @@ async function productChecks(db: PrismaLike, rows: EntryRow[]): Promise<FieldBoo
         recordId: r.id,
         product,
       });
+    } else if (r.occurredOn) {
+      const problem = authorizationProblem(verified.get(id)!, toIsoDate(r.occurredOn));
+      if (problem) {
+        out.push({
+          kind: 'FIELD_BOOK_PRODUCT_AUTHORIZATION',
+          label: entryLabel(r),
+          recordId: r.id,
+          product,
+          ...problem,
+        });
+      }
     }
   }
   return out;

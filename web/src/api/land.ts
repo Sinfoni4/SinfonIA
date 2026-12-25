@@ -90,6 +90,15 @@ export type LandAnomaly =
   // Fase 4A-1: products not chosen from the catalog, or not verified.
   | { kind: 'FIELD_BOOK_PRODUCT_UNKNOWN'; label: string; recordId: string; product: string }
   | { kind: 'FIELD_BOOK_PRODUCT_UNVERIFIED'; label: string; recordId: string; product: string }
+  // SPE F6b: on the day of the entry the authorization had expired or was revoked.
+  | {
+      kind: 'FIELD_BOOK_PRODUCT_AUTHORIZATION';
+      label: string;
+      recordId: string;
+      product: string;
+      state: 'EXPIRED' | 'REVOKED' | 'SUSPENDED';
+      since: string | null;
+    }
   // Fase 4A-2: operators and equipment of the treatments.
   | { kind: 'FIELD_BOOK_OPERATOR_UNKNOWN'; label: string; recordId: string; operator: string }
   | {
@@ -262,6 +271,13 @@ export function describeAnomaly(a: LandAnomaly): string {
       return `Quaderno, ${a.label}: il prodotto «${a.product}» non è scelto dal catalogo`;
     case 'FIELD_BOOK_PRODUCT_UNVERIFIED':
       return `Quaderno, ${a.label}: il prodotto «${a.product}» non è verificato`;
+    case 'FIELD_BOOK_PRODUCT_AUTHORIZATION': {
+      const what = { EXPIRED: 'scaduta', REVOKED: 'revocata', SUSPENDED: 'sospesa' }[a.state];
+      const since = a.since
+        ? ` ${a.state === 'EXPIRED' ? 'il' : 'dal'} ${italianDate(a.since)}`
+        : '';
+      return `Quaderno, ${a.label}: l'autorizzazione di «${a.product}» risulta ${what}${since}. Controlla se vale ancora un periodo per usare le scorte`;
+    }
     case 'FIELD_BOOK_OPERATOR_UNKNOWN':
       return `Quaderno, ${a.label}: l'operatore «${a.operator}» non è scelto tra quelli dell'azienda`;
     case 'FIELD_BOOK_OPERATOR_LICENSE':

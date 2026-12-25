@@ -7,6 +7,11 @@ import {
   resolveDelegatedAccess,
 } from '../../../core/delegation/delegation.service.js';
 import {
+  commitOfficialImport,
+  MAX_OFFICIAL_BYTES,
+  previewOfficialImport,
+} from '../../../core/field-book/official-catalog.js';
+import {
   commitProductImport,
   previewProductImport,
   productTemplateCsv,
@@ -48,6 +53,12 @@ const ListQuery = z.object({
   search: z.string().max(100).optional(),
   kind: KIND.optional(),
   page: z.coerce.number().int().min(1).max(10_000).optional(),
+});
+const CompanyQuery = ListQuery.extend({
+  all: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
 });
 const ChoicesQuery = z.object({
   q: z.string().max(100).optional(),
@@ -92,6 +103,9 @@ const ImportBody = z
   })
   .strict();
 const IMPORT_BODY_LIMIT = 8 * 1024 * 1024;
+/** SPE F6b: the file of the Ministry in base64, with the rest of the body. */
+const OFFICIAL_BODY_LIMIT = Math.ceil((MAX_OFFICIAL_BYTES * 4) / 3) + 64 * 1024;
+const OfficialBody = ImportBody.extend({ contentBase64: z.string().max(OFFICIAL_BODY_LIMIT) });
 
 function sendError(reply: FastifyReply, err: unknown) {
   const mapped = mapErrorToHttp(err);
@@ -182,7 +196,7 @@ export const productRoutes: FastifyPluginCallback<ProductRoutesDeps> = (app, dep
       try {
         const c = await r.ctx(req);
         return reply.send(
-          ok(await listCompanyProducts(deps.prisma, c.orgId, ListQuery.parse(req.query))),
+          ok(await listCompanyProducts(deps.prisma, c.orgId, CompanyQuery.parse(req.query))),
         );
       } catch (err: unknown) {
         return sendError(reply, err);
@@ -366,6 +380,31 @@ export const platformProductRoutes: FastifyPluginCallback<ProductRoutesDeps> = (
             body.confirm
               ? await commitProductImport(deps.prisma, { userId }, file)
               : await previewProductImport(deps.prisma, file),
+          ),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // SPE F6b: the open data of the Ministry of Health, first a preview and then the import.
+  app.post(
+    '/platform/products/import-official',
+    { ...platform, bodyLimit: OFFICIAL_BODY_LIMIT },
+    async (req, reply) => {
+      try {
+        const { userId } = requirePlatform(req);
+        const body = OfficialBody.parse(req.body);
+        const file = {
+          fileName: body.fileName,
+          content: Buffer.from(body.contentBase64, 'base64'),
+        };
+        return reply.send(
+          ok(
+            body.confirm
+              ? await commitOfficialImport(deps.prisma, { userId }, file)
+              : await previewOfficialImport(deps.prisma, file),
           ),
         );
       } catch (err: unknown) {

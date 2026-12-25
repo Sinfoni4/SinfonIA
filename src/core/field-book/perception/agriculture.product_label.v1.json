@@ -1,0 +1,24 @@
+{
+  "id": "agriculture.product_label.v1",
+  "version": "1.0.0",
+  "title": "Etichetta di un prodotto fitosanitario",
+  "reviewPolicy": "always",
+  "fields": [
+    { "name": "product", "label": "Prodotto commerciale", "type": "string", "required": true },
+    {
+      "name": "registrationNumber",
+      "label": "Numero di registrazione",
+      "type": "string",
+      "required": true
+    },
+    { "name": "holder", "label": "Titolare", "type": "string", "required": false },
+    {
+      "name": "activeSubstances",
+      "label": "Sostanze attive",
+      "type": "string",
+      "required": false
+    },
+    { "name": "lot", "label": "Lotto", "type": "string", "required": false },
+    { "name": "expiresOn", "label": "Scadenza del prodotto", "type": "date", "required": false }
+  ]
+}

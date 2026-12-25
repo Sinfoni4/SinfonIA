@@ -171,6 +171,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
 /** Codes whose message the backend already writes in Italian, for the person to read. */
 const EXPLAINED_CODES = new Set([
+  'PRODUCT_INVALID',
+  'PRODUCT_EXISTS',
   'VOICE_INPUT_OFF',
   'VOICE_INPUT_NOT_AUDIO',
   'VOICE_INPUT_TOO_LONG',
