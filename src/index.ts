@@ -10,6 +10,7 @@ import { defaultDocumentOcrService } from './ai/ocr/document-ocr.service.js';
 import { createPerceptionReaders } from './ai/perception/documents/readers.js';
 import { PERCEPTION_JOB_QUEUED } from './ai/perception/jobs/events.js';
 import { PerceptionJobHandler } from './ai/perception/jobs/perception-job.handler.js';
+import { deleteExpiredMedia } from './ai/perception/jobs/retention.js';
 import { createDisabledLLMClient } from './ai/providers/disabled.provider.js';
 import {
   createAzureOpenAIProvider,
@@ -832,6 +833,12 @@ async function main() {
             new Date(Date.now() - config.NOTIFICATION_LOG_RETENTION_DAYS * 86_400_000),
           ),
         }),
+      },
+      // SPE F8a: the files of the perception jobs, also with PERCEPTION_API turned off since.
+      {
+        name: 'perception-retention',
+        intervalMs: 60 * 60_000,
+        run: () => deleteExpiredMedia(prisma, storageService),
       },
       {
         name: 'outbox',

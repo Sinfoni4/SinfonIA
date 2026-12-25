@@ -1,21 +1,28 @@
 import { z } from 'zod';
 
 import { DocumentWorker } from '../../../ai/ocr/document-worker.js';
+import {
+  acceptCheck,
+  correctDraft,
+  draftPhoto,
+  rejectDraft,
+  reviewDraft,
+} from '../../../ai/perception/drafts/review.js';
 import { PerceptionError } from '../../../ai/perception/errors.js';
 import { detectMedia } from '../../../ai/perception/intake/detect.js';
 import { checkPhoto } from '../../../ai/perception/intake/photo-check.js';
 import {
   createJob,
-  getDraft,
   getJob,
   type IntakeDeps,
   type IntakeFile,
   type PerceptionActor,
 } from '../../../ai/perception/jobs/jobs.service.js';
+import { getSwitch, requirePerception, setSwitch } from '../../../ai/perception/settings.js';
 import { PhotoWorker } from '../../../ai/perception/vision/photo-reader.js';
 import { qualityView } from '../../../ai/perception/vision/quality.js';
 import { defaultStorageService } from '../../../data/storage/storage.service.js';
-import { requirePermission } from '../auth/guards.js';
+import { requirePermission, requirePlatform } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
 
@@ -31,6 +38,10 @@ import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastif
  * Permissions: sending files is `document.create` of the organization, reading jobs and drafts
  * `document.read` (own scope: only the own jobs). The schemas of the domain modules bring their
  * own permissions and the delegations in F2.
+ *
+ * SPE F8a: an organization uses them only once the platform administrator has turned it on
+ * (perception_settings.enabled). A draft is reviewed here, with the permission of its module; it is
+ * registered by the form of the module (drafts/handoff.ts).
  */
 export type PerceptionRoutesDeps = {
   prisma: PrismaClient;
@@ -47,6 +58,24 @@ export type PerceptionRoutesDeps = {
 };
 
 const IdParams = z.object({ id: z.string().uuid() });
+const PhotoParams = IdParams.extend({ mediaId: z.string().uuid() });
+const CorrectionBody = z
+  .object({
+    field: z.string().min(1).max(60),
+    value: z.string().max(2000).nullable(),
+    ref: z.string().uuid().optional(),
+    version: z.number().int().min(0),
+  })
+  .strict();
+const AcceptBody = z
+  .object({
+    code: z.string().min(1).max(100),
+    ref: z.string().max(200).nullable(),
+    reason: z.string().max(2000),
+  })
+  .strict();
+const RejectBody = z.object({ reason: z.string().max(2000) }).strict();
+const SwitchBody = z.object({ enabled: z.boolean() }).strict();
 const CHANNELS = ['web', 'tma', 'telegram_bot', 'whatsapp', 'email', 'api'] as const;
 const ROLES = [
   'invoice',
@@ -126,14 +155,21 @@ export const perceptionRoutes: FastifyPluginCallback<PerceptionRoutesDeps> = (ap
   const create = { config: { permission: 'document.create' as Permission } };
   const read = { config: { permission: 'document.read' as Permission } };
 
-  const actorOf = (req: FastifyRequest, permission: Permission): PerceptionActor => {
+  const actorOf = async (req: FastifyRequest, permission: Permission): Promise<PerceptionActor> => {
     const grant = requirePermission(req, permission);
+    await requirePerception(db, grant.principal.tenantId);
     return {
       orgId: grant.principal.tenantId,
       userId: grant.principal.userId,
       readAll: grant.scope === 'tenant',
       principal: grant.principal,
     };
+  };
+
+  /** Who changes a draft: may send files, and reaches the drafts they may see (SPE F8a). */
+  const reviewerOf = async (req: FastifyRequest): Promise<PerceptionActor> => {
+    requirePermission(req, 'document.create');
+    return actorOf(req, 'document.read');
   };
 
   /** The files (parts named «file») and the text fields of a multipart request. */
@@ -183,7 +219,7 @@ export const perceptionRoutes: FastifyPluginCallback<PerceptionRoutesDeps> = (ap
     { ...create, bodyLimit: deps.maxFiles * deps.maxFileBytes + 64 * 1024 },
     async (req, reply) => {
       try {
-        const actor = actorOf(req, 'document.create');
+        const actor = await actorOf(req, 'document.create');
         const header = req.headers['idempotency-key'];
         const idempotencyKey =
           header === undefined
@@ -218,7 +254,7 @@ export const perceptionRoutes: FastifyPluginCallback<PerceptionRoutesDeps> = (ap
     { ...create, bodyLimit: deps.maxFileBytes + 64 * 1024 },
     async (req, reply) => {
       try {
-        actorOf(req, 'document.create');
+        await actorOf(req, 'document.create');
         const { files } = await readUpload(req);
         if (files.length !== 1) {
           throw new PerceptionError('Invia una foto per volta', 'PERCEPTION_ONE_PHOTO');
@@ -243,7 +279,7 @@ export const perceptionRoutes: FastifyPluginCallback<PerceptionRoutesDeps> = (ap
   app.get('/v1/perception/jobs/:id', read, async (req, reply) => {
     try {
       const { id } = IdParams.parse(req.params);
-      return reply.send(ok(await getJob(db, actorOf(req, 'document.read'), id)));
+      return reply.send(ok(await getJob(db, await actorOf(req, 'document.read'), id)));
     } catch (err: unknown) {
       return sendError(reply, err);
     }
@@ -252,7 +288,81 @@ export const perceptionRoutes: FastifyPluginCallback<PerceptionRoutesDeps> = (ap
   app.get('/v1/perception/drafts/:id', read, async (req, reply) => {
     try {
       const { id } = IdParams.parse(req.params);
-      return reply.send(ok(await getDraft(db, actorOf(req, 'document.read'), id)));
+      return reply.send(ok(await reviewDraft(db, await actorOf(req, 'document.read'), id)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // --- SPE F8a: the review of a draft -----------------------------------------------------------
+  app.get('/v1/perception/drafts/:id/photos/:mediaId', read, async (req, reply) => {
+    try {
+      const { id, mediaId } = PhotoParams.parse(req.params);
+      const actor = await actorOf(req, 'document.read');
+      const photo = await draftPhoto(db, intake.storage, actor, { draftId: id, mediaId });
+      return reply
+        .header('cache-control', 'private, no-store')
+        .header('x-content-type-options', 'nosniff')
+        .header('content-disposition', 'inline')
+        .type(photo.mimeType)
+        .send(photo.content);
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // The value of a field, which also answers the question on it; null: the person does not know.
+  app.post('/v1/perception/drafts/:id/corrections', create, async (req, reply) => {
+    try {
+      const { id } = IdParams.parse(req.params);
+      const actor = await reviewerOf(req);
+      const { ref, ...body } = CorrectionBody.parse(req.body);
+      return reply.send(
+        ok(await correctDraft(db, actor, id, { ...body, ...(ref ? { ref } : {}) })),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/v1/perception/drafts/:id/checks/accept', create, async (req, reply) => {
+    try {
+      const { id } = IdParams.parse(req.params);
+      const actor = await reviewerOf(req);
+      return reply.send(ok(await acceptCheck(db, actor, id, AcceptBody.parse(req.body))));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/v1/perception/drafts/:id/reject', create, async (req, reply) => {
+    try {
+      const { id } = IdParams.parse(req.params);
+      const actor = await reviewerOf(req);
+      const { reason } = RejectBody.parse(req.body);
+      return reply.send(ok(await rejectDraft(db, actor, id, reason)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // --- the switch of an organization, for the platform administrator ------------------------------
+  const platform = { config: { permission: 'platform' as const } };
+  app.get('/platform/perception/organizations/:id', platform, async (req, reply) => {
+    try {
+      requirePlatform(req);
+      const { id } = IdParams.parse(req.params);
+      return reply.send(ok(await getSwitch(db, id)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+  app.put('/platform/perception/organizations/:id', platform, async (req, reply) => {
+    try {
+      const { userId } = requirePlatform(req);
+      const { id } = IdParams.parse(req.params);
+      const { enabled } = SwitchBody.parse(req.body);
+      return reply.send(ok(await setSwitch(db, { userId }, id, enabled)));
     } catch (err: unknown) {
       return sendError(reply, err);
     }

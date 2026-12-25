@@ -242,6 +242,8 @@ export const Draft = z
   .object({
     id: z.string().min(1),
     jobId: z.string().min(1),
+    /** Which document of the files it is, from 0 (SPE F2b). */
+    documentIndex: z.number().int().nonnegative().optional(),
     orgId: z.string().min(1),
     schemaId: z.string().min(1),
     schemaVersion: z.string().min(1),
@@ -253,6 +255,18 @@ export const Draft = z
     conflicts: z.array(Conflict),
     reviewPolicy: ReviewPolicy,
     status: DraftStatus,
+    /** SPE F8a: sent back with every change; another number means someone changed it meanwhile. */
+    version: z.number().int().nonnegative().optional(),
+    /** SPE F8a: the photos to show beside the fields; `available` is false once deleted. */
+    photos: z
+      .array(z.object({ id: z.string().min(1), available: z.boolean() }).strict())
+      .optional(),
+    /** SPE F8a: what the module registered from it. */
+    target: z
+      .object({ type: z.string().min(1), id: z.string().min(1) })
+      .strict()
+      .nullable()
+      .optional(),
   })
   .strict();
 export type Draft = z.infer<typeof Draft>;

@@ -87,6 +87,8 @@ const ProductBody = z
     source: z.string().max(500).nullable().optional(),
   })
   .strict();
+/** SPE F8a: a new product of the company may come from the photo of its label. */
+const NewProductBody = ProductBody.extend({ perceptionDraftId: z.string().uuid().optional() });
 const LabelBody = z
   .object({
     validFrom: z.string().max(10).nullable().optional(),
@@ -228,8 +230,10 @@ export const productRoutes: FastifyPluginCallback<ProductRoutesDeps> = (app, dep
   app.post('/products', manage, async (req, reply) => {
     try {
       const c = await own(req, true);
-      const body = ProductBody.parse(req.body);
-      return reply.status(201).send(ok(await createOwnProduct(deps.prisma, c, body)));
+      const { perceptionDraftId, ...body } = NewProductBody.parse(req.body);
+      return reply
+        .status(201)
+        .send(ok(await createOwnProduct(deps.prisma, c, body, perceptionDraftId)));
     } catch (err: unknown) {
       return sendError(reply, err);
     }

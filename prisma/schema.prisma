@@ -5217,6 +5217,8 @@ model PerceptionMedia {
   quality     Json?
   /// After this date the file is deleted (retention of the organization).
   expiresAt   DateTime?           @map("expires_at")
+  /// SPE F8a: when it was deleted from the storage.
+  deletedAt   DateTime?           @map("deleted_at")
   createdAt   DateTime            @default(now()) @map("created_at")
 
   job      PerceptionJob        @relation(fields: [jobId, orgId], references: [id, orgId], onDelete: Cascade)
@@ -5226,6 +5228,7 @@ model PerceptionMedia {
   @@unique([id, orgId])
   @@unique([jobId, contentHash])
   @@index([orgId, contentHash])
+  @@index([expiresAt, deletedAt])
   @@map("perception_media")
 }
 
@@ -5270,6 +5273,15 @@ model PerceptionDraft {
   conflicts      Json                   @default("[]")
   reviewPolicy   PerceptionReviewPolicy @default(ALWAYS) @map("review_policy")
   status         PerceptionDraftStatus  @default(EXTRACTED)
+  /// SPE F8a: grows at every change of a person (two people never overwrite each other).
+  version        Int                    @default(0)
+  /// SPE F8a: what the module registered: sector_record, field_equipment, plant_product.
+  targetType     String?                @map("target_type")
+  targetId       String?                @map("target_id") @db.Uuid
+  rejectReason   String?                @map("reject_reason")
+  /// Who registered it or gave it up, and when.
+  closedBy       String?                @map("closed_by") @db.Uuid
+  closedAt       DateTime?              @map("closed_at")
   createdAt      DateTime               @default(now()) @map("created_at")
   updatedAt      DateTime               @default(now()) @updatedAt @map("updated_at")
 
@@ -5354,6 +5366,8 @@ model PerceptionCorrection {
 /// SPE: the switches of an organization by kind of reading (ADR-007), on top of those of the server.
 model PerceptionSettings {
   orgId         String   @id @map("org_id") @db.Uuid
+  /// SPE F8a: the organization may use the engine from its screens; set by the platform only.
+  enabled       Boolean  @default(false)
   ocr           Boolean  @default(true)
   asr           Boolean  @default(false)
   llm           Boolean  @default(false)

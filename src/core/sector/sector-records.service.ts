@@ -1,6 +1,13 @@
 import { createHash } from 'node:crypto';
 
 import { detectFileKind } from '../../ai/ocr/text-extraction.js';
+import {
+  completeDraft,
+  draftForHandoff,
+  photosForHandoff,
+  type DraftFile,
+} from '../../ai/perception/drafts/handoff.js';
+import { PerceptionError } from '../../ai/perception/errors.js';
 import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
@@ -25,6 +32,10 @@ import {
 import { daysUntil, parseIsoDate, toIsoDate, todayInRome } from '../compliance/compliance.dates.js';
 import { FeatureDisabledError, featureEnabled } from '../features/features.js';
 import { registryChoices, registryForEntry } from '../field-book/equipment-operators.js';
+import {
+  PLANT_PROTECTION_SCHEMA_ID,
+  PRODUCT_LABEL_SCHEMA_ID,
+} from '../field-book/perception/schema-ids.js';
 import { productForEntry } from '../field-book/products.js';
 import { plotChoices, type PlotChoice } from '../land/field-book-link.js';
 import { LAND_FEATURE } from '../land/land.service.js';
@@ -657,6 +668,10 @@ const ATTACHMENT_MIME: Partial<Record<string, string>> = {
   webp: 'image/webp',
 };
 const MAX_ATTACHMENTS_PER_RECORD = 10;
+/** SPE F8a: the readings an entry may come from, by function and kind. */
+const DRAFT_SCHEMAS: Record<string, readonly string[]> = {
+  'field_book:treatment': [PLANT_PROTECTION_SCHEMA_ID, PRODUCT_LABEL_SCHEMA_ID],
+};
 const MAX_EXPORT_ROWS = 10_000;
 const DEFAULT_MAX_BYTES = 10 * 1024 * 1024;
 
@@ -972,6 +987,8 @@ export class SectorRecordService {
        * the history and the activity log say the chat.
        */
       via?: ChatChannel;
+      /** SPE F8a: the reading the form was filled in from; saved, it is closed with the entry. */
+      perceptionDraftId?: string;
     },
   ): Promise<SectorRecordView> {
     const access = await authorizeSector(
@@ -996,7 +1013,10 @@ export class SectorRecordService {
     await this.checkNotify(access, data);
     await this.assertOpen(access, kind, [dateOf(data, kind.dateField)]);
     const reviewState = stateOnSave(kind, data, input.draft === true, null);
-    const { deadlineId, id } = await withTransaction(this.prisma, async (tx) => {
+    const reading = input.perceptionDraftId
+      ? await this.readingOf(access, kind, input.perceptionDraftId)
+      : null;
+    const write = async (tx: PrismaTx) => {
       const row = await tx.sectorRecord.create({
         data: {
           orgId: principal.tenantId,
@@ -1026,10 +1046,69 @@ export class SectorRecordService {
           channel: input.via ?? input.channel,
         },
       });
+      if (reading) {
+        for (const file of reading.files) {
+          await this.attach(tx, principal, row, file, input.channel);
+        }
+        await completeDraft(tx, reading.actor, {
+          draftId: reading.draftId,
+          schemaIds: reading.schemaIds,
+          target: { type: 'sector_record', id: row.id },
+          final: {
+            // A field emptied in the form is a correction too.
+            ...Object.fromEntries(
+              kind.fields.map((f) => [f.key, (data[f.key] as string | number | undefined) ?? null]),
+            ),
+            registrationNumber: (data[PRODUCT_REG_KEY] as string | undefined) ?? null,
+          },
+        });
+      }
       return { id: row.id, deadlineId: deadline };
-    });
+    };
+    let saved: { id: string; deadlineId: string | null };
+    try {
+      saved = await withTransaction(this.prisma, write);
+    } catch (err) {
+      // Nothing was written: the copies of the photos would be orphans.
+      for (const f of reading?.files ?? []) await this.deleteFile(principal.tenantId, f.path);
+      throw err;
+    }
+    const { id, deadlineId } = saved;
     await this.remind(principal.tenantId, deadlineId);
     return this.get(principal, { feature: input.feature, channel: input.channel, id });
+  }
+
+  /** SPE F8a: the reading a new entry comes from, with its photos copied for the entry. */
+  private async readingOf(access: Access, kind: SectorRecordKind, draftId: string) {
+    const { principal, scope } = access.grant;
+    const schemaIds = DRAFT_SCHEMAS[`${access.definition.id}:${kind.kind}`];
+    if (!schemaIds || principal.delegation) {
+      throw new PerceptionError(
+        'Questa voce non si può scrivere da una lettura',
+        'PERCEPTION_WRONG_SCHEMA',
+      );
+    }
+    const actor = {
+      orgId: principal.tenantId,
+      userId: principal.userId,
+      readAll: scope === 'tenant',
+    };
+    const draft = await draftForHandoff(this.prisma, actor, { draftId, schemaIds });
+    const storage = this.options.storage;
+    const photos = storage
+      ? await photosForHandoff(this.prisma, storage, draft, MAX_ATTACHMENTS_PER_RECORD)
+      : [];
+    const files: Array<DraftFile & { path: string }> = [];
+    try {
+      for (const p of photos) {
+        const saved = await storage!.save(actor.orgId, p.fileName, p.content, p.mimeType);
+        files.push({ ...p, path: saved.storagePath });
+      }
+    } catch (err) {
+      for (const f of files) await this.deleteFile(actor.orgId, f.path);
+      throw err;
+    }
+    return { draftId, schemaIds, actor, files };
   }
 
   /**
@@ -1743,39 +1822,51 @@ export class SectorRecordService {
     const fileName = (input.fileName.trim() || 'documento').slice(0, 255);
     const saved = await storage.save(principal.tenantId, fileName, input.content, mimeType);
     try {
-      await withTransaction(this.prisma, async (tx) => {
-        const row = await tx.sectorRecordAttachment.create({
-          data: {
-            orgId: principal.tenantId,
-            recordId: record.id,
-            fileName,
-            mimeType,
-            fileSize: input.content.length,
-            storagePath: saved.storagePath,
-            contentHash: createHash('sha256').update(input.content).digest('hex'),
-            uploadedBy: principal.userId,
-          },
-        });
-        await new AuditService(tx).logEvent({
-          tenantId: principal.tenantId,
-          userId: principal.userId,
-          eventType: 'SECTOR_RECORD_FILE_ADDED',
-          payload: {
-            recordId: record.id,
-            attachmentId: row.id,
-            feature: record.feature,
-            mimeType,
-            fileSize: input.content.length,
-            channel: input.channel,
-          },
-        });
-      });
+      const file = { fileName, mimeType, content: input.content, path: saved.storagePath };
+      await withTransaction(this.prisma, (tx) =>
+        this.attach(tx, principal, record, file, input.channel),
+      );
     } catch (err) {
       // No row: the file just written would be an orphan.
       await this.deleteFile(principal.tenantId, saved.storagePath);
       throw err;
     }
     return this.get(principal, input);
+  }
+
+  /** The row of a file already in the storage, with its event. */
+  private async attach(
+    tx: PrismaTx,
+    principal: Principal,
+    record: { id: string; feature: string },
+    file: DraftFile & { path: string },
+    channel: SectorChannel,
+  ): Promise<void> {
+    const row = await tx.sectorRecordAttachment.create({
+      data: {
+        orgId: principal.tenantId,
+        recordId: record.id,
+        fileName: file.fileName,
+        mimeType: file.mimeType,
+        fileSize: file.content.length,
+        storagePath: file.path,
+        contentHash: createHash('sha256').update(file.content).digest('hex'),
+        uploadedBy: principal.userId,
+      },
+    });
+    await new AuditService(tx).logEvent({
+      tenantId: principal.tenantId,
+      userId: principal.userId,
+      eventType: 'SECTOR_RECORD_FILE_ADDED',
+      payload: {
+        recordId: record.id,
+        attachmentId: row.id,
+        feature: record.feature,
+        mimeType: file.mimeType,
+        fileSize: file.content.length,
+        channel,
+      },
+    });
   }
 
   /** The file of an entry, with the same access as the entry itself. */

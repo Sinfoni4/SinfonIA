@@ -1,9 +1,11 @@
+import { completeDraft } from '../../ai/perception/drafts/handoff.js';
 import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { parseIsoDate, todayInRome, toIsoDate } from '../compliance/compliance.dates.js';
 
 import { authorizationProblem, authorizationText, authorizedWhere } from './authorization.js';
+import { PRODUCT_LABEL_SCHEMA_ID } from './perception/schema-ids.js';
 
 import type { PrismaLike } from '../../data/types/prisma.js';
 import type { PlantProductKind, Prisma, PrismaClient, ProductVerification } from '@prisma/client';
@@ -354,6 +356,8 @@ export async function createOwnProduct(
   prisma: PrismaClient,
   actor: CompanyActor,
   input: ProductInput,
+  /** SPE F8a: the label the form was filled in from; saved, it is closed with the product. */
+  perceptionDraftId?: string,
 ): Promise<{ id: string }> {
   const data = cleanProduct(input);
   return withTransaction(prisma, async (tx) => {
@@ -367,6 +371,23 @@ export async function createOwnProduct(
       select: { id: true },
     });
     await logCompany(tx, actor, 'PLANT_PRODUCT_CREATED', { name: data.name });
+    if (perceptionDraftId) {
+      await completeDraft(
+        tx,
+        { orgId: actor.orgId, userId: actor.userId, readAll: true },
+        {
+          draftId: perceptionDraftId,
+          schemaIds: [PRODUCT_LABEL_SCHEMA_ID],
+          target: { type: 'plant_product', id: created.id },
+          final: {
+            product: data.name,
+            registrationNumber: data.registrationNumber,
+            holder: data.holder,
+            activeSubstances: data.activeSubstances,
+          },
+        },
+      );
+    }
     return created;
   });
 }
