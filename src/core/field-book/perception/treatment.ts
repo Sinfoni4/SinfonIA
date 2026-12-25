@@ -1,3 +1,4 @@
+import { ask, check, EVIDENCE_MAX, lineOf } from '../../../ai/perception/drafts/build.js';
 import { FIELD_BOOK_RECORDS } from '../../../modules/sector-records.js';
 import { todayInRome } from '../../compliance/compliance.dates.js';
 import { sameText, type PlotChoice } from '../../land/field-book-link.js';
@@ -14,11 +15,7 @@ import {
 } from '../field-values.js';
 
 import {
-  ask,
   authorizationCheck,
-  check,
-  EVIDENCE_MAX,
-  lineOf,
   productNamed,
   productQuestion,
   digits,

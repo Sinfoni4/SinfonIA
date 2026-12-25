@@ -1,3 +1,4 @@
+import { ask, check } from '../../../ai/perception/drafts/build.js';
 import { sameText } from '../../land/field-book-link.js';
 import { authorizationProblem, authorizationText, type Authorization } from '../authorization.js';
 import { normal, shareWord } from '../field-values.js';
@@ -8,7 +9,6 @@ import type {
   Evidence,
 } from '../../../ai/perception/drafts/contracts.js';
 import type { CopiedValue } from '../../../ai/perception/extract/copied-fields.js';
-import type { DocumentText } from '../../../ai/perception/schemas/index.js';
 
 /**
  * SPE F5b and F6b: which product of the catalog a voice message or a label names, by fixed rules.
@@ -25,8 +25,6 @@ export type ProductFound = {
   activeSubstances?: string | null;
   authorization?: Authorization;
 };
-
-export const EVIDENCE_MAX = 300;
 
 export type Piece = CopiedValue & { evidence: Evidence; from: 'voice' | 'label'; ocr: boolean };
 
@@ -124,23 +122,6 @@ export function productOption(p: ProductFound, day: string): string {
   return notes.length ? `${p.name} (${notes.join(', ')})` : p.name;
 }
 
-export function check(
-  code: string,
-  severity: CheckResult['severity'],
-  message: string,
-  ref: string,
-): CheckResult {
-  return { code, severity, message, ref, acceptable: severity === 'WARNING', accepted: null };
-}
-
-export const ask = (field: string, question: string, options: string[] = []): Clarification => ({
-  id: field,
-  field,
-  question,
-  options: options.slice(0, 5),
-  answeredAt: null,
-});
-
 /** The question for a product that may be one of these; null when there is nothing to ask. */
 export function productQuestion(named: Named, day: string): Clarification | null {
   if (named.doubt) {
@@ -171,22 +152,4 @@ export function authorizationCheck(p: ProductFound, day: string): CheckResult[] 
         ),
       ]
     : [];
-}
-
-/** The line of a document where a piece is written. */
-export function lineOf(doc: DocumentText, piece: string): Evidence {
-  const plain = (t: string) => t.replace(/\s+/g, ' ').trim().toLocaleLowerCase('it-IT');
-  for (const [p, page] of doc.pages.entries()) {
-    for (const [l, line] of page.split(/\r?\n/).entries()) {
-      if (plain(line).includes(plain(piece))) {
-        return {
-          mediaId: doc.mediaId,
-          page: p + 1,
-          line: l + 1,
-          text: line.trim().slice(0, EVIDENCE_MAX),
-        };
-      }
-    }
-  }
-  return { mediaId: doc.mediaId, page: 1, text: piece.slice(0, EVIDENCE_MAX) };
 }
