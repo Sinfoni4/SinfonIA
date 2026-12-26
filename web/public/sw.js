@@ -4,7 +4,9 @@
  * device. Pages open offline only as far as the empty shell, which then says the service is not
  * reachable.
  */
-const CACHE = 'sinfonia-shell-v1';
+/** Its own caches only: SinfonIA Mobile (/m/) keeps others on the same origin. */
+const PREFIX = 'sinfonia-shell-';
+const CACHE = `${PREFIX}v1`;
 const SHELL = '/app/';
 
 self.addEventListener('install', (event) => {
@@ -20,7 +22,11 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(
+          keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k)),
+        ),
+      )
       .then(() => self.clients.claim()),
   );
 });

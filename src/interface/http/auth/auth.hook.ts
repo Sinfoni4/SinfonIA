@@ -4,6 +4,7 @@ import {
   attachAuthenticatedContext,
   attachPlatformContext,
 } from '../middleware/request-context.js';
+import { isPagePath } from '../routes/web.routes.js';
 
 import { AuthError } from './auth.errors.js';
 
@@ -34,11 +35,11 @@ export const PUBLIC_PATHS = new Set([
 ]);
 
 /**
- * The built dashboard (B2) is public: the page holds no data, and every API call it makes is
+ * The built dashboard (B2) and SinfonIA Mobile are public: the page holds no data, and every API call it makes is
  * authenticated like any other.
  */
 export function isPublicPath(path: string): boolean {
-  return PUBLIC_PATHS.has(path) || path === '/app' || path.startsWith('/app/');
+  return PUBLIC_PATHS.has(path) || isPagePath(path);
 }
 
 export function createAuthHook(

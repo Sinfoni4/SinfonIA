@@ -21,3 +21,6 @@ ocr-samples
 # Playwright end-to-end runs (FE5)
 web/test-results/
 web/playwright-report/
+
+# Demo of SinfonIA Mobile for Netlify (npm run build:netlify)
+mobile/release/

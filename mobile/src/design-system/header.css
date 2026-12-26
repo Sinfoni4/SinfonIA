@@ -1,0 +1,43 @@
+.screen-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.screen-header__identity {
+  min-width: 0;
+  flex: 1;
+}
+
+.screen-header__org {
+  margin: 0;
+  max-width: 100%;
+  font-size: 1.2rem;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.screen-header__kicker {
+  margin: 6px 0 0;
+  color: var(--gg-muted);
+  font-size: 0.58rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.screen-header__brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+
+.screen-header__brand-name {
+  font-size: 0.68rem;
+  font-weight: 500;
+}

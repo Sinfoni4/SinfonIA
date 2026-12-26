@@ -1,0 +1,21 @@
+/* Graphite Glow v0.5 — token ricavati dal mockup Home approvato. */
+:root {
+  --gg-bg: #202123;
+  --gg-bg-elevated: #26282b;
+  --gg-fg: #fefefe;
+  --gg-fg-soft: #e8e8ea;
+  --gg-muted: #b8b9bc;
+  --gg-faint: #8d8e92;
+  --gg-line: rgba(255, 255, 255, 0.12);
+  --gg-glow: #ffffff;
+  --gg-grid: rgba(255, 255, 255, 0.16);
+  --gg-nav: #c5c6c9;
+  --gg-nav-active: #ffffff;
+  --gg-danger: #f0a8a8;
+  --gg-radius: 18px;
+  --gg-nav-height: 76px;
+  --gg-safe-top: env(safe-area-inset-top, 0px);
+  --gg-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --gg-font: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: dark;
+}

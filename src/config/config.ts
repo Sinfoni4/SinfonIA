@@ -123,6 +123,8 @@ const ConfigSchema = z
       .transform((v) => v === 'true' || v === '1'),
     // Built dashboard served under /app (B2); absent: no dashboard.
     WEB_DIST_DIR: z.string().min(1).optional(),
+    // Built SinfonIA Mobile served under /m (docs/mobile/PIANO.md); absent: no mobile app.
+    MOBILE_DIST_DIR: z.string().min(1).optional(),
     // Network address of the HTTP server. Absent: this PC only (127.0.0.1) when login codes are
     // shown on screen (AUTH_DEV_SHOW_CODE), otherwise every interface (0.0.0.0).
     HOST: z.string().trim().min(1).optional(),
