@@ -11,6 +11,7 @@ import type {
 } from '../drafts/contracts.js';
 import type { CopiedValue, CopyField } from '../extract/copied-fields.js';
 import type { PhotoCode } from '../vision/codes.js';
+import type { PerceptionChannel } from '@prisma/client';
 
 /**
  * SPE F2a: the registry of the schemas (ADR-005: schemas in JSON, checked with Zod when they are
@@ -148,9 +149,29 @@ export type SchemaOptions = {
   label?: LabelCopy;
   /** What the extractor needs of the company (plots, products): read once per job. */
   load?: (db: unknown, input: { orgId: string; docs: readonly DocumentText[] }) => Promise<unknown>;
-  /** Throws when the person may not use the module; asked before anything is read. */
-  authorize?: (db: unknown, principal: unknown) => Promise<void>;
+  /**
+   * Throws when the person may not use the module, on the channel the files come from; asked before
+   * anything is read and at every change of a draft (SPE F8a).
+   */
+  authorize?: (db: unknown, principal: unknown, channel: PerceptionChannel) => Promise<void>;
+  /** SPE F8a: what else a value written by a person says (a number names a product). */
+  settle?: Settle;
 };
+
+/** SPE F8a: a value a person gave for a field, with the row they chose, if they chose one. */
+export type Given = { field: string; value: string; ref?: string };
+
+/** The fields that follow from it, and the checks that take the place of those of `codes`. */
+export type Settled = {
+  data: Record<string, Pick<FieldResult, 'value' | 'resolution'>>;
+  codes: readonly string[];
+  checks: CheckResult[];
+};
+
+export type Settle = (
+  db: unknown,
+  input: { orgId: string; given: Given; data: Record<string, FieldResult>; capturedAt: Date },
+) => Promise<Settled | null>;
 
 type Registered = { schema: SchemaDefinition; extract: Extractor; options: SchemaOptions };
 

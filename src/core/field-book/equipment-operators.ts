@@ -1,3 +1,5 @@
+import { completeDraft } from '../../ai/perception/drafts/handoff.js';
+import { MACHINE_PLATE_SCHEMA_ID } from '../../ai/perception/schemas/index.js';
 import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
@@ -120,6 +122,8 @@ export async function createEquipment(
   prisma: PrismaClient,
   actor: CompanyActor,
   input: EquipmentInput,
+  /** SPE F8a: the plate the form was filled in from; saved, it is closed with the equipment. */
+  perceptionDraftId?: string,
 ): Promise<{ id: string }> {
   const data = cleanEquipment(input);
   return withTransaction(prisma, async (tx) => {
@@ -133,6 +137,18 @@ export async function createEquipment(
       equipmentId: created.id,
       actorUserId: actor.userId,
     });
+    if (perceptionDraftId) {
+      await completeDraft(
+        tx,
+        { orgId: actor.orgId, userId: actor.userId, readAll: true },
+        {
+          draftId: perceptionDraftId,
+          schemaIds: [MACHINE_PLATE_SCHEMA_ID],
+          target: { type: 'field_equipment', id: created.id },
+          final: { serialNumber: data.identifier },
+        },
+      );
+    }
     return created;
   });
 }

@@ -136,6 +136,10 @@ describe.runIf(Boolean(DATABASE_URL))('API v1 of the perception engine (SPE F1b)
     people.member = await user(org.a, 'member', 'MEMBER');
     people.other = await user(org.a, 'other', 'MEMBER');
     people.bAdmin = await user(org.b, 'badmin', 'ADMIN');
+    // SPE F8a: the organizations use the engine only once the platform turned it on.
+    await prisma.perceptionSettings.createMany({
+      data: [org.a, org.b].map((orgId) => ({ orgId, enabled: true })),
+    });
     on = build(true);
     off = build(false);
     await on.ready();

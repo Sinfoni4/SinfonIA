@@ -47,6 +47,8 @@ const EquipmentBody = z
     notes: z.string().max(2000).nullable().optional(),
   })
   .strict();
+/** SPE F8a: a new piece of equipment may come from the photo of its plate. */
+const NewEquipmentBody = EquipmentBody.extend({ perceptionDraftId: z.string().uuid().optional() });
 const OperatorBody = z
   .object({
     name: z.string().max(300),
@@ -177,9 +179,10 @@ export const equipmentRoutes: FastifyPluginCallback<EquipmentRoutesDeps> = (app,
   app.post('/equipment', manage, async (req, reply) => {
     try {
       const c = await own(req, true);
+      const { perceptionDraftId, ...body } = NewEquipmentBody.parse(req.body);
       return reply
         .status(201)
-        .send(ok(await createEquipment(deps.prisma, c, EquipmentBody.parse(req.body))));
+        .send(ok(await createEquipment(deps.prisma, c, body, perceptionDraftId)));
     } catch (err: unknown) {
       return sendError(reply, err);
     }

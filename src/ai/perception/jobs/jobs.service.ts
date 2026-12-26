@@ -236,7 +236,7 @@ export async function createJob(
     throw new PerceptionError('Schema non conosciuto', 'PERCEPTION_UNKNOWN_SCHEMA');
   }
   const options = findSchema(input.schemaId ?? DEFAULT_SCHEMA_ID)?.options;
-  await options?.authorize?.(db, actor.principal);
+  await options?.authorize?.(db, actor.principal, input.channel);
   const files = await checkFiles(input.files, limits, deps);
   if (files.filter((f) => f.kind === 'AUDIO').length > 1) {
     throw new PerceptionError('Un solo messaggio vocale per volta', 'PERCEPTION_ONE_VOICE');
@@ -374,7 +374,7 @@ export async function createJob(
   }
 }
 
-const notFound = (what: string) =>
+export const notFound = (what: string) =>
   new PerceptionError(`${what} non trovato`, 'PERCEPTION_NOT_FOUND', 404);
 
 /** A job of the organization; a person who may not see all of them sees only the own ones. */
@@ -388,7 +388,17 @@ export async function getDraft(db: PrismaLike, actor: PerceptionActor, id: strin
   const draft = await db.perceptionDraft.findFirst({
     where: { id, orgId: actor.orgId },
     include: {
-      job: { select: { createdBy: true, reads: { orderBy: { createdAt: 'asc' } } } },
+      job: {
+        select: {
+          createdBy: true,
+          reads: { orderBy: { createdAt: 'asc' } },
+          media: {
+            where: { kind: 'IMAGE' },
+            orderBy: { createdAt: 'asc' },
+            select: { id: true, deletedAt: true },
+          },
+        },
+      },
       checks: { orderBy: { createdAt: 'asc' } },
     },
   });
@@ -425,8 +435,14 @@ export async function getDraft(db: PrismaLike, actor: PerceptionActor, id: strin
     conflicts: draft.conflicts as unknown[],
     reviewPolicy: lower(draft.reviewPolicy),
     status: lower(draft.status),
+    version: draft.version,
+    photos: draft.job.media.map((m) => ({ id: m.id, available: m.deletedAt === null })),
+    target:
+      draft.targetType && draft.targetId ? { type: draft.targetType, id: draft.targetId } : null,
   };
 }
+
+export type DraftView = Awaited<ReturnType<typeof getDraft>>;
 
 // --- passages of state -----------------------------------------------------------------------------
 
@@ -438,7 +454,7 @@ const invalid = (what: string, from: string, to: string) =>
     'PERCEPTION_INVALID_TRANSITION',
     409,
   );
-const changed = () =>
+export const changed = () =>
   new PerceptionError(
     'Lo stato è cambiato nel frattempo: riprova',
     'PERCEPTION_STATE_CHANGED',
@@ -475,18 +491,21 @@ export async function moveJob(
 
 /** Moves a draft one step (only from the state it is in now), with an audit event. */
 export async function moveDraft(db: PrismaClient, m: Move<PerceptionDraftStatus>): Promise<void> {
-  await withTransaction(db, async (tx) => {
-    const draft = await tx.perceptionDraft.findFirst({
-      where: { id: m.id, orgId: m.orgId },
-      select: { status: true },
-    });
-    if (!draft) throw notFound('Bozza');
-    if (!canMoveDraft(draft.status, m.to)) throw invalid('Bozza', draft.status, m.to);
-    const { count } = await tx.perceptionDraft.updateMany({
-      where: { id: m.id, orgId: m.orgId, status: draft.status },
-      data: { status: m.to },
-    });
-    if (count !== 1) throw changed();
-    await audit(tx, m, 'perception.draft.status', { draftId: m.id, from: draft.status, to: m.to });
+  await withTransaction(db, (tx) => moveDraftIn(tx, m));
+}
+
+/** The same, inside a transaction that does more (SPE F8a). */
+export async function moveDraftIn(tx: PrismaTx, m: Move<PerceptionDraftStatus>): Promise<void> {
+  const draft = await tx.perceptionDraft.findFirst({
+    where: { id: m.id, orgId: m.orgId },
+    select: { status: true },
   });
+  if (!draft) throw notFound('Bozza');
+  if (!canMoveDraft(draft.status, m.to)) throw invalid('Bozza', draft.status, m.to);
+  const { count } = await tx.perceptionDraft.updateMany({
+    where: { id: m.id, orgId: m.orgId, status: draft.status },
+    data: { status: m.to },
+  });
+  if (count !== 1) throw changed();
+  await audit(tx, m, 'perception.draft.status', { draftId: m.id, from: draft.status, to: m.to });
 }

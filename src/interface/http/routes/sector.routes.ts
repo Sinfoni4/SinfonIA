@@ -67,6 +67,8 @@ const CreateBody = z
     kind: z.string().min(1).max(40),
     data: z.record(z.string(), z.unknown()),
     draft: z.boolean().optional(),
+    /** SPE F8a: the reading the form was filled in from. */
+    perceptionDraftId: z.string().uuid().optional(),
   })
   .strict();
 /** A correction: the whole new content and why (the service checks the reason). */
@@ -176,6 +178,7 @@ export const sectorRoutes: FastifyPluginCallback<SectorRoutesDeps> = (app, deps,
           kind: body.kind,
           data: body.data,
           ...(body.draft !== undefined ? { draft: body.draft } : {}),
+          ...(body.perceptionDraftId ? { perceptionDraftId: body.perceptionDraftId } : {}),
         });
         return reply.status(201).send(ok(created));
       } catch (err: unknown) {
@@ -513,6 +516,7 @@ export const sectorRoutes: FastifyPluginCallback<SectorRoutesDeps> = (app, deps,
         kind: body.kind,
         data: body.data,
         ...(body.draft !== undefined ? { draft: body.draft } : {}),
+        ...(body.perceptionDraftId ? { perceptionDraftId: body.perceptionDraftId } : {}),
       });
       await d.audit('create', { recordId: created.id });
       return reply.status(201).send(ok(created));
