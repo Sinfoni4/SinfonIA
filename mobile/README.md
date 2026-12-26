@@ -4,7 +4,7 @@ La web app per il telefono, per chi non usa Telegram. Piano, scelte e fasi: `doc
 
 Il server la pubblica sotto `/m/`, sullo stesso indirizzo delle API, solo se `MOBILE_DIST_DIR` è impostata.
 
-**Oggi (M7) mostra solo dati finti**: accesso e dati veri arrivano con le fasi M8–M10.
+**Oggi (M8)**: accesso, organizzazione, uscita e Home sono veri. Attività e Documenti arrivano con M9, Assistente e Parla con M10; fino ad allora dicono «In preparazione».
 
 Dalla cartella principale:
 
@@ -16,6 +16,7 @@ npm run mobile:test
 npm run mobile:build
 ```
 
-In sviluppo si apre su `http://localhost:5174/m/`.
+In sviluppo si apre su `http://localhost:5174/m/` e manda le chiamate al server locale (`SINFONIA_API`, di norma `http://localhost:3000`).
 
+La demo con dati finti sta in `src/demo`, separata dall'app: `npm run dev:demo --prefix mobile` la apre su `http://localhost:5175/`.
 `npm run build:netlify --prefix mobile` prepara in `mobile/release/` la demo per Netlify: resta una demo e non va collegata al server.

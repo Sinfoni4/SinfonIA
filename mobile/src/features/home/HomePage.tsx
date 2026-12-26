@@ -1,68 +1,59 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 
-import { api } from '@/api/client';
-import { DiamondField } from '@/design-system/DiamondField';
-import { MicGlyph } from '@/design-system/MicGlyph';
-import { SinfoniaLogo } from '@/design-system/SinfoniaLogo';
-import '@/design-system/home.css';
+import { HomeView } from './HomeView';
+import { homeReminders } from './reminders';
+
+import type { MiniAppSummary } from '@/api/miniapp-summary';
+
+import { describeError } from '@/api/http';
+import { useMe, useSession } from '@/session/session';
+
+type OrganizationLogo = { contentType: string; data: string };
 
 export function HomePage() {
   const navigate = useNavigate();
-  const home = useQuery({
-    queryKey: ['home'],
-    queryFn: () => api.getHome(),
+  const me = useMe();
+  const { api } = useSession();
+  const { orgId } = me.current;
+  const summary = useQuery({
+    queryKey: [orgId, 'summary'],
+    queryFn: () => api<MiniAppSummary>('/miniapp/summary'),
+  });
+  // Senza logo, o se non si può leggere, resta il nome.
+  const logo = useQuery({
+    queryKey: [orgId, 'logo'],
+    queryFn: () => api<OrganizationLogo | null>('/organization/logo'),
+    staleTime: 10 * 60_000,
+    retry: false,
   });
 
+  const reminders = summary.data && homeReminders(summary.data);
+  let message;
+  if (summary.isError && !summary.data) {
+    message = (
+      <div className="home__status" role="alert">
+        <p>{describeError(summary.error)}</p>
+        <button type="button" className="home__retry" onClick={() => void summary.refetch()}>
+          Riprova
+        </button>
+      </div>
+    );
+  } else if (!reminders) {
+    message = <p className="home__status">Caricamento…</p>;
+  } else if (reminders.length === 0) {
+    message = <p className="home__status">Niente in sospeso.</p>;
+  }
+
   return (
-    <main className="home">
-      <DiamondField />
-      {home.isPending && <p className="home__status">Caricamento…</p>}
-      {home.isError && (
-        <p className="home__status" role="alert">
-          I dati dimostrativi non sono disponibili.
-        </p>
-      )}
-      {home.data && (
-        <>
-          <header className="home__header">
-            <div className="home__identity">
-              <h1 className="home__org">{home.data.organization.name}</h1>
-              <p className="home__org-kicker">Organizzazione attiva</p>
-            </div>
-            <div className="home__brand">
-              <SinfoniaLogo size={42} />
-              <span className="home__brand-name">SinfonIA</span>
-            </div>
-          </header>
-
-          <section className="home__stage" aria-label="Parla con SinfonIA">
-            <button
-              type="button"
-              className="home__mic"
-              aria-label="Parla con SinfonIA"
-              onClick={() => void navigate('/parla')}
-            >
-              <span className="home__mic-glow" />
-              <span className="home__mic-core">
-                <MicGlyph />
-              </span>
-            </button>
-            <p className="home__speak">Parla con SinfonIA</p>
-          </section>
-
-          <ul className="home__reminders" aria-label="Promemoria">
-            {home.data.reminders.slice(0, 4).map((reminder) => (
-              <li key={reminder.id} className="home__reminder">
-                <span className="home__reminder-arrow" aria-hidden="true">
-                  →
-                </span>
-                <span>{reminder.label}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </main>
+    <HomeView
+      organizationName={me.organizations.find((o) => o.orgId === orgId)?.name ?? 'SinfonIA'}
+      // Un'immagine da un indirizzo «data:» si disegna soltanto: un SVG non esegue nulla.
+      logo={logo.data ? `data:${logo.data.contentType};base64,${logo.data.data}` : undefined}
+      reminders={reminders}
+      message={message}
+      onSpeak={() => void navigate('/parla')}
+      onAccount={() => void navigate('/account')}
+    />
   );
 }

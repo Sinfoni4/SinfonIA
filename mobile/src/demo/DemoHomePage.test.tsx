@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 
-import { HomePage } from './HomePage';
+import { DemoHomePage } from './DemoHomePage';
 
 import { AppShell } from '@/app/shell/AppShell';
 import { ActivityPage } from '@/features/attivita/ActivityPage';
@@ -20,7 +20,7 @@ function renderApp(path = '/') {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route element={<AppShell />}>
-            <Route index element={<HomePage />} />
+            <Route index element={<DemoHomePage />} />
             <Route path="attivita" element={<ActivityPage />} />
             <Route
               path="parla"
