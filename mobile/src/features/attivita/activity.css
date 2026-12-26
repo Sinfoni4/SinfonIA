@@ -1,0 +1,250 @@
+.activity {
+  min-height: 100dvh;
+  padding: calc(22px + var(--gg-safe-top)) 20px
+    calc(var(--gg-nav-height) + var(--gg-safe-bottom) + 20px);
+  overflow-x: hidden;
+}
+
+.activity__status {
+  margin: 24px 0 0;
+  color: var(--gg-muted);
+}
+
+.activity__title {
+  margin: 22px 0 0;
+  font-size: 2rem;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+.activity__subtitle {
+  margin: 6px 0 0;
+  color: var(--gg-muted);
+  font-size: 0.92rem;
+}
+
+.activity-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 22px 0 0;
+}
+
+.activity-week__day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--gg-muted);
+  cursor: pointer;
+}
+
+.activity-week__letter {
+  font-size: 0.72rem;
+}
+
+.activity-week__num {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  color: var(--gg-fg);
+  font-size: 0.95rem;
+}
+
+.activity-week__day[aria-pressed='true'] .activity-week__num {
+  background: #f4f4f5;
+  color: #1a1b1d;
+  font-weight: 600;
+}
+
+.activity-week__day[aria-pressed='true'] .activity-week__letter {
+  color: var(--gg-fg);
+}
+
+.activity-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 18px 0 0;
+  color: var(--gg-fg-soft);
+  font-size: 0.92rem;
+}
+
+.activity-counts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.activity-practice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 16px 0 0;
+  padding: 14px 14px;
+  border: 0;
+  border-radius: 16px;
+  background: #2a2c2f;
+  text-align: left;
+  cursor: pointer;
+}
+
+.activity-practice__icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--gg-fg);
+}
+
+.activity-practice__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.activity-practice__name {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.activity-practice__meta {
+  margin: 4px 0 0;
+  color: var(--gg-muted);
+  font-size: 0.82rem;
+}
+
+.activity-empty {
+  margin: 16px 0 0;
+  color: var(--gg-muted);
+}
+
+.activity-todo-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 26px 0 8px;
+}
+
+.activity-todo-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 500;
+}
+
+.activity-todo-head span {
+  color: var(--gg-muted);
+}
+
+.activity-todo {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.activity-todo__item {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--gg-line);
+}
+
+.activity-todo__mark {
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  border-radius: 50%;
+}
+
+.activity-todo__mark--done {
+  display: grid;
+  place-items: center;
+  border-color: #8fbf9a;
+  background: #8fbf9a;
+  color: #16301c;
+  font-size: 0.7rem;
+}
+
+.activity-todo__title {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.activity-todo__detail {
+  margin: 3px 0 0;
+  color: var(--gg-muted);
+  font-size: 0.78rem;
+}
+
+.activity-todo__badge {
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.activity-todo__badge--overdue {
+  background: rgba(168, 72, 72, 0.35);
+  color: #f0b4b4;
+}
+
+.activity-todo__badge--upcoming,
+.activity-todo__badge--todo {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--gg-muted);
+}
+
+.activity-todo__badge--done {
+  background: rgba(90, 140, 104, 0.35);
+  color: #b7ddc0;
+}
+
+.activity-provisional {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #2a2c2f;
+  color: var(--gg-fg-soft);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 360px) {
+  .activity-week__num {
+    width: 32px;
+    height: 32px;
+  }
+
+  .activity__title {
+    font-size: 1.75rem;
+  }
+}
+
+@media (max-height: 740px) {
+  .activity {
+    padding-top: calc(16px + var(--gg-safe-top));
+  }
+
+  .activity__title {
+    margin-top: 14px;
+    font-size: 1.75rem;
+  }
+
+  .activity-week {
+    margin-top: 14px;
+  }
+
+  .activity-todo__item {
+    padding: 10px 0;
+  }
+}

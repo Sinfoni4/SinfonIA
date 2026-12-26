@@ -4,6 +4,15 @@ import importPlugin from 'eslint-plugin-import';
 import unusedImports from 'eslint-plugin-unused-imports';
 import prettier from 'eslint-config-prettier';
 
+const TYPED = [
+  'src/**/*.ts',
+  'tests/**/*.ts',
+  'web/src/**/*.{ts,tsx}',
+  'web/vite.config.ts',
+  'mobile/src/**/*.{ts,tsx}',
+  'mobile/vite*.config.ts',
+];
+
 export default [
   js.configs.recommended,
   // Keep base TS rules global, but type-aware rules only for TS sources/tests.
@@ -11,14 +20,19 @@ export default [
   prettier,
   ...tseslint.configs.recommendedTypeChecked.map((c) => ({
     ...c,
-    files: ['src/**/*.ts', 'tests/**/*.ts', 'web/src/**/*.{ts,tsx}', 'web/vite.config.ts'],
+    files: TYPED,
   })),
   {
-    // The web dashboard (web/) has its own tsconfig and packages, same rules.
-    files: ['src/**/*.ts', 'tests/**/*.ts', 'web/src/**/*.{ts,tsx}', 'web/vite.config.ts'],
+    // The dashboard (web/) and SinfonIA Mobile (mobile/): own tsconfig and packages, same rules.
+    files: TYPED,
     languageOptions: {
       parserOptions: {
-        project: ['./tsconfig.json', './web/tsconfig.json'],
+        project: [
+          './tsconfig.json',
+          './web/tsconfig.json',
+          './mobile/tsconfig.app.json',
+          './mobile/tsconfig.node.json',
+        ],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -90,8 +104,8 @@ export default [
     },
   },
   {
-    // The service worker of the installable dashboard runs in the browser's worker scope.
-    files: ['web/public/sw.js'],
+    // The service workers of the dashboard and of SinfonIA Mobile: the browser's worker scope.
+    files: ['web/public/sw.js', 'mobile/public/sw.js'],
     languageOptions: {
       sourceType: 'script',
       globals: {
@@ -104,6 +118,18 @@ export default [
     },
   },
   {
-    ignores: ['dist/**', 'node_modules/**', 'web/dist/**', 'web/node_modules/**'],
+    files: ['mobile/scripts/*.mjs'],
+    languageOptions: { globals: { console: 'readonly' } },
+  },
+  {
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      'web/dist/**',
+      'web/node_modules/**',
+      'mobile/dist/**',
+      'mobile/release/**',
+      'mobile/node_modules/**',
+    ],
   },
 ];

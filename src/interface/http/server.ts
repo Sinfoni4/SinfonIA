@@ -44,7 +44,7 @@ import { sectorRoutes } from './routes/sector.routes.js';
 import { uploadLinkRoutes } from './routes/upload-link.routes.js';
 import { voiceRoutes, type VoiceRoutesDeps } from './routes/voice.routes.js';
 import { wasteRoutes } from './routes/waste.routes.js';
-import { webRoutes } from './routes/web.routes.js';
+import { MOBILE_BASE, WEB_BASE, webRoutes } from './routes/web.routes.js';
 import { whatsappRoutes, type WhatsAppRoutesOptions } from './routes/whatsapp.routes.js';
 import { wineryRoutes } from './routes/winery.routes.js';
 
@@ -435,7 +435,10 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
     void app.register(complianceRoutes, { complianceService: deps.complianceService });
   }
   if (config.WEB_DIST_DIR) {
-    void app.register(webRoutes, { distDir: config.WEB_DIST_DIR });
+    void app.register(webRoutes, { distDir: config.WEB_DIST_DIR, base: WEB_BASE });
+  }
+  if (config.MOBILE_DIST_DIR) {
+    void app.register(webRoutes, { distDir: config.MOBILE_DIST_DIR, base: MOBILE_BASE });
   }
 
   // Future-ready: auth middleware, rate limiting (structure only).

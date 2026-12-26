@@ -52,6 +52,9 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 
+      - name: Install mobile dependencies
+        run: npm run mobile:install
+
       - name: Secret scan
         run: npm run secret:scan
 
@@ -72,6 +75,9 @@ jobs:
 
       - name: Typecheck web
         run: npm run web:typecheck
+
+      - name: Typecheck mobile
+        run: npm run mobile:typecheck
 
       - name: Lint
         run: npm run lint
@@ -96,11 +102,17 @@ jobs:
       - name: Test web
         run: npm run web:test
 
+      - name: Test mobile
+        run: npm run mobile:test
+
       - name: Build
         run: npm run build
 
       - name: Build web
         run: npm run web:build
+
+      - name: Build mobile
+        run: npm run mobile:build
 
       # FE5: the main paths of the dashboard and of the console in a real browser, on a computer and
       # on a phone, against the dashboard just built and the test database (least-privilege role).
@@ -129,3 +141,6 @@ jobs:
 
       - name: Audit web production dependencies
         run: npm audit --prefix web --omit=dev --audit-level=high
+
+      - name: Audit mobile production dependencies
+        run: npm audit --prefix mobile --omit=dev --audit-level=high

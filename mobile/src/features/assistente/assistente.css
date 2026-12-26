@@ -1,0 +1,255 @@
+.assistente {
+  --assistente-kb: 0px;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: calc(22px + var(--gg-safe-top)) 20px
+    calc(var(--gg-nav-height) + var(--gg-safe-bottom) + 12px + var(--assistente-kb));
+  overflow: hidden;
+}
+
+.assistente .diamond-field {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  color: var(--gg-grid);
+  pointer-events: none;
+}
+
+.assistente .diamond-field__svg {
+  width: 100%;
+  height: 100%;
+}
+
+.assistente__header,
+.assistente__heading,
+.assistente__title,
+.assistente__subtitle,
+.assistente__thread,
+.assistente__composer,
+.assistente__status {
+  position: relative;
+  z-index: 1;
+}
+
+.assistente__heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 22px 0 0;
+}
+
+.assistente__title {
+  margin: 0;
+  min-width: 0;
+  font-size: 2rem;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+.assistente__subtitle {
+  margin: 6px 0 0;
+  color: var(--gg-muted);
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+.assistente__status {
+  margin: 24px 0 0;
+  color: var(--gg-muted);
+}
+
+.assistente__thread {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 16px 0 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-bottom: 16px;
+}
+
+.assistente__messages {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0 0 16px;
+  list-style: none;
+}
+
+.assistente__row {
+  display: flex;
+  min-width: 0;
+}
+
+.assistente__row--assistant {
+  justify-content: flex-start;
+}
+
+.assistente__row--user {
+  justify-content: flex-end;
+}
+
+.assistente__bubble {
+  max-width: 86%;
+  padding: 12px 14px;
+  border-radius: 18px;
+  color: var(--gg-fg);
+  font-size: 0.95rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.assistente__bubble p {
+  margin: 0;
+}
+
+.assistente__bubble--assistant {
+  background: #2a2c2f;
+  border-bottom-left-radius: 8px;
+}
+
+.assistente__bubble--user {
+  background: #3a3d42;
+  border-bottom-right-radius: 8px;
+}
+
+.assistente__cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  margin: 10px 0 0;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #f4f4f5;
+  color: #1a1b1d;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.assistente__composer {
+  flex: 0 0 auto;
+  padding-top: 12px;
+}
+
+.assistente__quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.assistente__chip {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--gg-fg);
+  cursor: pointer;
+}
+
+.assistente__form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 46px;
+  gap: 8px;
+  align-items: end;
+}
+
+.assistente__input {
+  width: 100%;
+  min-height: 46px;
+  max-height: 96px;
+  padding: 10px 12px;
+  border: 1px solid var(--gg-line);
+  border-radius: 14px;
+  background: #232527;
+  color: var(--gg-fg);
+  font: inherit;
+  font-size: 1rem;
+  resize: none;
+}
+
+.assistente__input:focus {
+  outline: 2px solid var(--gg-fg);
+  outline-offset: 3px;
+}
+
+.assistente__send,
+.assistente__reset {
+  min-height: 46px;
+  min-width: 46px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.assistente__send {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  padding: 0;
+  border: 0;
+  background: #f4f4f5;
+  color: #1a1b1d;
+}
+
+.assistente__send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.assistente__reset {
+  flex: 0 0 auto;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: transparent;
+  color: var(--gg-muted);
+  font-size: 0.86rem;
+}
+
+.assistente__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 360px) {
+  .assistente__title {
+    font-size: 1.75rem;
+  }
+
+  .assistente__bubble {
+    max-width: 92%;
+  }
+}
+
+@media (max-height: 740px) {
+  .assistente {
+    padding-top: calc(16px + var(--gg-safe-top));
+  }
+
+  .assistente__heading {
+    margin-top: 14px;
+  }
+
+  .assistente__title {
+    font-size: 1.75rem;
+  }
+
+  .assistente__thread {
+    margin-top: 12px;
+  }
+}
