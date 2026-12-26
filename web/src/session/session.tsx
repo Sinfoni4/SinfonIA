@@ -20,6 +20,8 @@ import {
   type RequestOptions,
 } from '../api/client';
 
+import { withCookieLock } from './cookie-lock';
+
 /**
  * The login session in the browser (docs/PROGETTO_FRONTEND_V1.md §6):
  * - the access token (10 minutes) lives only in memory and is renewed before it expires;
@@ -115,8 +117,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const orgId = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // One renewal at a time: two in parallel would present the same refresh token twice, which the
-  // backend treats as a stolen token and answers by revoking the whole session.
-  const renewing = useRef<Promise<string> | null>(null);
+  // backend treats as a stolen token and answers by revoking the whole session. The other windows
+  // of the browser wait too (withCookieLock).
+  const renewing = useRef<{ org: string; run: Promise<string> } | null>(null);
   const started = useRef(false);
 
   const forget = useCallback(
@@ -137,12 +140,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
    */
   const renew = useCallback(
     (org: string): Promise<string> => {
-      if (renewing.current) return renewing.current;
+      // Shared only for the same organization: a change of organization needs its own token.
+      if (renewing.current?.org === org) return renewing.current.run;
       const run = (async () => {
-        const grant =
+        const grant = await withCookieLock(() =>
           org === PLATFORM
-            ? await request<TokenGrant>('/auth/platform-token', { method: 'POST', body: {} })
-            : await request<TokenGrant>('/auth/token', { method: 'POST', body: { orgId: org } });
+            ? request<TokenGrant>('/auth/platform-token', { method: 'POST', body: {} })
+            : request<TokenGrant>('/auth/token', { method: 'POST', body: { orgId: org } }),
+        );
         token.current = grant.accessToken;
         orgId.current = org;
         if (timer.current) clearTimeout(timer.current);
@@ -152,9 +157,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }, delay);
         return grant.accessToken;
       })();
-      renewing.current = run;
+      const mine = { org, run };
+      renewing.current = mine;
       return run.finally(() => {
-        renewing.current = null;
+        if (renewing.current === mine) renewing.current = null;
       });
     },
     [forget],
@@ -234,10 +240,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Telegram Mini App: a new opening logs in again, whatever was remembered.
     const initData = window.location.pathname.startsWith('/app/tg') ? telegramInitData() : null;
     if (initData) {
-      request<{ organizations: Organization[]; platform?: boolean }>('/auth/telegram-webapp', {
-        method: 'POST',
-        body: { initData },
-      })
+      withCookieLock(() =>
+        request<{ organizations: Organization[]; platform?: boolean }>('/auth/telegram-webapp', {
+          method: 'POST',
+          body: { initData },
+        }),
+      )
         .then((session) => openedRef.current(session))
         .catch(() =>
           setState({
@@ -299,9 +307,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const telegramLogin = useCallback(
     async (initData: string) =>
       opened(
-        await request<{ organizations: Organization[]; platform?: boolean }>(
-          '/auth/telegram-webapp',
-          { method: 'POST', body: { initData } },
+        await withCookieLock(() =>
+          request<{ organizations: Organization[]; platform?: boolean }>('/auth/telegram-webapp', {
+            method: 'POST',
+            body: { initData },
+          }),
         ),
       ),
     [opened],
@@ -320,10 +330,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const verifyLogin = useCallback(
     async (challengeId: string, code: string) =>
       opened(
-        await request<{ organizations: Organization[]; platform?: boolean }>('/auth/login/verify', {
-          method: 'POST',
-          body: { challengeId, code },
-        }),
+        await withCookieLock(() =>
+          request<{ organizations: Organization[]; platform?: boolean }>('/auth/login/verify', {
+            method: 'POST',
+            body: { challengeId, code },
+          }),
+        ),
       ),
     [opened],
   );
@@ -345,12 +357,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       orgId.current = null;
       queryClient.clear();
       await opened(
-        await request<{ organizations: Organization[]; platform?: boolean }>(
-          '/auth/invitations/accept',
-          {
-            method: 'POST',
-            body: { token: inviteToken, challengeId, code },
-          },
+        await withCookieLock(() =>
+          request<{ organizations: Organization[]; platform?: boolean }>(
+            '/auth/invitations/accept',
+            {
+              method: 'POST',
+              body: { token: inviteToken, challengeId, code },
+            },
+          ),
         ),
       );
     },
@@ -358,7 +372,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    await request('/auth/logout', { method: 'POST', body: {} }).catch(() => undefined);
+    await withCookieLock(() => request('/auth/logout', { method: 'POST', body: {} })).catch(
+      () => undefined,
+    );
     forget();
   }, [forget]);
 

@@ -8,8 +8,8 @@ import { SpeakPage } from './SpeakPage';
 
 import { SPEAK_FIXTURE } from '@/api/mock/speak-fixtures';
 import { AppShell } from '@/app/shell/AppShell';
+import { DemoHomePage } from '@/demo/DemoHomePage';
 import { ActivityPage } from '@/features/attivita/ActivityPage';
-import { HomePage } from '@/features/home/HomePage';
 import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
 
 function renderSpeak(path = '/parla', processingDelayMs = 0) {
@@ -22,7 +22,7 @@ function renderSpeak(path = '/parla', processingDelayMs = 0) {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route element={<AppShell />}>
-            <Route index element={<HomePage />} />
+            <Route index element={<DemoHomePage />} />
             <Route path="attivita" element={<ActivityPage />} />
             <Route path="parla" element={<SpeakPage processingDelayMs={processingDelayMs} />} />
             <Route

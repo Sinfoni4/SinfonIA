@@ -6,6 +6,7 @@
   "description": "SinfonIA Mobile, la web app per il telefono sotto /m/ (docs/mobile/PIANO.md)",
   "scripts": {
     "dev": "vite",
+    "dev:demo": "vite --config vite.netlify.config.ts",
     "build": "tsc --noEmit -p tsconfig.app.json && vite build",
     "build:netlify": "tsc --noEmit -p tsconfig.app.json && vite build --config vite.netlify.config.ts",
     "preview": "vite preview",

@@ -2,5 +2,5 @@ import { createMockApi } from './mock/mockApi';
 
 import type { MobileApi } from './contract';
 
-/** M2: solo mock. L'header x-sinfonia-client resta da concordare e non viene inviato. */
+/** Solo per la demo (src/demo) e le schermate non ancora collegate; l'app vera usa la sessione. */
 export const api: MobileApi = createMockApi({ delayMs: 80 });

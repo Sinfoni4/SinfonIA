@@ -1,0 +1,179 @@
+.access {
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  padding: calc(32px + var(--gg-safe-top)) 24px calc(32px + var(--gg-safe-bottom));
+  display: grid;
+  align-items: center;
+  overflow-x: hidden;
+}
+
+.access__body {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.access__brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.05rem;
+  font-weight: 500;
+}
+
+.access__title {
+  margin: 40px 0 20px;
+  font-size: 1.48rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.access__form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.access__form label {
+  color: var(--gg-muted);
+  font-size: 0.88rem;
+}
+
+/* 16px almeno: sotto, iPhone ingrandisce la pagina quando si tocca il campo. */
+.access__form input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--gg-faint);
+  border-radius: 14px;
+  background: var(--gg-bg-elevated);
+  color: var(--gg-fg);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.access__form .access__code {
+  font-size: 1.4rem;
+  letter-spacing: 0.32em;
+  text-align: center;
+}
+
+.access__primary,
+.access__secondary {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 6px;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.access__primary {
+  border: 0;
+  background: var(--gg-fg);
+  color: var(--gg-bg);
+  font-weight: 600;
+}
+
+.access__primary:disabled {
+  background: var(--gg-faint);
+  cursor: default;
+}
+
+.access__secondary {
+  border: 1px solid var(--gg-line);
+  background: transparent;
+  color: var(--gg-fg-soft);
+}
+
+.access__hint,
+.access__notice {
+  margin: 0 0 12px;
+  color: var(--gg-fg-soft);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.access__notice {
+  padding: 12px 14px;
+  border: 1px solid var(--gg-line);
+  border-radius: 14px;
+  background: var(--gg-bg-elevated);
+}
+
+.access__error {
+  margin: 16px 0 0;
+  color: var(--gg-danger);
+  line-height: 1.4;
+}
+
+.org-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.org-list__item {
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  border: 1px solid var(--gg-line);
+  border-radius: 14px;
+  background: var(--gg-bg-elevated);
+  text-align: left;
+  cursor: pointer;
+}
+
+.org-list__item[aria-current='true'] {
+  border-color: var(--gg-fg);
+  cursor: default;
+}
+
+.org-list__name {
+  overflow-wrap: anywhere;
+}
+
+.org-list__detail {
+  color: var(--gg-muted);
+  font-size: 0.82rem;
+}
+
+.account {
+  min-height: 100dvh;
+  padding: calc(28px + var(--gg-safe-top)) 22px
+    calc(var(--gg-nav-height) + var(--gg-safe-bottom) + 24px);
+}
+
+.account h1 {
+  margin: 0;
+  font-size: 1.48rem;
+  font-weight: 500;
+}
+
+.account h2 {
+  margin: 32px 0 12px;
+  color: var(--gg-muted);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.account__email {
+  margin: 8px 0 0;
+  color: var(--gg-muted);
+  overflow-wrap: anywhere;
+}
+
+.account__exit {
+  margin-top: 32px;
+}

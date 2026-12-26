@@ -173,3 +173,41 @@
     gap: 14px;
   }
 }
+
+.home__org-logo {
+  display: block;
+  max-width: 120px;
+  max-height: 44px;
+  margin-bottom: 12px;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.home__account {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--gg-muted);
+  cursor: pointer;
+}
+
+.home__account .home__org-kicker {
+  margin: 0;
+}
+
+.home__status p {
+  margin: 0 0 12px;
+}
+
+.home__retry {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--gg-line);
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}

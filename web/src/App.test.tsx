@@ -92,6 +92,36 @@ beforeEach(() => {
 });
 
 describe('dashboard session (FE1)', () => {
+  it('two windows renewing together do not lose the session (SinfonIA Mobile M8)', async () => {
+    localStorage.setItem('sinfonia.lastOrganization', orgA.orgId);
+    // Like the server: the refresh token changes at every use, an old one closes the session.
+    let cookie = 0;
+    let valid = 0;
+    let revoked = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const sent = cookie;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        let answer: { status: number; body?: unknown } = fail(404);
+        if (input === '/auth/me') answer = me();
+        if (input === '/auth/token') {
+          if (sent !== valid) revoked = true;
+          else cookie = ++valid;
+          answer = revoked ? fail(401) : ok({ accessToken: 'tok', expiresIn: 600 });
+        }
+        return new Response(JSON.stringify(answer.body), { status: answer.status });
+      }),
+    );
+    renderApp();
+    renderApp();
+    await waitFor(() =>
+      expect(screen.getAllByRole('heading', { name: 'Cooperativa Alfa' })).toHaveLength(2),
+    );
+    expect(revoked).toBe(false);
+    expect(valid).toBe(2);
+  });
+
   it('logs in with the email code and opens the only organization', async () => {
     api({
       'POST /auth/login/start': () => ok({ challengeId: 'c-1', devCode: '123456' }),

@@ -7,9 +7,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DocumentiPage } from './DocumentiPage';
 
 import { AppShell } from '@/app/shell/AppShell';
+import { DemoHomePage } from '@/demo/DemoHomePage';
 import { AssistentePage } from '@/features/assistente/AssistentePage';
 import { ActivityPage } from '@/features/attivita/ActivityPage';
-import { HomePage } from '@/features/home/HomePage';
 import { SpeakPage } from '@/features/parla/SpeakPage';
 
 function renderDocumenti(path = '/documenti') {
@@ -22,7 +22,7 @@ function renderDocumenti(path = '/documenti') {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route element={<AppShell />}>
-            <Route index element={<HomePage />} />
+            <Route index element={<DemoHomePage />} />
             <Route path="attivita" element={<ActivityPage />} />
             <Route path="parla" element={<SpeakPage />} />
             <Route path="assistente" element={<AssistentePage />} />

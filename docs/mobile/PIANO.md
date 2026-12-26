@@ -1,6 +1,6 @@
 # SinfonIA Mobile: piano per collegare la web app
 
-Stato: **approvato** il 26/12/2026 con le scelte consigliate (1a, 2a, 3a, 4a, 5a, 6a). M7: scritta, vedi in fondo; M8–M11 da fare. Punto di partenza: la demo M6 (cartella `sinfonia-mobile-pwa`, fuori da questo repository) e SinfonIA in main `b093c2f`.
+Stato: **approvato** il 26/12/2026 con le scelte consigliate (1a, 2a, 3a, 4a, 5a, 6a). M7: in main; M8: scritta, vedi in fondo; M9–M11 da fare. Punto di partenza: la demo M6 (cartella `sinfonia-mobile-pwa`, fuori da questo repository) e SinfonIA in main `b093c2f`.
 
 ## Obiettivo
 Dalla demo con dati finti a un'app vera per il telefono: la persona entra con email e codice, vede le sue pratiche, scadenze e documenti, manda un documento, parla e scrive con l'assistente. Senza Telegram.
@@ -82,3 +82,13 @@ Una persona senza Telegram installa l'app, entra, vede le sue pratiche, manda un
 - La dashboard, aggiornandosi, elimina solo le proprie cache (`web/public/sw.js`).
 - I controlli su GitHub verificano anche `mobile/`: tipi, stile, test, build, dipendenze.
 - Comandi in `mobile/README.md`; test in `tests/mobile-m7.pages.test.ts`.
+
+## M8: che cosa c'è
+- **Accesso** con email e codice, scelta e cambio dell'organizzazione, uscita (`mobile/src/session/session.tsx`, `mobile/src/features/accesso`, `account`). Token solo in memoria; sul telefono resta solo l'identificativo dell'ultima organizzazione, con un nome diverso da quello della dashboard. Gli inviti si accettano ancora dalla dashboard.
+- **Senza rete non si esce**: l'app lo dice e riprende quando la rete torna. Se l'uscita non arriva al server, lo dice.
+- **Problema 2 corretto** in entrambe le app: chi tocca il cookie di accesso aspetta gli altri, con un blocco del browser comune a tutte le finestre (`cookie-lock.ts`, uguale in `web/` e `mobile/`; lo controlla `tests/mobile-m8.session.test.ts`).
+- **Se nel browser entra un'altra persona**, l'app aperta torna all'accesso invece di lavorare a suo nome.
+- **Home** con nome e logo dell'organizzazione e fino a quattro promemoria contati da `GET /miniapp/summary`; oltre 20 voci scrive «almeno».
+- **Demo separata** in `mobile/src/demo` (`npm run dev:demo --prefix mobile`, `build:netlify`). L'app sotto `/m/` non contiene dati finti (`tests/mobile-m8.live.test.ts`): Attività, Parla, Assistente e Documenti dicono «In preparazione» fino a M9 e M10.
+
+**Da decidere prima di accendere (M11).** Se la rete cade mentre arriva la risposta di un rinnovo, il telefono resta con il cookie vecchio e al rinnovo dopo il server chiude la sessione, come per un furto: bisogna rifare l'accesso. Sul telefono può capitare più spesso che in ufficio. Si risolverebbe accettando il cookie precedente per pochi secondi, ma è una scelta di sicurezza sul server.
