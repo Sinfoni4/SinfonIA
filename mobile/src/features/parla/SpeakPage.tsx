@@ -6,7 +6,7 @@ import { canRecord, MAX_SECONDS, useRecorder, type Recording } from './useRecord
 import { describeError } from '@/api/http';
 import { DiamondField } from '@/design-system/DiamondField';
 import { MicGlyph } from '@/design-system/MicGlyph';
-import { ScreenHeader } from '@/design-system/ScreenHeader';
+import { OrganizationHeader } from '@/features/aspetto/OrganizationHeader';
 import { MESSAGE_MAX, useChat } from '@/features/assistente/chat';
 import { useMe, useSession } from '@/session/session';
 
@@ -96,11 +96,7 @@ export function SpeakPage() {
     <main className="speak">
       <DiamondField fadeCx="50%" fadeCy="38%" />
       <div className="speak__header">
-        <ScreenHeader
-          organizationName={
-            me.organizations.find((o) => o.orgId === me.current.orgId)?.name ?? 'SinfonIA'
-          }
-        />
+        <OrganizationHeader />
       </div>
       <h1 className="speak__title">Parla</h1>
 

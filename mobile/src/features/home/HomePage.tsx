@@ -7,9 +7,8 @@ import { homeReminders } from './reminders';
 import type { MiniAppSummary } from '@/api/miniapp-summary';
 
 import { describeError } from '@/api/http';
+import { useOrganization } from '@/features/aspetto/useOrganization';
 import { useMe, useSession } from '@/session/session';
-
-type OrganizationLogo = { contentType: string; data: string };
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -20,13 +19,7 @@ export function HomePage() {
     queryKey: [orgId, 'summary'],
     queryFn: () => api<MiniAppSummary>('/miniapp/summary'),
   });
-  // Senza logo, o se non si può leggere, resta il nome.
-  const logo = useQuery({
-    queryKey: [orgId, 'logo'],
-    queryFn: () => api<OrganizationLogo | null>('/organization/logo'),
-    staleTime: 10 * 60_000,
-    retry: false,
-  });
+  const organization = useOrganization();
 
   const reminders = summary.data && homeReminders(summary.data);
   let message;
@@ -47,9 +40,8 @@ export function HomePage() {
 
   return (
     <HomeView
-      organizationName={me.organizations.find((o) => o.orgId === orgId)?.name ?? 'SinfonIA'}
-      // Un'immagine da un indirizzo «data:» si disegna soltanto: un SVG non esegue nulla.
-      logo={logo.data ? `data:${logo.data.contentType};base64,${logo.data.data}` : undefined}
+      organizationName={organization.name}
+      logo={organization.logo}
       reminders={reminders}
       message={message}
       onSpeak={() => void navigate('/parla')}

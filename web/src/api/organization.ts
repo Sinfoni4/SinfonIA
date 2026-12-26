@@ -1009,8 +1009,8 @@ export function describeEvent(event: AuditEvent): string {
       if (typeof d.miniAppBackground === 'string')
         parts.push(
           d.miniAppBackground === 'default'
-            ? 'sfondo della Mini App predefinito'
-            : `sfondo della Mini App ${d.miniAppBackground}`,
+            ? 'sfondo di Mini App e web app predefinito'
+            : `sfondo di Mini App e web app ${d.miniAppBackground}`,
         );
       if (typeof d.quietHours === 'boolean')
         parts.push(`fascia di silenzio ${d.quietHours ? 'attivata' : 'disattivata'}`);

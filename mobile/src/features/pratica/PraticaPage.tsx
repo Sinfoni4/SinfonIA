@@ -21,7 +21,7 @@ import {
   type Practice,
 } from '@/api/practices';
 import { LoadProblem } from '@/design-system/LoadProblem';
-import { ScreenHeader } from '@/design-system/ScreenHeader';
+import { OrganizationHeader } from '@/features/aspetto/OrganizationHeader';
 import { FileOpener } from '@/features/documenti/FileOpener';
 import { StatusMark } from '@/features/documenti/StatusMark';
 import { useMe, useSession } from '@/session/session';
@@ -96,9 +96,7 @@ function Pratica({ id }: { id: string }) {
 
   return (
     <main className="documenti">
-      <ScreenHeader
-        organizationName={me.organizations.find((o) => o.orgId === orgId)?.name ?? 'SinfonIA'}
-      />
+      <OrganizationHeader />
       <button type="button" className="pratica__back" onClick={back}>
         <ChevronLeft size={18} aria-hidden />
         Indietro

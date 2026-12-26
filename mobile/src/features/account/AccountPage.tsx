@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 
 import { describeError } from '@/api/http';
 import { OrganizationList } from '@/features/accesso/OrganizationList';
+import { OrganizationHeader } from '@/features/aspetto/OrganizationHeader';
 import { useMe, useSession } from '@/session/session';
 
 /** Chi è entrato, in quale organizzazione lavora, e l'uscita. */
@@ -27,6 +28,7 @@ export function AccountPage() {
 
   return (
     <main className="account">
+      <OrganizationHeader />
       <h1>Il tuo account</h1>
       {me.email && <p className="account__email">{me.email}</p>}
       <h2>{me.organizations.length > 1 ? 'Le tue organizzazioni' : 'La tua organizzazione'}</h2>

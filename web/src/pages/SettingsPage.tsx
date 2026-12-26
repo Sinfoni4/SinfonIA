@@ -397,7 +397,7 @@ export function SettingsPage({ me }: { me: Me }) {
 }
 
 /**
- * How the Telegram Mini App looks for the people of the organization: its background and the
+ * How the Mini App and the web app for the phone look for the organization: the background and the
  * logo next to the name. Saved on their own, so the form above keeps what is being typed.
  */
 function MiniAppLook({ orgId, saved }: { orgId: string; saved: string | null }) {
@@ -425,11 +425,11 @@ function MiniAppLook({ orgId, saved }: { orgId: string; saved: string | null }) 
   return (
     <>
       <section className="card form" aria-labelledby="background-title">
-        <h2 id="background-title">Sfondo della Mini App</h2>
+        <h2 id="background-title">Sfondo della Mini App e della web app</h2>
         <p className="muted">
-          Lo sfondo della Mini App di Telegram per tutte le persone dell&apos;organizzazione. Testi
-          e icone restano bianchi, quindi serve un colore scuro: per esempio un marrone terra o un
-          blu istituzionale.
+          Lo stesso sfondo per la Mini App di Telegram e per la web app sul telefono, per tutte le
+          persone dell&apos;organizzazione. Testi e icone restano bianchi, quindi serve un colore
+          scuro: per esempio un marrone terra o un blu istituzionale.
         </p>
         <label htmlFor="background-hex">Colore</label>
         <span className="color-field">
@@ -497,7 +497,7 @@ function MiniAppLook({ orgId, saved }: { orgId: string; saved: string | null }) 
         )}
         {save.isSuccess && (
           <p className="notice" role="status">
-            Colore salvato: le persone lo vedono alla prossima apertura della Mini App.
+            Colore salvato: le persone lo vedono alla prossima apertura.
           </p>
         )}
       </section>

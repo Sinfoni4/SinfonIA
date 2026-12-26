@@ -112,12 +112,12 @@
 }
 
 .assistente__bubble--assistant {
-  background: #2a2c2f;
+  background: var(--gg-card);
   border-bottom-left-radius: 8px;
 }
 
 .assistente__bubble--user {
-  background: #3a3d42;
+  background: var(--gg-card-strong);
   border-bottom-right-radius: 8px;
 }
 
@@ -169,7 +169,7 @@
   padding: 8px 12px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--gg-softer);
   color: var(--gg-fg);
   cursor: pointer;
 }
@@ -194,7 +194,7 @@
   padding: 10px 12px;
   border: 1px solid var(--gg-line);
   border-radius: 14px;
-  background: #232527;
+  background: var(--gg-field);
   color: var(--gg-fg);
   font: inherit;
   font-size: 1rem;

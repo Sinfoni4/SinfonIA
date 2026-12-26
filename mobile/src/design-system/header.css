@@ -20,6 +20,22 @@
   overflow-wrap: anywhere;
 }
 
+.screen-header__logo {
+  display: block;
+  max-width: 120px;
+  height: 32px;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.screen-header__name {
+  margin: 5px 0 0;
+  color: var(--gg-muted);
+  font-size: 0.78rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
 .screen-header__kicker {
   margin: 6px 0 0;
   color: var(--gg-muted);

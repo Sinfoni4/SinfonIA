@@ -3,9 +3,9 @@ import { NotFoundError } from '../../data/errors/errors.js';
 import type { PrismaClient } from '@prisma/client';
 
 /**
- * How the Telegram Mini App looks for an organization: its background color, chosen by an
- * administrator (an earthy brown for a farm network, an institutional blue for an association).
- * Text and icons of the Mini App stay white, so the color must be dark enough to read them:
+ * How the Mini App and the web app under /m/ look for an organization: its background color,
+ * chosen by an administrator (an earthy brown for a farm network, an institutional blue for an
+ * association). Text and icons stay white, so the color must be dark enough to read them:
  * at least 4.5:1 against white (WCAG AA for normal text). The dashboard checks the same rule
  * (web/src/api/appearance.ts) to warn before saving.
  */
@@ -49,7 +49,7 @@ export function checkBackground(value: string | null): string | null {
   }
   if (contrastWithWhite(clean) < MIN_CONTRAST_WITH_WHITE) {
     throw new AppearanceRejectedError(
-      'Colore troppo chiaro: testi e icone bianchi della Mini App non si leggerebbero',
+      'Colore troppo chiaro: testi e icone bianchi non si leggerebbero',
     );
   }
   return clean === DEFAULT_MINIAPP_BACKGROUND ? null : clean;
@@ -57,7 +57,7 @@ export function checkBackground(value: string | null): string | null {
 
 export type OrganizationAppearance = { background: string | null };
 
-/** What the Mini App needs to dress itself (the logo comes from GET /organization/logo). */
+/** What the two apps need to dress themselves (the logo comes from GET /organization/logo). */
 export async function readOrganizationAppearance(
   prisma: PrismaClient,
   orgId: string,

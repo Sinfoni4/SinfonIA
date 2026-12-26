@@ -19,7 +19,7 @@
   min-height: calc(var(--gg-nav-height) + var(--gg-safe-bottom));
   padding: 8px max(8px, env(safe-area-inset-right, 0px)) calc(10px + var(--gg-safe-bottom))
     max(8px, env(safe-area-inset-left, 0px));
-  background: linear-gradient(180deg, rgba(32, 33, 35, 0) 0%, var(--gg-bg) 28%);
+  background: linear-gradient(180deg, transparent 0%, var(--gg-bg) 28%);
 }
 
 .bottom-nav__link {
