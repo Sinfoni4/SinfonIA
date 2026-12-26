@@ -4,7 +4,7 @@ La web app per il telefono, per chi non usa Telegram. Piano, scelte e fasi: `doc
 
 Il server la pubblica sotto `/m/`, sullo stesso indirizzo delle API, solo se `MOBILE_DIST_DIR` è impostata.
 
-**Oggi (M8)**: accesso, organizzazione, uscita e Home sono veri. Attività e Documenti arrivano con M9, Assistente e Parla con M10; fino ad allora dicono «In preparazione».
+**Oggi (M9)**: accesso, organizzazione, uscita, Home, Attività, Documenti e invio dei documenti sono veri. Assistente e Parla arrivano con M10; fino ad allora dicono «In preparazione».
 
 Dalla cartella principale:
 

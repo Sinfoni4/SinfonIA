@@ -11,7 +11,8 @@ export type Me = {
   userId: string;
   email: string | null;
   organizations: Organization[];
-  current: { orgId: string; role: Role };
+  /** `permissions`: ciò che la persona può usare (assente: server più vecchio, si offre tutto). */
+  current: { orgId: string; role: Role; permissions?: string[] };
 };
 
 export class ApiError extends Error {
@@ -26,36 +27,48 @@ export class ApiError extends Error {
   }
 }
 
-export type RequestOptions = { method?: 'GET' | 'POST'; body?: unknown; token?: string };
+export type RequestOptions = {
+  method?: 'GET' | 'POST';
+  body?: unknown;
+  /** Un file da inviare: il tipo lo scrive il browser. */
+  form?: FormData;
+  token?: string;
+};
 
 type Envelope<T> =
   { success: true; data: T } | { success: false; error: { code: string; message: string } };
 
 /** Oltre questo tempo si rinuncia: una risposta persa non deve bloccare le altre finestre. */
 const TIMEOUT_MS = 30_000;
+/** I file viaggiano piano su una rete mobile, e il server li legge prima di rispondere. */
+const FILE_TIMEOUT_MS = 180_000;
 
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  let status: number;
-  let text: string;
+async function call<T>(
+  path: string,
+  options: RequestOptions,
+  timeout: number,
+  read: (response: Response) => Promise<T>,
+): Promise<T> {
   try {
     const response = await fetch(path, {
       method: options.method ?? 'GET',
       credentials: 'same-origin',
       cache: 'no-store',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeout),
       headers: {
         'x-sinfonia-client': 'mobile',
         ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
       },
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body: options.form ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
     });
-    status = response.status;
-    text = await response.text();
+    return await read(response);
   } catch {
     throw new ApiError(0, 'NETWORK', 'Servizio non raggiungibile');
   }
-  if (status === 204) return undefined as T;
+}
+
+function open<T>(status: number, text: string): T {
   let envelope: Envelope<T> | null = null;
   try {
     envelope = JSON.parse(text) as Envelope<T>;
@@ -70,12 +83,50 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   );
 }
 
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const timeout = options.form ? FILE_TIMEOUT_MS : TIMEOUT_MS;
+  const { status, text } = await call(path, options, timeout, async (response) => ({
+    status: response.status,
+    text: await response.text(),
+  }));
+  return status === 204 ? (undefined as T) : open<T>(status, text);
+}
+
+/** Un file del server. Resta in memoria: sul telefono si salva solo se la persona lo chiede. */
+export async function requestFile(path: string, token?: string): Promise<Blob> {
+  const answer = await call(path, { token }, FILE_TIMEOUT_MS, async (response) =>
+    response.ok ? response.blob() : { status: response.status, text: await response.text() },
+  );
+  return 'status' in answer ? open<never>(answer.status, answer.text) : answer;
+}
+
+/** Codici che il server spiega già in italiano. */
+const EXPLAINED = new Set([
+  'DUPLICATE_ATTACHMENT',
+  'INVALID_DOCUMENT_REQUEST',
+  'INVALID_EXPECTED_DOCUMENT',
+]);
+
 /** Che cosa dire alla persona. */
 export function describeError(err: unknown): string {
   if (!(err instanceof ApiError)) return 'Si è verificato un errore: riprova.';
-  if (err.status === 0) return 'Servizio non raggiungibile: controlla la connessione e riprova.';
-  if (err.status === 401) return 'Sessione terminata: accedi di nuovo.';
-  if (err.status === 403) return 'Non hai il permesso di vedere questi dati.';
-  if (err.status === 429) return 'Troppi tentativi: riprova tra qualche minuto.';
+  if (EXPLAINED.has(err.code)) return err.message;
+  switch (err.status) {
+    case 0:
+      return 'Servizio non raggiungibile: controlla la connessione e riprova.';
+    case 401:
+      return 'Sessione terminata: accedi di nuovo.';
+    case 403:
+      return 'Non hai il permesso per questa operazione.';
+    case 404:
+      return 'Non trovato, oppure non puoi vederlo.';
+    case 413:
+      return 'Il file è troppo grande.';
+    case 415:
+      return 'Tipo di file non accettato: usa una foto (JPEG, PNG, WEBP) o un PDF.';
+    case 429:
+      return 'Troppi tentativi: riprova tra qualche minuto.';
+  }
+  if (err.code === 'EMPTY_ATTACHMENT') return 'Il file è vuoto.';
   return 'Si è verificato un errore: riprova.';
 }

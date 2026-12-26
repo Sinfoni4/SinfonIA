@@ -5,7 +5,7 @@ import type {
   DocumentStatus,
   PracticeCompleteness,
   PracticeDocumentSummary,
-} from './types';
+} from './documenti-types';
 
 export const DOCUMENT_STATUS_LABEL: Record<DocumentStatus, string> = {
   present: 'Presente',

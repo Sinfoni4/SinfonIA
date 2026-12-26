@@ -278,3 +278,170 @@
     font-size: 1.75rem;
   }
 }
+
+/* M9: righe che si aprono, invio di un documento, pagina di una pratica. */
+a.documenti-check,
+a.documenti-back {
+  color: inherit;
+  text-decoration: none;
+}
+
+.documenti-check__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.documenti-check__body > .documenti-check__name,
+.documenti-check__body > .documenti-check__note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.documenti-open:disabled,
+.documenti-back:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.load-problem {
+  margin: 20px 0 0;
+  color: var(--gg-fg-soft);
+}
+
+.load-problem p {
+  margin: 0;
+}
+
+.file-opener__content img {
+  display: block;
+  width: 100%;
+  max-height: 70dvh;
+  margin: 10px 0 0;
+  border-radius: 14px;
+  background: var(--gg-bg-elevated);
+  object-fit: contain;
+}
+
+.file-opener__actions {
+  display: flex;
+  gap: 10px;
+}
+
+.file-opener__actions > * {
+  flex: 1;
+}
+
+.send {
+  scroll-margin-top: calc(12px + var(--gg-safe-top));
+}
+
+.send h2:focus {
+  outline: none;
+}
+
+.send__choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 0;
+}
+
+.send__choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 84px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.send__choice:focus-within {
+  outline: 2px solid var(--gg-fg);
+  outline-offset: 3px;
+}
+
+.send__choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pratica__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: 14px 0 0 -4px;
+  padding: 0 12px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--gg-muted);
+  cursor: pointer;
+}
+
+.documenti__title.pratica__title {
+  margin-top: 6px;
+  font-size: 1.55rem;
+  overflow-wrap: anywhere;
+}
+
+.pratica__notice {
+  margin: 16px 0 0;
+}
+
+.pratica__section {
+  margin: 28px 0 0;
+  font-size: 1.15rem;
+  font-weight: 500;
+}
+
+.pratica__message {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.pratica__summary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.pratica__item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--gg-line);
+}
+
+.pratica__state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.pratica__send {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--gg-fg);
+  color: var(--gg-bg);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pratica__other {
+  margin-top: 20px;
+}

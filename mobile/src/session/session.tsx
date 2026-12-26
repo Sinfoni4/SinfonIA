@@ -12,7 +12,14 @@ import {
 
 import { withCookieLock } from './cookie-lock';
 
-import { ApiError, request, type Me, type Organization, type RequestOptions } from '@/api/http';
+import {
+  ApiError,
+  request,
+  requestFile,
+  type Me,
+  type Organization,
+  type RequestOptions,
+} from '@/api/http';
 
 /**
  * La sessione sul telefono, la stessa della dashboard (docs/mobile/PIANO.md, scelta 3a):
@@ -43,6 +50,8 @@ type Session = {
   logout: () => Promise<void>;
   /** Una chiamata come persona entrata, che rinnova il token quando serve. */
   api: <T>(path: string, options?: Omit<RequestOptions, 'token'>) => Promise<T>;
+  /** Un file del server, con le stesse regole. */
+  download: (path: string) => Promise<Blob>;
 };
 
 const SessionContext = createContext<Session | null>(null);
@@ -150,16 +159,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [forget],
   );
 
-  const api = useCallback(
-    async <T,>(path: string, options: Omit<RequestOptions, 'token'> = {}): Promise<T> => {
+  const withToken = useCallback(
+    async <T,>(run: (accessToken?: string) => Promise<T>): Promise<T> => {
       const mine = epoch.current;
       const org = orgId.current;
       try {
-        return await request<T>(path, { ...options, token: token.current ?? undefined });
+        return await run(token.current ?? undefined);
       } catch (err: unknown) {
         if (!refused(err) || !org || epoch.current !== mine) throw err;
         try {
-          return await request<T>(path, { ...options, token: await renew(org) });
+          return await run(await renew(org));
         } catch (retry: unknown) {
           if (refused(retry) && epoch.current === mine) forget(EXPIRED);
           throw retry;
@@ -167,6 +176,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     },
     [renew, forget],
+  );
+
+  const api = useCallback(
+    <T,>(path: string, options: Omit<RequestOptions, 'token'> = {}) =>
+      withToken((accessToken) => request<T>(path, { ...options, token: accessToken })),
+    [withToken],
+  );
+  const download = useCallback(
+    (path: string) => withToken((accessToken) => requestFile(path, accessToken)),
+    [withToken],
   );
 
   const enter = useCallback(
@@ -245,8 +264,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [forget]);
 
   const value = useMemo<Session>(
-    () => ({ state, startLogin, verifyLogin, enter, logout, api }),
-    [state, startLogin, verifyLogin, enter, logout, api],
+    () => ({ state, startLogin, verifyLogin, enter, logout, api, download }),
+    [state, startLogin, verifyLogin, enter, logout, api, download],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

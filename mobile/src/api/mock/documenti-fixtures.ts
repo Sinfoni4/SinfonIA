@@ -1,4 +1,4 @@
-import type { PracticeDocumentSummary } from '../../features/documenti/types';
+import type { PracticeDocumentSummary } from '@/demo/documenti-types';
 
 /**
  * Fixture documentali fittizie per Cooperativa Esempio.

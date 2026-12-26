@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { DocumentiPage } from './DocumentiPage';
+import { DemoDocumentiPage } from './DemoDocumentiPage';
 import { countDocuments } from './documentiQuery';
 
 import { DOCUMENTI_FIXTURES } from '@/api/mock/documenti-fixtures';
@@ -20,7 +20,7 @@ function renderDocumenti() {
       <MemoryRouter initialEntries={['/documenti']}>
         <Routes>
           <Route element={<AppShell />}>
-            <Route path="documenti" element={<DocumentiPage />} />
+            <Route path="documenti" element={<DemoDocumentiPage />} />
           </Route>
         </Routes>
       </MemoryRouter>

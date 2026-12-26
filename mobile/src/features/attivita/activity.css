@@ -248,3 +248,47 @@
     padding: 10px 0;
   }
 }
+
+/* M9: voci che aprono la pratica, giorni con impegni. */
+.activity-week__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+
+.activity-week__dot--on {
+  background: var(--gg-fg);
+}
+
+.activity-week__day[aria-current='date'] .activity-week__num {
+  box-shadow: inset 0 0 0 1.5px var(--gg-faint);
+}
+
+a.activity-todo__item,
+a.activity-practice {
+  color: inherit;
+  text-decoration: none;
+}
+
+.activity-todo__text {
+  min-width: 0;
+}
+
+.activity-todo__title,
+.activity-todo__detail,
+.activity-practice__name,
+.activity-practice__meta {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.activity-all {
+  padding: 6px 0 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--gg-muted);
+  font-size: 0.88rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

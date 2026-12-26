@@ -215,6 +215,25 @@ describe.runIf(Boolean(DATABASE_URL))('document checklist (AGX-05)', () => {
     expect(await prisma.practiceAttachment.count({ where: { practiceId } })).toBe(before);
   });
 
+  it('says in the audit whether a file came from the app for the phone (Mobile M9)', async () => {
+    for (const [client, channel] of [
+      ['mobile', 'mobile'],
+      ['web', 'dashboard'],
+    ]) {
+      const res = await upload({ ...farmer(), 'x-sinfonia-client': client });
+      expect(res.statusCode).toBe(201);
+      const { id } = res.json<{ data: { attachment: { id: string } } }>().data.attachment;
+      const audit = await prisma.auditLog.findFirstOrThrow({
+        where: {
+          tenantId: org.company,
+          eventType: 'ATTACHMENT_ADDED',
+          payload: { path: ['attachmentId'], equals: id },
+        },
+      });
+      expect(audit.payload).toMatchObject({ channel });
+    }
+  });
+
   it('links a file sent earlier to an expected document, audited', async () => {
     const res = await upload(farmer());
     files.identity = res.json<{ data: { attachment: { id: string } } }>().data.attachment.id;

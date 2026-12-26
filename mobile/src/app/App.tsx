@@ -1,4 +1,12 @@
-import { Navigate, Route, Routes } from 'react-router';
+import { useEffect } from 'react';
+import {
+  Navigate,
+  NavigationType,
+  Route,
+  Routes,
+  useLocation,
+  useNavigationType,
+} from 'react-router';
 
 import { AppShell } from './shell/AppShell';
 
@@ -6,18 +14,27 @@ import { ChooseOrganizationPage } from '@/features/accesso/ChooseOrganizationPag
 import { LoginPage } from '@/features/accesso/LoginPage';
 import { UnreachablePage } from '@/features/accesso/UnreachablePage';
 import { AccountPage } from '@/features/account/AccountPage';
+import { AttivitaPage } from '@/features/attivita/AttivitaPage';
+import { DocumentiPage } from '@/features/documenti/DocumentiPage';
 import { HomePage } from '@/features/home/HomePage';
 import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
+import { PraticaPage } from '@/features/pratica/PraticaPage';
 import { useSession } from '@/session/session';
 
 const SOON = 'In preparazione: per ora usa la dashboard.';
 
 /**
- * L'app vera, pubblicata sotto /m/: mai dati finti (tests/mobile-m8.live.test.ts). Attività e Documenti
- * arrivano con M9, Assistente e Parla con M10; le loro versioni dimostrative stanno in src/demo.
+ * L'app vera, pubblicata sotto /m/: mai dati finti (tests/mobile-m8.live.test.ts). Assistente e
+ * Parla arrivano con M10; le versioni dimostrative stanno in src/demo.
  */
 export function App() {
   const { state } = useSession();
+  const { pathname } = useLocation();
+  const navigation = useNavigationType();
+  // Una pagina nuova si apre dall'inizio; tornando indietro il browser ritrova il punto.
+  useEffect(() => {
+    if (navigation !== NavigationType.Pop) window.scrollTo(0, 0);
+  }, [pathname, navigation]);
   if (state.status === 'loading') {
     return (
       <main className="placeholder" aria-busy="true">
@@ -35,16 +52,14 @@ export function App() {
       <Route element={<AppShell />}>
         <Route index element={<HomePage />} />
         <Route path="account" element={<AccountPage />} />
-        <Route path="attivita" element={<PlaceholderPage title="Attività" description={SOON} />} />
+        <Route path="attivita" element={<AttivitaPage />} />
         <Route path="parla" element={<PlaceholderPage title="Parla" description={SOON} />} />
         <Route
           path="assistente"
           element={<PlaceholderPage title="Assistente" description={SOON} />}
         />
-        <Route
-          path="documenti"
-          element={<PlaceholderPage title="Documenti" description={SOON} />}
-        />
+        <Route path="documenti" element={<DocumentiPage />} />
+        <Route path="pratiche/:id" element={<PraticaPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

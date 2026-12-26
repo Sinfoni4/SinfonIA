@@ -1,6 +1,6 @@
 # SinfonIA Mobile: piano per collegare la web app
 
-Stato: **approvato** il 26/12/2026 con le scelte consigliate (1a, 2a, 3a, 4a, 5a, 6a). M7: in main; M8: scritta, vedi in fondo; M9–M11 da fare. Punto di partenza: la demo M6 (cartella `sinfonia-mobile-pwa`, fuori da questo repository) e SinfonIA in main `b093c2f`.
+Stato: **approvato** il 26/12/2026 con le scelte consigliate (1a, 2a, 3a, 4a, 5a, 6a). M7 e M8: in main; M9: scritta, vedi in fondo; M10 e M11 da fare. Punto di partenza: la demo M6 (cartella `sinfonia-mobile-pwa`, fuori da questo repository) e SinfonIA in main `b093c2f`.
 
 ## Obiettivo
 Dalla demo con dati finti a un'app vera per il telefono: la persona entra con email e codice, vede le sue pratiche, scadenze e documenti, manda un documento, parla e scrive con l'assistente. Senza Telegram.
@@ -89,6 +89,17 @@ Una persona senza Telegram installa l'app, entra, vede le sue pratiche, manda un
 - **Problema 2 corretto** in entrambe le app: chi tocca il cookie di accesso aspetta gli altri, con un blocco del browser comune a tutte le finestre (`cookie-lock.ts`, uguale in `web/` e `mobile/`; lo controlla `tests/mobile-m8.session.test.ts`).
 - **Se nel browser entra un'altra persona**, l'app aperta torna all'accesso invece di lavorare a suo nome.
 - **Home** con nome e logo dell'organizzazione e fino a quattro promemoria contati da `GET /miniapp/summary`; oltre 20 voci scrive «almeno».
-- **Demo separata** in `mobile/src/demo` (`npm run dev:demo --prefix mobile`, `build:netlify`). L'app sotto `/m/` non contiene dati finti (`tests/mobile-m8.live.test.ts`): Attività, Parla, Assistente e Documenti dicono «In preparazione» fino a M9 e M10.
+- **Demo separata** in `mobile/src/demo` (`npm run dev:demo --prefix mobile`, `build:netlify`). L'app sotto `/m/` non contiene dati finti (`tests/mobile-m8.live.test.ts`): le schermate non ancora collegate dicono «In preparazione».
 
 **Da decidere prima di accendere (M11).** Se la rete cade mentre arriva la risposta di un rinnovo, il telefono resta con il cookie vecchio e al rinnovo dopo il server chiude la sessione, come per un furto: bisogna rifare l'accesso. Sul telefono può capitare più spesso che in ufficio. Si risolverebbe accettando il cookie precedente per pochi secondi, ma è una scelta di sicurezza sul server.
+
+## M9: che cosa c'è
+- **Attività** (`mobile/src/features/attivita`): scadenze dei prossimi 30 giorni e passate, documenti richiesti e da verificare, in ordine di data; toccando un giorno si vede solo quello. Sotto, le pratiche aperte. I dati sono quelli di `GET /miniapp/summary`: solo cose ancora aperte, al massimo 20 per tipo, e l'app lo dice.
+- **Documenti** (`mobile/src/features/documenti`): tutte le pratiche, anche chiuse, con ricerca e filtri fatti dal server («Completata» è lo stato del server), e tutti i file visibili alla persona (archivio, pratiche, registri).
+- **Pagina di una pratica** (`mobile/src/features/pratica`): documenti previsti (presenti, da verificare, mancanti, da rifare con il motivo), richieste aperte, file inviati.
+- **Invio** dalla fotocamera o dai file, collegato alla richiesta o al documento previsto. Un file già mandato riparte solo se la persona conferma. Se la rete cade durante l'invio l'app non dice né sì né no: fa controllare i file inviati. Il pulsante c'è solo per chi il server accetta: chi ha aperto la pratica o la persona per cui è aperta, a pratica non chiusa.
+- **Apertura**: le foto si vedono nella pagina, gli altri file si salvano o si condividono. Restano in memoria finché sono aperti; sul telefono si salvano solo con «Salva».
+- **Sul server** cambia solo un'etichetta: nel registro delle attività un documento mandato da qui risulta dall'«app per il telefono» e non dalla dashboard.
+- Le schermate finte di Attività e Documenti sono in `mobile/src/demo`.
+
+**Da provare su telefoni veri (M11):** fotocamera, foto HEIC dell'iPhone scelte dalla galleria (l'app chiede il JPEG, la conversione la fa il telefono), «Salva» e «Condividi» nell'app installata.
