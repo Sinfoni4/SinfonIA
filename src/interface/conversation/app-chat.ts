@@ -15,7 +15,12 @@ export type AppChatReply = { text: string; buttons: ReplyButton[] };
 
 /** The assistant of the Telegram Mini App: one message in, the answers out. */
 export type AppChat = {
-  ask(principal: Principal, text: string): Promise<AppChatReply[]>;
+  /** `confirmWrites`: nothing is written before a «sì» (SinfonIA Mobile). */
+  ask(
+    principal: Principal,
+    text: string,
+    options?: { confirmWrites?: boolean },
+  ): Promise<AppChatReply[]>;
 };
 
 /**
@@ -44,15 +49,18 @@ export function createAppChat(prisma: PrismaClient, deps: ConversationDeps): App
   });
   let sequence = 0;
   return {
-    async ask(principal, text) {
+    async ask(principal, text, { confirmWrites = false } = {}) {
       const senderId = `app:${principal.userId}:${++sequence}`;
       const replies: AppChatReply[] = [];
       asking.set(senderId, principal);
       try {
-        await conversation.handle({ senderId, text }, (reply: string, options?: ReplyOptions) => {
-          replies.push({ text: reply, buttons: options?.buttons ?? [] });
-          return Promise.resolve();
-        });
+        await conversation.handle(
+          { senderId, text, ...(confirmWrites ? { confirmWrites } : {}) },
+          (reply: string, options?: ReplyOptions) => {
+            replies.push({ text: reply, buttons: options?.buttons ?? [] });
+            return Promise.resolve();
+          },
+        );
       } finally {
         asking.delete(senderId);
       }

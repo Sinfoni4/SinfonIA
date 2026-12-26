@@ -532,8 +532,10 @@ async function main() {
     ...(transcribeVoice
       ? { dictation: { transcribe: transcribeVoice, limiter: voiceLimiter, log: logger } }
       : {}),
-    // The assistant of the Telegram Mini App: the same conversation as the bot.
-    ...(config.TELEGRAM_MINIAPP ? { appChat: createAppChat(prisma, conversationDeps) } : {}),
+    // The assistant of the Telegram Mini App and of the app for the phone: the bot's conversation.
+    ...(config.TELEGRAM_MINIAPP || config.MOBILE_DIST_DIR
+      ? { appChat: createAppChat(prisma, conversationDeps) }
+      : {}),
     practiceService,
     complianceService,
     tracer,

@@ -1,280 +1,228 @@
-import { useQuery } from '@tanstack/react-query';
-import { useEffect, useReducer } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 
-import { INITIAL_SPEAK_STATE, reduceSpeak } from './speakMachine';
+import { canRecord, MAX_SECONDS, useRecorder, type Recording } from './useRecorder';
 
-import type { SpeakDraftField } from './types';
-
-import { api } from '@/api/client';
+import { describeError } from '@/api/http';
 import { DiamondField } from '@/design-system/DiamondField';
 import { MicGlyph } from '@/design-system/MicGlyph';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
+import { MESSAGE_MAX, useChat } from '@/features/assistente/chat';
+import { useMe, useSession } from '@/session/session';
 
-import '@/design-system/header.css';
 import './speak.css';
 
-type SpeakPageProps = {
-  processingDelayMs?: number;
-};
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-const DRAFT_FIELDS: Array<{ field: SpeakDraftField; label: string; multiline?: boolean }> = [
-  { field: 'kind', label: 'Tipo' },
-  { field: 'title', label: 'Titolo' },
-  { field: 'scope', label: 'Ambito' },
-  { field: 'dueLabel', label: 'Scadenza' },
-  { field: 'description', label: 'Descrizione', multiline: true },
-];
+/** Il nome serve al server solo per l'estensione. */
+const EXTENSIONS: Record<string, string> = { 'audio/ogg': 'ogg', 'audio/mp4': 'm4a' };
 
-export function SpeakPage({ processingDelayMs = 800 }: SpeakPageProps) {
-  const home = useQuery({
-    queryKey: ['home'],
-    queryFn: () => api.getHome(),
+const NO_MIC =
+  'Il microfono non è disponibile: consenti l’accesso nelle impostazioni del telefono, oppure scrivi.';
+
+/**
+ * «Parla»: registra, mostra il testo da controllare e lo manda all'assistente, che prima di creare
+ * una pratica o una scadenza chiede conferma (docs/mobile/PIANO.md, scelta 4a).
+ */
+export function SpeakPage() {
+  const me = useMe();
+  const { api } = useSession();
+  const chat = useChat();
+  const navigate = useNavigate();
+  const [transcribing, setTranscribing] = useState(false);
+  const [text, setText] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  // Una trascrizione annullata può arrivare lo stesso: non si mostra.
+  const attempt = useRef(0);
+  useEffect(
+    () => () => {
+      attempt.current += 1;
+    },
+    [],
+  );
+
+  async function transcribe({ blob, mimeType }: Recording) {
+    const mine = ++attempt.current;
+    setTranscribing(true);
+    try {
+      const form = new FormData();
+      const name = `voce.${EXTENSIONS[mimeType] ?? 'webm'}`;
+      form.append('file', new File([blob], name, { type: mimeType }));
+      const heard = await api<{ text: string }>('/voice/transcriptions', { method: 'POST', form });
+      if (attempt.current === mine) setText(heard.text);
+    } catch (err: unknown) {
+      if (attempt.current === mine) setProblem(describeError(err));
+    } finally {
+      if (attempt.current === mine) setTranscribing(false);
+    }
+  }
+
+  const recorder = useRecorder({
+    onRecorded: (recording) => void transcribe(recording),
+    onUnavailable: () => setProblem(NO_MIC),
   });
-  const [state, dispatch] = useReducer(reduceSpeak, INITIAL_SPEAK_STATE);
 
-  useEffect(() => {
-    if (state.status !== 'processing') return undefined;
-    const timer = window.setTimeout(() => {
-      dispatch({ type: 'PROCESSING_DONE' });
-    }, processingDelayMs);
-    return () => window.clearTimeout(timer);
-  }, [processingDelayMs, state.status]);
+  function record() {
+    setProblem(null);
+    setText(null);
+    void recorder.start();
+  }
 
-  const statusLabel = {
-    ready: 'Pronto',
-    listening: 'Ascolto simulato',
-    processing: 'Elaborazione della richiesta',
-    transcript: 'Trascrizione simulata',
-    draft: 'Verifica bozza',
-    confirmed: 'Conferma simulata',
-  }[state.status];
+  function sendText() {
+    // La trascrizione chiude le frasi con il punto, che finirebbe nel nome di una pratica.
+    const said = (text ?? '').trim().replace(/(?<!\.)\.$/, '');
+    if (!said || chat.waiting) return;
+    chat.send(said);
+    void navigate('/assistente');
+  }
 
-  const liveMessage = {
-    ready: 'Pronto. Tocca per parlare. Demo locale, nessun audio viene registrato.',
-    listening: 'Ascolto simulato. Nessun audio reale viene acquisito.',
-    processing: 'Elaborazione simulata della richiesta. Nessuna rete.',
-    transcript: 'Trascrizione simulata disponibile.',
-    draft: 'Bozza dimostrativa pronta per la verifica. Struttura precompilata, non rielaborata.',
-    confirmed: 'Simulazione completata. Nessun promemoria è stato salvato.',
-  }[state.status];
-
-  const compactStage =
-    state.status === 'transcript' || state.status === 'draft' || state.status === 'confirmed';
+  const voiceOn = me.current.voiceInput === true;
+  const available = voiceOn && canRecord();
+  const listening = recorder.state === 'recording';
+  const checking = text !== null;
+  const status = !available
+    ? ''
+    : listening
+      ? 'Ti ascolto'
+      : recorder.state === 'asking'
+        ? 'Aspetto il permesso di usare il microfono'
+        : transcribing
+          ? 'Trascrivo quello che hai detto'
+          : checking
+            ? 'Testo pronto: controllalo prima di mandarlo'
+            : 'Tocca per parlare';
 
   return (
     <main className="speak">
       <DiamondField fadeCx="50%" fadeCy="38%" />
-      {home.isPending && <p className="speak__status">Caricamento…</p>}
-      {home.isError && (
-        <p className="speak__status" role="alert">
-          I dati dimostrativi non sono disponibili.
-        </p>
-      )}
-      {home.data && (
-        <>
-          <div className="speak__header">
-            <ScreenHeader organizationName={home.data.organization.name} />
-          </div>
-          <h1 className="speak__title">Parla</h1>
-          <p className="speak__subtitle">Dimostrazione vocale locale, senza registrazione reale</p>
+      <div className="speak__header">
+        <ScreenHeader
+          organizationName={
+            me.organizations.find((o) => o.orgId === me.current.orgId)?.name ?? 'SinfonIA'
+          }
+        />
+      </div>
+      <h1 className="speak__title">Parla</h1>
 
-          <section
-            className={compactStage ? 'speak__stage speak__stage--compact' : 'speak__stage'}
-            aria-label="Microfono dimostrativo"
+      {!available && (
+        <section className="speak__panel" aria-label="Voce non disponibile">
+          <p className="speak__confirm">
+            {voiceOn
+              ? 'Questo browser non può registrare la voce. Puoi scrivere all’assistente.'
+              : 'La voce non è attiva per la tua organizzazione. Puoi scrivere all’assistente.'}
+          </p>
+          <div className="speak__actions">
+            <Link className="speak__primary speak__link" to="/assistente">
+              Scrivi all’assistente
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {available && !checking && (
+        <section className="speak__stage" aria-label="Microfono">
+          <button
+            type="button"
+            className={listening || transcribing ? 'speak__orb speak__orb--active' : 'speak__orb'}
+            aria-label={listening ? 'Ho finito di parlare' : 'Inizia a parlare'}
+            disabled={transcribing || recorder.state === 'asking'}
+            onClick={listening ? recorder.stop : record}
           >
+            <span className="speak__orb-glow" />
+            <span className="speak__orb-core">
+              <MicGlyph />
+            </span>
+          </button>
+          <p className="speak__hint" aria-hidden="true">
+            {status}
+          </p>
+          {listening ? (
+            <>
+              <p className="speak__time">
+                {clock(recorder.seconds)} / {clock(MAX_SECONDS)}
+              </p>
+              <div className="speak__wave speak__wave--listening" aria-hidden="true">
+                {Array.from({ length: 15 }, (_, index) => (
+                  <span key={index} />
+                ))}
+              </div>
+            </>
+          ) : (
+            recorder.state === 'idle' &&
+            !transcribing && (
+              <p className="speak__guide">
+                Ad esempio: «crea una scadenza per il DURC il 31 dicembre». L’audio non viene
+                conservato.
+              </p>
+            )
+          )}
+        </section>
+      )}
+
+      <p className="speak__sr-only" role="status">
+        {status}
+      </p>
+
+      {problem && (
+        <div className="speak__problem" role="alert">
+          <p>{problem}</p>
+          <Link to="/assistente">Scrivi all’assistente</Link>
+        </div>
+      )}
+
+      {listening && (
+        <div className="speak__actions">
+          <button type="button" className="speak__primary" onClick={recorder.stop}>
+            Ho finito
+          </button>
+          <button type="button" className="speak__secondary" onClick={recorder.cancel}>
+            Annulla
+          </button>
+        </div>
+      )}
+      {transcribing && (
+        <div className="speak__actions">
+          <button
+            type="button"
+            className="speak__secondary"
+            onClick={() => {
+              attempt.current += 1;
+              setTranscribing(false);
+            }}
+          >
+            Annulla
+          </button>
+        </div>
+      )}
+
+      {checking && (
+        <section className="speak__panel" aria-label="Testo da controllare">
+          <label className="speak__field">
+            Ho capito così: correggi se serve
+            <textarea
+              className="speak__transcript"
+              value={text}
+              maxLength={MESSAGE_MAX}
+              onChange={(event) => setText(event.target.value)}
+            />
+          </label>
+          <div className="speak__actions">
             <button
               type="button"
-              className={
-                state.status === 'listening' || state.status === 'processing'
-                  ? 'speak__orb speak__orb--active'
-                  : 'speak__orb'
-              }
-              aria-label={
-                state.status === 'ready' ? 'Avvia simulazione vocale' : 'Microfono dimostrativo'
-              }
-              disabled={state.status !== 'ready'}
-              onClick={() => dispatch({ type: 'START' })}
+              className="speak__primary"
+              disabled={!text.trim() || chat.waiting}
+              onClick={sendText}
             >
-              <span className="speak__orb-glow" />
-              <span className="speak__orb-core">
-                <MicGlyph />
-              </span>
+              Manda all’assistente
             </button>
-
-            {state.status === 'ready' && (
-              <>
-                <p className="speak__hint">Tocca per parlare</p>
-                <p className="speak__guide">Descrivi un'attività, una scadenza o un promemoria</p>
-              </>
-            )}
-            {state.status === 'listening' && (
-              <>
-                <p className="speak__hint">Ascolto simulato</p>
-                <p className="speak__demo">Demo: nessun audio viene registrato</p>
-                <div className="speak__wave speak__wave--listening" aria-hidden="true">
-                  {Array.from({ length: 15 }, (_, index) => (
-                    <span key={index} />
-                  ))}
-                </div>
-              </>
-            )}
-            {state.status === 'processing' && (
-              <>
-                <p className="speak__hint">Elaborazione della richiesta</p>
-                <p className="speak__demo">Simulazione locale, nessuna rete</p>
-                <div className="speak__wave speak__wave--processing" aria-hidden="true">
-                  {Array.from({ length: 15 }, (_, index) => (
-                    <span key={index} />
-                  ))}
-                </div>
-              </>
-            )}
-          </section>
-
-          <p className="speak__sr-only" aria-live="polite">
-            {liveMessage}
-          </p>
-          <p className="speak__status">{statusLabel}</p>
-
-          {state.status === 'listening' && (
-            <div className="speak__actions">
-              <button
-                type="button"
-                className="speak__primary"
-                onClick={() => dispatch({ type: 'STOP_LISTENING' })}
-              >
-                Termina simulazione
-              </button>
-              <button
-                type="button"
-                className="speak__secondary"
-                onClick={() => dispatch({ type: 'CANCEL' })}
-              >
-                Annulla
-              </button>
-            </div>
-          )}
-
-          {state.status === 'processing' && (
-            <div className="speak__actions">
-              <button
-                type="button"
-                className="speak__secondary"
-                onClick={() => dispatch({ type: 'CANCEL' })}
-              >
-                Annulla
-              </button>
-            </div>
-          )}
-
-          {state.status === 'transcript' && (
-            <section className="speak__panel" aria-label="Trascrizione simulata">
-              <p className="speak__panel-kicker">Trascrizione simulata</p>
-              <label className="speak__field">
-                Testo dimostrativo
-                <textarea
-                  className="speak__transcript"
-                  value={state.transcript}
-                  onChange={(event) =>
-                    dispatch({ type: 'EDIT_TRANSCRIPT', value: event.target.value })
-                  }
-                />
-              </label>
-              <div className="speak__actions">
-                <button
-                  type="button"
-                  className="speak__primary"
-                  onClick={() => dispatch({ type: 'OPEN_DRAFT' })}
-                >
-                  Verifica bozza
-                </button>
-                <button
-                  type="button"
-                  className="speak__secondary"
-                  onClick={() => dispatch({ type: 'RESTART' })}
-                >
-                  Ricomincia
-                </button>
-              </div>
-            </section>
-          )}
-
-          {state.status === 'draft' && state.draft && (
-            <section className="speak__panel" aria-label="Verifica bozza dimostrativa">
-              <p className="speak__panel-kicker">Bozza dimostrativa</p>
-              <p className="speak__note">
-                Struttura dimostrativa precompilata. Non viene rielaborata da un sistema automatico.
-              </p>
-              {state.transcriptEdited && (
-                <p className="speak__note">
-                  La trascrizione è stata modificata: la bozza resta dimostrativa e non viene
-                  aggiornata.
-                </p>
-              )}
-              {DRAFT_FIELDS.map(({ field, label, multiline }) => (
-                <label key={field} className="speak__field">
-                  {label}
-                  {multiline ? (
-                    <textarea
-                      value={state.draft?.[field] ?? ''}
-                      onChange={(event) =>
-                        dispatch({ type: 'EDIT_DRAFT', field, value: event.target.value })
-                      }
-                    />
-                  ) : (
-                    <input
-                      value={state.draft?.[field] ?? ''}
-                      onChange={(event) =>
-                        dispatch({ type: 'EDIT_DRAFT', field, value: event.target.value })
-                      }
-                    />
-                  )}
-                </label>
-              ))}
-              <p className="speak__note">Origine: {state.draft.origin}</p>
-              <div className="speak__actions">
-                <button
-                  type="button"
-                  className="speak__primary"
-                  onClick={() => dispatch({ type: 'CONFIRM' })}
-                >
-                  Conferma simulazione
-                </button>
-                <button
-                  type="button"
-                  className="speak__secondary"
-                  onClick={() => dispatch({ type: 'BACK_TO_TRANSCRIPT' })}
-                >
-                  Torna alla trascrizione
-                </button>
-                <button
-                  type="button"
-                  className="speak__secondary"
-                  onClick={() => dispatch({ type: 'CANCEL' })}
-                >
-                  Annulla
-                </button>
-              </div>
-            </section>
-          )}
-
-          {state.status === 'confirmed' && (
-            <section className="speak__panel" aria-label="Conferma simulata">
-              <p className="speak__confirm">
-                Simulazione completata. Nessun promemoria è stato salvato.
-              </p>
-              <div className="speak__actions">
-                <button
-                  type="button"
-                  className="speak__primary"
-                  onClick={() => dispatch({ type: 'RESTART' })}
-                >
-                  Nuova simulazione
-                </button>
-              </div>
-            </section>
-          )}
-        </>
+            <button type="button" className="speak__secondary" onClick={record}>
+              Registra di nuovo
+            </button>
+            <button type="button" className="speak__secondary" onClick={() => setText(null)}>
+              Annulla
+            </button>
+          </div>
+        </section>
       )}
     </main>
   );

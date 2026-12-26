@@ -8,7 +8,7 @@ import { DemoHomePage } from './DemoHomePage';
 
 import { AppShell } from '@/app/shell/AppShell';
 import { DemoActivityPage } from '@/demo/DemoActivityPage';
-import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
+import { PlaceholderPage } from '@/demo/PlaceholderPage';
 
 function renderApp(path = '/') {
   const client = new QueryClient({

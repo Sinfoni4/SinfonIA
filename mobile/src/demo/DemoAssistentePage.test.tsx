@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { AssistentePage, isNearConversationBottom } from './AssistentePage';
+import { DemoAssistentePage } from './DemoAssistentePage';
 
 import {
   ASSISTENTE_DEMO_NOTICE,
@@ -17,7 +17,8 @@ import { AppShell } from '@/app/shell/AppShell';
 import { DemoActivityPage } from '@/demo/DemoActivityPage';
 import { DemoDocumentiPage } from '@/demo/DemoDocumentiPage';
 import { DemoHomePage } from '@/demo/DemoHomePage';
-import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
+import { PlaceholderPage } from '@/demo/PlaceholderPage';
+import { isNearConversationBottom } from '@/features/assistente/thread';
 
 function renderAssistente(path = '/assistente') {
   const client = new QueryClient({
@@ -35,7 +36,7 @@ function renderAssistente(path = '/assistente') {
               path="parla"
               element={<PlaceholderPage title="Parla" description="In preparazione." />}
             />
-            <Route path="assistente" element={<AssistentePage />} />
+            <Route path="assistente" element={<DemoAssistentePage />} />
             <Route path="documenti" element={<DemoDocumentiPage />} />
           </Route>
         </Routes>

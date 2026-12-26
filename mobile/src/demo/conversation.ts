@@ -1,4 +1,9 @@
-import type { AssistantReply, ConversationEvent, ConversationState, QuickAction } from './types';
+import type {
+  AssistantReply,
+  ConversationEvent,
+  ConversationState,
+  QuickAction,
+} from './assistente-types';
 
 import {
   ASSISTENTE_GENERIC_REPLY,

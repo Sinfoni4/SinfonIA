@@ -430,3 +430,41 @@
     animation: none;
   }
 }
+
+.speak__time {
+  margin: 8px 0 0;
+  color: var(--gg-muted);
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.speak__link {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
+
+.speak__primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.speak__problem {
+  position: relative;
+  z-index: 1;
+  margin: 18px 0 0;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 18px;
+  line-height: 1.45;
+}
+
+.speak__problem p {
+  margin: 0 0 8px;
+}
+
+.speak__problem a {
+  display: inline-block;
+  padding: 8px 0;
+  color: var(--gg-fg);
+}

@@ -315,7 +315,9 @@ export const organizationRoutes: FastifyPluginCallback<OrganizationRoutesDeps> =
       try {
         const auth = requirePermission(req, 'practice.read').principal;
         const body = AppChatBodySchema.parse(req.body);
-        return reply.send(ok({ replies: await appChat.ask(auth, body.text) }));
+        // SinfonIA Mobile shows what would be written and asks first (docs/mobile/PIANO.md, 4a).
+        const confirmWrites = req.headers['x-sinfonia-client'] === 'mobile';
+        return reply.send(ok({ replies: await appChat.ask(auth, body.text, { confirmWrites }) }));
       } catch (err: unknown) {
         return sendError(reply, err);
       }
