@@ -7,6 +7,7 @@ import {
   InMemoryConversationMemory,
   type ConversationMemory,
 } from '../conversation/conversation.memory.js';
+import { createPracticeQuestion } from '../conversation/conversation.service.js';
 
 import { FINAL_STATES, TRANSITION_VERBS } from './practice.command.formatter.js';
 
@@ -156,6 +157,10 @@ export class TelegramAdapter {
 
     let command: ExecutorInput;
     if (normalized.action === 'create_practice') {
+      const name = normalized.artistName?.trim();
+      if (identity.confirmWrites && name && permits(identity, 'practice.create')) {
+        return { text: createPracticeQuestion(name), confirmCommand: `crea pratica ${name}` };
+      }
       command = { action: 'create_practice', data: { artistName: normalized.artistName } };
     } else {
       this.deps.validateBeforeDecision(normalized, context.practices);

@@ -8,9 +8,9 @@ import { DemoDocumentiPage } from './DemoDocumentiPage';
 
 import { AppShell } from '@/app/shell/AppShell';
 import { DemoActivityPage } from '@/demo/DemoActivityPage';
+import { DemoAssistentePage } from '@/demo/DemoAssistentePage';
 import { DemoHomePage } from '@/demo/DemoHomePage';
-import { AssistentePage } from '@/features/assistente/AssistentePage';
-import { SpeakPage } from '@/features/parla/SpeakPage';
+import { DemoSpeakPage } from '@/demo/DemoSpeakPage';
 
 function renderDocumenti(path = '/documenti') {
   const client = new QueryClient({
@@ -24,8 +24,8 @@ function renderDocumenti(path = '/documenti') {
           <Route element={<AppShell />}>
             <Route index element={<DemoHomePage />} />
             <Route path="attivita" element={<DemoActivityPage />} />
-            <Route path="parla" element={<SpeakPage />} />
-            <Route path="assistente" element={<AssistentePage />} />
+            <Route path="parla" element={<DemoSpeakPage />} />
+            <Route path="assistente" element={<DemoAssistentePage />} />
             <Route path="documenti" element={<DemoDocumentiPage />} />
           </Route>
         </Routes>

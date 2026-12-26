@@ -1,4 +1,4 @@
-import type { AssistantReply, ChatMessage, QuickAction } from '../../features/assistente/types';
+import type { AssistantReply, ChatMessage, QuickAction } from '../../demo/assistente-types';
 
 /** Testi dimostrativi. Nessun dato reale e nessuna consultazione di archivi. */
 export const ASSISTENTE_DEMO_NOTICE = 'Modalità dimostrativa: le risposte sono predefinite.';

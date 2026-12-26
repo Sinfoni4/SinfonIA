@@ -12,7 +12,13 @@ export type Me = {
   email: string | null;
   organizations: Organization[];
   /** `permissions`: ciò che la persona può usare (assente: server più vecchio, si offre tutto). */
-  current: { orgId: string; role: Role; permissions?: string[] };
+  current: {
+    orgId: string;
+    role: Role;
+    permissions?: string[];
+    /** La voce è accesa sul server e per l'organizzazione. */
+    voiceInput?: boolean;
+  };
 };
 
 export class ApiError extends Error {
@@ -32,6 +38,8 @@ export type RequestOptions = {
   body?: unknown;
   /** Un file da inviare: il tipo lo scrive il browser. */
   form?: FormData;
+  /** Quanto aspettare, se non basta il tempo normale. */
+  timeoutMs?: number;
   token?: string;
 };
 
@@ -84,7 +92,7 @@ function open<T>(status: number, text: string): T {
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const timeout = options.form ? FILE_TIMEOUT_MS : TIMEOUT_MS;
+  const timeout = options.timeoutMs ?? (options.form ? FILE_TIMEOUT_MS : TIMEOUT_MS);
   const { status, text } = await call(path, options, timeout, async (response) => ({
     status: response.status,
     text: await response.text(),
@@ -110,7 +118,7 @@ const EXPLAINED = new Set([
 /** Che cosa dire alla persona. */
 export function describeError(err: unknown): string {
   if (!(err instanceof ApiError)) return 'Si è verificato un errore: riprova.';
-  if (EXPLAINED.has(err.code)) return err.message;
+  if (EXPLAINED.has(err.code) || err.code.startsWith('VOICE_INPUT_')) return err.message;
   switch (err.status) {
     case 0:
       return 'Servizio non raggiungibile: controlla la connessione e riprova.';

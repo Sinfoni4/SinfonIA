@@ -4,13 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { SpeakPage } from './SpeakPage';
+import { DemoSpeakPage } from './DemoSpeakPage';
 
 import { SPEAK_FIXTURE } from '@/api/mock/speak-fixtures';
 import { AppShell } from '@/app/shell/AppShell';
 import { DemoActivityPage } from '@/demo/DemoActivityPage';
 import { DemoHomePage } from '@/demo/DemoHomePage';
-import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
+import { PlaceholderPage } from '@/demo/PlaceholderPage';
 
 function renderSpeak(path = '/parla', processingDelayMs = 0) {
   const client = new QueryClient({
@@ -24,7 +24,7 @@ function renderSpeak(path = '/parla', processingDelayMs = 0) {
           <Route element={<AppShell />}>
             <Route index element={<DemoHomePage />} />
             <Route path="attivita" element={<DemoActivityPage />} />
-            <Route path="parla" element={<SpeakPage processingDelayMs={processingDelayMs} />} />
+            <Route path="parla" element={<DemoSpeakPage processingDelayMs={processingDelayMs} />} />
             <Route
               path="assistente"
               element={<PlaceholderPage title="Assistente" description="In preparazione." />}

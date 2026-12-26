@@ -1,5 +1,6 @@
 import { permits } from '../../core/authz/authorization.service.js';
 import { parseComplianceCommand } from '../../core/compliance/compliance.commands.js';
+import { COMPLIANCE_CATEGORY_LABELS } from '../../core/compliance/compliance.service.js';
 import { DuplicateDocumentError } from '../../core/documents/company-document.service.js';
 import {
   AttachmentRejectedError,
@@ -54,6 +55,7 @@ import {
 } from './chat-link.flow.js';
 import { suggestCommand } from './command.typos.js';
 import { InMemoryConversationMemory, type ConversationMemory } from './conversation.memory.js';
+import { parseSpokenDeadline } from './deadline.sentence.js';
 import {
   FieldBookFlow,
   fieldBookStart,
@@ -62,7 +64,7 @@ import {
 } from './field-book.flow.js';
 
 import type { Principal } from '../../core/authz/authorization.service.js';
-import type { CustomPermissions } from '../../core/authz/permissions.js';
+import type { CustomPermissions, Permission } from '../../core/authz/permissions.js';
 import type { ComplianceService } from '../../core/compliance/compliance.service.js';
 import type { CompanyCard } from '../../core/organization/company-card.service.js';
 import type { PracticeApplicationService } from '../../core/practice/practice.application.service.js';
@@ -84,6 +86,8 @@ export type ConversationIdentity = {
   role: UserRole;
   /** B2: the custom role of the membership, or null (the base role). */
   customPermissions: CustomPermissions | null;
+  /** The AI asks before creating anything (see InboundMessage.confirmWrites). */
+  confirmWrites?: boolean;
 };
 
 /** A file received on a channel; downloaded only once the target practice is known. */
@@ -122,6 +126,11 @@ export type InboundMessage = {
   voice?: InboundVoice;
   /** SPE F5a: when it was sent, as the channel says: «ieri» is relative to it. */
   sentAt?: Date;
+  /**
+   * SinfonIA Mobile (M10): what the message would write (a practice, a deadline…) is shown and done
+   * only after «sì». The chats and the Mini App run an exact command at once.
+   */
+  confirmWrites?: boolean;
 };
 
 export interface ChannelIdentityProvider {
@@ -145,6 +154,8 @@ export type ChatAnswer = {
   clarification?: { options: string[] };
   /** S02: a change of state the AI proposes; the chat asks «sì» before doing it. */
   confirmTransition?: { practiceId: string; nextState: PracticeState };
+  /** With `confirmWrites`: the command that does what was asked, run after «sì». */
+  confirmCommand?: string;
 };
 
 /** Fase 2A: what the chat says of a file kept in the archive. */
@@ -381,6 +392,9 @@ function parseAssistanceTopic(text: string): AssistanceTopicChoice | 'cancel' | 
   return ASSISTANCE_TOPICS.find((o) => o.word.test(t))?.topic ?? null;
 }
 
+/** The question before creating a practice, where writing asks first. */
+export const createPracticeQuestion = (name: string) => `❓ Creo la pratica «${name}»?`;
+
 const YES_NO: ReplyButton[] = [
   { label: 'Sì', answer: 'sì' },
   { label: 'No', answer: 'no' },
@@ -600,7 +614,7 @@ export class ConversationService {
   // Commands suggested after a typing error, waiting for «sì», by person.
   private readonly pendingSuggestions = new Map<
     string,
-    { tenantId: string; text: string; expiresAt: number }
+    { tenantId: string; text: string; expiresAt: number; write?: true }
   >();
   // A1: documents just read with doubts, waiting for «conferma» from the person who sent them.
   private readonly pendingDocuments = new Map<
@@ -626,6 +640,59 @@ export class ConversationService {
       (Boolean(this.deps.communications) && parseCommunicationsCommand(text) !== null) ||
       parsePracticeCommand(text) !== null
     );
+  }
+
+  /** Keeps what the person was shown, to be done when they answer «sì». */
+  private awaitWrite(tenantId: string, userId: string, text: string): void {
+    this.pendingSuggestions.set(userId, {
+      tenantId,
+      text,
+      write: true,
+      expiresAt: Date.now() + TRANSITION_CONFIRMATION_MS,
+    });
+  }
+
+  /**
+   * M10: what a message would write, said in words with the command that does it; without a command
+   * it is a question back. Null: nothing to confirm here (reading, a refusal that the command says
+   * by itself, or a change of state, cancellation or deletion, which always ask).
+   */
+  private writeToConfirm(
+    text: string,
+    actor: Principal,
+  ): { text: string; command?: string } | null {
+    const can = (feature: Feature | null, permission: Permission) =>
+      (!feature || featureEnabled(actor.disabledFeatures, feature)) && permits(actor, permission);
+    const practice = parsePracticeCommand(text);
+    if (practice?.type === 'CREATE_PRACTICE' && can(null, 'practice.create')) {
+      return { text: createPracticeQuestion(practice.payload.name), command: text };
+    }
+    if (this.deps.scheduledExport && SCHEDULED_EXPORT_COMMAND.test(text)) {
+      return { text: `❓ Vuoi eseguire «${text}»? Vale per la chat di Telegram.`, command: text };
+    }
+    if (!this.deps.complianceService || !can('deadlines', 'compliance.manage')) return null;
+    const exact = parseComplianceCommand(text);
+    if (exact?.type === 'CLOSE_DEADLINE') {
+      return {
+        text: `❓ Vuoi chiudere la scadenza ${exact.payload.code}? Non riceverai altri promemoria.`,
+        command: text,
+      };
+    }
+    const spoken = parseSpokenDeadline(text);
+    if (!spoken) return null;
+    if ('missing' in spoken) {
+      return {
+        text: '📅 Per quale giorno? Ripeti la richiesta con la data, ad esempio «nuova scadenza DURC il 31 dicembre».',
+      };
+    }
+    const command = parseComplianceCommand(spoken.command);
+    if (command?.type !== 'CREATE_DEADLINE') return null;
+    return {
+      text:
+        `❓ Registro questa scadenza?\n📌 ${spoken.title}\n` +
+        `🗓️ ${spoken.day}${spoken.past ? ' (è già passata)' : ''} · ${COMPLIANCE_CATEGORY_LABELS[command.payload.category]}`,
+      command: spoken.command,
+    };
   }
   private readonly memory: ConversationMemory;
 
@@ -1412,6 +1479,21 @@ export class ConversationService {
         );
         return;
       }
+      if (pendingSuggestion.write && /^no[.!]?$/i.test(trimmed)) {
+        await reply('Ok, non ho registrato nulla.');
+        return;
+      }
+    }
+
+    // M10: from the phone, what would be written is shown first and done only after «sì».
+    if (message.confirmWrites) {
+      const asked = this.writeToConfirm(trimmed, actor);
+      if (asked) {
+        this.pendingClarifications.delete(dbUser.id);
+        if (asked.command) this.awaitWrite(tenant.id, dbUser.id, asked.command);
+        await reply(asked.text, asked.command ? { buttons: YES_NO } : undefined);
+        return;
+      }
     }
 
     // The answer to a question of the AI completes the request it asked about. Commands, greetings,
@@ -1435,7 +1517,11 @@ export class ConversationService {
         !suggestCommand(trimmed, (candidate) => this.isCommand(candidate));
       if (isAnswer) {
         await this.process(
-          { senderId: message.senderId, text: `${clarification.request} ${trimmed}` },
+          {
+            senderId: message.senderId,
+            text: `${clarification.request} ${trimmed}`,
+            ...(message.confirmWrites ? { confirmWrites: true } : {}),
+          },
           reply,
           requestId,
         );
@@ -1634,6 +1720,7 @@ export class ConversationService {
       userId: dbUser.id,
       role: dbUser.role,
       customPermissions: dbUser.customPermissions,
+      ...(message.confirmWrites ? { confirmWrites: true } : {}),
     });
     const answer: ChatAnswer = typeof raw === 'string' ? { text: raw } : raw;
     // S02: a change of state proposed by the AI is done only after «sì».
@@ -1645,6 +1732,11 @@ export class ConversationService {
         nextState: answer.confirmTransition.nextState,
         expiresAt: Date.now() + TRANSITION_CONFIRMATION_MS,
       });
+      await reply(answer.text, { buttons: YES_NO });
+      return;
+    }
+    if (answer.confirmCommand) {
+      this.awaitWrite(tenant.id, dbUser.id, answer.confirmCommand);
       await reply(answer.text, { buttons: YES_NO });
       return;
     }

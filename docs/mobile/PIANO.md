@@ -1,6 +1,6 @@
 # SinfonIA Mobile: piano per collegare la web app
 
-Stato: **approvato** il 26/12/2026 con le scelte consigliate (1a, 2a, 3a, 4a, 5a, 6a). M7 e M8: in main; M9: scritta, vedi in fondo; M10 e M11 da fare. Punto di partenza: la demo M6 (cartella `sinfonia-mobile-pwa`, fuori da questo repository) e SinfonIA in main `b093c2f`.
+Stato: **approvato** il 26/12/2026 con le scelte consigliate (1a, 2a, 3a, 4a, 5a, 6a). M7, M8 e M9: in main; M10: scritta, vedi in fondo; M11 da fare. Punto di partenza: la demo M6 (cartella `sinfonia-mobile-pwa`, fuori da questo repository) e SinfonIA in main `b093c2f`.
 
 ## Obiettivo
 Dalla demo con dati finti a un'app vera per il telefono: la persona entra con email e codice, vede le sue pratiche, scadenze e documenti, manda un documento, parla e scrive con l'assistente. Senza Telegram.
@@ -103,3 +103,15 @@ Una persona senza Telegram installa l'app, entra, vede le sue pratiche, manda un
 - Le schermate finte di Attività e Documenti sono in `mobile/src/demo`.
 
 **Da provare su telefoni veri (M11):** fotocamera, foto HEIC dell'iPhone scelte dalla galleria (l'app chiede il JPEG, la conversione la fa il telefono), «Salva» e «Condividi» nell'app installata.
+
+## M10: che cosa c'è
+- **Assistente** (`mobile/src/features/assistente`): la stessa conversazione del bot, con i pulsanti dell'ultima risposta. Sta solo in memoria: resta passando da una sezione all'altra e sparisce chiudendo l'app, uscendo o cambiando organizzazione. Un messaggio alla volta; se la risposta non arriva l'app non dice né sì né no e non rimanda da sola.
+- **Parla** (`mobile/src/features/parla`): microfono vero, al massimo 2 minuti, testo da controllare e correggere, poi «Manda all'assistente». Il microfono si spegne finendo, annullando, lasciando la pagina o mettendo l'app in secondo piano. L'audio non si conserva, né sul telefono né sul server. Se la voce è spenta o il telefono non dà il microfono, lo dice e propone di scrivere.
+- **Conferma prima di scrivere (scelta 4a), sul server**: nel bot e nella Mini App «crea pratica», «nuova scadenza» e «chiudi scadenza» si eseguono subito. Per i messaggi che arrivano da questa app il server mostra che cosa scriverebbe e lo fa solo dopo «sì», entro 5 minuti; vale anche per una pratica proposta dall'intelligenza artificiale. Bot e Mini App restano come prima.
+- **Scadenze con parole normali**, sempre solo da questa app: «crea una scadenza per il DURC il 31 dicembre» (`src/interface/conversation/deadline.sentence.ts`). Le capiscono regole locali, non l'intelligenza artificiale; senza anno vale la prossima volta che quel giorno arriva; senza giorno lo chiede.
+- L'assistente c'è anche dove la Mini App di Telegram è spenta, se è impostata `MOBILE_DIST_DIR`.
+- Le schermate finte di Assistente e Parla sono in `mobile/src/demo`.
+
+**Limiti.** Alcune risposte del quaderno di campagna rimandano alla Mini App per foto e note: da qui si completano nella dashboard (scelta 5a). I file si mandano dalla pagina della pratica, non nella conversazione.
+
+**Da provare su telefoni veri (M11):** permesso del microfono nell'app installata, registrazione su iPhone (formato `audio/mp4`), tastiera sopra la conversazione, trascrizione vera con frasi inventate.

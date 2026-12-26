@@ -1,4 +1,4 @@
-import type { SpeakFixture } from '../../features/parla/types';
+import type { SpeakFixture } from '../../demo/speak-types';
 
 /**
  * Fixture dimostrative per Parla.

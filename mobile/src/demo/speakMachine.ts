@@ -1,4 +1,4 @@
-import type { SpeakEvent, SpeakState } from './types';
+import type { SpeakEvent, SpeakState } from './speak-types';
 
 import { SPEAK_FIXTURE } from '@/api/mock/speak-fixtures';
 

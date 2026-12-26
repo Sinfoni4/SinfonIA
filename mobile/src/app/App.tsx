@@ -14,18 +14,18 @@ import { ChooseOrganizationPage } from '@/features/accesso/ChooseOrganizationPag
 import { LoginPage } from '@/features/accesso/LoginPage';
 import { UnreachablePage } from '@/features/accesso/UnreachablePage';
 import { AccountPage } from '@/features/account/AccountPage';
+import { AssistentePage } from '@/features/assistente/AssistentePage';
+import { ChatProvider } from '@/features/assistente/chat';
 import { AttivitaPage } from '@/features/attivita/AttivitaPage';
 import { DocumentiPage } from '@/features/documenti/DocumentiPage';
 import { HomePage } from '@/features/home/HomePage';
-import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
+import { SpeakPage } from '@/features/parla/SpeakPage';
 import { PraticaPage } from '@/features/pratica/PraticaPage';
 import { useSession } from '@/session/session';
 
-const SOON = 'In preparazione: per ora usa la dashboard.';
-
 /**
- * L'app vera, pubblicata sotto /m/: mai dati finti (tests/mobile-m8.live.test.ts). Assistente e
- * Parla arrivano con M10; le versioni dimostrative stanno in src/demo.
+ * L'app vera, pubblicata sotto /m/: mai dati finti (tests/mobile-m8.live.test.ts). Le
+ * versioni dimostrative stanno in src/demo.
  */
 export function App() {
   const { state } = useSession();
@@ -48,20 +48,20 @@ export function App() {
     return <ChooseOrganizationPage organizations={state.organizations} />;
   }
   return (
-    <Routes>
-      <Route element={<AppShell />}>
-        <Route index element={<HomePage />} />
-        <Route path="account" element={<AccountPage />} />
-        <Route path="attivita" element={<AttivitaPage />} />
-        <Route path="parla" element={<PlaceholderPage title="Parla" description={SOON} />} />
-        <Route
-          path="assistente"
-          element={<PlaceholderPage title="Assistente" description={SOON} />}
-        />
-        <Route path="documenti" element={<DocumentiPage />} />
-        <Route path="pratiche/:id" element={<PraticaPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+    // La conversazione resta passando da una sezione all'altra; un'altra organizzazione ricomincia.
+    <ChatProvider key={state.me.current.orgId}>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route index element={<HomePage />} />
+          <Route path="account" element={<AccountPage />} />
+          <Route path="attivita" element={<AttivitaPage />} />
+          <Route path="parla" element={<SpeakPage />} />
+          <Route path="assistente" element={<AssistentePage />} />
+          <Route path="documenti" element={<DocumentiPage />} />
+          <Route path="pratiche/:id" element={<PraticaPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </ChatProvider>
   );
 }

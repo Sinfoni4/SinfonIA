@@ -121,6 +121,24 @@
   border-bottom-right-radius: 8px;
 }
 
+.assistente__bubble--problem {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-bottom-left-radius: 8px;
+}
+
+/* Le risposte del server vanno a capo dove lo decide il testo. */
+.assistente__bubble p {
+  white-space: pre-wrap;
+}
+
+.assistente__intro,
+.assistente__waiting {
+  margin: 0 0 12px;
+  color: var(--gg-muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
 .assistente__cta {
   display: inline-flex;
   align-items: center;
@@ -154,6 +172,12 @@
   background: rgba(255, 255, 255, 0.04);
   color: var(--gg-fg);
   cursor: pointer;
+}
+
+/* Molte scelte non devono coprire la conversazione. */
+.assistente__quick {
+  max-height: 30dvh;
+  overflow-y: auto;
 }
 
 .assistente__form {
