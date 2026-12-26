@@ -6,7 +6,7 @@ import { defineConfig } from 'vitest/config';
 
 // In sviluppo le chiamate vanno al server locale: il browser vede un solo indirizzo, come dal vero.
 const api = process.env.SINFONIA_API ?? 'http://localhost:3000';
-const proxied = ['/auth', '/miniapp', '/organization'];
+const proxied = ['/auth', '/miniapp', '/organization', '/practices', '/documents', '/sector'];
 
 export default defineConfig({
   base: '/m/',

@@ -159,7 +159,9 @@ describe('how well a photo can be read (F6a)', () => {
     ['large', { width: 4000, height: 3000 }, []],
     ['blurred', { blur: 4 }, ['BLURRED']],
     ['dark', { dark: 0.8 }, ['DARK']],
-    ['with a reflection', { glare: true }, ['GLARE']],
+    // On paper this dark whatever the text: a reflection is not looked for on very light paper, and
+    // the CI server has no fonts.
+    ['with a reflection', { glare: true, background: '#cfcabf' }, ['GLARE']],
     ['small', { width: 800, height: 600 }, ['LOW_RESOLUTION']],
   ] as const)('a photo %s', async (_name, look, issues) => {
     expect(await issuesOf(look)).toEqual(issues);

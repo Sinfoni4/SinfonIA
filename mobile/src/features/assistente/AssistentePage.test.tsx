@@ -14,9 +14,9 @@ import {
   QUICK_ACTION_REPLIES,
 } from '@/api/mock/assistente-fixtures';
 import { AppShell } from '@/app/shell/AppShell';
+import { DemoActivityPage } from '@/demo/DemoActivityPage';
+import { DemoDocumentiPage } from '@/demo/DemoDocumentiPage';
 import { DemoHomePage } from '@/demo/DemoHomePage';
-import { ActivityPage } from '@/features/attivita/ActivityPage';
-import { DocumentiPage } from '@/features/documenti/DocumentiPage';
 import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
 
 function renderAssistente(path = '/assistente') {
@@ -30,13 +30,13 @@ function renderAssistente(path = '/assistente') {
         <Routes>
           <Route element={<AppShell />}>
             <Route index element={<DemoHomePage />} />
-            <Route path="attivita" element={<ActivityPage />} />
+            <Route path="attivita" element={<DemoActivityPage />} />
             <Route
               path="parla"
               element={<PlaceholderPage title="Parla" description="In preparazione." />}
             />
             <Route path="assistente" element={<AssistentePage />} />
-            <Route path="documenti" element={<DocumentiPage />} />
+            <Route path="documenti" element={<DemoDocumentiPage />} />
           </Route>
         </Routes>
       </MemoryRouter>

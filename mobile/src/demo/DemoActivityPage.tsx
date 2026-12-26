@@ -2,15 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Calendar, Folder, ArrowUpRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { weekOf } from './week';
-
 import { api } from '@/api/client';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
+import { weekOf } from '@/features/attivita/week';
 
 import '@/design-system/header.css';
-import './activity.css';
+import '@/features/attivita/activity.css';
 
-export function ActivityPage() {
+export function DemoActivityPage() {
   const activity = useQuery({
     queryKey: ['activity'],
     queryFn: () => api.getActivity(),

@@ -731,7 +731,8 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           practiceId: params.id,
           ...upload,
           allowDuplicate,
-          channel: 'dashboard',
+          // A label for the audit, not a permission: the web app for the phone says so (M9).
+          channel: req.headers['x-sinfonia-client'] === 'mobile' ? 'mobile' : 'dashboard',
         });
 
         return reply.status(201).send(ok(result));

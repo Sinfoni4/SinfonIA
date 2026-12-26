@@ -418,6 +418,7 @@ const CHANNEL_LABELS: Record<string, string> = {
   // The registers and the archive (Fase 1A, 2A).
   dashboard: 'dashboard',
   miniapp: 'Mini App',
+  mobile: 'app per il telefono',
   delegate: 'delega',
 };
 

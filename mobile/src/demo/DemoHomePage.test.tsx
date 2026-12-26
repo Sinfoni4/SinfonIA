@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { DemoHomePage } from './DemoHomePage';
 
 import { AppShell } from '@/app/shell/AppShell';
-import { ActivityPage } from '@/features/attivita/ActivityPage';
+import { DemoActivityPage } from '@/demo/DemoActivityPage';
 import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
 
 function renderApp(path = '/') {
@@ -21,7 +21,7 @@ function renderApp(path = '/') {
         <Routes>
           <Route element={<AppShell />}>
             <Route index element={<DemoHomePage />} />
-            <Route path="attivita" element={<ActivityPage />} />
+            <Route path="attivita" element={<DemoActivityPage />} />
             <Route
               path="parla"
               element={<PlaceholderPage title="Parla" description="In preparazione." />}

@@ -4,12 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { DocumentiPage } from './DocumentiPage';
+import { DemoDocumentiPage } from './DemoDocumentiPage';
 
 import { AppShell } from '@/app/shell/AppShell';
+import { DemoActivityPage } from '@/demo/DemoActivityPage';
 import { DemoHomePage } from '@/demo/DemoHomePage';
 import { AssistentePage } from '@/features/assistente/AssistentePage';
-import { ActivityPage } from '@/features/attivita/ActivityPage';
 import { SpeakPage } from '@/features/parla/SpeakPage';
 
 function renderDocumenti(path = '/documenti') {
@@ -23,10 +23,10 @@ function renderDocumenti(path = '/documenti') {
         <Routes>
           <Route element={<AppShell />}>
             <Route index element={<DemoHomePage />} />
-            <Route path="attivita" element={<ActivityPage />} />
+            <Route path="attivita" element={<DemoActivityPage />} />
             <Route path="parla" element={<SpeakPage />} />
             <Route path="assistente" element={<AssistentePage />} />
-            <Route path="documenti" element={<DocumentiPage />} />
+            <Route path="documenti" element={<DemoDocumentiPage />} />
           </Route>
         </Routes>
       </MemoryRouter>

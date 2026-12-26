@@ -4,8 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 
-import { ActivityPage } from './ActivityPage';
-import { weekOf } from './week';
+import { DemoActivityPage } from './DemoActivityPage';
+
+import { weekOf } from '@/features/attivita/week';
 
 function renderActivity() {
   const client = new QueryClient({
@@ -15,7 +16,7 @@ function renderActivity() {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <ActivityPage />
+        <DemoActivityPage />
       </MemoryRouter>
     </QueryClientProvider>,
   );

@@ -1,283 +1,245 @@
-import { useQuery } from '@tanstack/react-query';
-import { CircleAlert, CircleCheck, CircleX, FileText } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { Folder } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
+
+import { FileOpener } from './FileOpener';
 
 import {
-  DOCUMENT_STATUS_LABEL,
-  PRACTICE_COMPLETENESS_LABEL,
-  countDocuments,
-  filterPractices,
-  findDocument,
-  findPractice,
-  practiceCompleteness,
-} from './documentiQuery';
-
-import type { DocumentFilter, DocumentStatus } from './types';
-
-import { api } from '@/api/client';
-import { DOCUMENTI_FIXTURES } from '@/api/mock/documenti-fixtures';
+  allows,
+  isClosed,
+  momentLabel,
+  PRACTICE_STATES,
+  type FileItem,
+  type Page,
+  type Practice,
+} from '@/api/practices';
+import { LoadProblem } from '@/design-system/LoadProblem';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
+import { useMe, useSession } from '@/session/session';
 
-import '@/design-system/header.css';
 import './documenti.css';
 
-const FILTERS: Array<{ id: DocumentFilter; label: string }> = [
-  { id: 'all', label: 'Tutti' },
-  { id: 'present', label: 'Presenti' },
-  { id: 'missing', label: 'Mancanti' },
-  { id: 'review', label: 'Da verificare' },
+type Filter = 'all' | 'waiting' | 'completed';
+type View = { tab: 'practices' | 'files'; search: string; filter: Filter };
+
+const START: View = { tab: 'practices', search: '', filter: 'all' };
+const FILTERS: Array<{ id: Filter; label: string; query: Record<string, string> }> = [
+  { id: 'all', label: 'Tutte', query: {} },
+  { id: 'waiting', label: 'In attesa di documenti', query: { waiting: 'true' } },
+  { id: 'completed', label: 'Completate', query: { status: 'COMPLETED' } },
 ];
 
-function StatusMark({ status }: { status: DocumentStatus }) {
-  const Icon = status === 'present' ? CircleCheck : status === 'missing' ? CircleX : CircleAlert;
+/** Il testo cercato, quando la persona smette di scrivere. */
+function useSettled(value: string): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), 300);
+    return () => clearTimeout(timer);
+  }, [value]);
+  return settled.trim();
+}
+
+/** Le pagine già lette in un elenco solo: se intanto l'ordine cambia, una voce può ripetersi. */
+function useList<T extends { id: string }>(key: unknown[], path: string, enabled: boolean) {
+  const { api } = useSession();
+  const query = useInfiniteQuery({
+    queryKey: key,
+    queryFn: ({ pageParam }) => api<Page<T>>(`${path}&page=${pageParam}`),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
+    enabled,
+  });
+  const items = [
+    ...new Map((query.data?.pages ?? []).flatMap((p) => p.items).map((i) => [i.id, i])).values(),
+  ];
+  return { query, items };
+}
+
+function ListState({
+  list,
+  empty,
+}: {
+  list: ReturnType<typeof useList<{ id: string }>>;
+  empty: string;
+}) {
+  const { query, items } = list;
+  if (query.isPending) return <p className="documenti__status">Caricamento…</p>;
+  if (query.isError) {
+    return (
+      <LoadProblem
+        error={query.error}
+        onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}
+      />
+    );
+  }
+  if (items.length === 0) {
+    return (
+      <p className="documenti-empty" role="status">
+        {empty}
+      </p>
+    );
+  }
+  if (!query.hasNextPage) return null;
   return (
-    <span className={`documenti-status documenti-status--${status}`}>
-      <Icon size={16} strokeWidth={1.8} aria-hidden />
-      {DOCUMENT_STATUS_LABEL[status]}
-    </span>
+    <button
+      type="button"
+      className="documenti-back"
+      disabled={query.isFetchingNextPage}
+      onClick={() => void query.fetchNextPage()}
+    >
+      {query.isFetchingNextPage ? 'Caricamento…' : 'Mostra altri'}
+    </button>
   );
 }
 
+/** Le pratiche della persona, anche chiuse, e tutti i file che può vedere. */
 export function DocumentiPage() {
-  const home = useQuery({
-    queryKey: ['home'],
-    queryFn: () => api.getHome(),
-  });
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<DocumentFilter>('all');
-  const [practiceId, setPracticeId] = useState<string | null>(null);
-  const [documentId, setDocumentId] = useState<string | null>(null);
-  const pageRef = useRef<HTMLElement>(null);
-  const listScrollRef = useRef(0);
+  const me = useMe();
+  const { api, download } = useSession();
+  const queryClient = useQueryClient();
+  const { orgId } = me.current;
+  // Tornando da una pratica si ritrova la ricerca: in memoria, dimenticata all'uscita.
+  const viewKey = [orgId, 'documenti-vista'];
+  const [view, setView] = useState<View>(() => queryClient.getQueryData<View>(viewKey) ?? START);
+  const change = (next: Partial<View>) => {
+    const changed = { ...view, ...next };
+    setView(changed);
+    queryClient.setQueryData(viewKey, changed);
+  };
+  const seesFiles = allows(me, 'document.read');
+  const tab = seesFiles ? view.tab : 'practices';
+  const search = useSettled(view.search);
 
-  const totals = useMemo(() => countDocuments(DOCUMENTI_FIXTURES), []);
-  const results = useMemo(
-    () => filterPractices(DOCUMENTI_FIXTURES, query, filter),
-    [filter, query],
+  const params = (more: Record<string, string>) =>
+    new URLSearchParams({ limit: '20', ...(search ? { search } : {}), ...more }).toString();
+  const practices = useList<Practice>(
+    [orgId, 'practices', view.filter, search],
+    `/practices?${params({
+      sortBy: 'updatedAt',
+      ...FILTERS.find((f) => f.id === view.filter)?.query,
+    })}`,
+    tab === 'practices',
   );
-  const selectedPractice = practiceId ? findPractice(DOCUMENTI_FIXTURES, practiceId) : undefined;
-  const selectedDocument = documentId ? findDocument(DOCUMENTI_FIXTURES, documentId) : undefined;
-  const selectedCounts = selectedPractice ? countDocuments([selectedPractice]) : null;
+  const files = useList<FileItem>(
+    [orgId, 'files', search],
+    `/documents/overview?${params({})}`,
+    tab === 'files',
+  );
 
-  function currentScroll() {
-    return window.scrollY || pageRef.current?.scrollTop || 0;
-  }
-
-  function restoreListScroll() {
-    requestAnimationFrame(() => {
-      window.scrollTo(0, listScrollRef.current);
-      if (pageRef.current) pageRef.current.scrollTop = listScrollRef.current;
-    });
-  }
-
-  function openPractice(id: string) {
-    listScrollRef.current = currentScroll();
-    setDocumentId(null);
-    setPracticeId(id);
-    window.scrollTo(0, 0);
-    if (pageRef.current) pageRef.current.scrollTop = 0;
-  }
-
-  function openDocument(id: string) {
-    if (!practiceId) listScrollRef.current = currentScroll();
-    setDocumentId(id);
-    window.scrollTo(0, 0);
-    if (pageRef.current) pageRef.current.scrollTop = 0;
-  }
-
-  function backToList() {
-    setDocumentId(null);
-    setPracticeId(null);
-    restoreListScroll();
-  }
-
-  function backFromDocument() {
-    setDocumentId(null);
-    if (!practiceId) restoreListScroll();
-  }
+  const load = async (item: FileItem): Promise<Blob> => {
+    const { practiceId, attachmentId, feature, recordId, documentId } = item.link;
+    if (item.source === 'practice') {
+      return download(`/practices/${practiceId}/attachments/${attachmentId}/download`);
+    }
+    if (item.source === 'register') {
+      return download(
+        `/sector/${feature}/records/${recordId}/attachments/${attachmentId}/download`,
+      );
+    }
+    const document = await api<{ file: { version: number } | null }>(`/documents/${documentId}`);
+    return download(`/documents/${documentId}/versions/${document.file?.version ?? 1}/download`);
+  };
 
   return (
-    <main ref={pageRef} className="documenti">
-      {home.isPending && <p className="documenti__status">Caricamento…</p>}
-      {home.isError && (
-        <p className="documenti__status" role="alert">
-          I dati dimostrativi non sono disponibili.
-        </p>
+    <main className="documenti">
+      <ScreenHeader
+        organizationName={me.organizations.find((o) => o.orgId === orgId)?.name ?? 'SinfonIA'}
+      />
+      <h1 className="documenti__title">Documenti</h1>
+      <p className="documenti__subtitle">Apri una pratica per vedere che cosa manca e mandarlo</p>
+
+      {seesFiles && (
+        <div className="documenti-filters" role="group" aria-label="Che cosa mostrare">
+          <button
+            type="button"
+            aria-pressed={tab === 'practices'}
+            onClick={() => change({ tab: 'practices' })}
+          >
+            Pratiche
+          </button>
+          <button
+            type="button"
+            aria-pressed={tab === 'files'}
+            onClick={() => change({ tab: 'files' })}
+          >
+            File
+          </button>
+        </div>
       )}
-      {home.data && (
+
+      <label className="documenti-search">
+        <span className="documenti__sr-only">
+          {tab === 'files' ? 'Cerca un file' : 'Cerca una pratica'}
+        </span>
+        <input
+          type="search"
+          value={view.search}
+          maxLength={200}
+          autoComplete="off"
+          placeholder={tab === 'files' ? 'Cerca un file' : 'Cerca una pratica'}
+          onChange={(event) => change({ search: event.target.value })}
+        />
+      </label>
+
+      {tab === 'practices' ? (
         <>
-          <ScreenHeader organizationName={home.data.organization.name} />
-          <h1 className="documenti__title">Documenti</h1>
-          <p className="documenti__subtitle">Pratiche, checklist e documenti</p>
-
-          {selectedDocument ? (
-            <section className="documenti-panel" aria-label="Dettaglio documento dimostrativo">
-              <p className="documenti-panel__meta">Consultazione dimostrativa</p>
-              <h2 className="documenti-panel__title">{selectedDocument.document.title}</h2>
-              <p className="documenti-panel__meta">
-                Pratica collegata: {selectedDocument.practice.title} ·{' '}
-                {selectedDocument.practice.reference}
-              </p>
-              <p className="documenti-panel__meta">
-                Categoria: {selectedDocument.document.category}
-              </p>
-              <StatusMark status={selectedDocument.document.status} />
-              {selectedDocument.document.dateLabel && (
-                <p className="documenti-note">
-                  Data dimostrativa: {selectedDocument.document.dateLabel}
-                </p>
-              )}
-              {selectedDocument.document.description && (
-                <p className="documenti-note">{selectedDocument.document.description}</p>
-              )}
-              <p className="documenti-note">
-                Nessun file reale viene aperto. Caricamento e download non sono disponibili in
-                questa fase.
-              </p>
-              <button type="button" className="documenti-back" onClick={backFromDocument}>
-                {practiceId ? 'Torna alla pratica' : "Torna all'elenco"}
+          <div className="documenti-filters" role="group" aria-label="Quali pratiche">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={view.filter === f.id}
+                onClick={() => change({ filter: f.id })}
+              >
+                {f.label}
               </button>
-            </section>
-          ) : selectedPractice ? (
-            <section className="documenti-panel" aria-label="Dettaglio pratica dimostrativa">
-              <p className="documenti-panel__meta">{selectedPractice.reference}</p>
-              <h2 className="documenti-panel__title">{selectedPractice.title}</h2>
-              <p className="documenti-panel__meta">
-                {home.data.organization.name} · {selectedPractice.sector}
-              </p>
-              <p className="documenti-panel__meta">
-                {PRACTICE_COMPLETENESS_LABEL[practiceCompleteness(selectedPractice)]} ·{' '}
-                {selectedPractice.documents.length} documenti
-              </p>
-              {selectedCounts && (
-                <section className="documenti-summary" aria-label="Riepilogo documentale">
-                  <div className="documenti-summary__item">
-                    <span className="documenti-summary__value">{selectedCounts.present}</span>
-                    <span className="documenti-summary__label">Presenti</span>
-                  </div>
-                  <div className="documenti-summary__item">
-                    <span className="documenti-summary__value">{selectedCounts.missing}</span>
-                    <span className="documenti-summary__label">Mancanti</span>
-                  </div>
-                  <div className="documenti-summary__item">
-                    <span className="documenti-summary__value">{selectedCounts.review}</span>
-                    <span className="documenti-summary__label">Da verificare</span>
-                  </div>
-                </section>
-              )}
-              {selectedPractice.note && <p className="documenti-note">{selectedPractice.note}</p>}
-
-              <h3 className="documenti-panel__checklist-title">Checklist documentale</h3>
-              <ul className="documenti-checklist">
-                {selectedPractice.documents.map((document) => (
-                  <li key={document.id}>
-                    <button
-                      type="button"
-                      className="documenti-check"
-                      onClick={() => openDocument(document.id)}
-                    >
-                      <FileText size={18} strokeWidth={1.7} aria-hidden />
-                      <span>
-                        <p className="documenti-check__name">{document.title}</p>
-                        {document.description && (
-                          <p className="documenti-check__note">{document.description}</p>
-                        )}
-                      </span>
-                      <StatusMark status={document.status} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <button type="button" className="documenti-back" onClick={backToList}>
-                Torna all'elenco
-              </button>
-            </section>
-          ) : (
-            <>
-              <section className="documenti-summary" aria-label="Riepilogo documentale">
-                <div className="documenti-summary__item">
-                  <span className="documenti-summary__value">{totals.present}</span>
-                  <span className="documenti-summary__label">Presenti</span>
-                </div>
-                <div className="documenti-summary__item">
-                  <span className="documenti-summary__value">{totals.missing}</span>
-                  <span className="documenti-summary__label">Mancanti</span>
-                </div>
-                <div className="documenti-summary__item">
-                  <span className="documenti-summary__value">{totals.review}</span>
-                  <span className="documenti-summary__label">Da verificare</span>
-                </div>
-              </section>
-
-              <label className="documenti-search">
-                <span className="documenti__sr-only">Cerca pratiche o documenti</span>
-                <input
-                  type="search"
-                  value={query}
-                  placeholder="Cerca pratiche o documenti"
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </label>
-
-              <div className="documenti-filters" role="group" aria-label="Filtri documentali">
-                {FILTERS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={filter === item.id}
-                    onClick={() => setFilter(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-
-              {results.length === 0 ? (
-                <p className="documenti-empty" role="status">
-                  Nessuna pratica o documento corrisponde alla ricerca.
-                </p>
-              ) : (
-                <ul className="documenti-list" aria-label="Elenco pratiche">
-                  {results.map((practice) => {
-                    const full = findPractice(DOCUMENTI_FIXTURES, practice.id) ?? practice;
-                    return (
-                      <li key={practice.id} className="documenti-card">
-                        <h2 className="documenti-card__title">{practice.title}</h2>
-                        <p className="documenti-card__meta">
-                          {practice.reference} · {practice.sector}
-                        </p>
-                        <p className="documenti-card__meta">
-                          {full.documents.length} documenti ·{' '}
-                          {PRACTICE_COMPLETENESS_LABEL[practiceCompleteness(full)]}
-                        </p>
-                        <ul className="documenti-card__docs">
-                          {practice.documents.map((document) => (
-                            <li key={document.id}>
-                              <button
-                                type="button"
-                                className="documenti-doc"
-                                onClick={() => openDocument(document.id)}
-                              >
-                                <span>{document.title}</span>
-                                <StatusMark status={document.status} />
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                        <button
-                          type="button"
-                          className="documenti-open"
-                          onClick={() => openPractice(practice.id)}
-                        >
-                          Apri dettaglio
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </>
-          )}
+            ))}
+          </div>
+          <ul className="documenti-list" aria-label="Pratiche">
+            {practices.items.map((p) => (
+              <li key={p.id}>
+                <Link to={`/pratiche/${p.id}`} className="documenti-check">
+                  <Folder size={18} strokeWidth={1.7} aria-hidden />
+                  <span className="documenti-check__body">
+                    <span className="documenti-check__name">{p.name}</span>
+                    <span className="documenti-check__note">
+                      {PRACTICE_STATES[p.status]}
+                      {p.waitingOnCompany && !isClosed(p.status) && ' · in attesa di documenti'}
+                      {` · ${momentLabel(p.updatedAt)}`}
+                    </span>
+                  </span>
+                  <span aria-hidden="true">›</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <ListState
+            list={practices}
+            empty={
+              search || view.filter !== 'all'
+                ? 'Nessuna pratica corrisponde.'
+                : 'Non hai ancora pratiche.'
+            }
+          />
+        </>
+      ) : (
+        <>
+          <ul className="documenti-list" aria-label="File">
+            {files.items.map((item) => (
+              <li key={item.id}>
+                <FileOpener name={item.fileName ?? item.title} load={() => load(item)}>
+                  <span className="documenti-check__note">
+                    {item.place} · {momentLabel(item.createdAt)}
+                  </span>
+                </FileOpener>
+              </li>
+            ))}
+          </ul>
+          <ListState
+            list={files}
+            empty={search ? 'Nessun file corrisponde.' : 'Non ci sono ancora file.'}
+          />
         </>
       )}
     </main>
