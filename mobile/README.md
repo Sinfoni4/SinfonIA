@@ -4,7 +4,7 @@ La web app per il telefono, per chi non usa Telegram. Piano, scelte e fasi: `doc
 
 Il server la pubblica sotto `/m/`, sullo stesso indirizzo delle API, solo se `MOBILE_DIST_DIR` è impostata.
 
-**Oggi (M10c)**: tutte le schermate sono vere, con colore, logo e parti accese scelti dall'amministratore (`docs/mobile/PIANO_M10B.md`); dalla Home si aprono i moduli e si manda una foto o un file (`docs/mobile/PIANO_M10C.md`). Restano le prove su telefoni (M11).
+**Oggi (M10d-1)**: tutte le schermate sono vere, con colore, logo e parti accese scelti dall'amministratore (`docs/mobile/PIANO_M10B.md`); dalla Home si aprono i moduli e si manda una foto o un file (`docs/mobile/PIANO_M10C.md`); i sette registri si usano qui, senza passare dalla dashboard (`docs/mobile/PIANO_M10D.md`). Restano gli altri moduli (M10d-2, M10d-3) e le prove su telefoni (M11).
 
 Dalla cartella principale:
 

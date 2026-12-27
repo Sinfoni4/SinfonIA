@@ -382,6 +382,7 @@ describe('the proposal in chat (Fase 4E-2)', () => {
       expect.objectContaining({ tenantId: 't-1' }),
       'treatment',
       'ieri trattato vigna alta (vite) con Rame 20, 2,5 l/ha, Anna',
+      'telegram',
     );
     expect(c.sent.some((m) => m.text.includes('Ti ho proposto 6 campi'))).toBe(true);
     // The rest is asked: the area first.
@@ -459,7 +460,11 @@ describe('the proposal in chat (Fase 4E-2)', () => {
     await c.say('nuovo trattamento');
     await c.say('Vigna alta');
     await c.photo();
-    expect(book.readLabel).toHaveBeenCalledWith(expect.anything(), Buffer.from('photo'));
+    expect(book.readLabel).toHaveBeenCalledWith(
+      expect.anything(),
+      Buffer.from('photo'),
+      'telegram',
+    );
     expect(c.sent.some((m) => m.text.includes('Dall’etichetta: Rame 20 (reg. 12345)'))).toBe(true);
     // The photo was for the entry, not for a practice.
     expect(c.addAttachment).not.toHaveBeenCalled();
@@ -472,6 +477,7 @@ describe('the proposal in chat (Fase 4E-2)', () => {
       recordId: 'r-1',
       fileName: 'etichetta.jpg',
       content: Buffer.from('again:tg-file-1'),
+      via: 'telegram',
     });
     expect(c.sent.at(-1)?.text).toContain('Ho allegato la foto dell’etichetta');
     expect(book.recordProposals.mock.calls[0][1]).toMatchObject({ outcome: 'draft' });
@@ -552,17 +558,17 @@ describe.runIf(Boolean(DATABASE_URL))('the proposals of the AI with PostgreSQL (
       where: { id: actor.tenantId },
       data: { disabledFeatures: ['ai_chat'] },
     });
-    expect((await book.options(actor))?.ai).toBe(false);
-    expect(await book.propose!(actor, 'treatment', 'ieri Campo')).toBeNull();
+    expect((await book.options(actor, 'telegram'))?.ai).toBe(false);
+    expect(await book.propose!(actor, 'treatment', 'ieri Campo', 'telegram')).toBeNull();
     expect(fromText).not.toHaveBeenCalled();
 
     await prisma.tenant.update({ where: { id: actor.tenantId }, data: { disabledFeatures: [] } });
-    expect((await book.options(actor))?.ai).toBe(true);
-    expect(await book.propose!(actor, 'treatment', 'ieri Campo')).not.toBeNull();
+    expect((await book.options(actor, 'telegram'))?.ai).toBe(true);
+    expect(await book.propose!(actor, 'treatment', 'ieri Campo', 'telegram')).not.toBeNull();
     expect(fromText.mock.calls[0][0]).toMatchObject({ text: 'ieri Campo' });
 
     // The pages of a label read with OCR are usage of the company.
-    await book.readLabel!(actor, Buffer.from('photo'));
+    await book.readLabel!(actor, Buffer.from('photo'), 'telegram');
     const ocr = await prisma.usageEvent.aggregate({
       where: { tenantId: actor.tenantId, kind: 'OCR_PAGES' },
       _sum: { quantity: true },

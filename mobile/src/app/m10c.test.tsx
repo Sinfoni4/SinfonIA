@@ -167,7 +167,7 @@ describe('moduli aziendali', () => {
       within(on)
         .getByRole('link', { name: /Quaderno/ })
         .getAttribute('href'),
-    ).toBe('/app/settore/field_book#org=org-a');
+    ).toBe('/moduli/field_book');
     expect(within(on).getAllByRole('link')).toHaveLength(1);
     expect(within(on).getByText('Acceso solo per la Mini App di Telegram')).toBeTruthy();
     expect(within(on).getByText('In preparazione')).toBeTruthy();

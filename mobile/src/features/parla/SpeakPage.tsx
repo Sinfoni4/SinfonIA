@@ -1,21 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
-import { canRecord, MAX_SECONDS, useRecorder, type Recording } from './useRecorder';
+import { canRecord, MAX_SECONDS, useRecorder } from './useRecorder';
+import { useTranscribe } from './useTranscribe';
 
 import { describeError } from '@/api/http';
 import { DiamondField } from '@/design-system/DiamondField';
 import { MicGlyph } from '@/design-system/MicGlyph';
 import { OrganizationHeader } from '@/features/aspetto/OrganizationHeader';
 import { exampleFor, MESSAGE_MAX, useChat } from '@/features/assistente/chat';
-import { useMe, useSession } from '@/session/session';
+import { useMe } from '@/session/session';
 
 import './speak.css';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-
-/** Il nome serve al server solo per l'estensione. */
-const EXTENSIONS: Record<string, string> = { 'audio/ogg': 'ogg', 'audio/mp4': 'm4a' };
 
 const NO_MIC =
   'Il microfono non è disponibile: consenti l’accesso nelle impostazioni del telefono, oppure scrivi.';
@@ -26,36 +24,14 @@ const NO_MIC =
  */
 export function SpeakPage() {
   const me = useMe();
-  const { api } = useSession();
   const chat = useChat();
   const navigate = useNavigate();
-  const [transcribing, setTranscribing] = useState(false);
   const [text, setText] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // Una trascrizione annullata può arrivare lo stesso: non si mostra.
-  const attempt = useRef(0);
-  useEffect(
-    () => () => {
-      attempt.current += 1;
-    },
-    [],
-  );
-
-  async function transcribe({ blob, mimeType }: Recording) {
-    const mine = ++attempt.current;
-    setTranscribing(true);
-    try {
-      const form = new FormData();
-      const name = `voce.${EXTENSIONS[mimeType] ?? 'webm'}`;
-      form.append('file', new File([blob], name, { type: mimeType }));
-      const heard = await api<{ text: string }>('/voice/transcriptions', { method: 'POST', form });
-      if (attempt.current === mine) setText(heard.text);
-    } catch (err: unknown) {
-      if (attempt.current === mine) setProblem(describeError(err));
-    } finally {
-      if (attempt.current === mine) setTranscribing(false);
-    }
-  }
+  const { transcribing, transcribe, drop } = useTranscribe({
+    onText: setText,
+    onProblem: (err) => setProblem(describeError(err)),
+  });
 
   const recorder = useRecorder({
     onRecorded: (recording) => void transcribe(recording),
@@ -177,14 +153,7 @@ export function SpeakPage() {
       )}
       {transcribing && (
         <div className="speak__actions">
-          <button
-            type="button"
-            className="speak__secondary"
-            onClick={() => {
-              attempt.current += 1;
-              setTranscribing(false);
-            }}
-          >
+          <button type="button" className="speak__secondary" onClick={drop}>
             Annulla
           </button>
         </div>

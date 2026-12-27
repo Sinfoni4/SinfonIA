@@ -7,6 +7,7 @@ import {
 import {
   SectorRecordError,
   SectorRecordService,
+  type RecordChannel,
 } from '../../../core/sector/sector-records.service.js';
 import { requirePermission, requirePrincipal } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
@@ -17,7 +18,6 @@ import { attachmentBodyLimit, readAttachmentUpload } from './attachment-upload.j
 import type { Principal } from '../../../core/authz/authorization.service.js';
 import type { ComplianceService } from '../../../core/compliance/compliance.service.js';
 import type { StorageService } from '../../../data/storage/storage.service.js';
-import type { SectorChannel } from '../../../modules/registry.js';
 import type { GrantOperation, PrismaClient } from '@prisma/client';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
@@ -99,10 +99,11 @@ const CloseBody = z
   .strict();
 const ReopenBody = z.object({ reason: z.string().max(2000) }).strict();
 
-/** The dashboard and the Mini App reach the registers on paths of their own (G: channels). */
-const PREFIXES: Record<SectorChannel, string> = {
+/** Each app reaches the registers on paths of its own (G: channels). */
+const PREFIXES: Record<RecordChannel, string> = {
   dashboard: '/sector',
   miniapp: '/miniapp/sector',
+  mobile: '/mobile/sector',
 };
 
 function sendError(reply: FastifyReply, err: unknown) {
@@ -144,7 +145,7 @@ export const sectorRoutes: FastifyPluginCallback<SectorRoutesDeps> = (app, deps,
       .type(file.mimeType)
       .send(file.content);
 
-  for (const channel of Object.keys(PREFIXES) as SectorChannel[]) {
+  for (const channel of Object.keys(PREFIXES) as RecordChannel[]) {
     const base = `${PREFIXES[channel]}/:feature/records`;
 
     app.get(base, { config }, async (req, reply) => {
@@ -292,7 +293,7 @@ export const sectorRoutes: FastifyPluginCallback<SectorRoutesDeps> = (app, deps,
 
   // --- Fase 4B: review of the field book (dashboard) --------------------------------------------
   const own = `${PREFIXES.dashboard}/:feature`;
-  const dashboard: SectorChannel = 'dashboard';
+  const dashboard: RecordChannel = 'dashboard';
 
   app.post(`${own}/records/:id/approve`, { config }, async (req, reply) => {
     try {
@@ -477,7 +478,7 @@ export const sectorRoutes: FastifyPluginCallback<SectorRoutesDeps> = (app, deps,
   };
   const grantConfig = { permission: 'grant.use' as const };
   const grantBase = '/grants/:grantId/sector/:feature/records';
-  const channel: SectorChannel = 'dashboard';
+  const channel: RecordChannel = 'dashboard';
 
   app.get(grantBase, { config: grantConfig }, async (req, reply) => {
     try {

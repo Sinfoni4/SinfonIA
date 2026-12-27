@@ -73,7 +73,20 @@ import type { Prisma, PrismaClient, RecordReviewState } from '@prisma/client';
  */
 
 /** Fase 4E-1: the chats where an entry may be written. */
-export type ChatChannel = 'telegram' | 'whatsapp' | 'app';
+export type ChatChannel = 'telegram' | 'whatsapp' | 'app' | 'mobile';
+
+/**
+ * Where a register is reached: the dashboard and the Mini App, each with its own switch, or
+ * SinfonIA Mobile, which has none: a function on in either of them is on there too
+ * (docs/mobile/PIANO_M10D.md, 2a).
+ */
+export type RecordChannel = SectorChannel | 'mobile';
+
+const SWITCHED_OFF: Record<RecordChannel, string> = {
+  dashboard: 'non è attiva nella dashboard',
+  miniapp: 'non è attiva nella Mini App',
+  mobile: 'non è attiva per la tua organizzazione',
+};
 
 export class SectorRecordError extends Error {
   constructor(
@@ -198,7 +211,7 @@ export async function authorizeSector(
   principal: Principal,
   feature: string,
   operation: 'read' | 'manage',
-  channel: SectorChannel,
+  channel: RecordChannel,
 ): Promise<Access> {
   const definition = isSectorFeature(feature) ? sectorFeature(feature) : undefined;
   const tenant = await prisma.tenant.findUnique({
@@ -212,12 +225,13 @@ export async function authorizeSector(
       'NOT_FOUND',
     );
   }
-  const on = channel === 'miniapp' ? tenant.miniAppFeatures : tenant.enabledFeatures;
+  const on = [
+    ...(channel === 'miniapp' ? [] : tenant.enabledFeatures),
+    ...(channel === 'dashboard' ? [] : tenant.miniAppFeatures),
+  ];
   if (!on.includes(feature)) {
     throw new SectorRecordError(
-      channel === 'miniapp'
-        ? `«${definition.label}» non è attiva nella Mini App`
-        : `«${definition.label}» non è attiva nella dashboard`,
+      `«${definition.label}» ${SWITCHED_OFF[channel]}`,
       403,
       'SECTOR_FEATURE_OFF',
     );
@@ -523,7 +537,7 @@ function versionOf(
   action: 'CREATED' | 'CORRECTED' | 'VOIDED' | 'APPROVED' | 'RETURNED',
   reason: string | null,
   /** Where it was written: a channel of the function, or a chat (Fase 4E-1). */
-  channel: SectorChannel | ChatChannel,
+  channel: RecordChannel | ChatChannel,
   userId: string,
 ): Prisma.SectorRecordVersionUncheckedCreateInput {
   return {
@@ -696,7 +710,7 @@ export class SectorRecordService {
     principal: Principal,
     input: {
       feature: string;
-      channel: SectorChannel;
+      channel: RecordChannel;
       kind?: string;
       state?: 'active' | 'voided' | 'all';
       search?: string;
@@ -799,7 +813,7 @@ export class SectorRecordService {
   private async people(
     principal: Principal,
     feature: string,
-    channel: SectorChannel,
+    channel: RecordChannel,
   ): Promise<SectorPerson[]> {
     // Who works through a delegation never sees the people of the grantor.
     if (principal.delegation) return [];
@@ -941,7 +955,7 @@ export class SectorRecordService {
     return out;
   }
 
-  private async canManage(principal: Principal, feature: string, channel: SectorChannel) {
+  private async canManage(principal: Principal, feature: string, channel: RecordChannel) {
     // Through a delegation: writing only when the delegation includes it.
     if (principal.delegation) {
       return principal.delegation.operations.some((o) => o === 'CREATE' || o === 'UPDATE');
@@ -956,7 +970,7 @@ export class SectorRecordService {
 
   async get(
     principal: Principal,
-    input: { feature: string; channel: SectorChannel; id: string },
+    input: { feature: string; channel: RecordChannel; id: string },
   ): Promise<SectorRecordView> {
     const access = await authorizeSector(
       this.prisma,
@@ -977,7 +991,7 @@ export class SectorRecordService {
     principal: Principal,
     input: {
       feature: string;
-      channel: SectorChannel;
+      channel: RecordChannel;
       kind: string;
       data: unknown;
       /** Fase 4B: saved as a draft (reviewed registers). */
@@ -1119,7 +1133,7 @@ export class SectorRecordService {
     principal: Principal,
     input: {
       feature: string;
-      channel: SectorChannel;
+      channel: RecordChannel;
       id: string;
       data: unknown;
       reason: unknown;
@@ -1211,7 +1225,7 @@ export class SectorRecordService {
     principal: Principal,
     input: {
       feature: string;
-      channel: SectorChannel;
+      channel: RecordChannel;
       id: string;
       reason: unknown;
       expectedVersion?: number;
@@ -1277,7 +1291,7 @@ export class SectorRecordService {
   /** The history of an entry, oldest first, with the same access as the entry itself. */
   async versions(
     principal: Principal,
-    input: { feature: string; channel: SectorChannel; id: string },
+    input: { feature: string; channel: RecordChannel; id: string },
   ): Promise<SectorRecordVersionView[]> {
     const { record } = await this.reachable(principal, input, 'read');
     const rows = await this.prisma.sectorRecordVersion.findMany({
@@ -1308,7 +1322,7 @@ export class SectorRecordService {
     principal: Principal,
     input: SectorFilters & {
       feature: string;
-      channel: SectorChannel;
+      channel: RecordChannel;
       format: RegisterExportFormat;
     },
   ): Promise<TableFile & { count: number; sha256: string | null }> {
@@ -1412,7 +1426,7 @@ export class SectorRecordService {
   /** The entry a reviewer acts on, with the access to its register. */
   private async forReview(
     principal: Principal,
-    input: { feature: string; channel: SectorChannel; id: string; expectedVersion?: number },
+    input: { feature: string; channel: RecordChannel; id: string; expectedVersion?: number },
   ) {
     const access = await authorizeSector(
       this.prisma,
@@ -1440,7 +1454,7 @@ export class SectorRecordService {
 
   private async reviewStep(
     principal: Principal,
-    channel: SectorChannel,
+    channel: RecordChannel,
     existing: { id: string; version: number },
     state: RecordReviewState,
     note: string | null,
@@ -1478,7 +1492,7 @@ export class SectorRecordService {
     principal: Principal,
     input: {
       feature: string;
-      channel: SectorChannel;
+      channel: RecordChannel;
       id: string;
       note?: string | null;
       expectedVersion?: number;
@@ -1507,7 +1521,7 @@ export class SectorRecordService {
     principal: Principal,
     input: {
       feature: string;
-      channel: SectorChannel;
+      channel: RecordChannel;
       id: string;
       reason: unknown;
       expectedVersion?: number;
@@ -1525,7 +1539,7 @@ export class SectorRecordService {
   /** Sends a draft to review: in review, or incomplete when it cannot be approved yet. */
   async submit(
     principal: Principal,
-    input: { feature: string; channel: SectorChannel; id: string },
+    input: { feature: string; channel: RecordChannel; id: string },
   ): Promise<SectorRecordView> {
     const access = await authorizeSector(
       this.prisma,
@@ -1558,7 +1572,7 @@ export class SectorRecordService {
     return this.get(principal, input);
   }
 
-  private async reviewedRegister(principal: Principal, feature: string, channel: SectorChannel) {
+  private async reviewedRegister(principal: Principal, feature: string, channel: RecordChannel) {
     const access = await authorizeSector(this.prisma, principal, feature, 'read', channel);
     if (!access.definition.records.some((k) => k.review)) {
       throw new SectorRecordError('Questo registro non ha la revisione', 409, 'NO_REVIEW');
@@ -1569,7 +1583,7 @@ export class SectorRecordService {
   /** The closures of a reviewed register, the latest first. */
   async closures(
     principal: Principal,
-    input: { feature: string; channel: SectorChannel },
+    input: { feature: string; channel: RecordChannel },
   ): Promise<
     Array<{
       id: string;
@@ -1605,7 +1619,7 @@ export class SectorRecordService {
    */
   async closePeriod(
     principal: Principal,
-    input: { feature: string; channel: SectorChannel; until: string; note?: string | null },
+    input: { feature: string; channel: RecordChannel; until: string; note?: string | null },
   ): Promise<{ closedUntil: string }> {
     const access = await this.reviewedRegister(principal, input.feature, input.channel);
     if (!canReview(principal)) throw new PermissionDeniedError('field_book.review');
@@ -1662,7 +1676,7 @@ export class SectorRecordService {
   /** Reopens the latest closure of a register: an administrator, with a reason. */
   async reopenPeriod(
     principal: Principal,
-    input: { feature: string; channel: SectorChannel; reason: unknown },
+    input: { feature: string; channel: RecordChannel; reason: unknown },
   ): Promise<{ closedUntil: string | null }> {
     const access = await this.reviewedRegister(principal, input.feature, input.channel);
     if (!canReopen(principal)) throw new PermissionDeniedError('organization.manage');
@@ -1692,7 +1706,7 @@ export class SectorRecordService {
   /** The recorded exports of a reviewed register, the latest first. */
   async exportsOf(
     principal: Principal,
-    input: { feature: string; channel: SectorChannel },
+    input: { feature: string; channel: RecordChannel },
   ): Promise<
     Array<{
       id: string;
@@ -1725,7 +1739,7 @@ export class SectorRecordService {
   /** Whether a file is one of the recorded exports of the register (same SHA-256). */
   async verifyExport(
     principal: Principal,
-    input: { feature: string; channel: SectorChannel; content: Buffer },
+    input: { feature: string; channel: RecordChannel; content: Buffer },
   ): Promise<{
     sha256: string;
     match: { fileName: string; createdAt: string; rows: number } | null;
@@ -1751,7 +1765,7 @@ export class SectorRecordService {
   /** The entry the caller reaches for this operation, or NotFoundError. */
   private async reachable(
     principal: Principal,
-    input: { feature: string; channel: SectorChannel; id: string },
+    input: { feature: string; channel: RecordChannel; id: string },
     operation: 'read' | 'manage',
   ) {
     const access = await authorizeSector(
@@ -1783,7 +1797,7 @@ export class SectorRecordService {
     principal: Principal,
     input: {
       feature: string;
-      channel: SectorChannel;
+      channel: RecordChannel;
       id: string;
       fileName: string;
       content: Buffer;
@@ -1840,7 +1854,7 @@ export class SectorRecordService {
     principal: Principal,
     record: { id: string; feature: string },
     file: DraftFile & { path: string },
-    channel: SectorChannel,
+    channel: RecordChannel,
   ): Promise<void> {
     const row = await tx.sectorRecordAttachment.create({
       data: {
@@ -1872,7 +1886,7 @@ export class SectorRecordService {
   /** The file of an entry, with the same access as the entry itself. */
   async downloadAttachment(
     principal: Principal,
-    input: { feature: string; channel: SectorChannel; id: string; attachmentId: string },
+    input: { feature: string; channel: RecordChannel; id: string; attachmentId: string },
   ): Promise<{ fileName: string; mimeType: string; content: Buffer }> {
     const { record } = await this.reachable(principal, input, 'read');
     const storage = this.options.storage;
@@ -1887,7 +1901,7 @@ export class SectorRecordService {
 
   async removeAttachment(
     principal: Principal,
-    input: { feature: string; channel: SectorChannel; id: string; attachmentId: string },
+    input: { feature: string; channel: RecordChannel; id: string; attachmentId: string },
   ): Promise<SectorRecordView> {
     const { record } = await this.reachable(principal, input, 'manage');
     if (record.voidedAt) throw voidedError();

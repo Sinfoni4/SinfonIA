@@ -2,7 +2,8 @@
  * Registers of the functions of a sector (Quaderno di campagna, Abilitazioni e patentini, ...).
  * The server declares the kinds of entry and their fields; the dashboard and the Mini App build
  * their forms from that, and reach the register on paths of their own (`/sector`,
- * `/miniapp/sector`), because the function is turned on apart for each.
+ * `/miniapp/sector`), because the function is turned on apart for each. SinfonIA Mobile has the same
+ * file (mobile/src/api/sector.ts), kept equal by tests/mobile-m10d.rules.test.ts.
  */
 
 export type SectorField = {
@@ -397,8 +398,11 @@ export type SectorRegisterPage = {
   totalPages: number;
 };
 
-/** Where a register is reached: the dashboard, the Mini App, or a delegation received (MF8). */
-export type SectorChannel = 'dashboard' | 'miniapp' | { grantId: string };
+/**
+ * Where a register is reached: the dashboard, the Mini App, SinfonIA Mobile, or a delegation
+ * received (MF8).
+ */
+export type SectorChannel = 'dashboard' | 'miniapp' | 'mobile' | { grantId: string };
 
 /** Entries in force, voided ones, or both. */
 export type SectorRecordState = 'active' | 'voided' | 'all';
@@ -420,9 +424,9 @@ export function sectorPath(channel: SectorChannel, feature: string, id?: string)
   const root =
     typeof channel === 'object'
       ? `/grants/${encodeURIComponent(channel.grantId)}/sector`
-      : channel === 'miniapp'
-        ? '/miniapp/sector'
-        : '/sector';
+      : channel === 'dashboard'
+        ? '/sector'
+        : `/${channel}/sector`;
   const base = `${root}/${encodeURIComponent(feature)}/records`;
   return id ? `${base}/${encodeURIComponent(id)}` : base;
 }

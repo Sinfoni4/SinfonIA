@@ -309,12 +309,14 @@ describe.runIf(Boolean(DATABASE_URL))('the field book in chat (Fase 4E-1) with P
       where: { id: actor.tenantId },
       data: { enabledFeatures: ['field_book'], miniAppFeatures: [] },
     });
-    expect(await book.options(actor)).toBeNull();
+    expect(await book.options(actor, 'telegram')).toBeNull();
+    // SinfonIA Mobile has no switch of its own (M10d): on in the dashboard, it is on there too.
+    expect(await book.options(actor, 'mobile')).not.toBeNull();
     await prisma.tenant.update({
       where: { id: actor.tenantId },
       data: { miniAppFeatures: ['field_book'] },
     });
-    expect((await book.options(actor))?.kinds.map((k) => k.kind)).toContain('tillage');
+    expect((await book.options(actor, 'telegram'))?.kinds.map((k) => k.kind)).toContain('tillage');
 
     const saved = await book.save(actor, {
       kind: 'tillage',
@@ -333,6 +335,18 @@ describe.runIf(Boolean(DATABASE_URL))('the field book in chat (Fase 4E-1) with P
       select: { channel: true },
     });
     expect(version?.channel).toBe('telegram');
+
+    const phone = await book.save(actor, {
+      kind: 'tillage',
+      data: { date: todayInRome(), plot: `Orto ${run}`, operation: 'ploughing' },
+      draft: true,
+      via: 'mobile',
+    });
+    const written = await prisma.sectorRecordVersion.findFirst({
+      where: { recordId: phone.id },
+      select: { channel: true },
+    });
+    expect(written?.channel).toBe('mobile');
   });
 
   it('keeps the entry in progress across restarts and lets one confirmation take it', async () => {

@@ -4,6 +4,7 @@ import { featureEnabled } from '../../core/features/features.js';
 import { productChoices } from '../../core/field-book/products.js';
 import {
   authorizeSector,
+  type ChatChannel,
   type SectorRecordService,
 } from '../../core/sector/sector-records.service.js';
 import { recordUsage } from '../../core/usage/usage.service.js';
@@ -21,10 +22,10 @@ import type { PrismaClient } from '@prisma/client';
 
 const FIELD_BOOK = 'field_book';
 /**
- * Fase 4E-1: the chat of Telegram follows the switches of the Mini App: the field book is in chat
- * when it is on in the Mini App.
+ * Fase 4E-1: the chats follow the switches of the Mini App; the assistant of SinfonIA Mobile those
+ * of that app (M10d).
  */
-const CHANNEL = 'miniapp' as const;
+const channelOf = (via: ChatChannel) => (via === 'mobile' ? 'mobile' : 'miniapp');
 
 /** The field book for the chat, through the same service as the dashboard and the Mini App. */
 export function createFieldBookPort(
@@ -44,9 +45,13 @@ export function createFieldBookPort(
   };
 
   return {
-    async options(actor) {
+    async options(actor, via) {
       try {
-        const page = await records.list(actor, { feature: FIELD_BOOK, channel: CHANNEL, limit: 1 });
+        const page = await records.list(actor, {
+          feature: FIELD_BOOK,
+          channel: channelOf(via),
+          limit: 1,
+        });
         if (!page.canManage) return null;
         return {
           kinds: page.kinds,
@@ -60,8 +65,8 @@ export function createFieldBookPort(
         return null;
       }
     },
-    async products(actor, kindId, query) {
-      const access = await authorizeSector(prisma, actor, FIELD_BOOK, 'manage', CHANNEL);
+    async products(actor, kindId, query, via) {
+      const access = await authorizeSector(prisma, actor, FIELD_BOOK, 'manage', channelOf(via));
       const kind = access.definition.records.find((k) => k.kind === kindId);
       if (!kind?.productLink) return [];
       const found = await productChoices(prisma, actor.tenantId, {
@@ -78,7 +83,7 @@ export function createFieldBookPort(
     async save(actor, input) {
       const saved = await records.create(actor, {
         feature: FIELD_BOOK,
-        channel: CHANNEL,
+        channel: channelOf(input.via),
         kind: input.kind,
         data: input.data,
         draft: input.draft,
@@ -91,9 +96,9 @@ export function createFieldBookPort(
         reasons: saved.review?.reasons ?? [],
       };
     },
-    async propose(actor, kindId, text) {
+    async propose(actor, kindId, text, via) {
       if (!extractor || !(await aiAllowed(actor))) return null;
-      const access = await authorizeSector(prisma, actor, FIELD_BOOK, 'manage', CHANNEL);
+      const access = await authorizeSector(prisma, actor, FIELD_BOOK, 'manage', channelOf(via));
       const kind = access.definition.records.find((k) => k.kind === kindId);
       if (!kind) return null;
       const fields: ProposalField[] = askedFields(kind).map((f) => ({
@@ -104,9 +109,9 @@ export function createFieldBookPort(
       }));
       return extractor.fromText({ tenantId: actor.tenantId, userId: actor.userId, fields, text });
     },
-    async readLabel(actor, content) {
+    async readLabel(actor, content, via) {
       if (!extractor || !(await aiAllowed(actor))) return null;
-      await authorizeSector(prisma, actor, FIELD_BOOK, 'manage', CHANNEL);
+      await authorizeSector(prisma, actor, FIELD_BOOK, 'manage', channelOf(via));
       const proposal: Proposal | null = await extractor.fromLabel({
         tenantId: actor.tenantId,
         userId: actor.userId,
@@ -147,7 +152,7 @@ export function createFieldBookPort(
     async attach(actor, input) {
       await records.addAttachment(actor, {
         feature: FIELD_BOOK,
-        channel: CHANNEL,
+        channel: channelOf(input.via),
         id: input.recordId,
         fileName: input.fileName,
         content: input.content,

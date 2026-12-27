@@ -944,6 +944,7 @@ const CHANNELS: Record<string, string> = {
   telegram: 'chat Telegram',
   whatsapp: 'chat WhatsApp',
   app: 'assistente della Mini App',
+  mobile: 'app per il telefono',
 };
 
 /** The history of an entry: every version, who and why, and what each correction changed. */

@@ -49,7 +49,7 @@ export class ApiError extends Error {
 }
 
 export type RequestOptions = {
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'PATCH';
   body?: unknown;
   /** Un file da inviare: il tipo lo scrive il browser. */
   form?: FormData;
@@ -137,6 +137,16 @@ const EXPLAINED = new Set([
   'DUPLICATE_DOCUMENT',
   'INVALID_DOCUMENT_REQUEST',
   'INVALID_EXPECTED_DOCUMENT',
+  // I registri dei moduli.
+  'NO_CHANGE',
+  'PERIOD_CLOSED',
+  'REASON_REQUIRED',
+  'SECTOR_FEATURE_NOT_READY',
+  'SECTOR_FEATURE_OFF',
+  'SECTOR_RECORD_INVALID',
+  'TOO_MANY_ATTACHMENTS',
+  'VERSION_CONFLICT',
+  'VOIDED',
 ]);
 
 /** Che cosa dire alla persona. */
