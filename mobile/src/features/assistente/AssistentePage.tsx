@@ -5,8 +5,7 @@ import { MESSAGE_MAX, useChat } from './chat';
 import { isNearConversationBottom, useKeyboardInset } from './thread';
 
 import { DiamondField } from '@/design-system/DiamondField';
-import { ScreenHeader } from '@/design-system/ScreenHeader';
-import { useMe } from '@/session/session';
+import { OrganizationHeader } from '@/features/aspetto/OrganizationHeader';
 
 import './assistente.css';
 
@@ -19,7 +18,6 @@ const FIRST_QUESTIONS = [
 ];
 
 export function AssistentePage() {
-  const me = useMe();
   const { messages, waiting, buttons, send } = useChat();
   const [draft, setDraft] = useState('');
   const keyboardPad = useKeyboardInset();
@@ -69,11 +67,7 @@ export function AssistentePage() {
     <main className="assistente" style={{ ['--assistente-kb' as string]: `${keyboardPad}px` }}>
       <DiamondField fadeCx="50%" fadeCy="28%" />
       <div className="assistente__header">
-        <ScreenHeader
-          organizationName={
-            me.organizations.find((o) => o.orgId === me.current.orgId)?.name ?? 'SinfonIA'
-          }
-        />
+        <OrganizationHeader />
       </div>
       <div className="assistente__heading">
         <h1 className="assistente__title">Assistente</h1>

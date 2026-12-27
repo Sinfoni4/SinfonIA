@@ -15,7 +15,7 @@ import {
   type Practice,
 } from '@/api/practices';
 import { LoadProblem } from '@/design-system/LoadProblem';
-import { ScreenHeader } from '@/design-system/ScreenHeader';
+import { OrganizationHeader } from '@/features/aspetto/OrganizationHeader';
 import { useMe, useSession } from '@/session/session';
 
 import './documenti.css';
@@ -143,9 +143,7 @@ export function DocumentiPage() {
 
   return (
     <main className="documenti">
-      <ScreenHeader
-        organizationName={me.organizations.find((o) => o.orgId === orgId)?.name ?? 'SinfonIA'}
-      />
+      <OrganizationHeader />
       <h1 className="documenti__title">Documenti</h1>
       <p className="documenti__subtitle">Apri una pratica per vedere che cosa manca e mandarlo</p>
 

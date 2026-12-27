@@ -1,6 +1,6 @@
 # SinfonIA Mobile: piano per collegare la web app
 
-Stato: **approvato** il 26/12/2026 con le scelte consigliate (1a, 2a, 3a, 4a, 5a, 6a). M7, M8 e M9: in main; M10: scritta, vedi in fondo; M11 da fare. Punto di partenza: la demo M6 (cartella `sinfonia-mobile-pwa`, fuori da questo repository) e SinfonIA in main `b093c2f`.
+Stato: **approvato** il 26/12/2026 con le scelte consigliate (1a, 2a, 3a, 4a, 5a, 6a). M7, M8, M9 e M10: in main, accese su staging dal 26/12/2026. Prima di M11 c'è M10b, aspetto e moduli scelti dall'amministratore (`docs/mobile/PIANO_M10B.md`); M11 da fare. Punto di partenza: la demo M6 (cartella `sinfonia-mobile-pwa`, fuori da questo repository) e SinfonIA in main `b093c2f`.
 
 ## Obiettivo
 Dalla demo con dati finti a un'app vera per il telefono: la persona entra con email e codice, vede le sue pratiche, scadenze e documenti, manda un documento, parla e scrive con l'assistente. Senza Telegram.

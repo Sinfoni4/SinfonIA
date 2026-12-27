@@ -63,9 +63,10 @@ export function LogoCard({
     <section className="card form" aria-labelledby="logo-title">
       <h2 id="logo-title">Logo</h2>
       <p className="muted">
-        Compare nella Mini App di Telegram accanto al nome dell’organizzazione, sul fondo scuro
-        della Mini App: va bene un logo bianco o chiaro. SVG, PNG, JPEG o WebP, al massimo{' '}
-        {LOGO_MAX_BYTES / 1024} KB; gli SVG con script o collegamenti esterni sono rifiutati.
+        Compare accanto al nome dell’organizzazione nella Mini App di Telegram e nella web app sul
+        telefono, sul fondo scuro scelto per tutte e due: va bene un logo bianco o chiaro. SVG, PNG,
+        JPEG o WebP, al massimo {LOGO_MAX_BYTES / 1024} KB; gli SVG con script o collegamenti
+        esterni sono rifiutati.
       </p>
       <div className="logo-preview" style={{ background: background ?? DEFAULT_BACKGROUND }}>
         {query.isPending ? (
@@ -73,7 +74,7 @@ export function LogoCard({
         ) : logo ? (
           <img src={logoSrc(logo)} alt="Logo attuale" />
         ) : (
-          <span>Nessun logo: la Mini App mostra le iniziali.</span>
+          <span>Nessun logo: si vede il nome.</span>
         )}
       </div>
       <label htmlFor="logo-file">Nuovo logo</label>

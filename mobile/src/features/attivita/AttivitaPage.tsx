@@ -10,7 +10,7 @@ import type { MiniAppSummary } from '@/api/miniapp-summary';
 
 import { dayLabel, PRACTICE_STATES } from '@/api/practices';
 import { LoadProblem } from '@/design-system/LoadProblem';
-import { ScreenHeader } from '@/design-system/ScreenHeader';
+import { OrganizationHeader } from '@/features/aspetto/OrganizationHeader';
 import { useMe, useSession } from '@/session/session';
 
 import './activity.css';
@@ -71,9 +71,7 @@ export function AttivitaPage() {
 
   return (
     <main className="activity">
-      <ScreenHeader
-        organizationName={me.organizations.find((o) => o.orgId === orgId)?.name ?? 'SinfonIA'}
-      />
+      <OrganizationHeader />
       <h1 className="activity__title">Attività</h1>
       <p className="activity__subtitle">Scadenze dei prossimi 30 giorni, documenti e pratiche</p>
 

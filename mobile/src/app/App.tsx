@@ -14,6 +14,7 @@ import { ChooseOrganizationPage } from '@/features/accesso/ChooseOrganizationPag
 import { LoginPage } from '@/features/accesso/LoginPage';
 import { UnreachablePage } from '@/features/accesso/UnreachablePage';
 import { AccountPage } from '@/features/account/AccountPage';
+import { OrganizationColors } from '@/features/aspetto/OrganizationColors';
 import { AssistentePage } from '@/features/assistente/AssistentePage';
 import { ChatProvider } from '@/features/assistente/chat';
 import { AttivitaPage } from '@/features/attivita/AttivitaPage';
@@ -50,6 +51,7 @@ export function App() {
   return (
     // La conversazione resta passando da una sezione all'altra; un'altra organizzazione ricomincia.
     <ChatProvider key={state.me.current.orgId}>
+      <OrganizationColors />
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />

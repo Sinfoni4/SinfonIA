@@ -1,4 +1,7 @@
-/* Graphite Glow v0.5 — token ricavati dal mockup Home approvato. */
+/*
+ * Graphite Glow v0.5 — token ricavati dal mockup Home approvato.
+ * Con un fondo scelto dall'organizzazione i colori li dà palette.ts.
+ */
 :root {
   --gg-bg: #202123;
   --gg-bg-elevated: #26282b;
@@ -12,6 +15,16 @@
   --gg-nav: #c5c6c9;
   --gg-nav-active: #ffffff;
   --gg-danger: #f0a8a8;
+  --gg-field: #232527;
+  --gg-card: #2a2c2f;
+  --gg-card-strong: #3a3d42;
+  --gg-soft: rgba(255, 255, 255, 0.08);
+  --gg-softer: rgba(255, 255, 255, 0.04);
+  --gg-alert: #f0b4b4;
+  --gg-alert-badge: rgba(168, 72, 72, 0.35);
+  --gg-review: #e6d3a3;
+  --gg-ok: #b7ddc0;
+  --gg-ok-badge: rgba(90, 140, 104, 0.35);
   --gg-radius: 18px;
   --gg-nav-height: 76px;
   --gg-safe-top: env(safe-area-inset-top, 0px);
