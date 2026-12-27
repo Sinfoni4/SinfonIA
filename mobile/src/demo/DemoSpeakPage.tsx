@@ -5,7 +5,7 @@ import { INITIAL_SPEAK_STATE, reduceSpeak } from './speakMachine';
 
 import type { SpeakDraftField } from './speak-types';
 
-import { api } from '@/api/client';
+import { api } from '@/api/demo-client';
 import { DiamondField } from '@/design-system/DiamondField';
 import { MicGlyph } from '@/design-system/MicGlyph';
 import { ScreenHeader } from '@/design-system/ScreenHeader';

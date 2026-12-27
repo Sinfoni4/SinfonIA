@@ -306,6 +306,29 @@ describeWithDb('compliance REST API', () => {
     ]);
   });
 
+  it('lists by a category only SinfonIA writes, which nobody can choose', async () => {
+    const headers = authHeaders(tenantId, adminId, 'ADMIN');
+    await prisma.complianceDeadline.create({
+      data: { tenantId, category: 'RIFIUTI', title: 'Quarta copia', dueDate: new Date(inDays(5)) },
+    });
+    const listed = await app.inject({
+      method: 'GET',
+      url: '/compliance/deadlines?status=OPEN&category=RIFIUTI',
+      headers,
+    });
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json<{ data: ComplianceDeadlineView[] }>().data.map((d) => d.title)).toEqual([
+      'Quarta copia',
+    ]);
+    const chosen = await app.inject({
+      method: 'POST',
+      url: '/compliance/deadlines',
+      headers,
+      payload: { category: 'RIFIUTI', title: 'A mano', dueDate: inDays(5) },
+    });
+    expect(chosen.statusCode).toBe(400);
+  });
+
   it('forbids members from creating or closing deadlines', async () => {
     const res = await app.inject({
       method: 'POST',

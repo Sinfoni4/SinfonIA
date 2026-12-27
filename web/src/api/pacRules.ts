@@ -1,12 +1,14 @@
 /** Fase 5B: the rules of the CAP in the platform console, as the API returns them. */
 
 import type { PacQuestion, PacRuleScope } from './pac';
+import type { FactDefinition, Facts, FactType, FactValue, Option, PacOutcome } from './ruleFacts';
+
+export type { FactDefinition, Facts, FactType, FactValue, Option, PacOutcome } from './ruleFacts';
 
 export type PacRuleState =
   'DRAFT' | 'IN_REVIEW' | 'PUBLISHED' | 'SUPERSEDED' | 'RETIRED' | 'REJECTED';
 
 export type PacRuleCertainty = 'CONFIRMED' | 'PROBABLE' | 'TO_VERIFY';
-export type PacOutcome = 'APPLIES' | 'NOT_APPLICABLE' | 'TO_VERIFY';
 
 export const PAC_RULE_STATE_LABELS: Record<PacRuleState, string> = {
   DRAFT: 'Bozza',
@@ -29,16 +31,6 @@ export const PAC_OUTCOME_LABELS: Record<PacOutcome, string> = {
   TO_VERIFY: 'Da verificare',
 };
 
-export type FactType = 'number' | 'choice' | 'list' | 'boolean';
-export type Option = { value: string; label: string };
-export type FactDefinition = {
-  id: string;
-  label: string;
-  group: string;
-  type: FactType;
-  unit?: string;
-  options?: Option[];
-};
 export type ConditionOp =
   'eq' | 'ne' | 'in' | 'gt' | 'gte' | 'lt' | 'lte' | 'has' | 'hasAny' | 'is' | 'known';
 
@@ -56,8 +48,6 @@ export const OP_LABELS: Record<ConditionOp, string> = {
   known: 'è indicato',
 };
 
-export type FactValue = number | string | string[] | boolean | null;
-export type Facts = Record<string, FactValue>;
 export type ConditionLeaf = { fact: string; op: ConditionOp; value?: FactValue };
 export type ConditionNode =
   { all: ConditionNode[] } | { any: ConditionNode[] } | { not: ConditionNode } | ConditionLeaf;

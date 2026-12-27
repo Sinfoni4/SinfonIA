@@ -73,5 +73,18 @@ Un collaboratore senza Telegram apre un modulo dalla Home, registra un trattamen
 - **Regole comuni**: `mobile/src/api/sector.ts` è la copia di `web/src/api/sector.ts`; `tests/mobile-m10d.rules.test.ts` controlla che restino uguali.
 - **Esito incerto**: l'app mostra le ultime voci scritte dalla persona, così vede se c'è già.
 - I file dei registri in Documenti si aprono anche con il modulo acceso solo nella Mini App.
-- I moduli di M10d-2 e M10d-3 si aprono ancora nella dashboard, e il pannello lo dice.
+- I moduli non ancora costruiti si aprono nella dashboard, e il pannello lo dice.
 - Test: `mobile/src/app/m10d.test.tsx`, `tests/sector-records.test.ts`, `tests/chat-field-book-4e.test.ts`. Provato in Chrome a 390, 360 e 320 px; dettatura e telefoni veri restano da provare.
+
+## Che cosa c'è (M10d-2)
+- **HACCP**: punti da rilevare, rilevazione (valore, oppure conforme / non conforme; lotto se richiesto), foto collegata, non conformità aperte. Chi vede tutto trova anche ritiri e richiami da avvisare e la ricerca di un lotto. Accanto alle temperature c'è il tasto «−»: la tastiera dei numeri dell'iPhone non ha il segno meno.
+- **Rifiuti**: scadenze, deposito, nuovo carico, quarta copia di un FIR con foto o PDF.
+- **Accise**: rimborso del trimestre, fatture da rivedere e da validare, fattura nuova da PDF o da foto (fino a 6 pagine), mezzi da confermare, km.
+- **Cantina**: sola lettura, come nella Mini App.
+- **Chi può scrivere** lo decide il server: un collaboratore rileva i punti affidati a lui, negli altri tre moduli legge soltanto e non vede i pulsanti.
+- **Acceso dove**: questi quattro moduli devono essere accesi nella dashboard; accesi solo per la Mini App non si aprono, perché il server li rifiuterebbe.
+- **Esito incerto**: rilevazione, carico e fattura mostrano gli ultimi arrivati prima di rimandare; la quarta copia non si registra due volte.
+- **Numeri**: un carico «1.200» viene fermato, perché può essere milleduecento o uno e due decimi. I km partono come sono scritti e li interpreta il server. Lo stesso ora nella Mini App, dove «138300.5» diventava dieci volte tanto.
+- **Regole comuni**: le copie da `web/src/api` sono nove, controllate da `tests/mobile-m10d.rules.test.ts`.
+- **Server**: l'elenco delle scadenze rifiutava le categorie scritte da SinfonIA (rifiuti, HACCP, PAC, bandi, cantina, accise). Corretto: ora le scadenze dei rifiuti si vedono anche nella Mini App. Nessuna migrazione.
+- Codice in `mobile/src/features/moduli` (`haccp`, `rifiuti`, `accise`, `cantina`); test in `mobile/src/app/m10d2.test.tsx`. Provato in Chrome a 390, 360 e 320 px; fotocamera, dettatura e telefoni veri restano da provare.

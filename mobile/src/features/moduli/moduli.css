@@ -122,3 +122,99 @@ a.module__entry {
 .dictate .documenti-note {
   margin: 0;
 }
+
+/* M10d-2: i moduli con schermate proprie. */
+.module__rows > li {
+  margin: 0 0 10px;
+}
+
+.module__rows > li > .documenti-card {
+  margin: 0;
+}
+
+a.module__entry.module__row,
+.module__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.module__row-body {
+  min-width: 0;
+  flex: 1 1 60%;
+  overflow-wrap: anywhere;
+}
+
+.module__row-body > span {
+  display: block;
+}
+
+.module__row-side {
+  max-width: 45%;
+  flex: 0 1 auto;
+  color: var(--gg-fg-soft);
+  font-size: 0.86rem;
+  line-height: 1.4;
+  text-align: right;
+}
+
+.module__row-side--alert {
+  color: var(--gg-alert);
+}
+
+.module__row .documenti-back {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.module__choice {
+  margin-top: 18px;
+}
+
+.module__text {
+  overflow-x: auto;
+  margin: 10px 0 0;
+  padding: 12px;
+  border: 1px solid var(--gg-line);
+  border-radius: 14px;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.reading-value {
+  display: flex;
+  gap: 8px;
+}
+
+.entry-form fieldset .reading-value .documenti-back {
+  min-width: 52px;
+  font-size: 1.2rem;
+}
+
+.reading-value .documenti-back[aria-pressed='true'] {
+  background: var(--gg-fg);
+  color: var(--gg-bg);
+}
+
+.lot-trace,
+.lot-trace li {
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+
+.lot-trace p {
+  margin: 8px 0 0;
+}
+
+.lot-trace small {
+  display: block;
+  color: var(--gg-muted);
+}
+
+.lot-trace ul {
+  margin: 4px 0 0;
+  padding-left: 14px;
+  list-style: disc;
+}

@@ -4,6 +4,7 @@ import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 
 import { dashboardLink, moduleHere } from './modules';
 
+import type { SectorModule } from '@/api/http';
 import type { ReactNode } from 'react';
 
 import { sectorRecordsQuery, type SectorRegisterPage } from '@/api/sector';
@@ -18,39 +19,32 @@ import './moduli.css';
 /** Tutto ciò che riguarda un registro sta sotto questa chiave: salvando si rilegge insieme. */
 export const registerKey = (orgId: string, feature: string) => [orgId, 'module', feature];
 
-/**
- * La cornice delle pagine di un modulo. `children` riceve il registro: tipi di voce, campi, scelte
- * e permessi, come li dichiara il server. Un modulo spento porta alla Home.
- */
-export function ModuleScreen({
+/** «Indietro»: la pagina di prima, o `fallback` se questa è stata aperta dall'indirizzo. */
+export function useBack(fallback: string) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return () => {
+    const { idx } = (window.history.state ?? {}) as { idx?: number };
+    const first = location.key === 'default' || idx === 0;
+    void (first ? navigate(fallback, { replace: true }) : navigate(-1));
+  };
+}
+
+/** La cornice delle pagine di un modulo, col rimando alla dashboard per chi ci lavora. */
+export function ModuleFrame({
+  module,
   title,
   backTo,
   children,
 }: {
-  title: (label: string) => string;
+  module: SectorModule;
+  title: string;
   /** Dove torna «Indietro» se la pagina è stata aperta dall'indirizzo. */
-  backTo: (feature: string) => string;
-  children: (register: SectorRegisterPage, feature: string) => ReactNode;
+  backTo: string;
+  children: ReactNode;
 }) {
-  const { feature = '' } = useParams();
-  const me = useMe();
-  const { api } = useSession();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { orgId, role } = me.current;
-  const module = moduleHere(me, feature);
-  const register = useQuery({
-    queryKey: [...registerKey(orgId, feature), 'rules'],
-    queryFn: () => api<SectorRegisterPage>(sectorRecordsQuery('mobile', feature, { limit: 1 })),
-    enabled: module !== undefined,
-  });
-  if (!module) return <Navigate to="/" replace />;
-
-  const back = () => {
-    const { idx } = (window.history.state ?? {}) as { idx?: number };
-    const first = location.key === 'default' || idx === 0;
-    void (first ? navigate(backTo(feature), { replace: true }) : navigate(-1));
-  };
+  const { orgId, role } = useMe().current;
+  const back = useBack(backTo);
   return (
     <main className="documenti">
       <OrganizationHeader />
@@ -58,16 +52,12 @@ export function ModuleScreen({
         <ChevronLeft size={18} aria-hidden />
         Indietro
       </button>
-      <h1 className="documenti__title pratica__title">{title(module.label)}</h1>
-      {register.isPending && <p className="documenti__status">Caricamento…</p>}
-      {register.isError && !register.data && (
-        <LoadProblem error={register.error} onRetry={() => void register.refetch()} />
-      )}
-      {register.data && children(register.data, feature)}
+      <h1 className="documenti__title pratica__title">{title}</h1>
+      {children}
       {role !== 'MEMBER' && module.dashboard !== false && (
         <a
           className="module__dashboard"
-          href={dashboardLink(`/settore/${feature}`, orgId)}
+          href={dashboardLink(`/settore/${module.id}`, orgId)}
           target="_blank"
           rel="noopener"
         >
@@ -75,5 +65,39 @@ export function ModuleScreen({
         </a>
       )}
     </main>
+  );
+}
+
+/**
+ * Una pagina di un registro. `children` riceve il registro: tipi di voce, campi, scelte e
+ * permessi, come li dichiara il server. Un modulo spento porta alla Home.
+ */
+export function ModuleScreen({
+  title,
+  backTo,
+  children,
+}: {
+  title: (label: string) => string;
+  backTo: (feature: string) => string;
+  children: (register: SectorRegisterPage, feature: string) => ReactNode;
+}) {
+  const { feature = '' } = useParams();
+  const me = useMe();
+  const { api } = useSession();
+  const module = moduleHere(me, feature);
+  const register = useQuery({
+    queryKey: [...registerKey(me.current.orgId, feature), 'rules'],
+    queryFn: () => api<SectorRegisterPage>(sectorRecordsQuery('mobile', feature, { limit: 1 })),
+    enabled: module !== undefined,
+  });
+  if (!module) return <Navigate to="/" replace />;
+  return (
+    <ModuleFrame module={module} title={title(module.label)} backTo={backTo(feature)}>
+      {register.isPending && <p className="documenti__status">Caricamento…</p>}
+      {register.isError && !register.data && (
+        <LoadProblem error={register.error} onRetry={() => void register.refetch()} />
+      )}
+      {register.data && children(register.data, feature)}
+    </ModuleFrame>
   );
 }

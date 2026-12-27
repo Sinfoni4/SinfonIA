@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 
 import { INITIAL_CONVERSATION, normalizeUserText, reduceConversation } from './conversation';
 
-import { api } from '@/api/client';
+import { api } from '@/api/demo-client';
 import { ASSISTENTE_DEMO_NOTICE, QUICK_ACTIONS } from '@/api/mock/assistente-fixtures';
 import { DiamondField } from '@/design-system/DiamondField';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
