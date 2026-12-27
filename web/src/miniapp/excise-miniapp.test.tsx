@@ -262,13 +262,13 @@ describe('Rimborso accise in the Mini App (ART-A4b)', () => {
 
     const km = screen.getByRole('form', { name: 'Km di EF456GH' });
     await userEvent.type(within(km).getByLabelText('Km a inizio trimestre'), '100.000');
-    await userEvent.type(within(km).getByLabelText('Km a fine trimestre'), '108.000,5');
+    await userEvent.type(within(km).getByLabelText('Km a fine trimestre'), '108000.5');
     await userEvent.click(within(km).getByRole('button', { name: 'Salva i km di EF456GH' }));
     await waitFor(() =>
       expect(sent('POST', '/excise/km')[0]?.body).toEqual({
         vehicleId: 'v-2',
         quarter: '2026-Q3',
-        start: '100000',
+        start: '100.000',
         end: '108000.5',
         source: 'Mini App',
       }),

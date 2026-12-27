@@ -293,6 +293,15 @@ describe.runIf(Boolean(DATABASE_URL))('vehicles and km of the excise refund (ART
     });
     expect(saved.status).toBe(200);
     expect(data<{ total: string }>(saved).total).toBe('17800.5');
+    // With the dot of a phone keyboard: a decimal, not ten times as much.
+    const dotted = await haulier('POST', '/excise/km', {
+      vehicleId: ids.tractor,
+      quarter: '2026-Q3',
+      start: '120.500',
+      end: '138300.5',
+      source: 'Mini App',
+    });
+    expect(data<{ total: string }>(dotted).total).toBe('17800.5');
     // Entered again, it replaces the previous one.
     await haulier('POST', '/excise/km', {
       vehicleId: ids.tractor,

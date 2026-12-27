@@ -84,7 +84,7 @@ Un collaboratore senza Telegram apre un modulo dalla Home, registra un trattamen
 - **Chi può scrivere** lo decide il server: un collaboratore rileva i punti affidati a lui, negli altri tre moduli legge soltanto e non vede i pulsanti.
 - **Acceso dove**: questi quattro moduli devono essere accesi nella dashboard; accesi solo per la Mini App non si aprono, perché il server li rifiuterebbe.
 - **Esito incerto**: rilevazione, carico e fattura mostrano gli ultimi arrivati prima di rimandare; la quarta copia non si registra due volte.
-- **Numeri**: un carico «1.200» viene fermato, perché può essere milleduecento o uno e due decimi. I km partono come sono scritti e li interpreta il server.
+- **Numeri**: un carico «1.200» viene fermato, perché può essere milleduecento o uno e due decimi. I km partono come sono scritti e li interpreta il server. Lo stesso ora nella Mini App, dove «138300.5» diventava dieci volte tanto.
 - **Regole comuni**: le copie da `web/src/api` sono nove, controllate da `tests/mobile-m10d.rules.test.ts`.
 - **Server**: l'elenco delle scadenze rifiutava le categorie scritte da SinfonIA (rifiuti, HACCP, PAC, bandi, cantina, accise). Corretto: ora le scadenze dei rifiuti si vedono anche nella Mini App. Nessuna migrazione.
 - Codice in `mobile/src/features/moduli` (`haccp`, `rifiuti`, `accise`, `cantina`); test in `mobile/src/app/m10d2.test.tsx`. Provato in Chrome a 390, 360 e 320 px; fotocamera, dettatura e telefoni veri restano da provare.

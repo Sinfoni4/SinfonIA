@@ -489,8 +489,9 @@ function KmReading({
         body: {
           vehicleId: vehicle.id,
           quarter,
-          start: start.replace(/\./g, '').replace(',', '.'),
-          end: end.replace(/\./g, '').replace(',', '.'),
+          // As typed: the server tells the dot of the thousands from the one of the decimals.
+          start,
+          end,
           source: 'Mini App',
         },
       }),
