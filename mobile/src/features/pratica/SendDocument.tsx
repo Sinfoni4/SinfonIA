@@ -2,17 +2,15 @@ import { useMutation } from '@tanstack/react-query';
 import { Camera, FolderOpen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import { ApiError, describeError } from '@/api/http';
+import { describeError } from '@/api/http';
 import { sizeLabel } from '@/api/practices';
+import { FILE_TYPES, isDuplicate, uncertain } from '@/api/send-file';
 import { useSession } from '@/session/session';
 
 /** A che cosa risponde il file: una richiesta, un documento previsto, o niente di preciso. */
 export type Target = { requestId?: string; expectedKey?: string; label: string | null };
 
 type Sent = { fulfilledRequest?: unknown };
-
-/** Nessuna risposta, o un intermediario che ha rinunciato: il file può essere arrivato lo stesso. */
-const uncertain = (err: unknown) => err instanceof ApiError && [0, 502, 504].includes(err.status);
 
 export function SendDocument({
   practiceId,
@@ -58,7 +56,7 @@ export function SendDocument({
       if (uncertain(err)) onUncertain();
     },
   });
-  const duplicate = send.error instanceof ApiError && send.error.code === 'DUPLICATE_ATTACHMENT';
+  const duplicate = isDuplicate(send.error);
 
   const choose = (input: HTMLInputElement) => {
     const chosen = input.files?.[0];
@@ -91,10 +89,9 @@ export function SendDocument({
         <label className="send__choice">
           <FolderOpen size={20} strokeWidth={1.6} aria-hidden />
           Scegli un file
-          {/* Tipi precisi, non image/*: così l'iPhone converte da solo le foto HEIC in JPEG. */}
           <input
             type="file"
-            accept="image/jpeg,image/png,image/webp,application/pdf"
+            accept={FILE_TYPES}
             disabled={send.isPending}
             onChange={(e) => choose(e.target)}
           />

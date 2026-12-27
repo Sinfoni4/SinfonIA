@@ -6,6 +6,17 @@ export type Role = 'ADMIN' | 'OPERATOR' | 'MEMBER';
 
 export type Organization = { orgId: string; name: string; role: Role };
 
+/** Un modulo del settore, con dove è acceso. */
+export type SectorModule = {
+  id: string;
+  label: string;
+  description?: string;
+  /** Falso mentre lo si costruisce. */
+  ready?: boolean;
+  dashboard?: boolean;
+  miniApp?: boolean;
+};
+
 /** GET /auth/me: solo i campi usati qui. */
 export type Me = {
   userId: string;
@@ -19,7 +30,7 @@ export type Me = {
     /** Le funzioni comuni spente per l'organizzazione. */
     disabledFeatures?: string[];
     /** I moduli del settore accesi, con dove si usano. */
-    sectorFeatures?: Array<{ id: string; label: string; dashboard?: boolean; miniApp?: boolean }>;
+    sectorFeatures?: SectorModule[];
     /** La voce è accesa sul server e per l'organizzazione. */
     voiceInput?: boolean;
   };
@@ -123,6 +134,7 @@ export function featureOn(me: Me, feature: 'ai_chat' | 'documents' | 'deadlines'
 /** Codici che il server spiega già in italiano. */
 const EXPLAINED = new Set([
   'DUPLICATE_ATTACHMENT',
+  'DUPLICATE_DOCUMENT',
   'INVALID_DOCUMENT_REQUEST',
   'INVALID_EXPECTED_DOCUMENT',
 ]);

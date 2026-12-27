@@ -218,6 +218,57 @@ describe('dashboard session (FE1)', () => {
     expect(localStorage.getItem('sinfonia.lastOrganization')).toBeNull();
   });
 
+  it('opens the organization asked by a link of the phone app, or the last one (M10c)', async () => {
+    const wanted = {
+      orgId: '11111111-1111-4111-8111-111111111111',
+      name: 'Azienda Chiesta',
+      role: 'ADMIN',
+    };
+    localStorage.setItem('sinfonia.lastOrganization', orgA.orgId);
+    const asked = (address: string) =>
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: string, init?: RequestInit) => {
+          let answer: { status: number; body?: unknown } = fail(404);
+          if (input === '/auth/token') {
+            org = (JSON.parse(init?.body as string) as { orgId: string }).orgId;
+            answer =
+              org === orgA.orgId || (org === wanted.orgId && member)
+                ? ok({ accessToken: 'tok', expiresIn: 600 })
+                : fail(403);
+          }
+          if (input === '/auth/me') answer = org === orgA.orgId ? me() : me(wanted, [orgA, wanted]);
+          return Promise.resolve(
+            new Response(JSON.stringify(answer.body), { status: answer.status }),
+          );
+        }),
+      ) && window.history.pushState({}, '', address);
+    let org = '';
+    let member = true;
+    const show = () =>
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <BrowserRouter basename="/app">
+            <SessionProvider>
+              <App />
+            </SessionProvider>
+          </BrowserRouter>
+        </QueryClientProvider>,
+      );
+    asked(`/app/#org=${wanted.orgId}`);
+    const first = show();
+    expect(await screen.findByRole('heading', { name: 'Azienda Chiesta' })).toBeTruthy();
+    expect(window.location.hash).toBe('');
+    first.unmount();
+
+    // Not a member: the server refuses and the last organization opens, still logged in.
+    member = false;
+    localStorage.setItem('sinfonia.lastOrganization', orgA.orgId);
+    asked(`/app/#org=${wanted.orgId}`);
+    show();
+    expect(await screen.findByRole('heading', { name: 'Cooperativa Alfa' })).toBeTruthy();
+  });
+
   it('logs out here, or everywhere after a confirmation', async () => {
     localStorage.setItem('sinfonia.lastOrganization', orgA.orgId);
     api({
