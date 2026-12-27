@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Fragment, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 
-import { dashboardSectorFeatures, describeError, type Me } from '../api/client';
+import { dashboardSectorFeatures, describeError, SECTOR_PAGES, type Me } from '../api/client';
 import { daysLabel, isoToItalian } from '../api/compliance';
 import { romeDay } from '../api/delegations';
 import {
@@ -68,6 +68,8 @@ export function SectorFeaturePage({ me }: { me: Me }) {
   const { featureId } = useParams();
   const feature = dashboardSectorFeatures(me).find((f) => f.id === featureId);
   if (!feature) return <Navigate to="/" replace />;
+  // A page of its own, not a register: the phone app links every module here (M10c).
+  if (feature.id in SECTOR_PAGES) return <Navigate to={SECTOR_PAGES[feature.id]} replace />;
   if (feature.ready) return <SectorRegister key={feature.id} me={me} featureId={feature.id} />;
   return (
     <div className="flex max-w-2xl flex-col gap-4">

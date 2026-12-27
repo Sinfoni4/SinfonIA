@@ -22,6 +22,7 @@
 }
 
 .home__header,
+.home__modules,
 .home__stage,
 .home__reminders,
 .home__status {
@@ -80,6 +81,57 @@
   align-items: flex-end;
   margin-top: clamp(88px, 20vh, 156px);
   padding-right: 22px;
+}
+
+.home__action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+/* M10c: «Parla» e «Mostra» affiancati, con l'alone più stretto perché non si tocchino. */
+.home__stage--pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: clamp(48px, 10vh, 88px);
+  padding-right: 0;
+}
+
+.home__stage--pair .home__action {
+  align-items: center;
+  text-align: center;
+}
+
+.home__stage--pair .home__mic-glow {
+  inset: -18px;
+}
+
+.home__modules {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  margin: 18px 0 0;
+  padding: 0 14px;
+  border: 1px solid var(--gg-line);
+  border-radius: 14px;
+  background: var(--gg-card);
+  color: var(--gg-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home__modules span {
+  flex: 1;
+}
+
+/* Con il menu dei moduli sopra serve meno aria. */
+.home__stage--pair ~ .home__reminders {
+  margin-top: clamp(40px, 8vh, 72px);
 }
 
 .home__mic {
@@ -166,6 +218,10 @@
 
   .home__stage {
     margin-top: 52px;
+  }
+
+  .home__stage--pair {
+    margin-top: 40px;
   }
 
   .home__reminders {

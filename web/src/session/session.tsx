@@ -110,6 +110,21 @@ function lastOrg(): string | null {
   }
 }
 
+/**
+ * M10c: the organization a link of the phone app asks for (`#org=…`), removed from the address once
+ * read. Only a preference: the server still refuses an organization the person is not part of.
+ */
+function takeRequestedOrg(): string | null {
+  const org = /^#org=([0-9a-f-]{36})$/i.exec(window.location.hash)?.[1];
+  if (!org) return null;
+  window.history.replaceState(
+    window.history.state,
+    '',
+    window.location.pathname + window.location.search,
+  );
+  return org;
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [state, setState] = useState<SessionState>({ status: 'loading' });
@@ -121,6 +136,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // of the browser wait too (withCookieLock).
   const renewing = useRef<{ org: string; run: Promise<string> } | null>(null);
   const started = useRef(false);
+  const requestedOrg = useRef<string | null>(null);
 
   const forget = useCallback(
     (notice?: string) => {
@@ -256,12 +272,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         );
       return;
     }
-    const org = lastOrg();
-    if (!org) {
-      setState({ status: 'anonymous' });
+    const last = lastOrg();
+    const resume = () => {
+      if (!last) {
+        setState({ status: 'anonymous' });
+        return;
+      }
+      (last === PLATFORM ? enterPlatform() : enter(last)).catch(() => forget());
+    };
+    const requested = takeRequestedOrg();
+    if (!requested) {
+      resume();
       return;
     }
-    (org === PLATFORM ? enterPlatform() : enter(org)).catch(() => forget());
+    // Refused, or no login yet: as without the link, and remembered for the login that follows.
+    requestedOrg.current = requested;
+    enter(requested).then(() => {
+      requestedOrg.current = null;
+    }, resume);
   }, [enter, enterPlatform, forget]);
 
   useEffect(
@@ -284,7 +312,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const opened = useCallback(
     async (session: { organizations: Organization[]; platform?: boolean }) => {
       const { organizations, platform } = session;
-      if (organizations.length === 0 && platform) {
+      const requested = requestedOrg.current;
+      requestedOrg.current = null;
+      if (requested && organizations.some((o) => o.orgId === requested)) {
+        await enter(requested);
+      } else if (organizations.length === 0 && platform) {
         await enterPlatform();
       } else if (organizations.length === 0) {
         setState({

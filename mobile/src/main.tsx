@@ -37,7 +37,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+      {/* Con la barra finale: «/m» da solo è fuori dall'area dell'app installata. */}
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <SessionProvider>
           <App />
         </SessionProvider>
