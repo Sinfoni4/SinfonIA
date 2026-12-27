@@ -14,7 +14,9 @@
   bottom: 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* Tante colonne quante le sezioni accese. */
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   align-items: end;
   min-height: calc(var(--gg-nav-height) + var(--gg-safe-bottom));
   padding: 8px max(8px, env(safe-area-inset-right, 0px)) calc(10px + var(--gg-safe-bottom))

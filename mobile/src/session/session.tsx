@@ -91,6 +91,10 @@ export function tokenOwner(token: string): string | null {
 }
 
 const refused = (err: unknown) => err instanceof ApiError && err.status === 401;
+const turnedOff = (err: unknown) => err instanceof ApiError && err.code === 'FEATURE_DISABLED';
+
+/** Tornando nell'app dopo questo tempo si rilegge che cosa è acceso per l'organizzazione. */
+const ME_FRESH_MS = 10 * 60_000;
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -103,6 +107,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Cresce a ogni uscita o cambio: una risposta arrivata dopo non riapre ciò che si è chiuso.
   const epoch = useRef(0);
   const started = useRef(false);
+  const meReadAt = useRef(0);
+  const rereading = useRef(false);
 
   const drop = useCallback(() => {
     epoch.current += 1;
@@ -159,6 +165,40 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [forget],
   );
 
+  // Chi è entrato e che cosa può usare, riletto senza uscire dalla pagina: l'amministratore può
+  // aver acceso o spento qualcosa. Senza risposta resta ciò che si sapeva.
+  const reread = useCallback(async () => {
+    const mine = epoch.current;
+    const org = orgId.current;
+    if (!org || rereading.current) return;
+    rereading.current = true;
+    const read = (accessToken?: string) => request<Me>('/auth/me', { token: accessToken });
+    try {
+      // Dopo una lunga pausa il token è quasi sempre scaduto.
+      const me = await read(token.current ?? undefined).catch(async (err: unknown) => {
+        if (!refused(err) || epoch.current !== mine) throw err;
+        return read(await renew(org));
+      });
+      if (epoch.current === mine) {
+        meReadAt.current = Date.now();
+        setState((now) => (now.status === 'ready' ? { status: 'ready', me } : now));
+      }
+    } catch {
+      /* si riprova alla prossima occasione */
+    } finally {
+      rereading.current = false;
+    }
+  }, [renew]);
+
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - meReadAt.current > ME_FRESH_MS) void reread();
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [reread]);
+
   const withToken = useCallback(
     async <T,>(run: (accessToken?: string) => Promise<T>): Promise<T> => {
       const mine = epoch.current;
@@ -166,6 +206,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try {
         return await run(token.current ?? undefined);
       } catch (err: unknown) {
+        // Spenta mentre l'app era aperta: si tolgono le voci che non servono più.
+        if (turnedOff(err)) void reread();
         if (!refused(err) || !org || epoch.current !== mine) throw err;
         try {
           return await run(await renew(org));
@@ -175,7 +217,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [renew, forget],
+    [renew, forget, reread],
   );
 
   const api = useCallback(
@@ -198,6 +240,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const me = await request<Me>('/auth/me', { token: accessToken });
         if (epoch.current !== mine) return;
         rememberOrg(org);
+        meReadAt.current = Date.now();
         setState({ status: 'ready', me });
       } catch (err: unknown) {
         if (epoch.current !== mine) return;

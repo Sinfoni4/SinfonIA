@@ -7,6 +7,7 @@ import {
   isOn,
   MEMBER_CHANNEL_LABELS,
   MEMBER_MODULES_PATH,
+  memberChangeText,
   memberFeaturePath,
   type MemberChannel,
   type MemberFeature,
@@ -94,7 +95,8 @@ export function MemberModulesPage({ me }: { me: Me }) {
             : 'Le aziende aderenti con adesione attiva'}
           : quali moduli hanno attivi e quali si possono attivare. Le modifiche valgono subito,
           restano nel registro attività dell&apos;azienda e ogni funzione attivata conta come
-          un&apos;attivazione.
+          un&apos;attivazione. Anche l&apos;amministratore dell&apos;azienda può accendere e
+          spegnere i suoi moduli: vale l&apos;ultima modifica.
         </p>
       </div>
       {notice && (
@@ -302,6 +304,11 @@ function Switches({
                             </label>
                           );
                         })}
+                        {f.lastChanges?.[c.orgId] && (
+                          <span className="text-xs text-muted-foreground">
+                            {memberChangeText(f.lastChanges[c.orgId])}
+                          </span>
+                        )}
                       </div>
                     </td>
                   ))}

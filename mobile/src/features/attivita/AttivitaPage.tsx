@@ -8,6 +8,7 @@ import { isoDay, weekOf } from './week';
 
 import type { MiniAppSummary } from '@/api/miniapp-summary';
 
+import { featureOn } from '@/api/http';
 import { dayLabel, PRACTICE_STATES } from '@/api/practices';
 import { LoadProblem } from '@/design-system/LoadProblem';
 import { OrganizationHeader } from '@/features/aspetto/OrganizationHeader';
@@ -69,11 +70,20 @@ export function AttivitaPage() {
   const cut =
     s !== undefined && [s.deadlines, s.requests, s.toConfirm].some((list) => list.length >= LIST);
 
+  const deadlinesOn = featureOn(me, 'deadlines');
+  const documentsOn = featureOn(me, 'documents');
+  const subtitle = deadlinesOn
+    ? documentsOn
+      ? 'Scadenze dei prossimi 30 giorni, documenti e pratiche'
+      : 'Scadenze dei prossimi 30 giorni e pratiche'
+    : documentsOn
+      ? 'Documenti e pratiche'
+      : 'Le pratiche aperte';
   return (
     <main className="activity">
       <OrganizationHeader />
       <h1 className="activity__title">Attività</h1>
-      <p className="activity__subtitle">Scadenze dei prossimi 30 giorni, documenti e pratiche</p>
+      <p className="activity__subtitle">{subtitle}</p>
 
       <div className="activity-week" role="group" aria-label="Settimana">
         {weekOf(now).map((d) => (
@@ -109,10 +119,12 @@ export function AttivitaPage() {
             </p>
           )}
           <div className="activity-counts">
-            <span>
-              <Calendar size={16} aria-hidden />
-              {count(due, 'scadenza', 'scadenze', s.deadlines.length >= LIST)}
-            </span>
+            {deadlinesOn && (
+              <span>
+                <Calendar size={16} aria-hidden />
+                {count(due, 'scadenza', 'scadenze', s.deadlines.length >= LIST)}
+              </span>
+            )}
             <span>
               <Folder size={16} aria-hidden />
               {count(

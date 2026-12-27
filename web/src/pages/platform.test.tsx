@@ -190,6 +190,8 @@ describe('platform console (FE7)', () => {
       disabledFeatures: ['assistance'],
       enabledFeatures: ['field_book'],
       miniAppFeatures: [],
+      availableFeatures: ['field_book'],
+      lockedFeatures: ['assistance'],
     };
     api({
       'GET /platform/features': () =>
@@ -255,6 +257,20 @@ describe('platform console (FE7)', () => {
             c.method === 'PATCH' && c.path === `/platform/organizations/${ORG}/features/assistance`,
         )?.body,
       ).toEqual({ enabled: true }),
+    );
+    // M10b-2: whether the administrator may change it too, apart from on and off.
+    const admin = (label: string) =>
+      screen.getByRole<HTMLInputElement>('checkbox', {
+        name: `${label}: la gestisce anche l’amministratore di Cooperativa Alfa`,
+      });
+    expect(admin('Quaderno di campagna').checked).toBe(true);
+    expect(admin('Richieste di assistenza').checked).toBe(false);
+    await userEvent.click(admin('Quaderno di campagna'));
+    await waitFor(() =>
+      expect(
+        calls.find((c) => c.method === 'PATCH' && c.path.endsWith('/features/field_book/access'))
+          ?.body,
+      ).toEqual({ allowed: false }),
     );
   });
 

@@ -41,6 +41,10 @@ export type OrganizationRow = {
   enabledFeatures?: string[];
   /** Functions of the sector on in the Mini App (absent: older server). */
   miniAppFeatures?: string[];
+  /** M10b-2: functions of the sector its administrator may turn on (absent: older server). */
+  availableFeatures?: string[];
+  /** M10b-2: common functions only the platform turns on and off. */
+  lockedFeatures?: string[];
   createdAt: string;
   members: number;
   practices: number;
@@ -336,6 +340,10 @@ export function describePlatformAction(row: PlatformAuditRow): string {
             : '';
       return `${name} ${row.details.enabled ? 'accesa' : 'spenta'}${where} per ${org}`;
     }
+    case 'ORGANIZATION_FEATURE_ACCESS_CHANGED':
+      return `${row.details.featureLabel ?? 'Una funzione'}: ${
+        row.details.enabled ? 'affidata all’amministratore' : 'riservata alla piattaforma'
+      } per ${org}`;
     case 'ORGANIZATION_IDENTIFIERS_CHANGED':
       return `Dati identificativi di ${org} aggiornati`;
     case 'ORGANIZATION_LOGO_CHANGED':

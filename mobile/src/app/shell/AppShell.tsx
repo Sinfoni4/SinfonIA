@@ -2,7 +2,7 @@ import { Outlet } from 'react-router';
 
 import { BottomNav } from './BottomNav';
 
-export function AppShell() {
+export function AppShell({ off }: { off?: readonly string[] }) {
   return (
     <div className="app-shell">
       <a className="gg-skip" href="#contenuto">
@@ -11,7 +11,7 @@ export function AppShell() {
       <div id="contenuto" className="app-shell__main">
         <Outlet />
       </div>
-      <BottomNav />
+      <BottomNav off={off} />
     </div>
   );
 }

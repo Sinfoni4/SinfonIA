@@ -10,6 +10,7 @@ import {
 
 import { AppShell } from './shell/AppShell';
 
+import { featureOn } from '@/api/http';
 import { ChooseOrganizationPage } from '@/features/accesso/ChooseOrganizationPage';
 import { LoginPage } from '@/features/accesso/LoginPage';
 import { UnreachablePage } from '@/features/accesso/UnreachablePage';
@@ -48,17 +49,19 @@ export function App() {
   if (state.status === 'choosing') {
     return <ChooseOrganizationPage organizations={state.organizations} />;
   }
+  // L'assistente spento per l'organizzazione non ha pagine: un indirizzo salvato porta alla Home.
+  const assistant = featureOn(state.me, 'ai_chat');
   return (
     // La conversazione resta passando da una sezione all'altra; un'altra organizzazione ricomincia.
     <ChatProvider key={state.me.current.orgId}>
       <OrganizationColors />
       <Routes>
-        <Route element={<AppShell />}>
+        <Route element={<AppShell off={state.me.current.disabledFeatures} />}>
           <Route index element={<HomePage />} />
           <Route path="account" element={<AccountPage />} />
           <Route path="attivita" element={<AttivitaPage />} />
-          <Route path="parla" element={<SpeakPage />} />
-          <Route path="assistente" element={<AssistentePage />} />
+          {assistant && <Route path="parla" element={<SpeakPage />} />}
+          {assistant && <Route path="assistente" element={<AssistentePage />} />}
           <Route path="documenti" element={<DocumentiPage />} />
           <Route path="pratiche/:id" element={<PraticaPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

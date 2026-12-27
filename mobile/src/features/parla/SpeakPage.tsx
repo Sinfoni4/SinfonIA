@@ -7,7 +7,7 @@ import { describeError } from '@/api/http';
 import { DiamondField } from '@/design-system/DiamondField';
 import { MicGlyph } from '@/design-system/MicGlyph';
 import { OrganizationHeader } from '@/features/aspetto/OrganizationHeader';
-import { MESSAGE_MAX, useChat } from '@/features/assistente/chat';
+import { exampleFor, MESSAGE_MAX, useChat } from '@/features/assistente/chat';
 import { useMe, useSession } from '@/session/session';
 
 import './speak.css';
@@ -147,8 +147,7 @@ export function SpeakPage() {
             recorder.state === 'idle' &&
             !transcribing && (
               <p className="speak__guide">
-                Ad esempio: «crea una scadenza per il DURC il 31 dicembre». L’audio non viene
-                conservato.
+                Ad esempio: «{exampleFor(me)}». L’audio non viene conservato.
               </p>
             )
           )}

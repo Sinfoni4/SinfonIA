@@ -55,7 +55,10 @@ async function demoOrg(prisma: PrismaClient): Promise<{ orgId: string; adminId: 
     });
     org = { id: created.id };
   }
-  await prisma.tenant.update({ where: { id: org.id }, data: { disabledFeatures: DEMO_OFF } });
+  await prisma.tenant.update({
+    where: { id: org.id },
+    data: { disabledFeatures: DEMO_OFF, lockedFeatures: DEMO_OFF },
+  });
   const admin =
     (await prisma.user.findFirst({ where: { email: DEMO_ADMIN_EMAIL }, select: { id: true } })) ??
     (await new UserRepository(prisma).createUser(org.id, {

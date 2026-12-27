@@ -18,6 +18,7 @@ import {
   listPlatformAudit,
   setOrganizationIdentifiers,
   setOrganizationLogo,
+  setFeatureAccess,
   setOrganizationFeature,
   setOrganizationModules,
   setOrganizationSuspended,
@@ -170,6 +171,8 @@ const FeatureBodySchema = z
     channel: z.enum(SECTOR_CHANNELS).optional(),
   })
   .strict();
+
+const FeatureAccessBodySchema = z.object({ allowed: z.boolean() }).strict();
 
 /** AGX-02: identifiers of a company; null removes one, a missing field leaves it as it is. */
 const IdentifiersBodySchema = z
@@ -342,6 +345,24 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
       return sendError(reply, err);
     }
   });
+
+  // M10b-2: whether the administrator of the organization may turn a function on and off.
+  app.patch(
+    '/platform/organizations/:id/features/:feature/access',
+    { config },
+    async (req, reply) => {
+      try {
+        const { userId } = requirePlatform(req);
+        const { id, feature } = FeatureParamsSchema.parse(req.params);
+        const { allowed } = FeatureAccessBodySchema.parse(req.body);
+        return reply.send(
+          ok(await setFeatureAccess(deps.prisma, id, { feature, allowed }, { userId })),
+        );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
 
   // The logo shown in the Telegram Mini App: read, set (SVG, PNG, JPEG or WebP) or removed.
   if (deps.storage) {

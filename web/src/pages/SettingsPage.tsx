@@ -24,6 +24,7 @@ import {
   type Settings,
 } from '../api/organization';
 import { LogoCard } from '../components/LogoCard';
+import { OwnFeaturesCard } from '../components/OwnFeaturesCard';
 import { useSession } from '../session/session';
 
 const FREQUENCIES = Object.keys(FREQUENCY_LABELS) as Frequency[];
@@ -39,7 +40,7 @@ function toggleDay(days: number[], day: number, on: boolean): number[] {
 const sameDays = (a: number[], b: number[]) =>
   a.length === b.length && a.every((d, i) => d === b[i]);
 
-/** P12: name, scheduled export and look of the Mini App of the organization; administrators only. */
+/** P12: name, scheduled export, look and functions of the organization; administrators only. */
 export function SettingsPage({ me }: { me: Me }) {
   const { api, refreshMe } = useSession();
   const queryClient = useQueryClient();
@@ -392,6 +393,7 @@ export function SettingsPage({ me }: { me: Me }) {
         </form>
       )}
       {saved && <MiniAppLook orgId={me.current.orgId} saved={saved.miniAppBackground} />}
+      {saved && <OwnFeaturesCard key={me.current.orgId} orgId={me.current.orgId} />}
     </>
   );
 }

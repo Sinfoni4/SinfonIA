@@ -110,7 +110,8 @@ function Catalog({ channel }: { channel: ProfileChannel }) {
               </p>
             )}
             <p className="m-0 text-xs text-muted-foreground">
-              Le funzioni si attivano dalla piattaforma, su richiesta. Catalogo: {catalog.edition}
+              Le funzioni disponibili le accende l&apos;amministratore dell&apos;azienda, in
+              Impostazioni; le altre si chiedono alla piattaforma. Catalogo: {catalog.edition}
             </p>
           </section>
 

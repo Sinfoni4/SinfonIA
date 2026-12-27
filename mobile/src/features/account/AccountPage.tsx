@@ -10,6 +10,7 @@ import { useMe, useSession } from '@/session/session';
 export function AccountPage() {
   const me = useMe();
   const { logout } = useSession();
+  const modules = me.current.sectorFeatures ?? [];
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -33,6 +34,25 @@ export function AccountPage() {
       {me.email && <p className="account__email">{me.email}</p>}
       <h2>{me.organizations.length > 1 ? 'Le tue organizzazioni' : 'La tua organizzazione'}</h2>
       <OrganizationList organizations={me.organizations} currentOrgId={me.current.orgId} />
+      {modules.length > 0 && (
+        <>
+          <h2>Moduli attivi</h2>
+          <ul className="account__modules">
+            {modules.map((m) => (
+              <li key={m.id}>
+                {m.label}
+                <span>
+                  {[
+                    ...(m.dashboard ? ['dashboard'] : []),
+                    ...(m.miniApp ? ['Mini App di Telegram'] : []),
+                  ].join(' e ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="account__note">Si usano da dove è scritto accanto, non da questa app.</p>
+        </>
+      )}
       <button
         type="button"
         className="access__secondary account__exit"

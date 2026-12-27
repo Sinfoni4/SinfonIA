@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 
 import { FileOpener } from './FileOpener';
 
+import { featureOn } from '@/api/http';
 import {
   allows,
   isClosed,
@@ -107,17 +108,21 @@ export function DocumentiPage() {
     setView(changed);
     queryClient.setQueryData(viewKey, changed);
   };
-  const seesFiles = allows(me, 'document.read');
+  const documentsOn = featureOn(me, 'documents');
+  const seesFiles = documentsOn && allows(me, 'document.read');
+  // Con i documenti spenti restano le pratiche, senza ciò che aspetta un documento.
+  const filters = FILTERS.filter((f) => documentsOn || f.id !== 'waiting');
+  const filter = filters.some((f) => f.id === view.filter) ? view.filter : 'all';
   const tab = seesFiles ? view.tab : 'practices';
   const search = useSettled(view.search);
 
   const params = (more: Record<string, string>) =>
     new URLSearchParams({ limit: '20', ...(search ? { search } : {}), ...more }).toString();
   const practices = useList<Practice>(
-    [orgId, 'practices', view.filter, search],
+    [orgId, 'practices', filter, search],
     `/practices?${params({
       sortBy: 'updatedAt',
-      ...FILTERS.find((f) => f.id === view.filter)?.query,
+      ...FILTERS.find((f) => f.id === filter)?.query,
     })}`,
     tab === 'practices',
   );
@@ -144,8 +149,12 @@ export function DocumentiPage() {
   return (
     <main className="documenti">
       <OrganizationHeader />
-      <h1 className="documenti__title">Documenti</h1>
-      <p className="documenti__subtitle">Apri una pratica per vedere che cosa manca e mandarlo</p>
+      <h1 className="documenti__title">{documentsOn ? 'Documenti' : 'Pratiche'}</h1>
+      <p className="documenti__subtitle">
+        {documentsOn
+          ? 'Apri una pratica per vedere che cosa manca e mandarlo'
+          : 'Apri una pratica per vedere a che punto è'}
+      </p>
 
       {seesFiles && (
         <div className="documenti-filters" role="group" aria-label="Che cosa mostrare">
@@ -183,11 +192,11 @@ export function DocumentiPage() {
       {tab === 'practices' ? (
         <>
           <div className="documenti-filters" role="group" aria-label="Quali pratiche">
-            {FILTERS.map((f) => (
+            {filters.map((f) => (
               <button
                 key={f.id}
                 type="button"
-                aria-pressed={view.filter === f.id}
+                aria-pressed={filter === f.id}
                 onClick={() => change({ filter: f.id })}
               >
                 {f.label}
@@ -203,7 +212,10 @@ export function DocumentiPage() {
                     <span className="documenti-check__name">{p.name}</span>
                     <span className="documenti-check__note">
                       {PRACTICE_STATES[p.status]}
-                      {p.waitingOnCompany && !isClosed(p.status) && ' · in attesa di documenti'}
+                      {documentsOn &&
+                        p.waitingOnCompany &&
+                        !isClosed(p.status) &&
+                        ' · in attesa di documenti'}
                       {` · ${momentLabel(p.updatedAt)}`}
                     </span>
                   </span>
@@ -215,7 +227,7 @@ export function DocumentiPage() {
           <ListState
             list={practices}
             empty={
-              search || view.filter !== 'all'
+              search || filter !== 'all'
                 ? 'Nessuna pratica corrisponde.'
                 : 'Non hai ancora pratiche.'
             }

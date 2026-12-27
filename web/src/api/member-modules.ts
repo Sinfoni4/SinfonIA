@@ -3,6 +3,8 @@
  * functions on or off directly. Only names and which functions are on: never data of the
  * companies.
  */
+import { dateTimeText } from './foodSafety';
+
 import type { ComplianceState, TechnicalState } from './module-catalog';
 
 export type MemberChannel = 'dashboard' | 'miniapp';
@@ -15,7 +17,25 @@ export type MemberFeature = {
   /** The companies with it on (their ids). */
   dashboard: string[];
   miniApp: string[];
+  /** M10b-2: who switched it last, by company (absent: older server). */
+  lastChanges?: Record<string, MemberFeatureChange>;
 };
+
+export type MemberFeatureChange = {
+  at: string;
+  by: 'self' | 'company' | 'platform' | 'other';
+};
+
+/** «Ultima modifica: l'azienda, 27/12/26, 10:30»: never which person, nor which other body. */
+export function memberChangeText(change: MemberFeatureChange): string {
+  const who = {
+    self: 'la tua organizzazione',
+    company: 'l’azienda',
+    platform: 'la piattaforma',
+    other: 'un altro ente che la segue',
+  }[change.by];
+  return `Ultima modifica: ${who}, ${dateTimeText(change.at)}`;
+}
 
 export type MemberModule = {
   code: string;

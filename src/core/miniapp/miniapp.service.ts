@@ -80,7 +80,13 @@ function nameOf(id: string, payload: unknown): string {
 export async function miniAppSummary(
   prisma: PrismaClient,
   compliance: Pick<ComplianceService, 'listDeadlines'> | undefined,
-  input: { tenantId: string; practiceUserId?: string; deadlineUserId?: string },
+  input: {
+    tenantId: string;
+    practiceUserId?: string;
+    deadlineUserId?: string;
+    /** M10b-2: «documenti» is off for the organization: nothing about them is told. */
+    documentsOff?: boolean;
+  },
 ): Promise<MiniAppSummary> {
   const scope: Prisma.PracticeWhereInput = {
     tenantId: input.tenantId,
@@ -134,7 +140,7 @@ export async function miniAppSummary(
     const name = nameOf(p.id, p.payload);
     const docs = expectedDocumentsOf(p.payload);
     const list = computeChecklist(docs, p.attachments);
-    const required = list.items.filter((i) => i.required);
+    const required = input.documentsOff ? [] : list.items.filter((i) => i.required);
     const ok = required.filter((i) => i.state === 'valid').length;
     confirmed += ok;
     expected += required.length;
@@ -143,8 +149,9 @@ export async function miniAppSummary(
       name,
       status: p.status,
       documents: { confirmed: ok, expected: required.length },
-      openRequests: p.documentRequests.length,
+      openRequests: input.documentsOff ? 0 : p.documentRequests.length,
     });
+    if (input.documentsOff) continue;
     for (const r of p.documentRequests) {
       requests.push({
         id: r.id,
@@ -183,11 +190,14 @@ export async function miniAppSummary(
       new Map(expectedDocumentsOf(p.payload).map((d) => [d.key, d.label])),
     ]),
   );
+  const feedEvents = input.documentsOff
+    ? FEED_EVENTS.filter((e) => e.startsWith('PRACTICE_'))
+    : FEED_EVENTS;
   const events =
     names.size === 0
       ? []
       : await prisma.auditLog.findMany({
-          where: { tenantId: input.tenantId, eventType: { in: FEED_EVENTS } },
+          where: { tenantId: input.tenantId, eventType: { in: feedEvents } },
           orderBy: { createdAt: 'desc' },
           take: 200,
           select: { eventType: true, payload: true, createdAt: true },
