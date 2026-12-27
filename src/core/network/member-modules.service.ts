@@ -13,6 +13,7 @@ import {
   type SectorChannel,
   type TechnicalState,
 } from '../../modules/registry.js';
+import { lastFeatureChanges, lockOrganization } from '../organization/feature-changes.js';
 import { recordUsage } from '../usage/usage.service.js';
 
 import { NETWORK_TYPES, NetworkError } from './network.service.js';
@@ -40,6 +41,7 @@ type ManagedCompany = {
   module: string;
   enabledFeatures: string[];
   miniAppFeatures: string[];
+  availableFeatures: string[];
 };
 
 export type MemberFeatureView = {
@@ -51,6 +53,17 @@ export type MemberFeatureView = {
   /** The companies with it on in the dashboard and in the Mini App (their ids). */
   dashboard: string[];
   miniApp: string[];
+  /** M10b-2: who switched it last, by company (its id); absent when nobody did, or not known. */
+  lastChanges: Record<string, MemberFeatureChange>;
+};
+
+/**
+ * M10b-2: who switched a function of a company last, as the network or CAA sees it: itself, the
+ * company (never the person), the platform, or another network or CAA (never its name).
+ */
+export type MemberFeatureChange = {
+  at: Date;
+  by: 'self' | 'company' | 'platform' | 'other';
 };
 
 export type MemberModuleView = {
@@ -108,6 +121,7 @@ const COMPANY_SELECT = {
   module: true,
   enabledFeatures: true,
   miniAppFeatures: true,
+  availableFeatures: true,
 } as const;
 
 /** The active companies followed now: active members, or companies delegating the CAA. */
@@ -122,6 +136,7 @@ async function managedCompanies(
     module: string;
     enabledFeatures: string[];
     miniAppFeatures: string[];
+    availableFeatures: string[];
   };
   let rows: Row[];
   if (manager.kind === 'network') {
@@ -156,12 +171,19 @@ async function managedCompanies(
       module: r.module,
       enabledFeatures: r.enabledFeatures,
       miniAppFeatures: r.miniAppFeatures,
+      availableFeatures: r.availableFeatures,
     });
   }
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'it'));
 }
 
-function featureView(id: string, companies: readonly ManagedCompany[]): MemberFeatureView {
+type LastChange = (orgId: string, feature: string) => MemberFeatureChange | undefined;
+
+function featureView(
+  id: string,
+  companies: readonly ManagedCompany[],
+  lastChange: LastChange,
+): MemberFeatureView {
   const f = sectorFeature(id);
   return {
     id,
@@ -170,13 +192,23 @@ function featureView(id: string, companies: readonly ManagedCompany[]): MemberFe
     ready: f?.ready ?? false,
     dashboard: companies.filter((c) => c.enabledFeatures.includes(id)).map((c) => c.orgId),
     miniApp: companies.filter((c) => c.miniAppFeatures.includes(id)).map((c) => c.orgId),
+    lastChanges: Object.fromEntries(
+      companies.flatMap((c) => {
+        const change = lastChange(c.orgId, id);
+        return change ? [[c.orgId, change]] : [];
+      }),
+    ),
   };
 }
 
-function sectorView(module: string, companies: readonly ManagedCompany[]): MemberSectorView {
+function sectorView(
+  module: string,
+  companies: readonly ManagedCompany[],
+  lastChange: LastChange,
+): MemberSectorView {
   const catalog = catalogOf(module);
   const modules: MemberModuleView[] = (catalog?.modules ?? []).map((m) => {
-    const features = m.features.map((id) => featureView(id, companies));
+    const features = m.features.map((id) => featureView(id, companies, lastChange));
     const on = new Set(features.flatMap((f) => [...f.dashboard, ...f.miniApp]));
     return {
       code: m.code,
@@ -200,7 +232,7 @@ function sectorView(module: string, companies: readonly ManagedCompany[]): Membe
     edition: catalog?.edition ?? null,
     companies: companies.map((c) => ({ orgId: c.orgId, name: c.name })),
     modules,
-    extraFeatures: extra.map((id) => featureView(id, companies)),
+    extraFeatures: extra.map((id) => featureView(id, companies, lastChange)),
   };
 }
 
@@ -215,6 +247,17 @@ export async function listMemberModules(
 ): Promise<MemberModulesView> {
   const manager = await requireManager(prisma, managerOrgId);
   const companies = await managedCompanies(prisma, manager, now);
+  const changes = await lastFeatureChanges(
+    prisma,
+    companies.map((c) => c.orgId),
+  );
+  const lastChange: LastChange = (orgId, feature) => {
+    const change = changes.get(orgId)?.get(feature);
+    if (!change) return undefined;
+    if (change.by === 'platform') return { at: change.at, by: 'platform' };
+    if (change.by === 'organization') return { at: change.at, by: 'company' };
+    return { at: change.at, by: change.name === manager.name ? 'self' : 'other' };
+  };
   const sectors = [...new Set(companies.map((c) => c.module))]
     .filter((m) => isModuleId(m) && sectorFeaturesOf(m).length > 0)
     .sort()
@@ -222,6 +265,7 @@ export async function listMemberModules(
       sectorView(
         m,
         companies.filter((c) => c.module === m),
+        lastChange,
       ),
     );
   return { kind: manager.kind, companies: companies.length, sectors };
@@ -247,6 +291,7 @@ export async function setMemberFeature(
   const { feature, channel, enabled } = input;
   if (!isSectorFeature(feature)) throw new NotFoundError('Feature not found');
   return withTransaction(prisma, async (tx) => {
+    await lockOrganization(tx, input.companyOrgId);
     const manager = await requireManager(tx, input.managerOrgId);
     const company = (await managedCompanies(tx, manager, now)).find(
       (c) => c.orgId === input.companyOrgId,
@@ -289,10 +334,22 @@ export async function setMemberFeature(
     if (was !== enabled) {
       await tx.tenant.update({
         where: { id: company.orgId },
-        data: { enabledFeatures, miniAppFeatures },
+        data: {
+          enabledFeatures,
+          miniAppFeatures,
+          // M10b-2: a function turned on by the network or CAA is the company's to manage too.
+          ...(enabled && !company.availableFeatures.includes(feature)
+            ? { availableFeatures: [...company.availableFeatures, feature] }
+            : {}),
+        },
       });
       const audit = new AuditService(tx);
-      const details = { name: definition.label, channel, action: enabled ? 'enabled' : 'disabled' };
+      const details = {
+        feature,
+        name: definition.label,
+        channel,
+        action: enabled ? 'enabled' : 'disabled',
+      };
       // The company sees which network or CAA did it; the person is not one of its members.
       await audit.logEvent({
         tenantId: company.orgId,

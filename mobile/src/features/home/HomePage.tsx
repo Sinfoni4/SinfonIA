@@ -6,7 +6,7 @@ import { homeReminders } from './reminders';
 
 import type { MiniAppSummary } from '@/api/miniapp-summary';
 
-import { describeError } from '@/api/http';
+import { describeError, featureOn } from '@/api/http';
 import { useOrganization } from '@/features/aspetto/useOrganization';
 import { useMe, useSession } from '@/session/session';
 
@@ -44,7 +44,7 @@ export function HomePage() {
       logo={organization.logo}
       reminders={reminders}
       message={message}
-      onSpeak={() => void navigate('/parla')}
+      onSpeak={featureOn(me, 'ai_chat') ? () => void navigate('/parla') : undefined}
       onAccount={() => void navigate('/account')}
     />
   );

@@ -174,6 +174,31 @@
   overflow-wrap: anywhere;
 }
 
+.account__modules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account__modules li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--gg-soft);
+  overflow-wrap: anywhere;
+}
+
+.account__modules span {
+  display: block;
+  margin-top: 2px;
+  color: var(--gg-muted);
+  font-size: 0.82rem;
+}
+
+.account__note {
+  margin: 10px 0 0;
+  color: var(--gg-muted);
+  font-size: 0.82rem;
+}
+
 .account__exit {
   margin-top: 32px;
 }

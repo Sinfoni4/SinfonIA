@@ -75,7 +75,13 @@ function practiceName(id: string, payload: unknown): string {
 export async function dashboardSummary(
   prisma: PrismaClient,
   compliance: Pick<ComplianceService, 'listDeadlines'> | undefined,
-  input: { tenantId: string; practiceUserId?: string; deadlineUserId?: string },
+  input: {
+    tenantId: string;
+    practiceUserId?: string;
+    deadlineUserId?: string;
+    /** M10b-2: «documenti» is off for the organization: nothing about them is told. */
+    documentsOff?: boolean;
+  },
   now = new Date(),
 ): Promise<DashboardSummary> {
   const days = activityDays(now);
@@ -171,17 +177,19 @@ export async function dashboardSummary(
         certainty: d.certainty,
       })),
     },
-    documents: {
-      toReview,
-      unreadable,
-      items: documents.map((a) => ({
-        attachmentId: a.id,
-        practiceId: a.practice.id,
-        practiceName: practiceName(a.practice.id, a.practice.payload),
-        fileName: a.fileName,
-        reason: a.ocrStatus === 'FAILED' ? 'unreadable' : 'review',
-      })),
-    },
+    documents: input.documentsOff
+      ? { toReview: 0, unreadable: 0, items: [] }
+      : {
+          toReview,
+          unreadable,
+          items: documents.map((a) => ({
+            attachmentId: a.id,
+            practiceId: a.practice.id,
+            practiceName: practiceName(a.practice.id, a.practice.payload),
+            fileName: a.fileName,
+            reason: a.ocrStatus === 'FAILED' ? 'unreadable' : 'review',
+          })),
+        },
     recentPractices: recent.map((p) => ({
       id: p.id,
       name: practiceName(p.id, p.payload),

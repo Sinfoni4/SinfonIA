@@ -394,6 +394,8 @@ export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = 
       'ORGANIZATION_REACTIVATED',
       'ORGANIZATION_MODULES_CHANGED',
       'ORGANIZATION_FEATURE_CHANGED',
+      'ORGANIZATION_FEATURE_ACCESS_CHANGED',
+      'OWN_FEATURE_CHANGED',
       'MEMBER_FEATURE_CHANGED',
       'MEMBER_COMPANY_FEATURE_CHANGED',
       'ORGANIZATION_IDENTIFIERS_CHANGED',
@@ -928,7 +930,18 @@ export function describeEvent(event: AuditEvent): string {
     case 'ORGANIZATION_MODULES_CHANGED':
       return 'Settore o funzioni cambiati dal gestore della piattaforma';
     case 'ORGANIZATION_FEATURE_CHANGED':
-      return 'Funzioni cambiate dal gestore della piattaforma';
+      return typeof d.name === 'string'
+        ? `«${d.name}» ${d.action === 'disabled' ? 'disattivata' : 'attivata'}${channel} dal gestore della piattaforma`
+        : 'Funzioni cambiate dal gestore della piattaforma';
+    // M10b-2: the administrator, and what the platform lets them change.
+    case 'OWN_FEATURE_CHANGED':
+      return `«${typeof d.name === 'string' ? d.name : 'Funzione'}» ${d.action === 'disabled' ? 'disattivata' : 'attivata'}${channel}`;
+    case 'ORGANIZATION_FEATURE_ACCESS_CHANGED':
+      return `«${typeof d.name === 'string' ? d.name : 'Funzione'}»: ${
+        d.action === 'disabled'
+          ? 'ora la gestisce solo la piattaforma'
+          : 'ora la può gestire anche l’amministratore'
+      }`;
     case 'ORGANIZATION_IDENTIFIERS_CHANGED':
       return 'Dati identificativi cambiati dal gestore della piattaforma';
     case 'ORGANIZATION_LOGO_CHANGED':

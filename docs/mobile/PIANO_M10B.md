@@ -1,6 +1,6 @@
 # SinfonIA Mobile M10b: aspetto e moduli scelti dall'amministratore
 
-Stato: **approvato** il 27/12/2026 con le scelte consigliate (1a, 2a, 3a, 4a, 5a, 6a, 7a). M10b-1: scritta, vedi in fondo; M10b-2 da fare. Viene prima di M11, così le prove sui telefoni si fanno sull'aspetto definitivo. Punto di partenza: main `efd933d`.
+Stato: **approvato** il 27/12/2026 con le scelte consigliate (1a, 2a, 3a, 4a, 5a, 6a, 7a). M10b-1: su staging dal 27/12/2026; M10b-2: scritta. Vedi in fondo. Viene prima di M11, così le prove sui telefoni si fanno sull'aspetto definitivo. Punto di partenza: main `efd933d`.
 
 ## Obiettivo
 L'amministratore di un'associazione, cooperativa, rete d'impresa o azienda sceglie il colore di fondo e il logo della web app, e attiva i moduli della propria organizzazione senza chiedere alla piattaforma.
@@ -64,3 +64,13 @@ Un amministratore sceglie colore e logo e un collega li vede nella web app alla 
 - Chi ha l'app aperta vede una modifica tornandoci dopo 10 minuti, o riaprendola.
 - **Impostazioni**: i testi dicono che sfondo e logo valgono per Mini App e web app. Nessuna modifica al database.
 - Test: `mobile/src/app/m10b.test.tsx`, `mobile/src/design-system/palette.test.ts`, `tests/mobile-m10b.look.test.ts`.
+
+## M10b-2: che cosa c'è
+- **Database** (migrazione `20270327100000_organization_own_modules`): `available_features` (moduli di settore disponibili) e `locked_features` (funzioni comuni riservate alla piattaforma), riempiti con la situazione del momento. Che cosa è acceso non cambia.
+- **Server**: `GET` e `POST /organization/features` per l'amministratore, `PATCH /platform/organizations/:id/features/:feature/access` per la piattaforma. Una funzione comune spenta dalla piattaforma le resta riservata; un modulo acceso dalla piattaforma, dalla rete o dal CAA diventa disponibile. Un modulo non più disponibile resta acceso finché qualcuno lo spegne, poi non si riaccende.
+- **Impostazioni, «Moduli»**: conferma prima di ogni modifica, chi l'ha fatta e quando; i moduli non disponibili sono raccolti in «Altri moduli del settore».
+- **Console, «Funzioni»**: la casella «Admin» dice se decide anche l'amministratore.
+- **Rete e CAA** vedono l'ultima modifica come fatta da loro, dall'azienda, dalla piattaforma o da altri, mai il nome di una persona o di un'altra rete.
+- **Riepiloghi della Home**: con scadenze o documenti spenti la dashboard, la Mini App e la web app mostrano il resto. Prima, senza scadenze, il riepilogo era rifiutato per intero.
+- **Web app**: senza assistente spariscono Parla e Assistente; senza documenti la sezione diventa «Pratiche»; senza scadenze non se ne parla. L'Account elenca i moduli attivi. Un'app già aperta si adegua al primo rifiuto del server o tornandoci dopo 10 minuti.
+- Test: `tests/mobile-m10b.modules.test.ts`, `web/src/pages/own-features.test.tsx`, `mobile/src/app/m10b2.test.tsx`.

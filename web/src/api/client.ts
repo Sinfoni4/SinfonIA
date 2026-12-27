@@ -171,6 +171,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
 /** Codes whose message the backend already writes in Italian, for the person to read. */
 const EXPLAINED_CODES = new Set([
+  // M10b-2: why a function cannot be turned on or off from the settings.
+  'FEATURE_LOCKED',
+  'FEATURE_NOT_AVAILABLE',
+  'FEATURE_NOT_READY',
+  'FEATURE_NOT_IN_SECTOR',
   'PRODUCT_INVALID',
   'PRODUCT_EXISTS',
   'VOICE_INPUT_OFF',

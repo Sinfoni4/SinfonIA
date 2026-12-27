@@ -92,6 +92,8 @@ function api(role: 'ADMIN' | 'OPERATOR' | 'MEMBER', routes: Record<string, (c: C
     'GET /dashboard/summary': () => ok(SUMMARY),
     'GET /audit': () => ok({ items: [event()], total: 1, page: 1, limit: 50, totalPages: 1 }),
     'GET /organization': () => ok(SETTINGS),
+    'GET /organization/features': () =>
+      ok({ sector: { module: 'generic', label: 'Generico' }, common: [], features: [] }),
     'PATCH /organization': (c) => {
       const body = c.body as { name?: string; scheduledExport?: object };
       orgName = body.name ?? orgName;

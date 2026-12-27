@@ -7,9 +7,11 @@ import {
   PermissionDeniedError,
   permits,
   scopedUserId,
+  type Principal,
 } from '../../../core/authz/authorization.service.js';
 import { dashboardSummary } from '../../../core/dashboard/dashboard.service.js';
 import { companyOverview } from '../../../core/dashboard/overview.service.js';
+import { featureEnabled, FEATURES } from '../../../core/features/features.js';
 import { miniAppSummary } from '../../../core/miniapp/miniapp.service.js';
 import {
   listNotificationLog,
@@ -32,8 +34,10 @@ import {
   getOrganizationSettings,
   updateOrganizationSettings,
 } from '../../../core/organization/organization-settings.service.js';
+import { getOwnFeatures, setOwnFeature } from '../../../core/organization/own-features.service.js';
 import { quotaStatus, storageOf } from '../../../core/usage/usage-quotas.js';
 import { organizationUsage, usageExport } from '../../../core/usage/usage.service.js';
+import { SECTOR_CHANNELS, SECTOR_FEATURE_IDS } from '../../../modules/registry.js';
 import { TABLE_FILE_MAX_CSV, tableFile } from '../../../shared/table-file.js';
 import { requirePermission, requirePrincipal } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
@@ -56,6 +60,15 @@ export type OrganizationRoutesDeps = {
   /** Where the logo of the organization is kept (the attachment storage). */
   storage?: StorageService;
 };
+
+/** M10b-2: one function, on or off; where only for those of a sector. */
+const OwnFeatureBodySchema = z
+  .object({
+    feature: z.enum([...FEATURES, ...SECTOR_FEATURE_IDS] as [string, ...string[]]),
+    enabled: z.boolean(),
+    channel: z.enum(SECTOR_CHANNELS).optional(),
+  })
+  .strict();
 
 const AppChatBodySchema = z.object({ text: z.string().trim().min(1).max(2000) }).strict();
 /** Fase 1C: a new version of the company profile (activities and answers, checked by the service). */
@@ -162,6 +175,27 @@ const SettingsBodySchema = z
   })
   .strict();
 
+/**
+ * M10b-2: what of a summary the caller may see besides the practices. Deadlines or documents
+ * turned off for the organization (or not allowed) are left out: the rest is still shown.
+ */
+function summaryParts(
+  principal: Principal,
+  service: OrganizationRoutesDeps['complianceService'],
+): {
+  compliance: OrganizationRoutesDeps['complianceService'];
+  deadlineUserId?: string;
+  documentsOff: boolean;
+} {
+  const documentsOff = !featureEnabled(principal.disabledFeatures, 'documents');
+  try {
+    const deadlineUserId = scopedUserId(authorize(principal, 'compliance.read'));
+    return { compliance: service, deadlineUserId, documentsOff };
+  } catch {
+    return { compliance: undefined, documentsOff };
+  }
+}
+
 function sendError(reply: FastifyReply, err: unknown) {
   const mapped = mapErrorToHttp(err);
   return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
@@ -181,11 +215,11 @@ export const organizationRoutes: FastifyPluginCallback<OrganizationRoutesDeps> =
   app.get('/dashboard/summary', { config: { permission: 'practice.read' } }, async (req, reply) => {
     try {
       const practices = requirePermission(req, 'practice.read');
-      const deadlines = authorize(practices.principal, 'compliance.read');
-      const summary = await dashboardSummary(deps.prisma, deps.complianceService, {
+      const { compliance, ...parts } = summaryParts(practices.principal, deps.complianceService);
+      const summary = await dashboardSummary(deps.prisma, compliance, {
         tenantId: practices.principal.tenantId,
         practiceUserId: scopedUserId(practices),
-        deadlineUserId: scopedUserId(deadlines),
+        ...parts,
       });
       return reply.send(ok(summary));
     } catch (err: unknown) {
@@ -328,13 +362,13 @@ export const organizationRoutes: FastifyPluginCallback<OrganizationRoutesDeps> =
   app.get('/miniapp/summary', { config: { permission: 'practice.read' } }, async (req, reply) => {
     try {
       const practices = requirePermission(req, 'practice.read');
-      const deadlines = authorize(practices.principal, 'compliance.read');
+      const { compliance, ...parts } = summaryParts(practices.principal, deps.complianceService);
       return reply.send(
         ok(
-          await miniAppSummary(deps.prisma, deps.complianceService, {
+          await miniAppSummary(deps.prisma, compliance, {
             tenantId: practices.principal.tenantId,
             practiceUserId: scopedUserId(practices),
-            deadlineUserId: scopedUserId(deadlines),
+            ...parts,
           }),
         ),
       );
@@ -493,6 +527,42 @@ export const organizationRoutes: FastifyPluginCallback<OrganizationRoutesDeps> =
       try {
         const auth = requirePermission(req, 'organization.manage').principal;
         return reply.send(ok(await getModuleCatalog(deps.prisma, auth.tenantId)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // M10b-2: the functions of one's own organization, turned on and off by an administrator among
+  // those the platform allows.
+  app.get(
+    '/organization/features',
+    { config: { permission: 'organization.manage' } },
+    async (req, reply) => {
+      try {
+        const auth = requirePermission(req, 'organization.manage').principal;
+        return reply.send(ok(await getOwnFeatures(deps.prisma, auth.tenantId)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.post(
+    '/organization/features',
+    { config: { permission: 'organization.manage' } },
+    async (req, reply) => {
+      try {
+        const auth = requirePermission(req, 'organization.manage').principal;
+        const body = OwnFeatureBodySchema.parse(req.body);
+        const result = await setOwnFeature(deps.prisma, {
+          orgId: auth.tenantId,
+          userId: auth.userId,
+          feature: body.feature,
+          enabled: body.enabled,
+          ...(body.channel ? { channel: body.channel } : {}),
+        });
+        return reply.send(ok(result));
       } catch (err: unknown) {
         return sendError(reply, err);
       }

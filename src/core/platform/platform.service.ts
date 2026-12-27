@@ -5,12 +5,11 @@ import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import {
   isSectorFeature,
-  sectorFeature,
   sectorFeatureApplies,
   sectorFeaturesOf,
   type SectorChannel,
 } from '../../modules/registry.js';
-import { FEATURE_LABELS, FEATURES, isFeature, type Feature } from '../features/features.js';
+import { FEATURES, isFeature, type Feature } from '../features/features.js';
 import { inviteMemberInTx, NETWORK_TYPES } from '../network/network.service.js';
 import {
   changeMark,
@@ -22,6 +21,7 @@ import {
   type ExternalRefs,
 } from '../organization/company-identifiers.js';
 import { profileActivitiesOf } from '../organization/company-profile.service.js';
+import { featureLabel, lockOrganization } from '../organization/feature-changes.js';
 import {
   buildModuleCatalog,
   suggestionSummary,
@@ -73,12 +73,17 @@ async function logPlatform(
 }
 
 /** The organization sees what the platform did to it, without the name of the administrator. */
-async function logInOrganization(tx: Tx, orgId: string, eventType: string): Promise<void> {
+async function logInOrganization(
+  tx: Tx,
+  orgId: string,
+  eventType: string,
+  details: Record<string, Prisma.InputJsonValue> = {},
+): Promise<void> {
   await new AuditService(tx).logEvent({
     tenantId: orgId,
     userId: null,
     eventType,
-    payload: { byPlatform: true },
+    payload: { byPlatform: true, ...details },
   });
 }
 
@@ -97,6 +102,10 @@ export type OrganizationRow = {
   enabledFeatures: string[];
   /** Functions of the sector on in the Telegram Mini App. */
   miniAppFeatures: string[];
+  /** M10b-2: functions of the sector its administrator may turn on. */
+  availableFeatures: string[];
+  /** M10b-2: common functions only the platform turns on and off. */
+  lockedFeatures: string[];
   createdAt: Date;
   members: number;
   practices: number;
@@ -136,6 +145,8 @@ export async function listOrganizations(
         disabledFeatures: true,
         enabledFeatures: true,
         miniAppFeatures: true,
+        availableFeatures: true,
+        lockedFeatures: true,
         createdAt: true,
       },
     }),
@@ -224,6 +235,8 @@ export async function getOrganization(
       disabledFeatures: true,
       enabledFeatures: true,
       miniAppFeatures: true,
+      availableFeatures: true,
+      lockedFeatures: true,
       schedulerEnabled: true,
       integrationType: true,
       deactivatedAt: true,
@@ -268,6 +281,8 @@ export async function getOrganization(
     disabledFeatures: org.disabledFeatures,
     enabledFeatures: org.enabledFeatures,
     miniAppFeatures: org.miniAppFeatures,
+    availableFeatures: org.availableFeatures,
+    lockedFeatures: org.lockedFeatures,
     scheduledExport: org.schedulerEnabled,
     webhook: org.integrationType === 'external',
     deactivatedAt: org.deactivatedAt,
@@ -461,10 +476,46 @@ export type OrganizationFeatures = {
   enabledFeatures: string[];
   /** Functions of the sector on in the Telegram Mini App. */
   miniAppFeatures: string[];
+  /** M10b-2: functions of the sector its administrator may turn on. */
+  availableFeatures: string[];
+  /** M10b-2: common functions only the platform turns on and off. */
+  lockedFeatures: string[];
 };
 
 const sameList = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((f) => b.includes(f));
+
+/** The functions in one list and not in the other. */
+const changedIn = (before: readonly string[], after: readonly string[]) => [
+  ...before.filter((f) => !after.includes(f)),
+  ...after.filter((f) => !before.includes(f)),
+];
+
+/**
+ * M10b-2: what the administrator may change after the platform turned functions on or off. A
+ * function of a sector turned on becomes available; a common one turned off is locked, so what
+ * the platform turns off stays off, and one turned on again is unlocked. The rest is changed on
+ * its own (`setFeatureAccess`).
+ */
+function accessAfter(
+  before: OrganizationFeatures,
+  after: Pick<OrganizationFeatures, 'disabledFeatures' | 'enabledFeatures' | 'miniAppFeatures'>,
+): Pick<OrganizationFeatures, 'availableFeatures' | 'lockedFeatures'> {
+  const added = (was: readonly string[], is: readonly string[]) =>
+    is.filter((f) => !was.includes(f));
+  const turnedOn = [
+    ...added(before.enabledFeatures, after.enabledFeatures),
+    ...added(before.miniAppFeatures, after.miniAppFeatures),
+  ];
+  const turnedOff = added(before.disabledFeatures, after.disabledFeatures);
+  const backOn = added(after.disabledFeatures, before.disabledFeatures);
+  return {
+    availableFeatures: [...new Set([...before.availableFeatures, ...turnedOn])],
+    lockedFeatures: [
+      ...new Set([...before.lockedFeatures.filter((f) => !backOn.includes(f)), ...turnedOff]),
+    ],
+  };
+}
 
 /**
  * Sets the module of an organization and the functions turned off for it. Takes effect at the
@@ -484,6 +535,7 @@ export async function setOrganizationModules(
 ): Promise<OrganizationFeatures & { module: ModuleId }> {
   const disabledFeatures = FEATURES.filter((f) => input.disabledFeatures.includes(f));
   return withTransaction(prisma, async (tx) => {
+    await lockOrganization(tx, orgId);
     const org = await tx.tenant.findUnique({
       where: { id: orgId },
       select: {
@@ -491,6 +543,8 @@ export async function setOrganizationModules(
         disabledFeatures: true,
         enabledFeatures: true,
         miniAppFeatures: true,
+        availableFeatures: true,
+        lockedFeatures: true,
       },
     });
     if (!org) throw new NotFoundError('Organization not found');
@@ -501,6 +555,11 @@ export async function setOrganizationModules(
         .filter((id) => list.includes(id));
     const enabledFeatures = ofModule(input.enabledFeatures ?? org.enabledFeatures);
     const miniAppFeatures = ofModule(input.miniAppFeatures ?? org.miniAppFeatures);
+    const { availableFeatures, lockedFeatures } = accessAfter(org, {
+      disabledFeatures,
+      enabledFeatures,
+      miniAppFeatures,
+    });
     const same =
       org.module === input.module &&
       sameList(org.disabledFeatures, disabledFeatures) &&
@@ -509,7 +568,14 @@ export async function setOrganizationModules(
     if (!same) {
       await tx.tenant.update({
         where: { id: orgId },
-        data: { module: input.module, disabledFeatures, enabledFeatures, miniAppFeatures },
+        data: {
+          module: input.module,
+          disabledFeatures,
+          enabledFeatures,
+          miniAppFeatures,
+          availableFeatures,
+          lockedFeatures,
+        },
       });
       await logPlatform(tx, {
         actor,
@@ -517,7 +583,13 @@ export async function setOrganizationModules(
         orgId,
         payload: { module: input.module, disabledFeatures, enabledFeatures, miniAppFeatures },
       });
-      await logInOrganization(tx, orgId, 'ORGANIZATION_MODULES_CHANGED');
+      await logInOrganization(tx, orgId, 'ORGANIZATION_MODULES_CHANGED', {
+        features: [
+          ...changedIn(org.disabledFeatures, disabledFeatures),
+          ...changedIn(org.enabledFeatures, enabledFeatures),
+          ...changedIn(org.miniAppFeatures, miniAppFeatures),
+        ],
+      });
       // Fase 2E-2: a new module and each function of a sector turned on count as activations.
       await recordActivations(tx, orgId, [
         ...(org.module !== input.module ? [`module:${input.module}`] : []),
@@ -529,7 +601,14 @@ export async function setOrganizationModules(
           .map((f) => `feature:${f}:miniapp`),
       ]);
     }
-    return { module: input.module, disabledFeatures, enabledFeatures, miniAppFeatures };
+    return {
+      module: input.module,
+      disabledFeatures,
+      enabledFeatures,
+      miniAppFeatures,
+      availableFeatures,
+      lockedFeatures,
+    };
   });
 }
 
@@ -551,10 +630,6 @@ async function recordActivations(
       kind: 'MODULE_ACTIVATED' as const,
     })),
   );
-}
-
-function labelOf(feature: string): string {
-  return isFeature(feature) ? FEATURE_LABELS[feature] : (sectorFeature(feature)?.label ?? feature);
 }
 
 /**
@@ -580,6 +655,7 @@ export async function setOrganizationFeature(
   }
   const channel = input.channel ?? 'dashboard';
   return withTransaction(prisma, async (tx) => {
+    await lockOrganization(tx, orgId);
     const org = await tx.tenant.findUnique({
       where: { id: orgId },
       select: {
@@ -587,6 +663,8 @@ export async function setOrganizationFeature(
         disabledFeatures: true,
         enabledFeatures: true,
         miniAppFeatures: true,
+        availableFeatures: true,
+        lockedFeatures: true,
       },
     });
     if (!org) throw new NotFoundError('Organization not found');
@@ -608,6 +686,11 @@ export async function setOrganizationFeature(
       if (channel === 'miniapp') miniAppFeatures = toggle(miniAppFeatures);
       else enabledFeatures = toggle(enabledFeatures);
     }
+    const { availableFeatures, lockedFeatures } = accessAfter(org, {
+      disabledFeatures,
+      enabledFeatures,
+      miniAppFeatures,
+    });
     const same =
       sameList(org.disabledFeatures, disabledFeatures) &&
       sameList(org.enabledFeatures, enabledFeatures) &&
@@ -615,7 +698,13 @@ export async function setOrganizationFeature(
     if (!same) {
       await tx.tenant.update({
         where: { id: orgId },
-        data: { disabledFeatures, enabledFeatures, miniAppFeatures },
+        data: {
+          disabledFeatures,
+          enabledFeatures,
+          miniAppFeatures,
+          availableFeatures,
+          lockedFeatures,
+        },
       });
       await logPlatform(tx, {
         actor,
@@ -623,12 +712,17 @@ export async function setOrganizationFeature(
         orgId,
         payload: {
           feature,
-          featureLabel: labelOf(feature),
+          featureLabel: featureLabel(feature),
           enabled,
           ...(isFeature(feature) ? {} : { channel }),
         },
       });
-      await logInOrganization(tx, orgId, 'ORGANIZATION_FEATURE_CHANGED');
+      await logInOrganization(tx, orgId, 'ORGANIZATION_FEATURE_CHANGED', {
+        feature,
+        name: featureLabel(feature),
+        ...(isFeature(feature) ? {} : { channel }),
+        action: enabled ? 'enabled' : 'disabled',
+      });
       // Fase 2E-2: turning a function on counts as an activation (turning it off does not).
       if (enabled) {
         await recordActivations(tx, orgId, [
@@ -636,7 +730,73 @@ export async function setOrganizationFeature(
         ]);
       }
     }
-    return { disabledFeatures, enabledFeatures, miniAppFeatures };
+    return {
+      disabledFeatures,
+      enabledFeatures,
+      miniAppFeatures,
+      availableFeatures,
+      lockedFeatures,
+    };
+  });
+}
+
+/**
+ * M10b-2: lets the administrator of an organization turn a function on and off, or no longer:
+ * makes a function of the sector available, or unlocks a common one. What is on does not change:
+ * a function no longer available stays on until someone turns it off.
+ */
+export async function setFeatureAccess(
+  prisma: PrismaClient,
+  orgId: string,
+  input: { feature: string; allowed: boolean },
+  actor: PlatformActor,
+): Promise<Pick<OrganizationFeatures, 'availableFeatures' | 'lockedFeatures'>> {
+  const { feature, allowed } = input;
+  if (!isFeature(feature) && !isSectorFeature(feature)) {
+    throw new NotFoundError('Feature not found');
+  }
+  return withTransaction(prisma, async (tx) => {
+    await lockOrganization(tx, orgId);
+    const org = await tx.tenant.findUnique({
+      where: { id: orgId },
+      select: { module: true, availableFeatures: true, lockedFeatures: true },
+    });
+    if (!org) throw new NotFoundError('Organization not found');
+    let { availableFeatures, lockedFeatures } = org;
+    const put = (list: string[], on: boolean) => {
+      const rest = list.filter((f) => f !== feature);
+      return on ? [...rest, feature] : rest;
+    };
+    if (isFeature(feature)) {
+      lockedFeatures = put(lockedFeatures, !allowed);
+    } else {
+      if (allowed && !sectorFeatureApplies(feature, org.module)) {
+        throw new PlatformActionError(
+          "Questa funzione non è del settore dell'organizzazione: cambia prima il settore",
+        );
+      }
+      availableFeatures = put(availableFeatures, allowed);
+    }
+    if (
+      !sameList(org.availableFeatures, availableFeatures) ||
+      !sameList(org.lockedFeatures, lockedFeatures)
+    ) {
+      await tx.tenant.update({
+        where: { id: orgId },
+        data: { availableFeatures, lockedFeatures },
+      });
+      await logPlatform(tx, {
+        actor,
+        action: 'ORGANIZATION_FEATURE_ACCESS_CHANGED',
+        orgId,
+        payload: { feature, featureLabel: featureLabel(feature), enabled: allowed },
+      });
+      await logInOrganization(tx, orgId, 'ORGANIZATION_FEATURE_ACCESS_CHANGED', {
+        name: featureLabel(feature),
+        action: allowed ? 'enabled' : 'disabled',
+      });
+    }
+    return { availableFeatures, lockedFeatures };
   });
 }
 

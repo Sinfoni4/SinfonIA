@@ -16,6 +16,10 @@ export type Me = {
     orgId: string;
     role: Role;
     permissions?: string[];
+    /** Le funzioni comuni spente per l'organizzazione. */
+    disabledFeatures?: string[];
+    /** I moduli del settore accesi, con dove si usano. */
+    sectorFeatures?: Array<{ id: string; label: string; dashboard?: boolean; miniApp?: boolean }>;
     /** La voce è accesa sul server e per l'organizzazione. */
     voiceInput?: boolean;
   };
@@ -108,6 +112,14 @@ export async function requestFile(path: string, token?: string): Promise<Blob> {
   return 'status' in answer ? open<never>(answer.status, answer.text) : answer;
 }
 
+/**
+ * Se una funzione comune è accesa per l'organizzazione: ciò che è spento non si mostra. La
+ * protezione vera è sul server, che rifiuta lo stesso.
+ */
+export function featureOn(me: Me, feature: 'ai_chat' | 'documents' | 'deadlines'): boolean {
+  return !(me.current.disabledFeatures ?? []).includes(feature);
+}
+
 /** Codici che il server spiega già in italiano. */
 const EXPLAINED = new Set([
   'DUPLICATE_ATTACHMENT',
@@ -125,6 +137,9 @@ export function describeError(err: unknown): string {
     case 401:
       return 'Sessione terminata: accedi di nuovo.';
     case 403:
+      if (err.code === 'FEATURE_DISABLED') {
+        return 'Questa funzione è spenta per la tua organizzazione.';
+      }
       return 'Non hai il permesso per questa operazione.';
     case 404:
       return 'Non trovato, oppure non puoi vederlo.';

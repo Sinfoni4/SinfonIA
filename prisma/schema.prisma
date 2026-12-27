@@ -22,6 +22,10 @@ model Tenant {
   enabledFeatures      String[]           @default([]) @map("enabled_features")
   /// Functions of a sector turned on in the Telegram Mini App, chosen apart from the dashboard.
   miniAppFeatures      String[]           @default([]) @map("miniapp_features")
+  /// M10b-2: functions of a sector the platform lets the administrator turn on and off.
+  availableFeatures    String[]           @default([]) @map("available_features")
+  /// M10b-2: common functions only the platform turns on and off.
+  lockedFeatures       String[]           @default([]) @map("locked_features")
   integrationType      String             @default("none") @map("integration_type")
   schedulerEnabled     Boolean            @default(false) @map("scheduler_enabled")
   schedulerFrequency   String?            @map("scheduler_frequency")

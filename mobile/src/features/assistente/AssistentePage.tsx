@@ -1,29 +1,39 @@
 import { Send } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 
-import { MESSAGE_MAX, useChat } from './chat';
+import { exampleFor, MESSAGE_MAX, useChat } from './chat';
 import { isNearConversationBottom, useKeyboardInset } from './thread';
 
+import { featureOn } from '@/api/http';
 import { DiamondField } from '@/design-system/DiamondField';
 import { OrganizationHeader } from '@/features/aspetto/OrganizationHeader';
+import { useMe } from '@/session/session';
 
 import './assistente.css';
 
 /** Le prime domande, con le parole che l'assistente riconosce senza intelligenza artificiale. */
-const FIRST_QUESTIONS = [
+const FIRST_QUESTIONS: Array<{
+  label: string;
+  answer: string;
+  needs?: 'documents' | 'deadlines';
+}> = [
   { label: 'Le mie pratiche', answer: 'lista pratiche' },
-  { label: 'I miei documenti', answer: 'documenti' },
-  { label: 'Le mie scadenze', answer: 'scadenze' },
+  { label: 'I miei documenti', answer: 'documenti', needs: 'documents' },
+  { label: 'Le mie scadenze', answer: 'scadenze', needs: 'deadlines' },
   { label: 'Aiuto', answer: 'aiuto' },
 ];
 
 export function AssistentePage() {
+  const me = useMe();
   const { messages, waiting, buttons, send } = useChat();
   const [draft, setDraft] = useState('');
   const keyboardPad = useKeyboardInset();
   const threadRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
-  const choices = messages.length === 0 ? FIRST_QUESTIONS : buttons;
+  const choices =
+    messages.length === 0
+      ? FIRST_QUESTIONS.filter((q) => !q.needs || featureOn(me, q.needs))
+      : buttons;
 
   useEffect(() => {
     const thread = threadRef.current;
@@ -86,8 +96,8 @@ export function AssistentePage() {
       >
         {messages.length === 0 && (
           <p className="assistente__intro">
-            Scrivi con parole tue, ad esempio «crea una scadenza per il DURC il 31 dicembre». Prima
-            di creare pratiche o scadenze ti chiedo conferma.
+            Scrivi con parole tue, ad esempio «{exampleFor(me)}». Prima di creare qualcosa ti chiedo
+            conferma.
           </p>
         )}
         <ol className="assistente__messages">

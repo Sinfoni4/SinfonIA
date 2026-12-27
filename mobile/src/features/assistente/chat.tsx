@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import { ApiError, describeError } from '@/api/http';
+import { ApiError, describeError, featureOn, type Me } from '@/api/http';
 import { useSession } from '@/session/session';
 
 export type ReplyButton = { label: string; answer: string };
@@ -24,6 +24,13 @@ export type ChatMessage = {
 
 /** Quanto scrive al massimo una persona in un messaggio: il limite del server. */
 export const MESSAGE_MAX = 2000;
+
+/** Una frase d'esempio che l'organizzazione può davvero usare. */
+export function exampleFor(me: Me): string {
+  return featureOn(me, 'deadlines')
+    ? 'crea una scadenza per il DURC il 31 dicembre'
+    : 'crea una pratica per il nuovo trattore';
+}
 /** Una domanda libera passa dall'intelligenza artificiale, che può impiegare più di 30 secondi. */
 const CHAT_TIMEOUT_MS = 75_000;
 

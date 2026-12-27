@@ -52,6 +52,7 @@ import { CompanyProfileError } from '../../../core/organization/company-profile.
 import { AppearanceRejectedError } from '../../../core/organization/organization-appearance.js';
 import { LogoRejectedError } from '../../../core/organization/organization-logo.js';
 import { OrganizationSettingsError } from '../../../core/organization/organization-settings.service.js';
+import { OwnFeatureError } from '../../../core/organization/own-features.service.js';
 import { PacError } from '../../../core/pac/pac-interventions.js';
 import { PacRuleError } from '../../../core/pac/pac-rule-engine.js';
 import { PlatformActionError } from '../../../core/platform/platform.service.js';
@@ -128,6 +129,7 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
     err instanceof DelegationError ||
     err instanceof SectorRecordError ||
     err instanceof CompanyProfileError ||
+    err instanceof OwnFeatureError ||
     err instanceof CompanyDocumentError ||
     err instanceof DuplicateDocumentError ||
     err instanceof EmailIntakeError ||

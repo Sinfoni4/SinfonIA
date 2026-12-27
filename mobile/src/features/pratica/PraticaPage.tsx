@@ -5,6 +5,7 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 
 import { SendDocument, type Target } from './SendDocument';
 
+import { featureOn } from '@/api/http';
 import {
   allows,
   canSend,
@@ -58,17 +59,18 @@ function Pratica({ id }: { id: string }) {
     queryFn: () => api<Practice>(path),
   });
   const found = practice.data !== undefined;
+  const documentsOn = featureOn(me, 'documents');
   const checklist = useQuery({
     queryKey: [orgId, 'practice', id, 'checklist'],
     queryFn: () => api<Checklist>(`${path}/checklist`),
-    enabled: found,
+    enabled: found && documentsOn,
   });
   const requests = useQuery({
     queryKey: [orgId, 'practice', id, 'requests'],
     queryFn: () => api<DocumentRequest[]>(`${path}/document-requests`),
-    enabled: found,
+    enabled: found && documentsOn,
   });
-  const readsFiles = allows(me, 'attachment.read');
+  const readsFiles = documentsOn && allows(me, 'attachment.read');
   const files = useQuery({
     queryKey: [orgId, 'practice', id, 'files'],
     queryFn: () => api<Attachment[]>(`${path}/attachments`),
@@ -91,7 +93,7 @@ function Pratica({ id }: { id: string }) {
   const open = (requests.data ?? []).filter((r) => r.status === 'OPEN');
   // Un documento chiesto si manda dalla sua richiesta, qui sopra: un pulsante solo.
   const asked = new Set(open.map((r) => r.expectedKey));
-  const sends = p !== undefined && canSend(p, me);
+  const sends = documentsOn && p !== undefined && canSend(p, me);
   const failed = [checklist, requests, files].find((q) => q.isError && !q.data);
 
   return (
@@ -111,7 +113,10 @@ function Pratica({ id }: { id: string }) {
           <h1 className="documenti__title pratica__title">{p.name}</h1>
           <p className="documenti__subtitle">
             {PRACTICE_STATES[p.status]}
-            {p.waitingOnCompany && !isClosed(p.status) && ' · in attesa di documenti'}
+            {documentsOn &&
+              p.waitingOnCompany &&
+              !isClosed(p.status) &&
+              ' · in attesa di documenti'}
           </p>
 
           {notice && (
@@ -250,6 +255,10 @@ function Pratica({ id }: { id: string }) {
             >
               Manda un altro documento
             </button>
+          ) : !documentsOn ? (
+            <p className="documenti-note pratica__other">
+              L’invio dei documenti è spento per la tua organizzazione.
+            </p>
           ) : (
             <p className="documenti-note pratica__other">
               {isClosed(p.status)

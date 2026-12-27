@@ -62,6 +62,8 @@ export function HomePage({ me }: { me: Me }) {
   const own = me.current.role === 'MEMBER';
   // A custom role without the practices (e.g. «Ufficio accise») has no summary: its sections.
   const practices = allows(me, 'practice.read');
+  // M10b-2: a function turned off for the organization has no box either.
+  const on = (feature: string) => !(me.current.disabledFeatures ?? []).includes(feature);
 
   const summary = useQuery({
     queryKey: ['summary', me.current.orgId],
@@ -109,26 +111,30 @@ export function HomePage({ me }: { me: Me }) {
               note="Create, validate o inviate"
               detail={`${s.practices.byStatus.COMPLETED} completate · ${s.practices.byStatus.FAILED} non riuscite`}
             />
-            <Kpi
-              to="/scadenze"
-              icon={<CalendarClock aria-hidden />}
-              value={s.deadlines.overdue}
-              label={s.deadlines.overdue === 1 ? 'scadenza scaduta' : 'scadenze scadute'}
-              badge={`${s.deadlines.dueSoon} in arrivo`}
-              note={s.deadlines.overdue > 0 ? 'Da sistemare subito' : 'Nessun ritardo'}
-              detail={`${s.deadlines.dueSoon} nei prossimi 30 giorni`}
-              tone={s.deadlines.overdue > 0 ? 'alert' : undefined}
-            />
-            <Kpi
-              to="/verifica"
-              icon={<FileSearch aria-hidden />}
-              value={toCheck}
-              label="documenti da controllare"
-              badge={`${s.documents.unreadable} non letti`}
-              note={toCheck > 0 ? 'Aspettano una conferma' : 'Tutto confermato'}
-              detail={`${s.documents.toReview} da verificare · ${s.documents.unreadable} non letti`}
-              tone={toCheck > 0 ? 'warn' : undefined}
-            />
+            {on('deadlines') && (
+              <Kpi
+                to="/scadenze"
+                icon={<CalendarClock aria-hidden />}
+                value={s.deadlines.overdue}
+                label={s.deadlines.overdue === 1 ? 'scadenza scaduta' : 'scadenze scadute'}
+                badge={`${s.deadlines.dueSoon} in arrivo`}
+                note={s.deadlines.overdue > 0 ? 'Da sistemare subito' : 'Nessun ritardo'}
+                detail={`${s.deadlines.dueSoon} nei prossimi 30 giorni`}
+                tone={s.deadlines.overdue > 0 ? 'alert' : undefined}
+              />
+            )}
+            {on('documents') && (
+              <Kpi
+                to="/verifica"
+                icon={<FileSearch aria-hidden />}
+                value={toCheck}
+                label="documenti da controllare"
+                badge={`${s.documents.unreadable} non letti`}
+                note={toCheck > 0 ? 'Aspettano una conferma' : 'Tutto confermato'}
+                detail={`${s.documents.toReview} da verificare · ${s.documents.unreadable} non letti`}
+                tone={toCheck > 0 ? 'warn' : undefined}
+              />
+            )}
             {trend && (
               <Kpi
                 to="/pratiche"
@@ -154,57 +160,61 @@ export function HomePage({ me }: { me: Me }) {
           {s.activity && <ActivityChart activity={s.activity} />}
 
           <div className="grid items-start gap-4 md:grid-cols-2 @6xl/main:grid-cols-4">
-            <Panel
-              id="home-deadlines"
-              title="Prossime scadenze"
-              more={{ to: '/scadenze', label: 'Tutte le scadenze' }}
-            >
-              {s.deadlines.upcoming.length === 0 ? (
-                <Empty>Nessuna scadenza nei prossimi 30 giorni.</Empty>
-              ) : (
-                <Rows>
-                  {s.deadlines.upcoming.map((d) => (
-                    <li key={d.id} className="flex flex-col gap-1 py-2">
-                      <span className="flex items-center gap-2">
-                        <Badge variant={d.daysLeft < 0 ? 'warning' : 'secondary'}>
-                          {daysLabel(d.daysLeft)}
-                        </Badge>
-                        <span className="font-medium">{d.title}</span>
-                      </span>
-                      <span className="text-sm text-muted-foreground">
-                        {CATEGORY_LABELS[d.category]} · {isoToItalian(d.dueDate)}
-                        {d.certainty === 'TO_VERIFY' && ' · da verificare'}
-                        {d.certainty === 'INFORMATIONAL' && ' · informativa'}
-                      </span>
-                    </li>
-                  ))}
-                </Rows>
-              )}
-            </Panel>
+            {on('deadlines') && (
+              <Panel
+                id="home-deadlines"
+                title="Prossime scadenze"
+                more={{ to: '/scadenze', label: 'Tutte le scadenze' }}
+              >
+                {s.deadlines.upcoming.length === 0 ? (
+                  <Empty>Nessuna scadenza nei prossimi 30 giorni.</Empty>
+                ) : (
+                  <Rows>
+                    {s.deadlines.upcoming.map((d) => (
+                      <li key={d.id} className="flex flex-col gap-1 py-2">
+                        <span className="flex items-center gap-2">
+                          <Badge variant={d.daysLeft < 0 ? 'warning' : 'secondary'}>
+                            {daysLabel(d.daysLeft)}
+                          </Badge>
+                          <span className="font-medium">{d.title}</span>
+                        </span>
+                        <span className="text-sm text-muted-foreground">
+                          {CATEGORY_LABELS[d.category]} · {isoToItalian(d.dueDate)}
+                          {d.certainty === 'TO_VERIFY' && ' · da verificare'}
+                          {d.certainty === 'INFORMATIONAL' && ' · informativa'}
+                        </span>
+                      </li>
+                    ))}
+                  </Rows>
+                )}
+              </Panel>
+            )}
 
-            <Panel
-              id="home-documents"
-              title="Documenti da controllare"
-              more={{ to: '/verifica', label: 'Apri «Da verificare»' }}
-            >
-              {s.documents.items.length === 0 ? (
-                <Empty>Nessun documento da controllare.</Empty>
-              ) : (
-                <Rows>
-                  {s.documents.items.map((doc) => (
-                    <li key={doc.attachmentId} className="flex flex-col gap-0.5 py-2">
-                      <Link to={`/pratiche/${doc.practiceId}`} className="truncate">
-                        {doc.fileName}
-                      </Link>
-                      <span className="text-sm text-muted-foreground">
-                        {doc.practiceName} ·{' '}
-                        {doc.reason === 'unreadable' ? 'non letto' : 'dati da verificare'}
-                      </span>
-                    </li>
-                  ))}
-                </Rows>
-              )}
-            </Panel>
+            {on('documents') && (
+              <Panel
+                id="home-documents"
+                title="Documenti da controllare"
+                more={{ to: '/verifica', label: 'Apri «Da verificare»' }}
+              >
+                {s.documents.items.length === 0 ? (
+                  <Empty>Nessun documento da controllare.</Empty>
+                ) : (
+                  <Rows>
+                    {s.documents.items.map((doc) => (
+                      <li key={doc.attachmentId} className="flex flex-col gap-0.5 py-2">
+                        <Link to={`/pratiche/${doc.practiceId}`} className="truncate">
+                          {doc.fileName}
+                        </Link>
+                        <span className="text-sm text-muted-foreground">
+                          {doc.practiceName} ·{' '}
+                          {doc.reason === 'unreadable' ? 'non letto' : 'dati da verificare'}
+                        </span>
+                      </li>
+                    ))}
+                  </Rows>
+                )}
+              </Panel>
+            )}
 
             <Panel
               id="home-practices"

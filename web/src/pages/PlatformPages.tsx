@@ -910,7 +910,9 @@ function ModulesCard({ org }: { org: OrganizationDetail }) {
       <h2 id="modules-title">Settore e funzioni</h2>
       <p className="muted">
         Valgono dalla prossima richiesta dei membri, su dashboard, API e chat. Spegnere una funzione
-        non cancella i dati: tornano visibili quando la si riaccende.
+        non cancella i dati: tornano visibili quando la si riaccende. Che cosa può cambiare
+        l&apos;amministratore si sceglie nella pagina{' '}
+        <Link to="/piattaforma/funzioni">Funzioni</Link>.
       </p>
       <label htmlFor="modules-module">Settore</label>
       <select

@@ -15,7 +15,8 @@ type HomeViewProps = {
   reminders?: HomeReminder[];
   /** Al posto dei promemoria: caricamento, errore, niente da fare. */
   message?: ReactNode;
-  onSpeak: () => void;
+  /** Assente se l'assistente è spento per l'organizzazione. */
+  onSpeak?: () => void;
   /** Apre l'account; assente nella demo. */
   onAccount?: () => void;
 };
@@ -46,20 +47,22 @@ export function HomeView(props: HomeViewProps) {
         </div>
       </header>
 
-      <section className="home__stage" aria-label="Parla con SinfonIA">
-        <button
-          type="button"
-          className="home__mic"
-          aria-label="Parla con SinfonIA"
-          onClick={onSpeak}
-        >
-          <span className="home__mic-glow" />
-          <span className="home__mic-core">
-            <MicGlyph />
-          </span>
-        </button>
-        <p className="home__speak">Parla con SinfonIA</p>
-      </section>
+      {onSpeak && (
+        <section className="home__stage" aria-label="Parla con SinfonIA">
+          <button
+            type="button"
+            className="home__mic"
+            aria-label="Parla con SinfonIA"
+            onClick={onSpeak}
+          >
+            <span className="home__mic-glow" />
+            <span className="home__mic-core">
+              <MicGlyph />
+            </span>
+          </button>
+          <p className="home__speak">Parla con SinfonIA</p>
+        </section>
+      )}
 
       {message}
       {reminders && reminders.length > 0 && (
