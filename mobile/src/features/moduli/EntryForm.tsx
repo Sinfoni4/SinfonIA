@@ -1,11 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
-import { useBlocker } from 'react-router';
 
 import { Dictate } from './Dictate';
+import { LeaveGuard, LeaveSheet } from './leave';
 import { registerKey } from './ModuleScreen';
-
-import type { RefObject } from 'react';
 
 import { describeError } from '@/api/http';
 import { momentLabel } from '@/api/practices';
@@ -32,7 +30,6 @@ import {
   type SectorRegisterPage,
 } from '@/api/sector';
 import { uncertain } from '@/api/send-file';
-import { ModalDialog } from '@/design-system/ModalDialog';
 import { useSettled } from '@/features/documenti/lists';
 import { useMe, useSession } from '@/session/session';
 
@@ -454,35 +451,5 @@ function LatestEntries({ feature, attempt }: { feature: string; attempt: number 
         {latest.data.length === 0 && <li>Nessuna.</li>}
       </ul>
     </div>
-  );
-}
-
-/** Lasciando la pagina con dati non salvati si chiede prima, anche con «indietro» del telefono. */
-function LeaveGuard({ when, done }: { when: boolean; done: RefObject<boolean> }) {
-  const blocker = useBlocker(() => when && !done.current);
-  useEffect(() => {
-    if (!when) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [when]);
-  if (blocker.state !== 'blocked') return null;
-  return <LeaveSheet onStay={() => blocker.reset()} onLeave={() => blocker.proceed()} />;
-}
-
-function LeaveSheet({ onStay, onLeave }: { onStay: () => void; onLeave: () => void }) {
-  return (
-    <ModalDialog labelledBy="uscita-titolo" variant="sheet" onClose={onStay}>
-      <h2 id="uscita-titolo" className="modal__title">
-        Esci senza salvare?
-      </h2>
-      <p className="modal__note">Quello che hai scritto si perde.</p>
-      <button type="button" className="documenti-open" onClick={onStay}>
-        Resta qui
-      </button>
-      <button type="button" className="documenti-back" onClick={onLeave}>
-        Esci senza salvare
-      </button>
-    </ModalDialog>
   );
 }

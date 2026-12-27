@@ -1,6 +1,2 @@
-import { createMockApi } from './mock/mockApi';
-
-import type { MobileApi } from './contract';
-
-/** Solo per la demo (src/demo) e le schermate non ancora collegate; l'app vera usa la sessione. */
-export const api: MobileApi = createMockApi({ delayMs: 80 });
+/** Il nome che usano i file copiati da web/src/api (tests/mobile-m10d.rules.test.ts). */
+export { ApiError, describeError } from './http';

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Calendar, Folder, ArrowUpRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { api } from '@/api/client';
+import { api } from '@/api/demo-client';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
 import { weekOf } from '@/features/attivita/week';
 

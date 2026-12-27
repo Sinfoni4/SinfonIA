@@ -14,7 +14,7 @@ import {
 
 import type { DocumentFilter, DocumentStatus } from './documenti-types';
 
-import { api } from '@/api/client';
+import { api } from '@/api/demo-client';
 import { DOCUMENTI_FIXTURES } from '@/api/mock/documenti-fixtures';
 import { ScreenHeader } from '@/design-system/ScreenHeader';
 

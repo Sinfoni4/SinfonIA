@@ -15,6 +15,11 @@ const proxied = [
   '/mobile',
   '/products',
   '/voice',
+  '/food-safety',
+  '/waste',
+  '/winery',
+  '/excise',
+  '/compliance',
 ];
 
 export default defineConfig({

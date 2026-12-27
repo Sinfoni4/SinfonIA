@@ -4,6 +4,7 @@ import { useLocation, useParams } from 'react-router';
 
 import { EntryForm } from './EntryForm';
 import { ModuleScreen, registerKey } from './ModuleScreen';
+import { FilePicker } from './parts';
 
 import { describeError } from '@/api/http';
 import { dayLabel, momentLabel, sizeLabel } from '@/api/practices';
@@ -17,7 +18,7 @@ import {
   type SectorRecord,
   type SectorRegisterPage,
 } from '@/api/sector';
-import { fileProblem, FILE_TYPES, uncertain } from '@/api/send-file';
+import { fileProblem, uncertain } from '@/api/send-file';
 import { LoadProblem } from '@/design-system/LoadProblem';
 import { FileOpener } from '@/features/documenti/FileOpener';
 import { useMe, useSession } from '@/session/session';
@@ -227,37 +228,16 @@ function AddFile({
       if (uncertain(err)) onUncertain();
     },
   });
-  const choose = (input: HTMLInputElement) => {
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    const wrong = fileProblem(file);
-    setProblem(wrong);
-    if (!wrong) send.mutate(file);
-  };
   return (
     <>
-      <div className="send__choices" aria-busy={send.isPending}>
-        <label className="send__choice">
-          Scatta una foto
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            disabled={send.isPending}
-            onChange={(e) => choose(e.target)}
-          />
-        </label>
-        <label className="send__choice">
-          Scegli una foto o un PDF
-          <input
-            type="file"
-            accept={FILE_TYPES}
-            disabled={send.isPending}
-            onChange={(e) => choose(e.target)}
-          />
-        </label>
-      </div>
+      <FilePicker
+        busy={send.isPending}
+        onFiles={([file]) => {
+          const wrong = fileProblem(file);
+          setProblem(wrong);
+          if (!wrong) send.mutate(file);
+        }}
+      />
       {send.isPending && (
         <p className="documenti-note" role="status">
           Invio in corso: tieni aperta l’app…

@@ -1,6 +1,6 @@
 import { ApiError, describeError } from './client';
 
-import type { FactDefinition, Facts, PacOutcome } from './pacRules';
+import type { FactDefinition, Facts, PacOutcome } from './ruleFacts';
 
 export type RuleReason = { text: string; value: boolean | null };
 

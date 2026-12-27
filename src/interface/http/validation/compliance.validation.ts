@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   COMPLIANCE_CATEGORIES,
   DEADLINE_CERTAINTIES,
+  LISTED_CATEGORIES,
 } from '../../../core/compliance/compliance.service.js';
 
 export const ComplianceCategorySchema = z.enum(COMPLIANCE_CATEGORIES);
@@ -29,7 +30,7 @@ export const ComplianceDeadlineCertaintyBodySchema = z
 
 export const ComplianceDeadlineListQuerySchema = z.object({
   status: z.enum(['OPEN', 'CLOSED']).optional(),
-  category: ComplianceCategorySchema.optional(),
+  category: z.enum(LISTED_CATEGORIES).optional(),
   certainty: DeadlineCertaintySchema.optional(),
   userId: z.string().uuid().optional(),
   withinDays: z.coerce.number().int().min(0).max(3650).optional(),

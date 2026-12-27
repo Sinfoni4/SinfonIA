@@ -53,6 +53,9 @@ export const COMPLIANCE_CATEGORY_LABELS: Record<ComplianceCategory, string> = {
   ACCISE: 'Rimborso accise gasolio',
 };
 
+/** Every category a list may be filtered by, also those only SinfonIA writes. */
+export const LISTED_CATEGORIES = Object.keys(COMPLIANCE_CATEGORY_LABELS) as ComplianceCategory[];
+
 export const DEADLINE_CERTAINTIES = [
   'CONFIRMED',
   'TO_VERIFY',
