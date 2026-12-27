@@ -619,4 +619,34 @@ describe.runIf(Boolean(DATABASE_URL))('sector registers', () => {
       expect(operator).not.toContain(hidden);
     }
   });
+
+  it('is on in SinfonIA Mobile when it is on in the dashboard or in the Mini App (M10d)', async () => {
+    const url = '/mobile/sector/field_book/records';
+    await turnOn([], []);
+    const off = await call('GET', url, admin());
+    expect([off.status, off.body.error?.code]).toEqual([403, 'SECTOR_FEATURE_OFF']);
+    for (const [dashboard, miniApp] of [
+      [['field_book'], []],
+      [[], ['field_book']],
+    ]) {
+      await turnOn(dashboard, miniApp);
+      expect((await call('GET', url, admin())).status).toBe(200);
+    }
+
+    // A draft from the field, with what is still missing: the office finds it, and from where.
+    await turnOn(['field_book'], []);
+    const written = await call('POST', url, farmer(), { ...treatment(), draft: true });
+    expect(written.status).toBe(201);
+    const id = String(written.body.data.id);
+    const seen = await call('GET', `/sector/field_book/records/${id}`, admin());
+    expect(seen.body.data).toMatchObject({
+      review: { state: 'DRAFT' },
+      author: { email: `farmer-${run}@sector.local` },
+    });
+    const history = await call('GET', `/sector/field_book/records/${id}/versions`, admin());
+    expect(history.body.data).toMatchObject([{ action: 'CREATED', channel: 'mobile' }]);
+    // Another member sees neither the entry nor its history.
+    expect((await call('GET', `${url}/${id}`, as('other', 'MEMBER'))).status).toBe(404);
+    expect((await call('GET', `${url}/${id}/versions`, as('other', 'MEMBER'))).status).toBe(404);
+  });
 });

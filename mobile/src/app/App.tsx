@@ -21,6 +21,9 @@ import { ChatProvider } from '@/features/assistente/chat';
 import { AttivitaPage } from '@/features/attivita/AttivitaPage';
 import { DocumentiPage } from '@/features/documenti/DocumentiPage';
 import { HomePage } from '@/features/home/HomePage';
+import { EntryPage } from '@/features/moduli/EntryPage';
+import { NewEntryPage } from '@/features/moduli/NewEntryPage';
+import { RegisterPage } from '@/features/moduli/RegisterPage';
 import { SpeakPage } from '@/features/parla/SpeakPage';
 import { PraticaPage } from '@/features/pratica/PraticaPage';
 import { useSession } from '@/session/session';
@@ -64,6 +67,9 @@ export function App() {
           {assistant && <Route path="assistente" element={<AssistentePage />} />}
           <Route path="documenti" element={<DocumentiPage />} />
           <Route path="pratiche/:id" element={<PraticaPage />} />
+          <Route path="moduli/:feature" element={<RegisterPage />} />
+          <Route path="moduli/:feature/nuova" element={<NewEntryPage />} />
+          <Route path="moduli/:feature/:id" element={<EntryPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

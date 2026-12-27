@@ -74,7 +74,7 @@ export function DocumentiPage() {
     }
     if (item.source === 'register') {
       return download(
-        `/sector/${feature}/records/${recordId}/attachments/${attachmentId}/download`,
+        `/mobile/sector/${feature}/records/${recordId}/attachments/${attachmentId}/download`,
       );
     }
     const document = await api<{ file: { version: number } | null }>(`/documents/${documentId}`);

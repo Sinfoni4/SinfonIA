@@ -989,6 +989,8 @@ export class ConversationService {
       );
       return;
     }
+    // SinfonIA Mobile shares the assistant of the Mini App: what it writes says so (M10d).
+    const via = message.confirmWrites ? 'mobile' : this.channel.name;
     // Fase 2E: what this person can do in chat, for the menu and the help (asked only then).
     const offer = async (): Promise<ChatOffer> => ({
       deadlines:
@@ -1005,7 +1007,7 @@ export class ConversationService {
         permits(dbUser, 'communications.read') &&
         (await deps.hasCommunications!(tenant.id)),
       severalOrganizations,
-      fieldBook: this.fieldBookFlow ? await this.fieldBookFlow.available(actor) : false,
+      fieldBook: this.fieldBookFlow ? await this.fieldBookFlow.available(actor, via) : false,
     });
 
     // Fase 4E-1: the field book step by step. A new entry starts with «quaderno» or «nuovo
@@ -1014,7 +1016,7 @@ export class ConversationService {
     const flowCtx: FieldBookContext = {
       actor,
       tenantName: tenant.name,
-      via: this.channel.name,
+      via,
       ...(message.sentAt ? { sentAt: message.sentAt } : {}),
       ...(this.channel.miniAppUrl ? { miniAppUrl: this.channel.miniAppUrl } : {}),
       ...(downloadRef ? { download: (ref: string) => downloadRef(ref)() } : {}),

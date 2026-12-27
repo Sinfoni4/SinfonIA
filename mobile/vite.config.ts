@@ -12,7 +12,8 @@ const proxied = [
   '/organization',
   '/practices',
   '/documents',
-  '/sector',
+  '/mobile',
+  '/products',
   '/voice',
 ];
 

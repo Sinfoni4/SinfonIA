@@ -1,18 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
 
 import type { SectorModule } from '@/api/http';
 
 import { allows } from '@/api/practices';
 import { ModalDialog } from '@/design-system/ModalDialog';
+import { dashboardLink, opensHere } from '@/features/moduli/modules';
 import { useMe, useSession } from '@/session/session';
 
 /** GET /organization/features: solo i campi usati qui. */
 type OwnFeatures = { features: Array<SectorModule & { available: boolean }> };
 
-/** Una pagina della dashboard, aperta sulla stessa organizzazione. */
-const dashboardLink = (page: string, orgId: string) => `/app${page}#org=${orgId}`;
-
-/** I moduli dell'organizzazione attiva: qui si trovano, si usano dalla dashboard o dalla Mini App. */
+/** I moduli dell'organizzazione attiva: si aprono qui, nella web app (docs/mobile/PIANO_M10D.md). */
 export function ModulesPanel({
   organizationName,
   onClose,
@@ -57,6 +56,11 @@ export function ModulesPanel({
                   {m.label}
                   <span className="modules__where">In preparazione</span>
                 </div>
+              ) : opensHere(m) ? (
+                <Link className="modules__item" to={`/moduli/${m.id}`}>
+                  {m.label}
+                  {m.description && <span className="modules__where">{m.description}</span>}
+                </Link>
               ) : m.dashboard === false ? (
                 <div className="modules__item">
                   {m.label}
@@ -70,7 +74,7 @@ export function ModulesPanel({
                   rel="noopener"
                 >
                   {m.label}
-                  <span className="modules__where">Apri nella dashboard</span>
+                  <span className="modules__where">Per ora si apre nella dashboard</span>
                 </a>
               )}
             </li>

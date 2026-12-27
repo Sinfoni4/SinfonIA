@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router';
+import { createBrowserRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
 
 import '@fontsource/ibm-plex-sans/latin-400.css';
 import '@fontsource/ibm-plex-sans/latin-500.css';
@@ -34,15 +35,25 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   });
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      {/* Con la barra finale: «/m» da solo è fuori dall'area dell'app installata. */}
-      <BrowserRouter basename={import.meta.env.BASE_URL}>
+const router = createBrowserRouter(
+  [
+    {
+      path: '*',
+      element: (
         <SessionProvider>
           <App />
         </SessionProvider>
-      </BrowserRouter>
+      ),
+    },
+  ],
+  // Con la barra finale: «/m» da solo è fuori dall'area dell'app installata.
+  { basename: import.meta.env.BASE_URL },
+);
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   </StrictMode>,
 );

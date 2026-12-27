@@ -103,12 +103,13 @@ export type StoredProposal = {
 /** The field book as the chat sees it: a port, so the flow is tested without the database. */
 export type FieldBookPort = {
   /** What the person may write, or null when they cannot write in the field book in chat. */
-  options(actor: Principal): Promise<FieldBookOptions | null>;
+  options(actor: Principal, via: ChatChannel): Promise<FieldBookOptions | null>;
   /** Products of the catalog for an entry of this kind, best first. */
   products(
     actor: Principal,
     kind: string,
     query: string,
+    via: ChatChannel,
   ): Promise<
     Array<FieldBookChoice & { registrationNumber: string | null; problem?: string | null }>
   >;
@@ -118,9 +119,14 @@ export type FieldBookPort = {
     input: { kind: string; data: Record<string, unknown>; draft: boolean; via: ChatChannel },
   ): Promise<{ id: string; title: string; state: string | null; reasons: string[] }>;
   /** Fase 4E-2: the fields of a sentence proposed by the AI; null when it cannot propose. */
-  propose?(actor: Principal, kind: string, text: string): Promise<Proposal | null>;
+  propose?(
+    actor: Principal,
+    kind: string,
+    text: string,
+    via: ChatChannel,
+  ): Promise<Proposal | null>;
   /** Fase 4E-2: name and registration number from the photo of a label; null when unreadable. */
-  readLabel?(actor: Principal, content: Buffer): Promise<Proposal | null>;
+  readLabel?(actor: Principal, content: Buffer, via: ChatChannel): Promise<Proposal | null>;
   /** Fase 4E-2: records what the AI proposed and what the person kept, never changed after. */
   recordProposals?(
     actor: Principal,
@@ -139,7 +145,7 @@ export type FieldBookPort = {
   /** Fase 4E-2: attaches the photo of the label to the entry saved. */
   attach?(
     actor: Principal,
-    input: { recordId: string; fileName: string; content: Buffer },
+    input: { recordId: string; fileName: string; content: Buffer; via: ChatChannel },
   ): Promise<void>;
 };
 
@@ -276,6 +282,10 @@ function readState(value: unknown): EntryState | null {
     : null;
 }
 
+/** Where the rest of an entry is done: the app the person is talking from, else the Mini App. */
+const inApp = (ctx: Pick<FieldBookContext, 'via'>) =>
+  ctx.via === 'mobile' ? 'nel modulo «Quaderno di campagna»' : 'nella Mini App';
+
 export class FieldBookFlow {
   constructor(
     private readonly memory: ConversationMemory,
@@ -290,8 +300,8 @@ export class FieldBookFlow {
   }
 
   /** Whether the person may write in the field book in chat (for the menu and the help). */
-  async available(actor: Principal): Promise<boolean> {
-    return (await this.port.options(actor)) !== null;
+  async available(actor: Principal, via: ChatChannel): Promise<boolean> {
+    return (await this.port.options(actor, via)) !== null;
   }
 
   private blank(ctx: FieldBookContext, kind: string | null): EntryState {
@@ -311,11 +321,11 @@ export class FieldBookFlow {
 
   /** Starts an entry, of a kind or asking it; an entry already in progress is replaced. */
   async start(ctx: FieldBookContext, kind: string | null, reply: Reply): Promise<void> {
-    const options = await this.port.options(ctx.actor);
+    const options = await this.port.options(ctx.actor, ctx.via);
     if (!options) {
       await reply(
         'ℹ️ Il quaderno di campagna non è disponibile in chat per te: chiedi a un amministratore ' +
-          'di attivarlo nella Mini App o di darti il permesso di scriverci.',
+          `di attivarlo${ctx.via === 'mobile' ? '' : ' nella Mini App'} o di darti il permesso di scriverci.`,
       );
       return;
     }
@@ -358,7 +368,7 @@ export class FieldBookFlow {
       await this.recordProposals(ctx, state, null, 'cancelled');
       return true;
     }
-    const options = await this.port.options(ctx.actor);
+    const options = await this.port.options(ctx.actor, ctx.via);
     if (!options) {
       await this.memory.setPendingEntry(ctx.actor.tenantId, ctx.actor.userId, null);
       await reply('ℹ️ Il quaderno di campagna non è più disponibile in chat per te.');
@@ -978,13 +988,13 @@ export class FieldBookFlow {
     }
     if (field.key === 'product' && kind.productLink) {
       const found =
-        written.length >= 2 ? await this.port.products(ctx.actor, kind.kind, written) : [];
+        written.length >= 2 ? await this.port.products(ctx.actor, kind.kind, written, ctx.via) : [];
       state.data.product = written;
       if (found.length === 0) {
         set(written, `${written} (scritto a mano: la voce resterà incompleta)`);
         await reply(
           `ℹ️ «${written}» non è nel catalogo: lo scrivo a mano. Si sceglie dal catalogo anche ` +
-            'dopo, nella Mini App.',
+            `dopo, ${inApp(ctx)}.`,
         );
         return next();
       }
@@ -1030,7 +1040,7 @@ export class FieldBookFlow {
       saved = await this.port.save(ctx.actor, { kind: kind.kind, data, draft, via: ctx.via });
       const outcome =
         saved.state === 'INCOMPLETE'
-          ? `⚠️ Incompleta: ${saved.reasons.join(' · ')}. Completala nella Mini App o nella dashboard.`
+          ? `⚠️ Incompleta: ${saved.reasons.join(' · ')}. Completala ${inApp(ctx)} o nella dashboard.`
           : saved.state === 'DRAFT'
             ? '📝 Salvata come bozza: inviala in revisione quando è pronta.'
             : '⏳ In revisione: la approva chi ha il permesso.';
@@ -1039,7 +1049,7 @@ export class FieldBookFlow {
         `✅ Registrata nel quaderno: «${saved.title}».\n${outcome}` +
           (attached === true ? '\n📎 Ho allegato la foto dell’etichetta.' : '') +
           (attached === false
-            ? '\n⚠️ Non sono riuscito ad allegare la foto dell’etichetta: aggiungila nella Mini App.'
+            ? `\n⚠️ Non sono riuscito ad allegare la foto dell’etichetta: aggiungila ${inApp(ctx)}.`
             : ''),
         ctx.miniAppUrl
           ? { webApp: { label: '📱 Aggiungi una foto nell’app', url: ctx.miniAppUrl } }
@@ -1068,7 +1078,12 @@ export class FieldBookFlow {
     if (!state.photo || !ctx.download || !this.port.attach) return null;
     try {
       const content = await ctx.download(state.photo.ref);
-      await this.port.attach(ctx.actor, { recordId, fileName: state.photo.fileName, content });
+      await this.port.attach(ctx.actor, {
+        recordId,
+        fileName: state.photo.fileName,
+        content,
+        via: ctx.via,
+      });
       return true;
     } catch {
       return false;
@@ -1167,7 +1182,7 @@ export class FieldBookFlow {
     reply: Reply,
   ): Promise<void> {
     const read = this.port.propose
-      ? await this.port.propose(ctx.actor, kind.kind, text).catch(() => null)
+      ? await this.port.propose(ctx.actor, kind.kind, text, ctx.via).catch(() => null)
       : null;
     if (!read) return this.ask(ctx, state, options, reply, NOT_READ);
     const proposal = { ...read, values: completeFromSentence(kind, read.values, text) };
@@ -1216,7 +1231,7 @@ export class FieldBookFlow {
       today: this.today(ctx),
       ...(typeof state.data.plotId === 'string' ? { plotId: state.data.plotId } : {}),
       answered,
-      products: (q) => this.port.products(ctx.actor, kind.kind, q),
+      products: (q) => this.port.products(ctx.actor, kind.kind, q, ctx.via),
     });
     for (const f of settled) {
       if (proposed[f.key]) this.clear(state, kind, f.key);
@@ -1255,7 +1270,7 @@ export class FieldBookFlow {
     const state = readState(await this.memory.getPendingEntry(ctx.actor.userId));
     if (!state || state.tenantId !== ctx.actor.tenantId) return false;
     if (state.expiresAt <= this.now().getTime()) return false;
-    const options = await this.port.options(ctx.actor);
+    const options = await this.port.options(ctx.actor, ctx.via);
     if (!options) return false;
     const kind = this.kindOf(state, options);
     const productDone = state.done.includes('product') && !state.proposed?.product;
@@ -1266,7 +1281,7 @@ export class FieldBookFlow {
         options,
         reply,
         'La foto dell’etichetta serve per il prodotto di un trattamento o di una concimazione. ' +
-          'Le altre foto si aggiungono nella Mini App, dopo aver registrato la voce.',
+          `Le altre foto si aggiungono ${inApp(ctx)}, dopo aver registrato la voce.`,
       );
       return true;
     }
@@ -1286,7 +1301,7 @@ export class FieldBookFlow {
     }
     let proposal: Proposal | null = null;
     try {
-      proposal = await this.port.readLabel(ctx.actor, await photo.download());
+      proposal = await this.port.readLabel(ctx.actor, await photo.download(), ctx.via);
     } catch {
       proposal = null;
     }
@@ -1332,7 +1347,7 @@ export class FieldBookFlow {
         ? ['', '🤖 = proposto dall’assistente IA: controllalo, o «✏️ Correggi un campo».']
         : []),
       '',
-      'Note e foto si aggiungono nella Mini App.',
+      `Note e foto si aggiungono ${inApp(ctx)}.`,
     ].join('\n');
   }
 }
