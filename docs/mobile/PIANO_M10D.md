@@ -1,6 +1,6 @@
 # SinfonIA Mobile M10d: i moduli dentro la web app
 
-Stato: **approvato il 27/12/2026 con le scelte consigliate (1a-6a)**; M10d-1 scritta. Origine: richiesta del titolare, 27/12/2026. Viene prima di M11. Punto di partenza: main `959ef9e`. Sostituisce la scelta 1a di M10c (il modulo si apriva nella dashboard) e la parte della scelta 5a del piano iniziale che lasciava i registri a dashboard e Mini App.
+Stato: **approvato il 27/12/2026 con le scelte consigliate (1a-6a)**; M10d-1, M10d-2 e M10d-3 scritte. Origine: richiesta del titolare, 27/12/2026. Viene prima di M11. Punto di partenza: main `959ef9e`. Sostituisce la scelta 1a di M10c (il modulo si apriva nella dashboard) e la parte della scelta 5a del piano iniziale che lasciava i registri a dashboard e Mini App.
 
 ## Obiettivo
 - **Web app: l'assistente sul lavoro.** Chi è in campo, in cantina, in laboratorio o in viaggio registra ciò che fa: tocca il modulo e resta nella web app, come dal menu della Mini App.
@@ -73,7 +73,6 @@ Un collaboratore senza Telegram apre un modulo dalla Home, registra un trattamen
 - **Regole comuni**: `mobile/src/api/sector.ts` è la copia di `web/src/api/sector.ts`; `tests/mobile-m10d.rules.test.ts` controlla che restino uguali.
 - **Esito incerto**: l'app mostra le ultime voci scritte dalla persona, così vede se c'è già.
 - I file dei registri in Documenti si aprono anche con il modulo acceso solo nella Mini App.
-- I moduli non ancora costruiti si aprono nella dashboard, e il pannello lo dice.
 - Test: `mobile/src/app/m10d.test.tsx`, `tests/sector-records.test.ts`, `tests/chat-field-book-4e.test.ts`. Provato in Chrome a 390, 360 e 320 px; dettatura e telefoni veri restano da provare.
 
 ## Che cosa c'è (M10d-2)
@@ -88,3 +87,12 @@ Un collaboratore senza Telegram apre un modulo dalla Home, registra un trattamen
 - **Regole comuni**: le copie da `web/src/api` sono nove, controllate da `tests/mobile-m10d.rules.test.ts`.
 - **Server**: l'elenco delle scadenze rifiutava le categorie scritte da SinfonIA (rifiuti, HACCP, PAC, bandi, cantina, accise). Corretto: ora le scadenze dei rifiuti si vedono anche nella Mini App. Nessuna migrazione.
 - Codice in `mobile/src/features/moduli` (`haccp`, `rifiuti`, `accise`, `cantina`); test in `mobile/src/app/m10d2.test.tsx`. Provato in Chrome a 390, 360 e 320 px; fotocamera, dettatura e telefoni veri restano da provare.
+
+## Che cosa c'è (M10d-3)
+- **Terreni**: appezzamenti con superficie e coltura della campagna scelta, ricerca quando sono molti, che cosa controllare. Aprendone uno: colture con semina e raccolta, particelle di oggi. Le colture vengono dall'ultima versione approvata del piano, altrimenti dalla bozza, e la pagina lo dice.
+- **Campagne PAC**: stato, che cosa manca, richieste da rispondere, anomalie aperte, adempimenti da fare, interventi.
+- **Bandi**: le domande dell'azienda e i bandi per lei; aprendone uno, chiusura, importi, documenti, requisiti e fonte ufficiale.
+- **Sola lettura**: nessuna scrittura da queste schermate. Devono essere accesi nella dashboard.
+- Se una parte non si legge, le altre si vedono e quella dice l'errore: non sembra vuota. Gli elenchi lunghi mostrano dieci righe per volta.
+- **Tutti i moduli costruiti si aprono ora nella web app**: il pannello non rimanda più alla dashboard.
+- Nessuna modifica al server, nessuna migrazione. Codice in `mobile/src/features/moduli` (`terreni`, `pac`, `bandi`); test in `mobile/src/app/m10d3.test.tsx`. Le copie da `web/src/api` sono quindici.

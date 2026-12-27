@@ -20,6 +20,10 @@ const proxied = [
   '/winery',
   '/excise',
   '/compliance',
+  '/land',
+  '/pac',
+  '/calls',
+  '/grant-applications',
 ];
 
 export default defineConfig({

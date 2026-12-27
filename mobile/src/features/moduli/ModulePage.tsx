@@ -1,13 +1,16 @@
 import { Navigate, useParams } from 'react-router';
 
 import { ExciseInvoicePage, ExcisePage, ExciseUploadPage } from './accise';
+import { CallPage, GrantsPage } from './bandi';
 import { WineryPage } from './cantina';
 import { EntryPage } from './EntryPage';
 import { FoodReadingPage, FoodSafetyPage } from './haccp';
 import { moduleHere } from './modules';
 import { NewEntryPage } from './NewEntryPage';
+import { PacCampaignPage, PacPage } from './pac';
 import { RegisterPage } from './RegisterPage';
 import { WasteFormPage, WasteLoadPage, WastePage } from './rifiuti';
+import { LandPage, PlotPage } from './terreni';
 
 import type { ModulePageProps } from './parts';
 import type { ComponentType } from 'react';
@@ -22,6 +25,9 @@ const SCREENS: Record<string, Partial<Record<Part, ComponentType<ModulePageProps
   waste_records: { list: WastePage, create: WasteLoadPage, item: WasteFormPage },
   excise_refund: { list: ExcisePage, create: ExciseUploadPage, item: ExciseInvoicePage },
   winery: { list: WineryPage },
+  land: { list: LandPage, item: PlotPage },
+  pac_campaign: { list: PacPage, item: PacCampaignPage },
+  grants: { list: GrantsPage, item: CallPage },
 };
 const REGISTER = { list: RegisterPage, create: NewEntryPage, item: EntryPage };
 

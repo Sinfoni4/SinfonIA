@@ -57,6 +57,38 @@ export function Rows({ label, children }: { label: string; children: ReactNode }
   );
 }
 
+/** Quante righe di un elenco lungo si vedono per volta. */
+const STEP = 10;
+
+/** Un elenco che può essere lungo: le prime righe, e le altre quando si chiedono. */
+export function LongRows<T>({
+  label,
+  items,
+  children,
+}: {
+  label: string;
+  items: T[];
+  children: (item: T, index: number) => ReactNode;
+}) {
+  const [shown, setShown] = useState(STEP);
+  const left = items.length - shown;
+  return (
+    <>
+      <Rows label={label}>{items.slice(0, shown).map(children)}</Rows>
+      {left > 0 && (
+        <button
+          type="button"
+          className="documenti-back"
+          aria-label={`Mostra altri, ${label}`}
+          onClick={() => setShown(shown + STEP)}
+        >
+          Mostra altri ({left})
+        </button>
+      )}
+    </>
+  );
+}
+
 /** Una riga: si apre se ha dove andare. */
 export function Row({
   title,
