@@ -63,6 +63,8 @@ describe.runIf(Boolean(DATABASE_URL))('«Aziende che seguo» (M10e-2) with Postg
         granteeOrgId: org.network,
         scope: { types: ['practices', ...types] },
         operations: ['READ'],
+        // Since yesterday: a test ends one, and a delegation cannot end before it starts.
+        validFrom: new Date(Date.now() - DAY),
         validUntil: new Date(Date.now() + days * DAY),
       },
     });
