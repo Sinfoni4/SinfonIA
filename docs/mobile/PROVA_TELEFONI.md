@@ -65,4 +65,8 @@ Annota anche: modello del telefono, versione di Android e tastiera usata.
 Le prove restano solo nell'organizzazione di prova. Per cancellare i dati creati decidiamo insieme.
 
 ## Esiti
-Da compilare dopo la prova: data, telefono, passi non riusciti e correzioni.
+**28/12/2026, Android, prima prova.**
+- Prima dell'installazione della versione `0a266da`: Documenti e i moduli non scorrevano. Corretto, poi confermato sul telefono.
+- Tutti gli altri passi riusciti, tranne tra il 9 e il 10: la foto si scatta, ma «Archivia nei Documenti» non compare e la foto non è tra i file. Riprodotto con una foto oltre i 10 MB, che ora si alleggerisce sul telefono. **Da riprovare** dopo l'installazione.
+- Se al ritorno dalla fotocamera l'app riparte dalla Home, la causa è un'altra: Android l'ha chiusa per liberare memoria. In quel caso va segnato.
+- Da aggiungere: modello del telefono e versione di Android.

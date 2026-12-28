@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { describeError } from '@/api/http';
 import { sizeLabel } from '@/api/practices';
 import { FILE_TYPES, isDuplicate, uncertain } from '@/api/send-file';
+import { readyFile } from '@/features/moduli/upright';
 import { useSession } from '@/session/session';
 
 /** A che cosa risponde il file: una richiesta, un documento previsto, o niente di preciso. */
@@ -64,7 +65,7 @@ export function SendDocument({
     input.value = '';
     if (!chosen) return;
     send.reset();
-    setFile(chosen);
+    void readyFile(chosen).then(setFile);
   };
 
   return (
