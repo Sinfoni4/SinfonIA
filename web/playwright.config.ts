@@ -44,7 +44,14 @@ export default defineConfig({
     {
       name: 'web app',
       testMatch: '**/mobile/*.spec.ts',
-      use: { ...devices['Pixel 7'], ...(channel ? { channel } : {}) },
+      use: {
+        ...devices['Pixel 7'],
+        ...(channel ? { channel } : {}),
+        // A drawn camera, already allowed (M11-3).
+        launchOptions: {
+          args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+        },
+      },
     },
   ],
   webServer: {

@@ -69,7 +69,33 @@ test('opens a practice from the assistant only after a yes, and sends it a docum
   await expect(page.getByText('visura-di-prova.pdf').first()).toBeVisible();
 });
 
-test('archives a photo from the camera, also heavier than what the server takes', async () => {
+test('takes a photo without leaving the app, and archives it', async () => {
+  await section(page, 'Home');
+  await page.getByRole('button', { name: 'Mostra a SinfonIA' }).click();
+  await page.getByRole('button', { name: 'Scatta una foto' }).click();
+  const camera = page.getByRole('dialog', { name: 'Scatta una foto' });
+  // In the pictures of the drawn camera something moves: no two are the same.
+  await camera.getByRole('button', { name: 'Scatta', exact: true }).click();
+  await page.getByRole('button', { name: 'Rifai' }).click();
+  await camera.getByRole('button', { name: 'Scatta', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'La foto scattata' })).toBeVisible();
+  await page.getByRole('button', { name: 'Usa la foto' }).click();
+  await expect(page.getByRole('img', { name: 'La foto scelta' })).toBeVisible();
+  await page.getByRole('button', { name: /Archivia nei Documenti/ }).click();
+  await expect(page.getByRole('heading', { name: 'Documento inviato' })).toBeVisible({
+    timeout: 40_000,
+  });
+  await page.getByRole('link', { name: 'Vedi i file' }).click();
+  await expect(
+    page
+      .getByRole('list', { name: 'File' })
+      .getByText(/^foto-\d{4}-/)
+      .first(),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Pratiche', exact: true }).click();
+});
+
+test('archives a photo from the camera of the phone, also heavier than what the server takes', async () => {
   const photo = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 1600;
@@ -88,8 +114,9 @@ test('archives a photo from the camera, also heavier than what the server takes'
   const buffer = Buffer.concat([Buffer.from(photo, 'base64'), Buffer.alloc(11 * 1024 * 1024)]);
   await section(page, 'Home');
   await page.getByRole('button', { name: 'Mostra a SinfonIA' }).click();
+  await page.getByRole('button', { name: 'Scatta una foto' }).click();
   await page
-    .getByLabel('Scatta una foto')
+    .getByLabel('Usa la fotocamera del telefono')
     .setInputFiles({ name: `${unique('scatto')}.jpg`, mimeType: 'image/jpeg', buffer });
   await page.getByRole('button', { name: /Archivia nei Documenti/ }).click();
   await expect(page.getByRole('heading', { name: 'Documento inviato' })).toBeVisible({

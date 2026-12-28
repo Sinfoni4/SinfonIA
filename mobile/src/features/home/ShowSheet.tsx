@@ -9,6 +9,7 @@ import { fileProblem, isDuplicate, PHOTO_TYPES, uncertain } from '@/api/send-fil
 import { ModalDialog } from '@/design-system/ModalDialog';
 import { ListState, useList, useSettled } from '@/features/documenti/lists';
 import { documentsViewKey, START_VIEW } from '@/features/documenti/view';
+import { PhotoButton } from '@/features/fotocamera/PhotoButton';
 import { readyFile } from '@/features/moduli/upright';
 import { useMe, useSession } from '@/session/session';
 
@@ -57,7 +58,9 @@ export function ShowSheet({ onClose }: { onClose: () => void }) {
     const chosen = input.files?.[0];
     // Così si può scegliere di nuovo lo stesso file.
     input.value = '';
-    if (!chosen) return;
+    if (chosen) take(chosen);
+  };
+  const take = (chosen: File) => {
     setProblem(null);
     setPreparing(true);
     void readyFile(chosen).then((ready) => {
@@ -114,14 +117,10 @@ export function ShowSheet({ onClose }: { onClose: () => void }) {
       {step === 'choose' && (
         <>
           <div className="choices">
-            <Picker icon={<Camera size={22} aria-hidden />} label="Scatta una foto">
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={(e) => choose(e.target)}
-              />
-            </Picker>
+            <PhotoButton className="choices__item" onPhoto={take}>
+              <Camera size={22} aria-hidden />
+              <span className="choices__text">Scatta una foto</span>
+            </PhotoButton>
             <Picker icon={<Image size={22} aria-hidden />} label="Scegli una foto">
               <input type="file" accept={PHOTO_TYPES} onChange={(e) => choose(e.target)} />
             </Picker>

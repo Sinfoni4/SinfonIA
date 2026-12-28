@@ -7,6 +7,7 @@ import type { SectorModule } from '@/api/http';
 
 import { FILE_TYPES } from '@/api/send-file';
 import { LoadProblem } from '@/design-system/LoadProblem';
+import { PhotoButton } from '@/features/fotocamera/PhotoButton';
 
 /** Le schermate dei moduli con pagine proprie. `id`: la cosa aperta, se c'è. */
 export type ModulePageProps = { module: SectorModule; id: string };
@@ -170,9 +171,12 @@ export function FilePicker({
 }) {
   const [preparing, setPreparing] = useState(false);
   const choose = (input: HTMLInputElement) => {
-    const [first, ...others] = [...(input.files ?? [])];
+    const chosen = [...(input.files ?? [])];
     // Così si può scegliere di nuovo lo stesso file.
     input.value = '';
+    prepare(chosen);
+  };
+  const prepare = ([first, ...others]: File[]) => {
     if (!first) return;
     setPreparing(true);
     void Promise.all([readyFile(first), ...others.map(readyFile)])
@@ -181,16 +185,13 @@ export function FilePicker({
   };
   return (
     <div className="send__choices" aria-busy={busy || preparing}>
-      <label className="send__choice">
+      <PhotoButton
+        className="send__choice"
+        disabled={busy || preparing}
+        onPhoto={(taken) => prepare([taken])}
+      >
         {photo}
-        <input
-          type="file"
-          accept="image/*"
-          capture="environment"
-          disabled={busy || preparing}
-          onChange={(e) => choose(e.target)}
-        />
-      </label>
+      </PhotoButton>
       <label className="send__choice">
         {file}
         <input

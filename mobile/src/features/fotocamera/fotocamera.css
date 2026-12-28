@@ -1,0 +1,54 @@
+.camera {
+  display: flex;
+  box-sizing: border-box;
+  height: 100%;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Si vede tutto ciò che finirà nella foto. */
+.camera__view {
+  width: 100%;
+  min-height: 0;
+  flex: 1 1 0;
+  border-radius: 14px;
+  background: #000;
+  object-fit: contain;
+}
+
+.camera__actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.camera__actions > button {
+  min-height: 56px;
+  flex: 1 1 0;
+  margin: 0;
+}
+
+.camera__phone {
+  position: relative;
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  color: var(--gg-muted);
+  font-size: 0.88rem;
+  text-align: center;
+  text-decoration: underline;
+}
+
+.camera__phone:focus-within {
+  outline: 2px solid var(--gg-fg);
+  outline-offset: 2px;
+}
+
+.camera__phone input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}

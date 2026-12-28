@@ -30,7 +30,7 @@ Annota anche: modello del telefono, versione di Android e tastiera usata.
 ## C. Foto e documenti
 | N. | Che cosa fai | Che cosa deve succedere |
 |---|---|---|
-| 9 | Home, «Mostra a SinfonIA», «Scatta una foto» al foglio di prova, tenendo il telefono in verticale | Si apre la fotocamera. L'anteprima è dritta |
+| 9 | Home, «Mostra a SinfonIA», «Scatta una foto» al foglio di prova, tenendo il telefono in verticale | La prima volta chiede il permesso per la fotocamera: consentilo. Si apre **dentro SinfonIA**: «Scatta», poi «Usa la foto». La foto è dritta e si legge |
 | 10 | «Archivia nei Documenti» e poi «Vedi i file» | «Documento inviato», e la foto è tra i file |
 | 11 | Ripeti con «Scegli una foto» e «Manda in una pratica» | Si apre la galleria. La foto finisce nella pratica scelta |
 | 12 | Apri la foto inviata, tocca «Salva», poi «Condividi» | «Salva» la mette nei Download. «Condividi» apre il pannello di Android: chiudilo senza mandare niente |
@@ -59,7 +59,7 @@ Annota anche: modello del telefono, versione di Android e tastiera usata.
 ## G. Più avanti
 | N. | Che cosa fai | Che cosa deve succedere |
 |---|---|---|
-| 22 | Dopo la prossima installazione su staging riapri l'app | «C'è una nuova versione»: «Aggiorna» la carica, «Più tardi» ti lascia dove sei |
+| 22 | Lascia l'app aperta in secondo piano durante un'installazione su staging, poi torna nell'app dopo almeno 5 minuti | «C'è una nuova versione»: «Aggiorna» la carica, «Più tardi» ti lascia dove sei |
 
 ## Alla fine
 Le prove restano solo nell'organizzazione di prova. Per cancellare i dati creati decidiamo insieme.
@@ -68,5 +68,8 @@ Le prove restano solo nell'organizzazione di prova. Per cancellare i dati creati
 **28/12/2026, Android, prima prova.**
 - Prima dell'installazione della versione `0a266da`: Documenti e i moduli non scorrevano. Corretto, poi confermato sul telefono.
 - Tutti gli altri passi riusciti, tranne tra il 9 e il 10: la foto si scatta, ma «Archivia nei Documenti» non compare e la foto non è tra i file. Riprodotto con una foto oltre i 10 MB, che ora si alleggerisce sul telefono. **Da riprovare** dopo l'installazione.
-- Se al ritorno dalla fotocamera l'app riparte dalla Home, la causa è un'altra: Android l'ha chiusa per liberare memoria. In quel caso va segnato.
+
+**28/12/2026, Android, seconda prova (versione `e23f035`).**
+- La foto ancora non arriva: dopo la spunta ricompaiono le tre scelte, senza messaggi. Android chiude la pagina mentre la fotocamera è aperta, e la foto si perde. Lo stesso effetto si ottiene sul PC ricaricando la pagina in quel momento.
+- Corretto aprendo la fotocamera dentro SinfonIA. **Da riprovare** dopo l'installazione: passi 9 e 10.
 - Da aggiungere: modello del telefono e versione di Android.
