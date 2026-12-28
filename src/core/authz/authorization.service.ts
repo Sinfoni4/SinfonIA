@@ -69,6 +69,11 @@ export function can(role: UserRole, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role][permission] !== undefined;
 }
 
+/** Whether the person is a collaborator (they see their own entries), not staff. */
+export function isCollaborator(who: { role: UserRole }): boolean {
+  return who.role === 'MEMBER';
+}
+
 /**
  * Whether a person may use a permission at all, with the custom role (B2) when there is one.
  * For choices made before acting (menus, the AI): the action itself still calls authorize().

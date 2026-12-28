@@ -1,6 +1,6 @@
 # SinfonIA Mobile M10e: «Dati raccolti» nella dashboard
 
-Stato: **approvato il 28/12/2026 con le scelte consigliate (1a-6a)**; M10e-1 scritta. Origine: scelte 5a e 6a di `docs/mobile/PIANO_M10D.md`. Viene prima di M11. Punto di partenza: main `69e3ca1`.
+Stato: **approvato il 28/12/2026 con le scelte consigliate (1a-6a)**; M10e-1 unita e installata su staging il 28/12/2026; M10e-2 scritta. Origine: scelte 5a e 6a di `docs/mobile/PIANO_M10D.md`. Viene prima di M11. Punto di partenza: main `69e3ca1`.
 
 ## Obiettivo
 Chi è sul lavoro registra dal telefono. Il responsabile apre una sola pagina della dashboard e risponde a tre domande:
@@ -97,3 +97,15 @@ Una voce scritta dal telefono compare in «Arrivati» con chi l'ha scritta; una 
 - **Accesi solo per il telefono**: i registri accesi solo nella Mini App non sono nella dashboard; la pagina li nomina, perché non sembri che manchino dati.
 - **Velocità**: con 10.000 voci, 10.000 documenti e 10.000 controlli di prova, meno di 0,1 secondi (0,33 alla prima lettura). Nessun indice da aggiungere.
 - Test: `tests/mobile-m10e1.collected.test.ts`, `web/src/pages/collected-m10e1.test.tsx`. Provata in Chrome a 1280, 390, 360 e 320 px.
+
+## Che cosa c'è (M10e-2)
+- **Sezione** «Aziende che seguo» in «Dati raccolti», fra «Da completare» e «Arrivati», per ogni tipo di organizzazione. Chi non ha deleghe utilizzabili non la vede; a CAA, reti, associazioni e cooperative la pagina spiega quando compare un'azienda.
+- **Server**: `GET /dashboard/followed`, con il permesso `grant.use`; il collaboratore riceve un rifiuto anche se è nominato in una delega. Nessuna migrazione, nessuna libreria nuova.
+- **Per azienda**: che cosa manca, con gli stessi conti dell'azienda; data e modulo dell'ultimo arrivo; la scadenza della delega. Mai voci, titoli o persone.
+- **Più deleghe della stessa azienda**: una scheda sola. Ogni modulo si apre con la delega che lo comprende (se sono due, quella che dura di più); la scadenza mostrata è la prima.
+- **Non compresi**: i documenti per soli amministratori e quelli delle pratiche. I moduli delegati ma spenti nella dashboard dell'azienda sono solo nominati.
+- **Attività dell'azienda**: «Accesso per delega (riepilogo dei dati raccolti)», una volta al giorno per persona e per delega usata. La stessa regola vale ora per «Il lavoro sulle aziende», che prima contava per azienda.
+- **Molte aziende**: prima le 9 con qualcosa da completare, poi «Mostra tutte»; quelle senza nulla da completare stanno in un elenco richiuso. Un'azienda che non si è potuta leggere non finisce mai lì.
+- **CAA**: collegamenti nei due sensi con «Il lavoro sulle aziende».
+- **Velocità**: 40 aziende inventate, con 250 voci in tre su quattro, circa 1 secondo (2 alla prima lettura). Il resto della pagina non aspetta.
+- Test: `tests/mobile-m10e2.followed.test.ts`, `web/src/pages/followed-m10e2.test.tsx`. Provata in Chrome a 1280, 390, 360 e 320 px.

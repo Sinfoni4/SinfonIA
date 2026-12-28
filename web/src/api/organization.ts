@@ -477,6 +477,8 @@ const DELEGATED_ACTIONS: Record<string, string> = {
   document_update: "modifica di un documento dell'archivio",
   document_version: "nuova versione nell'archivio",
   document_verification: "verifica di un documento dell'archivio",
+  // M10e-2: what is missing and the last arrival, without the entries.
+  'collected.followed': 'riepilogo dei dati raccolti',
 };
 
 const TOPIC_LABELS: Record<string, string> = {

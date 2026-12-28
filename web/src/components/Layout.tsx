@@ -47,7 +47,7 @@ import {
   sectorPath,
   type Me,
 } from '../api/client';
-import { seesCollected } from '../api/collected';
+import { followsCompanies, seesCollected } from '../api/collected';
 import { NETWORK_TYPES } from '../api/organization';
 import { hasCompanyProfile } from '../api/profile';
 import { useSession } from '../session/session';
@@ -77,7 +77,7 @@ function sections(me: Me): NavGroup[] {
       items: [
         { to: '/', label: 'Home', icon: <LayoutDashboard aria-hidden />, end: true },
         // M10e-1: what the people entered and what is missing, for who reads whole modules.
-        ...item(seesCollected(me), {
+        ...item(seesCollected(me) || followsCompanies(me), {
           to: '/dati-raccolti',
           label: 'Dati raccolti',
           icon: <ListChecks aria-hidden />,
