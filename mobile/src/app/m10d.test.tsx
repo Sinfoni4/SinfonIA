@@ -18,7 +18,8 @@ const KINDS = [
     fields: [
       { key: 'date', label: 'Data', type: 'date', required: true },
       { key: 'plot', label: 'Appezzamento', type: 'text', required: true, maxLength: 200 },
-      { key: 'area', label: 'Superficie', type: 'number', decimals: 4 },
+      { key: 'area', label: 'Superficie', type: 'number', min: 0, decimals: 4 },
+      { key: 'low', label: 'Minima (°C)', type: 'number', min: -60, max: 60, decimals: 1 },
       { key: 'notes', label: 'Note', type: 'text', maxLength: 1000 },
     ],
     titleFields: ['plot'],
@@ -242,6 +243,19 @@ describe('una voce nuova', () => {
       path: BASE,
       body: { kind: 'tillage', draft: false, data: { plot: 'Campo di prova', area: 1.5 } },
     });
+  });
+
+  it('mette sotto zero solo i numeri che possono esserlo (M11)', async () => {
+    open('/moduli/field_book/nuova');
+    await userEvent.type(await screen.findByLabelText('Appezzamento *'), 'Vigna');
+    await userEvent.type(screen.getByLabelText('Minima (°C)'), '3,5');
+    expect(screen.queryByRole('button', { name: 'Sotto zero: Superficie' })).toBeNull();
+    const sign = screen.getByRole('button', { name: 'Sotto zero: Minima (°C)' });
+    await userEvent.click(sign);
+    expect(sign.getAttribute('aria-pressed')).toBe('true');
+    await click('Salva come bozza');
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0].body).toMatchObject({ data: { low: -3.5 } });
   });
 
   it('salva come bozza, col prodotto dal catalogo', async () => {

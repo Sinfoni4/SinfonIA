@@ -4,6 +4,7 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { Dictate } from './Dictate';
 import { LeaveGuard, LeaveSheet } from './leave';
 import { registerKey } from './ModuleScreen';
+import { SignButton } from './SignButton';
 
 import { describeError } from '@/api/http';
 import { momentLabel } from '@/api/practices';
@@ -333,16 +334,21 @@ function Field({
           onChange={(e) => onChange(e.target.value)}
         />
       ) : (
-        <input
-          id={id}
-          type={field.type === 'date' ? 'date' : 'text'}
-          inputMode={field.type === 'number' ? 'decimal' : undefined}
-          maxLength={field.type === 'text' ? field.maxLength : undefined}
-          max={max}
-          autoComplete="off"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
+        <div className="reading-value">
+          <input
+            id={id}
+            type={field.type === 'date' ? 'date' : 'text'}
+            inputMode={field.type === 'number' ? 'decimal' : undefined}
+            maxLength={field.type === 'text' ? field.maxLength : undefined}
+            max={max}
+            autoComplete="off"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          {field.type === 'number' && (field.min ?? 0) < 0 && (
+            <SignButton value={value} onChange={onChange} label={`Sotto zero: ${field.label}`} />
+          )}
+        </div>
       )}
       {long && (
         <Dictate

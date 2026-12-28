@@ -30,6 +30,7 @@ import {
   type SectorRegisterPage,
 } from '../api/sector';
 import { DictateButton, isDictatable, withDictated } from '../components/DictateButton';
+import { SignButton } from '../components/SignButton';
 import { useSession } from '../session/session';
 
 import { ExciseScreen } from './ExciseScreen';
@@ -444,7 +445,7 @@ function EntryForm({
             </Fragment>
           );
         }
-        return (
+        const control = (
           <label key={field.key}>
             {label}
             {field.type === 'choice' ? (
@@ -481,6 +482,20 @@ function EntryForm({
               />
             )}
           </label>
+        );
+        // A temperature may be below zero, and the keyboard of an iPhone has no minus sign (M11).
+        return canManage && field.type === 'number' && (field.min ?? 0) < 0 ? (
+          <div key={field.key} className="sign-row">
+            {control}
+            <SignButton
+              value={value}
+              onChange={set}
+              label={`Sotto zero: ${field.label}`}
+              className=""
+            />
+          </div>
+        ) : (
+          control
         );
       })}
       {kind.notify && people.length > 0 && (

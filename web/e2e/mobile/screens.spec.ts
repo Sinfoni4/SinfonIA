@@ -136,6 +136,46 @@ test('every screen fits 320 px, and larger text', async () => {
   expect(found).toEqual({});
 });
 
+test('every screen longer than the phone scrolls under the finger', async () => {
+  test.setTimeout(240_000);
+  const normal = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 480 });
+  const touch = await page.context().newCDPSession(page);
+  const stuck: string[] = [];
+  const tried: string[] = [];
+  for (const path of SCREENS) {
+    await open(path);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const longer = await page.evaluate(
+      () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+    );
+    // «Parla» and the assistant are as high as the screen, and scroll inside.
+    if (longer < 40) continue;
+    tried.push(path);
+    // A real finger: `scrollTo` would move also a page that a person cannot scroll.
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: 195, y: 330 }],
+    });
+    for (let y = 310; y >= 130; y -= 20) {
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: 195, y }],
+      });
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const moved = await page
+      .waitForFunction(() => window.scrollY > 0, undefined, { timeout: 1500 })
+      .then(() => true)
+      .catch(() => false);
+    if (!moved) stuck.push(path);
+  }
+  await touch.detach();
+  await page.setViewportSize(normal);
+  expect(stuck).toEqual([]);
+  expect(tried).toEqual(expect.arrayContaining(['/documenti', '/moduli/field_book/nuova']));
+});
+
 test('shows where the keyboard is', async () => {
   test.setTimeout(240_000);
   const found: Record<string, string[]> = {};
@@ -176,6 +216,8 @@ test('the panels of the home and the other organization pass the checks', async 
     await open(from);
     await page.getByRole('list', { name: list }).getByRole('link').first().click();
     await expect(page.getByRole('list', { name: list })).toHaveCount(0);
+    // The title comes with the data: before it the page is only waiting for them.
+    await expect(page.locator('main h1')).toBeVisible();
     await page.waitForLoadState('networkidle');
     await note(`dettaglio da ${from}`);
   }

@@ -1,6 +1,6 @@
 # SinfonIA Mobile M11: prova su telefoni veri e chiusura
 
-Stato: **approvato il 28/12/2026 con le scelte consigliate (1a, 2a, 3a, 4a, 5a, 6a)**. M11-1 unita e installata su staging il 28/12/2026; M11-2 scritta: vedi in fondo. Origine: `docs/mobile/PIANO.md`, fase M11. Punto di partenza: main `1350ef0`. È l'ultima fase della web app prevista dal piano.
+Stato: **approvato il 28/12/2026 con le scelte consigliate (1a, 2a, 3a, 4a, 5a, 6a)**. M11-1 unita e installata su staging il 28/12/2026; M11-2 unita e installata su staging il 28/12/2026; M11-3 in corso: vedi in fondo. Origine: `docs/mobile/PIANO.md`, fase M11. Punto di partenza: main `1350ef0`. È l'ultima fase della web app prevista dal piano.
 
 ## Obiettivo
 Dare la web app a una persona vera, con il suo telefono, e non doverla aiutare: la trova, la installa, ci resta dentro, capisce che cosa succede quando manca la rete, riceve le versioni nuove.
@@ -103,3 +103,9 @@ Dopo una sola apertura l'app si apre senza rete e lo dice; una risposta persa du
 - **Accessibilità** di tutte le schermate, dei moduli e dei pannelli, con un colore scelto dall'amministratore: nomi, contrasto, un titolo, pulsanti da almeno 44 px, fuoco della tastiera, 320 px, testo al 200%. Ingranditi i pulsanti di Documenti e dell'Assistente, che erano da 42 px.
 
 **Limite.** Se nel Chromium di GitHub il service worker non si registra, come già succede per la dashboard, la prova senza rete lì si salta: resta in locale e sui telefoni veri.
+
+## M11-3: a che punto è
+- **La guida** `docs/mobile/PROVA_TELEFONI.md`: 22 passi per Android, da cui si comincia. L'iPhone segue.
+- **Corretto preparandola:** nei registri non c'era il pulsante per i numeri sotto zero (temperatura di «Osservazione in campo»). Ora c'è nella web app, nella dashboard e nella Mini App, solo dove il valore può essere negativo.
+- **Trovato sul telefono Android:** in Documenti, nelle pratiche e nei moduli il dito non faceva scorrere la pagina. Le versioni recenti di Chrome fermano lo scorrimento su un riquadro con `overscroll-behavior: contain` anche se non ha niente da scorrere. Corretto in `documenti.css`; ora una prova trascina il dito su ogni schermata. Vale nei browser recenti: il Chrome 124 di un PC non mostra il difetto.
+- **Da fare:** ripetere la prova su Android dopo l'installazione, poi l'iPhone.

@@ -41,6 +41,7 @@ const TILLAGE: SectorRecordKind = {
       ],
     },
     { key: 'hours', label: 'Ore di lavoro', type: 'number', min: 0, max: 1000, decimals: 2 },
+    { key: 'low', label: 'Minima (°C)', type: 'number', min: -60, max: 60, decimals: 1 },
   ],
 };
 
@@ -192,5 +193,18 @@ describe('checks of the values of the field book (Fase 4D)', () => {
     await user.click(await screen.findByRole('button', { name: 'Nuova voce' }));
     const form = screen.getByRole('form', { name: 'Nuova voce' });
     expect(within(form).getByLabelText('Data *').getAttribute('max')).toBe(todayInRome());
+  });
+
+  it('puts below zero only the numbers that may be, for the keyboard of an iPhone (M11)', async () => {
+    api();
+    openAt('/settore/field_book');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Nuova voce' }));
+    const form = within(screen.getByRole('form', { name: 'Nuova voce' }));
+    const low = form.getByLabelText<HTMLInputElement>('Minima (°C)');
+    await user.type(low, '3,5');
+    await user.click(form.getByRole('button', { name: 'Sotto zero: Minima (°C)' }));
+    expect(low.value).toBe('-3,5');
+    expect(form.queryByRole('button', { name: 'Sotto zero: Ore di lavoro' })).toBeNull();
   });
 });
