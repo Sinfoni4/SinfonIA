@@ -139,12 +139,13 @@ function shorten(text: string): string {
   return flat.length > MESSAGE_MAX ? `${flat.slice(0, MESSAGE_MAX - 1)}…` : flat;
 }
 
-/** A use of the delegation through the dashboard, at most once a day per person and company. */
+/** A use of the delegation through a summary page, at most once a day per person and delegation. */
 export async function recordReading(
   db: PrismaLike,
   access: DelegatedAccess,
   userId: string,
   now: Date,
+  action = 'pac.dashboard',
 ): Promise<void> {
   const recent = await db.auditLog.findFirst({
     where: {
@@ -152,11 +153,14 @@ export async function recordReading(
       userId,
       eventType: 'DELEGATED_ACCESS',
       createdAt: { gt: new Date(now.getTime() - DAY_MS) },
-      payload: { path: ['action'], equals: 'pac.dashboard' },
+      AND: [
+        { payload: { path: ['action'], equals: action } },
+        { payload: { path: ['grantId'], equals: access.grantId } },
+      ],
     },
     select: { id: true },
   });
-  if (!recent) await auditDelegatedUse(db, access, userId, 'pac.dashboard');
+  if (!recent) await auditDelegatedUse(db, access, userId, action);
 }
 
 export async function workDashboard(

@@ -7,6 +7,7 @@ import {
   ARRIVAL_DAYS,
   arrivalsQuery,
   collectedPath,
+  followsCompanies,
   pendingPath,
   seesCollected,
   type Arrival,
@@ -17,6 +18,8 @@ import {
 import { isoToItalian } from '../api/compliance';
 import { formatDateTime } from '../api/organization';
 import { useSession } from '../session/session';
+
+import { FollowedCompanies } from './FollowedCompanies';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -29,7 +32,9 @@ import { NativeSelect } from '@/components/ui/native-select';
  * modules. Who wrote an entry is next to it; there are no totals per person (choice 3a).
  */
 export function CollectedPage({ me }: { me: Me }) {
-  if (!seesCollected(me)) {
+  const own = seesCollected(me);
+  const follows = followsCompanies(me);
+  if (!own && !follows) {
     return (
       <>
         <h1>Dati raccolti</h1>
@@ -42,12 +47,15 @@ export function CollectedPage({ me }: { me: Me }) {
   return (
     <>
       <h1>Dati raccolti</h1>
-      <p className="muted">
-        Che cosa aspetta di essere completato e che cosa è arrivato, dai moduli che puoi leggere per
-        intero. Si corregge e si approva nella pagina del modulo.
-      </p>
-      <Pending me={me} />
-      <Arrivals me={me} />
+      {own && (
+        <p className="muted">
+          Che cosa aspetta di essere completato e che cosa è arrivato, dai moduli che puoi leggere
+          per intero. Si corregge e si approva nella pagina del modulo.
+        </p>
+      )}
+      {own && <Pending me={me} />}
+      {follows && <FollowedCompanies me={me} />}
+      {own && <Arrivals me={me} />}
     </>
   );
 }

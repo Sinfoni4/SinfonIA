@@ -384,7 +384,8 @@ export function WorkDashboardPage({ me }: { me: Me }) {
       <p className="muted">
         Le campagne PAC, le richieste, i pacchetti, le anomalie e le scadenze delle aziende che puoi
         seguire tramite le loro deleghe. Solo le aziende di «Aziende assistite»; la lettura resta
-        nell’attività di ogni azienda, una volta al giorno.
+        nell’attività di ogni azienda, una volta al giorno. Ciò che manca negli altri moduli è in{' '}
+        <Link to="/dati-raccolti">Dati raccolti</Link>.
       </p>
       {query.isError && (
         <p className="error" role="alert">

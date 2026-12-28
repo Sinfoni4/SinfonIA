@@ -404,6 +404,57 @@ function outsider(row: Row): string {
   return row.userId ? 'Tramite delega' : 'Persona non più presente';
 }
 
+/** Every place an entry can come from, with the modules it tells about. */
+function sourcesOf(
+  db: PrismaClient,
+  access: CollectedAccess,
+  wanted: (id: string) => boolean,
+  without: { food: boolean; excise: boolean },
+  w: Window,
+): Array<[string[], () => Promise<Row[]>]> {
+  const registers = access.modules
+    .map((m) => m.id)
+    .filter((id) => wanted(id) && (sectorFeature(id)?.records?.length ?? 0) > 0);
+  const sources: Array<[string[], () => Promise<Row[]>]> = [
+    [registers, () => fromRegisters(db, access.orgId, registers, w)],
+    [['food_safety'], () => fromFood(db, access.orgId, w)],
+    [['waste_records'], () => fromWaste(db, access.orgId, w)],
+    [['excise_refund'], () => fromExcise(db, access.orgId, w)],
+    [['winery'], () => fromWinery(db, access.orgId, w)],
+    [[ARCHIVE], () => fromArchive(db, access, without, w)],
+  ];
+  return sources.filter(([ids]) => ids.some(wanted));
+}
+
+/**
+ * M10e-2: when something last arrived and in which module, for who follows the company: neither
+ * what it is nor who wrote it. A file told by its own module counts too: it is the same arrival.
+ */
+export async function latestArrival(
+  db: PrismaClient,
+  access: CollectedAccess,
+  onError: (module: string, err: unknown) => void = () => undefined,
+): Promise<{ at: string; moduleLabel: string } | null> {
+  const w: Window = { since: new Date(0), cursor: null, take: 1 };
+  const has = (id: string) => access.modules.some((m) => m.id === id);
+  const found = await Promise.all(
+    sourcesOf(db, access, has, { food: false, excise: false }, w).map(async ([ids, read]) => {
+      try {
+        return await read();
+      } catch (err: unknown) {
+        onError(ids.join(','), err);
+        return [];
+      }
+    }),
+  );
+  const last = found.flat().sort(byLatest)[0];
+  if (!last) return null;
+  return {
+    at: last.at.toISOString(),
+    moduleLabel: access.modules.find((m) => m.id === last.module)?.label ?? last.module,
+  };
+}
+
 export async function listArrivals(
   db: PrismaClient,
   access: CollectedAccess,
@@ -419,41 +470,26 @@ export async function listArrivals(
     person: query.person,
     take: ARRIVALS_LIMIT + 1,
   };
-  const registers = access.modules
-    .map((m) => m.id)
-    .filter((id) => wanted(id) && (sectorFeature(id)?.records?.length ?? 0) > 0);
-  const sources: Array<[string[], () => Promise<Row[]>]> = [
-    [registers, () => fromRegisters(db, access.orgId, registers, w)],
-    [['food_safety'], () => fromFood(db, access.orgId, w)],
-    [['waste_records'], () => fromWaste(db, access.orgId, w)],
-    [['excise_refund'], () => fromExcise(db, access.orgId, w)],
-    [['winery'], () => fromWinery(db, access.orgId, w)],
-    [
-      [ARCHIVE],
-      () =>
-        fromArchive(
-          db,
-          access,
-          // Asked for the archive alone, everything in it is listed.
-          { food: wanted('food_safety'), excise: wanted('excise_refund') },
-          w,
-        ),
-    ],
-  ];
+  const sources = sourcesOf(
+    db,
+    access,
+    wanted,
+    // Asked for the archive alone, everything in it is listed.
+    { food: wanted('food_safety'), excise: wanted('excise_refund') },
+    w,
+  );
   const label = (id: string) => access.modules.find((m) => m.id === id)?.label ?? id;
   const failed: string[] = [];
   const found = await Promise.all(
-    sources
-      .filter(([ids]) => ids.some(wanted))
-      .map(async ([ids, read]) => {
-        try {
-          return await read();
-        } catch (err: unknown) {
-          for (const id of ids) failed.push(label(id));
-          onError(ids.join(','), err);
-          return [];
-        }
-      }),
+    sources.map(async ([ids, read]) => {
+      try {
+        return await read();
+      } catch (err: unknown) {
+        for (const id of ids) failed.push(label(id));
+        onError(ids.join(','), err);
+        return [];
+      }
+    }),
   );
   const rows = found.flat().sort(byLatest);
   const page = rows.slice(0, ARRIVALS_LIMIT);

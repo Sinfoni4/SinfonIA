@@ -15,6 +15,7 @@ import {
   parseCursor,
   type ArrivalDays,
 } from '../../../core/dashboard/collected-arrivals.service.js';
+import { followedCompanies } from '../../../core/dashboard/collected-followed.service.js';
 import { collectedAccess, collectedPending } from '../../../core/dashboard/collected.service.js';
 import { dashboardSummary } from '../../../core/dashboard/dashboard.service.js';
 import { companyOverview } from '../../../core/dashboard/overview.service.js';
@@ -316,6 +317,16 @@ export const organizationRoutes: FastifyPluginCallback<OrganizationRoutesDeps> =
       }
     },
   );
+
+  // M10e-2: the companies followed through a delegation, each with what its delegations cover.
+  app.get('/dashboard/followed', { config: { permission: 'grant.use' } }, async (req, reply) => {
+    try {
+      const { principal } = requirePermission(req, 'grant.use');
+      return reply.send(ok(await followedCompanies(deps.prisma, principal, unread(req))));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
 
   // The exports of the dashboard as Excel or PDF: the CSV the person already has, converted.
   app.post(

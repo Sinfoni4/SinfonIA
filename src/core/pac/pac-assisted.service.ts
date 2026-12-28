@@ -67,11 +67,8 @@ function onePerCompany(accesses: DelegatedAccess[]): DelegatedAccess[] {
   return [...best.values()];
 }
 
-/**
- * The delegations the person can use now (READ), one per company: the one that covers the
- * campaigns, else the latest. Shared with the dashboard of Fase 6C.
- */
-export async function usableAccesses(
+/** Every delegation the person can use now (READ): a company may have given more than one. */
+export async function allUsableAccesses(
   db: PrismaLike,
   input: { userId: string; orgId: string },
   now = new Date(),
@@ -100,7 +97,19 @@ export async function usableAccesses(
       // Not usable by this person (not a beneficiary, delegations turned off, …).
     }
   }
-  return onePerCompany(accesses);
+  return accesses;
+}
+
+/**
+ * The delegations the person can use now (READ), one per company: the one that covers the
+ * campaigns, else the latest. Shared with the dashboard of Fase 6C.
+ */
+export async function usableAccesses(
+  db: PrismaLike,
+  input: { userId: string; orgId: string },
+  now = new Date(),
+): Promise<DelegatedAccess[]> {
+  return onePerCompany(await allUsableAccesses(db, input, now));
 }
 
 export async function listAssistedCompanies(

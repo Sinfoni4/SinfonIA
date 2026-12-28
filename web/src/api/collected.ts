@@ -102,3 +102,40 @@ export const ARRIVAL_CHANNELS: Record<string, string> = {
   link: 'da un link esterno',
   delegate: 'tramite delega',
 };
+
+/** M10e-2: a company followed through its delegations: only what they cover, never the entries. */
+export type FollowedCompany = {
+  orgId: string;
+  name: string;
+  /** The first of its delegations to end. */
+  validUntil: string;
+  daysLeft: number;
+  total: number;
+  modules: Array<CollectedPending['modules'][number] & { grantId: string }>;
+  /** Delegated, but not on in the dashboard of the company. */
+  off: string[];
+  lastArrival: { at: string; moduleLabel: string } | null;
+  arrivalFailed: boolean;
+};
+
+/** Whether the companies followed are offered: staff who may use the delegations received. */
+export function followsCompanies(me: Me): boolean {
+  if (me.current.role === 'MEMBER') return false;
+  return !(me.current.disabledFeatures ?? []).includes('delegations') && allows(me, 'grant.use');
+}
+
+/** The pages of a module opened through a delegation; the others are registers. */
+const DELEGATED_PAGES: Record<string, string> = {
+  [ARCHIVE_ID]: 'archivio',
+  food_safety: 'haccp',
+  waste_records: 'rifiuti',
+  excise_refund: 'rimborso-accise',
+  winery: 'cantina',
+  pac_campaign: 'campagne-pac',
+};
+
+/** Where a module of a followed company opens, on what is missing when the page can do it. */
+export function delegatedPath(grantId: string, module: string, key?: PendingKey): string {
+  const path = `/deleghe/${grantId}/${DELEGATED_PAGES[module] ?? `registri/${module}`}`;
+  return key && REVIEW_KEYS.includes(key) ? `${path}?revisione=${key}` : path;
+}
