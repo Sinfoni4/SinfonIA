@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useMemo, useState, type FormEvent } from 'react';
-import { Link, Navigate, useParams } from 'react-router';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 
 import { dashboardSectorFeatures, describeError, SECTOR_PAGES, type Me } from '../api/client';
 import { daysLabel, isoToItalian } from '../api/compliance';
@@ -122,9 +122,21 @@ function SectorRegister({
 }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
+  // M10e-1: «Dati raccolti» opens the register on the entries that wait (?revisione=DRAFT).
+  const [params] = useSearchParams();
+  const asked = params.get('revisione');
   const [filters, setFilters] = useState<
     Required<Pick<SectorFilters, 'page' | 'limit'>> & SectorFilters
-  >({ page: 1, limit: 20, kind: '', state: '', search: '', from: '', to: '' });
+  >({
+    page: 1,
+    limit: 20,
+    kind: '',
+    state: '',
+    search: '',
+    from: '',
+    to: '',
+    ...(asked && asked in REVIEW_STATE_LABELS ? { review: asked as ReviewState } : {}),
+  });
   const [editing, setEditing] = useState<Editing>(null);
   // Fase 1A: an entry is voided with a reason, never deleted; its history can always be read.
   const [voiding, setVoiding] = useState<SectorRecord | null>(null);

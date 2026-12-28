@@ -67,6 +67,21 @@ async function declarationSent(db: PrismaLike, orgId: string, quarter: string) {
   return sent !== null;
 }
 
+/**
+ * The quarter whose window is open today (the one before the current one), while its declaration
+ * has not been sent; null otherwise. Used by the notices and by «Dati raccolti».
+ */
+export async function openQuarter(
+  db: PrismaLike,
+  orgId: string,
+  today: string,
+): Promise<string | null> {
+  const quarter = previousQuarter(quarterOf(today));
+  const w = admWindow(quarter);
+  if (today < w.opens || today > w.closes) return null;
+  return (await declarationSent(db, orgId, quarter)) ? null : quarter;
+}
+
 /** Records a notice once; true when it is new. */
 async function once(
   db: PrismaLike,
@@ -118,11 +133,10 @@ export async function checkExciseNotices(
     return fresh;
   });
 
-  // The quarter whose window is open today: the one before the current one.
-  const quarter = previousQuarter(quarterOf(today));
-  const w = admWindow(quarter);
+  const quarter = await openQuarter(prisma, orgId, today);
   let kmRequest: string | null = null;
-  if (today >= w.opens && today <= w.closes && !(await declarationSent(prisma, orgId, quarter))) {
+  if (quarter) {
+    const w = admWindow(quarter);
     const stage = today >= shiftDays(w.closes, -10) ? 'LAST' : 'OPEN';
     const missing = await missingForQuarter(prisma, orgId, quarter);
     if (missing.missingKm.length + missing.toConfirm.length > 0) {

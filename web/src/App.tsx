@@ -14,6 +14,7 @@ import {
   ManagedCallsPage,
 } from './pages/CallsPages';
 import { ChooseOrganizationPage } from './pages/ChooseOrganizationPage';
+import { CollectedPage } from './pages/CollectedPage';
 import {
   CommunicationsInboxPage,
   ReceivedCommunicationPage,
@@ -108,6 +109,8 @@ export function App() {
         <Route path="comunicazioni/:id" element={<ReceivedCommunicationPage me={me} />} />
         <Route path="deleghe" element={<DelegationsPage me={me} />} />
         <Route path="aziende-assistite" element={<AssistedPage />} />
+        {/* M10e-1: what the people of the organization entered, and what is missing. */}
+        <Route path="dati-raccolti" element={<CollectedPage me={me} />} />
         <Route path="lavoro-aziende" element={<WorkDashboardPage me={me} />} />
         <Route path="deleghe/:grantId" element={<DelegatedPracticesPage />} />
         <Route path="deleghe/:grantId/profilo" element={<DelegatedProfilePage />} />

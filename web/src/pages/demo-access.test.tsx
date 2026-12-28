@@ -105,6 +105,7 @@ const links = () =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the dashboard follows what the person may open', () => {
+  // M10e-1: «Dati raccolti» too, where the server gives it the excise module alone (choice 2a).
   it('an excise office sees its module and the delegations, nothing else', async () => {
     stub({
       role: 'OPERATOR',
@@ -113,7 +114,7 @@ describe('the dashboard follows what the person may open', () => {
     openAt('/');
     const home = await screen.findByRole('region', { name: 'Le tue sezioni' });
     expect(within(home).getByRole('link', { name: 'Rimborso accise gasolio' })).toBeTruthy();
-    expect(links()).toEqual(['Home', 'Rimborso accise gasolio', 'Deleghe']);
+    expect(links()).toEqual(['Home', 'Dati raccolti', 'Rimborso accise gasolio', 'Deleghe']);
     expect(screen.queryByRole('link', { name: 'Nuova pratica' })).toBeNull();
   });
 

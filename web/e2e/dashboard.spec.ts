@@ -23,6 +23,7 @@ let page: Page;
 
 /** Pages added after the first checks: requests, usage, assistant activity. */
 const MORE_PAGES = [
+  'dati-raccolti',
   'richieste',
   'attivita/consumi',
   'attivita/assistente',
