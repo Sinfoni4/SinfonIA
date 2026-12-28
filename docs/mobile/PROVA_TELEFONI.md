@@ -1,0 +1,68 @@
+# Prova di SinfonIA sul telefono (M11-3): Android
+
+Serve circa mezz'ora. Si prova su **staging**, con Chrome. Le prove su iPhone seguono dopo.
+
+**Prima di cominciare**
+- Usa un'organizzazione di prova in cui sei amministratore, con accesi il Quaderno di campagna e la voce (se «Parla» dice che la voce non è attiva, salta i passi 13–15).
+- Scrivi, fotografa e detta **solo cose inventate**: la voce passa da un servizio esterno e l'accordo sui dati non è ancora firmato. Per le foto va bene un foglio scritto a mano con «PROVA».
+- Nei nomi metti «Prova», così si riconoscono dopo.
+
+**Come segnare l'esito.** Accanto al numero: **ok**, **no** oppure **salto**. Per un «no» scrivi che cosa hai visto, meglio con uno screenshot senza codici né email. Se un passo blocca i successivi, fermati e dimmelo.
+
+Annota anche: modello del telefono, versione di Android e tastiera usata.
+
+## A. Entrare e installare
+| N. | Che cosa fai | Che cosa deve succedere |
+|---|---|---|
+| 1 | Sul computer apri la dashboard di staging, «SinfonIA sul telefono», e inquadra il QR con il telefono | Si apre la pagina «Accedi» |
+| 2 | Scrivi l'email, tocca «Ricevi il codice», poi scrivi il codice arrivato per email | Arrivi alla Home, o alla scelta dell'organizzazione. Il codice si scrive con la tastiera dei numeri |
+| 3 | Nella Home tocca «Organizzazione attiva», in alto a sinistra sotto il nome: si apre Account. Guarda «Installa sul telefono» | C'è il pulsante «Installa», oppure ci sono tre passi per Chrome. Segna quale dei due |
+| 4 | Installa l'app e aprila dall'icona | L'icona ha il simbolo di SinfonIA. L'app è a schermo intero, senza la barra degli indirizzi, e sei già dentro |
+
+## B. Registri e tastiera
+| N. | Che cosa fai | Che cosa deve succedere |
+|---|---|---|
+| 5 | Home, «Moduli aziendali», «Quaderno di campagna», «Nuova voce». Scorri fino in fondo con il dito | Si apre il modulo e scorre. Quando scrivi, la tastiera non copre il campo |
+| 6 | Tipo di voce «Osservazione in campo»; in «Temperatura minima» scrivi -3,5 | Sulla tastiera dei numeri ci sono la virgola **e il meno**. Segna se uno dei due manca |
+| 7 | Tocca il tasto «indietro» di Android, poi «Resta qui» | Chiede se uscire senza salvare. Con «Resta qui» quello che hai scritto c'è ancora |
+| 8 | Completa i campi con l'asterisco e salva | «Voce salvata», e la voce è nell'elenco |
+
+## C. Foto e documenti
+| N. | Che cosa fai | Che cosa deve succedere |
+|---|---|---|
+| 9 | Home, «Mostra a SinfonIA», «Scatta una foto» al foglio di prova, tenendo il telefono in verticale | Si apre la fotocamera. L'anteprima è dritta |
+| 10 | «Archivia nei Documenti» e poi «Vedi i file» | «Documento inviato», e la foto è tra i file |
+| 11 | Ripeti con «Scegli una foto» e «Manda in una pratica» | Si apre la galleria. La foto finisce nella pratica scelta |
+| 12 | Apri la foto inviata, tocca «Salva», poi «Condividi» | «Salva» la mette nei Download. «Condividi» apre il pannello di Android: chiudilo senza mandare niente |
+
+## D. Voce
+| N. | Che cosa fai | Che cosa deve succedere |
+|---|---|---|
+| 13 | Tocca «Parla», poi il microfono, e **nega** il permesso | Un messaggio dice che il microfono non è disponibile e propone di scrivere |
+| 14 | Consenti il microfono dalle impostazioni dell'app e detta: «crea una scadenza per la revisione del trattore di prova il 20 gennaio» | Conta i secondi. Poi mostra il testo capito, da correggere |
+| 15 | «Manda all'assistente» e rispondi «sì» quando chiede conferma | Prima del «sì» non c'è nessuna scadenza. Dopo la trovi in Attività |
+| 16 | In Assistente scrivi qualche riga | La tastiera non copre il campo né l'ultima risposta |
+
+## E. Senza rete e dopo una pausa
+| N. | Che cosa fai | Che cosa deve succedere |
+|---|---|---|
+| 17 | Chiudi del tutto l'app, attiva la modalità aereo e riaprila | «Servizio non raggiungibile», non una pagina bianca |
+| 18 | Togli la modalità aereo | L'app riparte da sola o con «Riprova», senza chiedere il codice |
+| 19 | Riavvia il telefono e riapri l'app. Riaprila anche dopo qualche ora | Sei ancora dentro |
+
+## F. Lettura e caratteri grandi
+| N. | Che cosa fai | Che cosa deve succedere |
+|---|---|---|
+| 20 | Impostazioni di Android: carattere al massimo. Guarda Home, Attività e una voce | Si legge tutto e si toccano tutti i pulsanti |
+| 21 | Accendi TalkBack e percorri Home e la barra in basso, poi spegnilo | Ogni pulsante viene letto con il suo nome |
+
+## G. Più avanti
+| N. | Che cosa fai | Che cosa deve succedere |
+|---|---|---|
+| 22 | Dopo la prossima installazione su staging riapri l'app | «C'è una nuova versione»: «Aggiorna» la carica, «Più tardi» ti lascia dove sei |
+
+## Alla fine
+Le prove restano solo nell'organizzazione di prova. Per cancellare i dati creati decidiamo insieme.
+
+## Esiti
+Da compilare dopo la prova: data, telefono, passi non riusciti e correzioni.

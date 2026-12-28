@@ -5,6 +5,7 @@ import { Dictate } from './Dictate';
 import { LeaveGuard } from './leave';
 import { ModuleFrame, registerKey, useBack } from './ModuleScreen';
 import { FilePicker, Notice, Problem, Row, Rows, Section, Uncertain } from './parts';
+import { SignButton } from './SignButton';
 import { canArchive, useArchive } from './useArchive';
 
 import type { ModulePageProps } from './parts';
@@ -488,20 +489,7 @@ function ReadingForm({
                 maxLength={12}
                 onChange={(e) => setValue(e.target.value)}
               />
-              {/* La tastiera dei numeri dell'iPhone non ha il segno meno. */}
-              {point.kind === 'TEMPERATURE' && (
-                <button
-                  type="button"
-                  className="documenti-back"
-                  aria-label="Sotto zero"
-                  aria-pressed={value.trim().startsWith('-')}
-                  onClick={() =>
-                    setValue((v) => (v.trim().startsWith('-') ? v.trim().slice(1) : `-${v.trim()}`))
-                  }
-                >
-                  −
-                </button>
-              )}
+              {point.kind === 'TEMPERATURE' && <SignButton value={value} onChange={setValue} />}
             </div>
           </div>
         )}

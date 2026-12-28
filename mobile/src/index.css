@@ -45,7 +45,9 @@ a {
   opacity: 1;
 }
 
-:focus-visible {
+/* Sull'icona del calendario il fuoco è dentro il campo della data: il bordo resta. */
+:focus-visible,
+input[type='date']:focus-within {
   outline: 2px solid var(--gg-fg);
   outline-offset: 3px;
 }

@@ -48,6 +48,7 @@ import {
 } from '../api/sector';
 import { DataTable, type DataColumn } from '../components/DataTable';
 import { DictateButton, isDictatable, withDictated } from '../components/DictateButton';
+import { SignButton } from '../components/SignButton';
 import { useSession } from '../session/session';
 
 import { RegisterControls, ReviewBadge, ReviewForm } from './RegisterReview';
@@ -1133,7 +1134,7 @@ function FieldInput({
       </Label>
     );
   }
-  return (
+  const input = (
     <Label className={wide}>
       {label}
       <Input
@@ -1148,6 +1149,15 @@ function FieldInput({
         <DictateButton onText={(heard) => onChange(withDictated(value, heard, field.maxLength))} />
       )}
     </Label>
+  );
+  // A temperature may be below zero, and the keyboard of an iPhone has no minus sign (M11).
+  return field.type === 'number' && (field.min ?? 0) < 0 ? (
+    <div className="sign-row">
+      {input}
+      <SignButton value={value} onChange={onChange} label={`Sotto zero: ${field.label}`} />
+    </div>
+  ) : (
+    input
   );
 }
 
