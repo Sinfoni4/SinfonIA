@@ -208,6 +208,18 @@ test('the panels of the home and the other organization pass the checks', async 
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
+  await page.getByRole('button', { name: /Mostra/ }).click();
+  await page.getByRole('button', { name: 'Scatta una foto' }).click();
+  await expect(page.getByRole('button', { name: 'Scatta', exact: true })).toBeEnabled();
+  await note('fotocamera');
+  await page.getByRole('button', { name: 'Scatta', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Usa la foto' })).toBeVisible();
+  await note('foto scattata');
+  // «Indietro» closes the camera and leaves the panel, then the panel.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   // The page of a practice and of an entry, written by app.spec.ts, and a conversation.
   for (const [from, list] of [
     ['/documenti', 'Pratiche'],

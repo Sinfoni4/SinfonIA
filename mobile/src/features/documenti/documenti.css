@@ -362,6 +362,16 @@ a.documenti-back {
   cursor: pointer;
 }
 
+button.send__choice {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+button.send__choice:disabled {
+  opacity: 0.6;
+}
+
 .send__choice:focus-within {
   outline: 2px solid var(--gg-fg);
   outline-offset: 3px;

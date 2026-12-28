@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { describeError } from '@/api/http';
 import { sizeLabel } from '@/api/practices';
 import { FILE_TYPES, isDuplicate, uncertain } from '@/api/send-file';
+import { PhotoButton } from '@/features/fotocamera/PhotoButton';
 import { readyFile } from '@/features/moduli/upright';
 import { useSession } from '@/session/session';
 
@@ -63,7 +64,9 @@ export function SendDocument({
     const chosen = input.files?.[0];
     // Così si può scegliere di nuovo lo stesso file.
     input.value = '';
-    if (!chosen) return;
+    if (chosen) take(chosen);
+  };
+  const take = (chosen: File) => {
     send.reset();
     void readyFile(chosen).then(setFile);
   };
@@ -76,17 +79,10 @@ export function SendDocument({
       {target.label && <p className="documenti-panel__meta">{target.label}</p>}
 
       <div className="send__choices" aria-busy={send.isPending}>
-        <label className="send__choice">
+        <PhotoButton className="send__choice" disabled={send.isPending} onPhoto={take}>
           <Camera size={20} strokeWidth={1.6} aria-hidden />
           Scatta una foto
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            disabled={send.isPending}
-            onChange={(e) => choose(e.target)}
-          />
-        </label>
+        </PhotoButton>
         <label className="send__choice">
           <FolderOpen size={20} strokeWidth={1.6} aria-hidden />
           Scegli un file
