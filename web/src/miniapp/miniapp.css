@@ -1312,3 +1312,16 @@
   background: transparent;
   border-color: transparent;
 }
+
+/* M11: the button that puts a temperature below zero. */
+.ma .sign-button {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 12px;
+  background: var(--ma-card-strong);
+  color: var(--ma-text);
+}
+
+.ma .sign-button[aria-pressed='true'] {
+  border: 2px solid var(--ma-text);
+  box-shadow: none;
+}

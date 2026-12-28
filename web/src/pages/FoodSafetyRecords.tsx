@@ -23,6 +23,7 @@ import {
 } from '../api/foodSafety';
 import { saveBlob } from '../api/sector';
 import { DictateButton, withDictated } from '../components/DictateButton';
+import { SignButton } from '../components/SignButton';
 import { useSession } from '../session/session';
 
 import { useFoodScope } from './food-safety-scope';
@@ -128,17 +129,20 @@ export function ReadingForm({
           />
         )}
         {hasLimits ? (
-          <label htmlFor={`${id}-value`}>
-            Valore{point.unit ? ` (${point.unit})` : ''}
-            <input
-              id={`${id}-value`}
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              inputMode="decimal"
-              required
-              maxLength={12}
-            />
-          </label>
+          <div className="sign-row">
+            <label htmlFor={`${id}-value`}>
+              Valore{point.unit ? ` (${point.unit})` : ''}
+              <input
+                id={`${id}-value`}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                inputMode="decimal"
+                required
+                maxLength={12}
+              />
+            </label>
+            {point.kind === 'TEMPERATURE' && <SignButton value={value} onChange={setValue} />}
+          </div>
         ) : (
           <label htmlFor={`${id}-conform`}>
             Esito

@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+import { appFiles } from './build/app-files';
+
 // In sviluppo le chiamate vanno al server locale: il browser vede un solo indirizzo, come dal vero.
 const api = process.env.SINFONIA_API ?? 'http://localhost:3000';
 const proxied = [
@@ -28,7 +30,7 @@ const proxied = [
 
 export default defineConfig({
   base: '/m/',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), appFiles()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

@@ -1303,3 +1303,27 @@ table.list {
     height: 60vh;
   }
 }
+
+/* M11: a number with the button that puts it below zero. */
+.sign-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.sign-row > label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sign-button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.15rem;
+}
+
+.sign-button[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}

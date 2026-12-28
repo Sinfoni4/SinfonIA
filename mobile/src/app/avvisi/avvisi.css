@@ -1,0 +1,43 @@
+.version-notice {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--gg-nav-height) + var(--gg-safe-bottom) + 12px);
+  z-index: 20;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 14px 16px;
+  border: 1px solid var(--gg-line);
+  border-radius: 16px;
+  background: var(--gg-bg-elevated);
+  color: var(--gg-fg);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 40%);
+}
+
+.version-notice p {
+  margin: 0 0 12px;
+  line-height: 1.4;
+}
+
+.version-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.version-notice button {
+  flex: 1 1 120px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--gg-fg);
+  border-radius: 999px;
+  background: var(--gg-fg);
+  color: var(--gg-bg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.version-notice .version-notice__later {
+  background: transparent;
+  color: var(--gg-fg);
+}

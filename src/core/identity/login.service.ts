@@ -39,6 +39,8 @@ export const MAX_CODE_ATTEMPTS = 5;
 export const MAX_CHALLENGES_PER_HOUR = 5;
 /** Proposal: a session lasts 30 days, the access token 10 minutes. */
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
+/** M11: how long a replaced refresh token is still accepted, if the new one was never used. */
+export const PREVIOUS_TOKEN_MS = 24 * 60 * 60_000;
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60_000;
 /**
  * The marker of an invitation by Telegram link (ChatInviteService): never accepted on the web and
@@ -428,7 +430,13 @@ export class LoginService {
     };
   }
 
-  /** The open session of a refresh token; an old token presented again revokes the session. */
+  /**
+   * The open session of a refresh token; an old token presented again revokes the session.
+   *
+   * M11 (docs/mobile/PIANO_M11.md, scelta 1a): one old token is still good, the one replaced by
+   * the last renewal, while its replacement has never been used and for 24 hours at most. The
+   * answer of that renewal may have got lost with the network, and the phone only has this one.
+   */
   private async checkSession(refreshToken: string) {
     const [sessionId, secret] = refreshToken.split('.');
     if (!sessionId || !secret || !/^[0-9a-f-]{36}$/i.test(sessionId)) throw new LoginError();
@@ -439,13 +447,20 @@ export class LoginService {
         userId: true,
         authVersion: true,
         refreshTokenHash: true,
+        previousTokenHash: true,
+        previousTokenAt: true,
         revokedAt: true,
         expiresAt: true,
         user: { select: { status: true, authVersion: true } },
       },
     });
     if (!session || session.revokedAt || session.expiresAt <= this.now()) throw new LoginError();
-    if (session.refreshTokenHash !== sha256(secret)) {
+    const presented = sha256(secret);
+    const lostAnswer =
+      session.previousTokenHash === presented &&
+      session.previousTokenAt !== null &&
+      this.now().getTime() - session.previousTokenAt.getTime() < PREVIOUS_TOKEN_MS;
+    if (session.refreshTokenHash !== presented && !lostAnswer) {
       await this.prisma.session.updateMany({
         where: { id: sessionId, revokedAt: null },
         data: { revokedAt: this.now(), revocationReason: 'refresh token reused' },
@@ -456,15 +471,29 @@ export class LoginService {
     if (session.user.status !== 'ACTIVE' || session.user.authVersion !== session.authVersion) {
       throw new LoginError();
     }
-    return session;
+    if (lostAnswer) this.log?.info({ sessionId }, 'Refresh token renewed again: answer lost');
+    return { ...session, lostAnswer };
   }
 
-  /** Replaces the refresh token of a checked session; returns the new one. */
-  private async rotate(session: { id: string; refreshTokenHash: string }): Promise<string> {
+  /**
+   * Replaces the refresh token of a checked session; returns the new one. After a lost answer the
+   * token that reached nobody is dropped, while the presented one and its deadline stay.
+   */
+  private async rotate(session: {
+    id: string;
+    refreshTokenHash: string;
+    lostAnswer: boolean;
+  }): Promise<string> {
     const next = randomBytes(32).toString('base64url');
     const rotated = await this.prisma.session.updateMany({
       where: { id: session.id, refreshTokenHash: session.refreshTokenHash, revokedAt: null },
-      data: { refreshTokenHash: sha256(next), lastSeenAt: this.now() },
+      data: {
+        refreshTokenHash: sha256(next),
+        lastSeenAt: this.now(),
+        ...(session.lostAnswer
+          ? {}
+          : { previousTokenHash: session.refreshTokenHash, previousTokenAt: this.now() }),
+      },
     });
     // Another request rotated it first: this one carried a token that is now old.
     if (rotated.count !== 1) throw new LoginError();
@@ -503,8 +532,14 @@ export class LoginService {
   async logout(refreshToken: string): Promise<void> {
     const [sessionId, secret] = refreshToken.split('.');
     if (!sessionId || !secret || !/^[0-9a-f-]{36}$/i.test(sessionId)) return;
+    const hash = sha256(secret);
     await this.prisma.session.updateMany({
-      where: { id: sessionId, refreshTokenHash: sha256(secret), revokedAt: null },
+      // The previous token too: leaving after a lost answer must close the session.
+      where: {
+        id: sessionId,
+        OR: [{ refreshTokenHash: hash }, { previousTokenHash: hash }],
+        revokedAt: null,
+      },
       data: { revokedAt: this.now(), revocationReason: 'logout' },
     });
   }

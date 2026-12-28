@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 
 import { App } from './App';
+import { CrashGuard } from './components/CrashGuard';
 import { SessionProvider } from './session/session';
 import './ui.css';
 
@@ -22,12 +23,14 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter basename="/app">
-        <SessionProvider>
-          <App />
-        </SessionProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <CrashGuard>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter basename="/app">
+          <SessionProvider>
+            <App />
+          </SessionProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </CrashGuard>
   </StrictMode>,
 );

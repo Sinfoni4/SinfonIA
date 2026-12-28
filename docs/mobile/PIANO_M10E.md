@@ -1,6 +1,6 @@
 # SinfonIA Mobile M10e: «Dati raccolti» nella dashboard
 
-Stato: **approvato il 28/12/2026 con le scelte consigliate (1a-6a)**; M10e-1 unita e installata su staging il 28/12/2026; M10e-2 scritta. Origine: scelte 5a e 6a di `docs/mobile/PIANO_M10D.md`. Viene prima di M11. Punto di partenza: main `69e3ca1`.
+Stato: **approvato il 28/12/2026 con le scelte consigliate (1a-6a)**; M10e-1 e M10e-2 unite e installate su staging il 28/12/2026. Origine: scelte 5a e 6a di `docs/mobile/PIANO_M10D.md`. Viene prima di M11. Punto di partenza: main `69e3ca1`.
 
 ## Obiettivo
 Chi è sul lavoro registra dal telefono. Il responsabile apre una sola pagina della dashboard e risponde a tre domande:

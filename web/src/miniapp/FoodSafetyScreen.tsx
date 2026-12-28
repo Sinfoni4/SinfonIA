@@ -16,6 +16,7 @@ import {
   type FoodSafetyOverview,
 } from '../api/foodSafety';
 import { DictateButton, withDictated } from '../components/DictateButton';
+import { SignButton } from '../components/SignButton';
 import { LotPicker, TraceTree } from '../pages/FoodLotsTab';
 import { useSession } from '../session/session';
 
@@ -414,17 +415,22 @@ function QuickReading({
         />
       )}
       {hasLimits && (
-        <label>
-          Valore{point.unit ? ` (${point.unit})` : ''}
-          <input
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            inputMode="decimal"
-            required
-            maxLength={12}
-            autoFocus
-          />
-        </label>
+        <div className="sign-row">
+          <label>
+            Valore{point.unit ? ` (${point.unit})` : ''}
+            <input
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              inputMode="decimal"
+              required
+              maxLength={12}
+              autoFocus
+            />
+          </label>
+          {point.kind === 'TEMPERATURE' && (
+            <SignButton value={value} onChange={setValue} className="" />
+          )}
+        </div>
       )}
       <label>
         Note

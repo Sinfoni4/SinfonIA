@@ -15,6 +15,7 @@ import {
   type FoodSafetyOverview,
 } from '../api/foodSafety';
 import { italianDate } from '../api/land';
+import { SignButton } from '../components/SignButton';
 import { useSession } from '../session/session';
 
 import { FoodScopeContext, useFoodScope, type FoodSafetyScope } from './food-safety-scope';
@@ -861,14 +862,32 @@ function PointsTab({ est, data }: { est: FoodEstablishment; data: FoodSafetyOver
             Pericolo controllato
             <input value={form.hazard} onChange={set('hazard')} maxLength={500} />
           </label>
-          <label>
-            Limite minimo (dal piano)
-            <input value={form.minValue} onChange={set('minValue')} inputMode="decimal" />
-          </label>
-          <label>
-            Limite massimo (dal piano)
-            <input value={form.maxValue} onChange={set('maxValue')} inputMode="decimal" />
-          </label>
+          <div className="sign-row">
+            <label>
+              Limite minimo (dal piano)
+              <input value={form.minValue} onChange={set('minValue')} inputMode="decimal" />
+            </label>
+            {form.kind === 'TEMPERATURE' && (
+              <SignButton
+                label="Limite minimo sotto zero"
+                value={form.minValue}
+                onChange={(v) => setForm((f) => ({ ...f, minValue: v }))}
+              />
+            )}
+          </div>
+          <div className="sign-row">
+            <label>
+              Limite massimo (dal piano)
+              <input value={form.maxValue} onChange={set('maxValue')} inputMode="decimal" />
+            </label>
+            {form.kind === 'TEMPERATURE' && (
+              <SignButton
+                label="Limite massimo sotto zero"
+                value={form.maxValue}
+                onChange={(v) => setForm((f) => ({ ...f, maxValue: v }))}
+              />
+            )}
+          </div>
           <label>
             Unità
             <input
