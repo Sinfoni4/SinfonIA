@@ -9,6 +9,13 @@ import {
   scopedUserId,
   type Principal,
 } from '../../../core/authz/authorization.service.js';
+import {
+  ARRIVAL_DAYS,
+  listArrivals,
+  parseCursor,
+  type ArrivalDays,
+} from '../../../core/dashboard/collected-arrivals.service.js';
+import { collectedAccess, collectedPending } from '../../../core/dashboard/collected.service.js';
 import { dashboardSummary } from '../../../core/dashboard/dashboard.service.js';
 import { companyOverview } from '../../../core/dashboard/overview.service.js';
 import { featureEnabled, FEATURES } from '../../../core/features/features.js';
@@ -50,7 +57,7 @@ import type { ComplianceService } from '../../../core/compliance/compliance.serv
 import type { StorageService } from '../../../data/storage/storage.service.js';
 import type { AppChat } from '../../conversation/app-chat.js';
 import type { PrismaClient } from '@prisma/client';
-import type { FastifyPluginCallback, FastifyReply } from 'fastify';
+import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
 export type OrganizationRoutesDeps = {
   prisma: PrismaClient;
@@ -196,6 +203,34 @@ function summaryParts(
   }
 }
 
+const ArrivalsQuerySchema = z
+  .object({
+    days: z.coerce
+      .number()
+      .refine((n): n is ArrivalDays => (ARRIVAL_DAYS as readonly number[]).includes(n))
+      .default(30),
+    module: z
+      .string()
+      .regex(/^[a-z_]{2,40}$/)
+      .optional(),
+    person: z.string().uuid().optional(),
+    before: z
+      .string()
+      .max(80)
+      .refine((v) => parseCursor(v) !== null)
+      .optional(),
+  })
+  .strict();
+
+/** A module that could not be read: said on the page and here, without what it holds. */
+function unread(req: FastifyRequest) {
+  return (module: string, err: unknown) =>
+    req.log.error(
+      { module, error: err instanceof Error ? err.name : 'unknown' },
+      'Collected data: module not read',
+    );
+}
+
 function sendError(reply: FastifyReply, err: unknown) {
   const mapped = mapErrorToHttp(err);
   return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
@@ -251,6 +286,31 @@ export const organizationRoutes: FastifyPluginCallback<OrganizationRoutesDeps> =
             }),
           ),
         );
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  // M10e-1: «Dati raccolti», what is to complete and what has arrived. Who reads only their own
+  // entries is refused by collectedAccess; the others see the modules they read entirely.
+  app.get('/dashboard/pending', { config: { permission: 'authenticated' } }, async (req, reply) => {
+    try {
+      const access = await collectedAccess(deps.prisma, requirePrincipal(req));
+      return reply.send(ok(await collectedPending(deps.prisma, access, unread(req))));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.get(
+    '/dashboard/arrivals',
+    { config: { permission: 'authenticated' } },
+    async (req, reply) => {
+      try {
+        const query = ArrivalsQuerySchema.parse(req.query);
+        const access = await collectedAccess(deps.prisma, requirePrincipal(req));
+        return reply.send(ok(await listArrivals(deps.prisma, access, query, unread(req))));
       } catch (err: unknown) {
         return sendError(reply, err);
       }

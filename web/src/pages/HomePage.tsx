@@ -36,6 +36,8 @@ import { USAGE_LABELS, type OrganizationUsage } from '../api/usage';
 import { ActivityChart } from '../components/ActivityChart';
 import { useSession } from '../session/session';
 
+import { PendingLine } from './CollectedPage';
+
 import type * as React from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -89,6 +91,7 @@ export function HomePage({ me }: { me: Me }) {
           {own ? ': qui vedi le tue pratiche e le tue scadenze.' : '.'}
         </p>
       </div>
+      <PendingLine me={me} />
       {summary.isError && (
         <p className="error m-0" role="alert">
           {describeError(summary.error)}

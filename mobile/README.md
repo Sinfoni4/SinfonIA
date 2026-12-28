@@ -4,7 +4,7 @@ La web app per il telefono, per chi non usa Telegram. Piano, scelte e fasi: `doc
 
 Il server la pubblica sotto `/m/`, sullo stesso indirizzo delle API, solo se `MOBILE_DIST_DIR` è impostata.
 
-**Oggi (M10d-3)**: tutte le schermate sono vere, con colore, logo e parti accese scelti dall'amministratore (`docs/mobile/PIANO_M10B.md`); dalla Home si aprono i moduli e si manda una foto o un file (`docs/mobile/PIANO_M10C.md`); i sette registri, HACCP, rifiuti, accise, cantina, terreni, PAC e bandi si usano qui, senza passare dalla dashboard (`docs/mobile/PIANO_M10D.md`). Restano la pagina «Dati raccolti» nella dashboard (M10e) e le prove su telefoni (M11).
+**Oggi (M10d-3)**: tutte le schermate sono vere, con colore, logo e parti accese scelti dall'amministratore (`docs/mobile/PIANO_M10B.md`); dalla Home si aprono i moduli e si manda una foto o un file (`docs/mobile/PIANO_M10C.md`); i sette registri, HACCP, rifiuti, accise, cantina, terreni, PAC e bandi si usano qui, senza passare dalla dashboard (`docs/mobile/PIANO_M10D.md`). Ciò che si registra qui si ritrova nella pagina «Dati raccolti» della dashboard (`docs/mobile/PIANO_M10E.md`); restano le aziende con delega (M10e-2) e le prove su telefoni (M11).
 
 Dalla cartella principale:
 
