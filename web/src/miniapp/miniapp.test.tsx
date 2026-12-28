@@ -781,6 +781,13 @@ describe('HACCP in the Mini App: a photo of the reading (Fase 7C-3b-2)', () => {
     openFromTelegram('/tg/settore/food_safety');
     await userEvent.click(await screen.findByRole('button', { name: /T1 · Cella frigo/ }));
     await userEvent.type(await screen.findByLabelText(/Valore/), '3');
+    // M11: an iPhone has no minus sign on the keyboard of numbers.
+    const below = screen.getByRole('button', { name: 'Sotto zero' });
+    await userEvent.click(below);
+    expect(screen.getByLabelText<HTMLInputElement>(/Valore/).value).toBe('-3');
+    expect(below.getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(below);
+    expect(screen.getByLabelText<HTMLInputElement>(/Valore/).value).toBe('3');
     await userEvent.click(screen.getByRole('button', { name: 'Registra' }));
     expect(await screen.findByText(/Registrata, conforme/)).toBeTruthy();
     const photo = new File(['jpg'], 'cella.jpg', { type: 'image/jpeg' });

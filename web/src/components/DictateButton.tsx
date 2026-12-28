@@ -77,6 +77,7 @@ export function DictateButton({
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const cancelled = useRef(false);
+  const gone = useRef(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const onTextRef = useRef(onText);
   onTextRef.current = onText;
@@ -89,14 +90,15 @@ export function DictateButton({
   };
 
   // Leaving the page stops the microphone and drops the recording.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
       cancelled.current = true;
       if (recorder.current?.state === 'recording') recorder.current.stop();
       release();
-    },
-    [],
-  );
+    };
+  }, []);
 
   const on = session.status === 'ready' && session.me.current.voiceInput === true && canRecord();
   if (!on) return null;
@@ -126,6 +128,11 @@ export function DictateButton({
       media = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
       setError(MIC_UNAVAILABLE);
+      return;
+    }
+    // M11: the permission given after the page was left must not keep the microphone on.
+    if (gone.current) {
+      media.getTracks().forEach((t) => t.stop());
       return;
     }
     const format = pickFormat();

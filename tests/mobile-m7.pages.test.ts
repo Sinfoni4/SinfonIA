@@ -100,10 +100,16 @@ describe('the service workers on the same address', () => {
 
   it('the mobile app drops its old caches and keeps those of the dashboard', async () => {
     const left = await cachesAfter('mobile/public/sw.js', '/m/', [
-      'sinfonia-mobile-shell-v0:/m/',
       MOBILE,
+      'sinfonia-mobile-shell-dev:/m/',
+      'sinfonia-mobile-shell-altra:/',
       'sinfonia-shell-v1',
     ]);
-    expect(left).toEqual([MOBILE, 'sinfonia-shell-v1']);
+    // M11: one cache per version («dev» in the source, before the build writes it).
+    expect(left).toEqual([
+      'sinfonia-mobile-shell-dev:/m/',
+      'sinfonia-mobile-shell-altra:/',
+      'sinfonia-shell-v1',
+    ]);
   });
 });

@@ -10,6 +10,8 @@ import '@fontsource/ibm-plex-sans/latin-600.css';
 
 import { ApiError } from './api/http';
 import { App } from './app/App';
+import { CrashPage } from './app/avvisi/CrashPage';
+import { VersionNotice } from './app/avvisi/VersionNotice';
 import './index.css';
 import './design-system/shell.css';
 import './design-system/header.css';
@@ -42,8 +44,11 @@ const router = createBrowserRouter(
       element: (
         <SessionProvider>
           <App />
+          <VersionNotice />
         </SessionProvider>
       ),
+      // Senza, il router mostra la sua pagina di errore, in inglese.
+      errorElement: <CrashPage />,
     },
   ],
   // Con la barra finale: «/m» da solo è fuori dall'area dell'app installata.

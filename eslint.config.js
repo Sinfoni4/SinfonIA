@@ -11,6 +11,7 @@ const TYPED = [
   'web/vite.config.ts',
   'mobile/src/**/*.{ts,tsx}',
   'mobile/vite*.config.ts',
+  'mobile/build/*.ts',
 ];
 
 export default [
@@ -112,6 +113,7 @@ export default [
         self: 'readonly',
         caches: 'readonly',
         fetch: 'readonly',
+        Request: 'readonly',
         Response: 'readonly',
         URL: 'readonly',
       },

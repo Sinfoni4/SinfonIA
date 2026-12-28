@@ -14,7 +14,11 @@ import { InterpreterService } from '../src/ai/interpreter/interpreter.service.js
 import { NormalizerService } from '../src/ai/normalization/normalizer.service.js';
 import { loadConfig } from '../src/config/config.js';
 import { SimulatedEmailSender } from '../src/core/email/email.sender.js';
-import { LoginService, MAX_CHALLENGES_PER_HOUR } from '../src/core/identity/login.service.js';
+import {
+  LoginService,
+  MAX_CHALLENGES_PER_HOUR,
+  PREVIOUS_TOKEN_MS,
+} from '../src/core/identity/login.service.js';
 import { revokeAllSessions } from '../src/core/identity/revocation.service.js';
 import { PracticeApplicationService } from '../src/core/practice/practice.application.service.js';
 import { createPrismaClient } from '../src/data/db/prisma.js';
@@ -221,13 +225,77 @@ describe.runIf(Boolean(DATABASE_URL))('email login and invitations (MF6)', () =>
 
     const second = await token(first.refreshToken, orgA);
     expect(second.status).toBe(200);
-    // The previous refresh token, presented again, revokes the whole session.
+    // Once the new refresh token is used, the previous one presented again revokes the session.
+    const third = await token(second.refreshToken, orgA);
+    expect(third.status).toBe(200);
     expect((await token(first.refreshToken, orgA)).status).toBe(401);
-    expect((await token(second.refreshToken, orgA)).status).toBe(401);
+    expect((await token(third.refreshToken, orgA)).status).toBe(401);
     expect(
-      (await app.inject({ method: 'GET', url: '/practices', headers: bearer(second.accessToken) }))
+      (await app.inject({ method: 'GET', url: '/practices', headers: bearer(third.accessToken) }))
         .statusCode,
     ).toBe(401);
+  });
+
+  // M11 (docs/mobile/PIANO_M11.md, scelta 1a): the phone lost the network during a renewal.
+  describe('when the answer of a renewal gets lost', () => {
+    const sessionIdOf = (refreshToken: string) => refreshToken.split('.')[0];
+    const person = async (name: string) =>
+      (await login((await newPerson(name)).email)).refreshToken;
+
+    it('accepts the previous token again, more than once, until the new one is used', async () => {
+      const had = await person('persa');
+      const lost = await token(had, orgA);
+      const lostAgain = await token(had, orgA);
+      const arrived = await token(had, orgA);
+      expect([lost.status, lostAgain.status, arrived.status]).toEqual([200, 200, 200]);
+      const next = await token(arrived.refreshToken, orgA);
+      expect(next.status).toBe(200);
+      // The new one was used: the token of before is old again, and closes the session.
+      expect((await token(had, orgA)).status).toBe(401);
+      expect((await token(next.refreshToken, orgA)).status).toBe(401);
+      const session = await prisma.session.findUniqueOrThrow({ where: { id: sessionIdOf(had) } });
+      expect(session.revocationReason).toBe('refresh token reused');
+    });
+
+    it('closes the session if the answer thought lost is used by someone after all', async () => {
+      const had = await person('contesa');
+      const first = await token(had, orgA);
+      const second = await token(had, orgA);
+      expect((await token(first.refreshToken, orgA)).status).toBe(401);
+      expect((await token(second.refreshToken, orgA)).status).toBe(401);
+    });
+
+    it('accepts it for 24 hours from the first lost answer', async () => {
+      const had = await person('ore');
+      await token(had, orgA);
+      const id = sessionIdOf(had);
+      const ago = (ms: number) =>
+        prisma.session.update({
+          where: { id },
+          data: { previousTokenAt: new Date(Date.now() - ms) },
+        });
+      const kept = await ago(PREVIOUS_TOKEN_MS - 60_000);
+      expect((await token(had, orgA)).status).toBe(200);
+      // Using it again does not move the deadline.
+      const after = await prisma.session.findUniqueOrThrow({ where: { id } });
+      expect(after.previousTokenAt).toEqual(kept.previousTokenAt);
+      await ago(PREVIOUS_TOKEN_MS + 1000);
+      expect((await token(had, orgA)).status).toBe(401);
+    });
+
+    it('opens nothing after a logout or a revocation, and logs out with that token too', async () => {
+      const had = await person('uscita');
+      const lost = await token(had, orgA);
+      expect((await post('/auth/logout', {}, withCookie(had))).statusCode).toBe(204);
+      expect((await token(had, orgA)).status).toBe(401);
+      expect((await token(lost.refreshToken, orgA)).status).toBe(401);
+
+      const other = await newPerson('revoca');
+      const cookie = (await login(other.email)).refreshToken;
+      await token(cookie, orgA);
+      await revokeAllSessions(prisma, other.id, { userId: adminA });
+      expect((await token(cookie, orgA)).status).toBe(401);
+    });
   });
 
   it('ends the session at logout and at a global revocation', async () => {

@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { ApiError, describeError } from '@/api/http';
+import { useOnline } from '@/app/avvisi/online';
 import { DiamondField } from '@/design-system/DiamondField';
 import { SinfoniaLogo } from '@/design-system/SinfoniaLogo';
 import { useSession, type LoginStarted } from '@/session/session';
@@ -27,6 +28,7 @@ export function AccessFrame({ title, children }: { title: string; children: Reac
 /** Email e codice, come nella dashboard. */
 export function LoginPage({ notice }: { notice?: string }) {
   const { startLogin, verifyLogin } = useSession();
+  const online = useOnline();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [started, setStarted] = useState<LoginStarted | null>(null);
@@ -66,6 +68,11 @@ export function LoginPage({ notice }: { notice?: string }) {
 
   return (
     <AccessFrame title="Accedi">
+      {!online && (
+        <p className="access__notice" role="alert">
+          Manca la connessione: per accedere serve la rete. Appena torna puoi continuare da qui.
+        </p>
+      )}
       {notice && !started && (
         <p className="access__notice" role="status">
           {notice}

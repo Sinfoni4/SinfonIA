@@ -166,6 +166,25 @@ describe('the 🎙️ button', () => {
     expect(file.type).toBe('audio/webm');
   });
 
+  it('leaves the microphone off when the permission arrives after the page was left (M11)', async () => {
+    microphone(true);
+    let allow: (stream: unknown) => void = () => undefined;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: () => new Promise((resolve) => (allow = resolve)),
+      },
+    });
+    api(true, () => ok({ text: 'non deve arrivare' }));
+    const page = renderField();
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Detta il testo' }));
+    page.unmount();
+    expect(stopTrack).not.toHaveBeenCalled();
+    allow({ getTracks: () => [{ stop: stopTrack }] });
+    await waitFor(() => expect(stopTrack).toHaveBeenCalledTimes(1));
+    expect(sent).toHaveLength(0);
+  });
+
   it('sends nothing after «Annulla»', async () => {
     microphone(true);
     api(true, () => ok({ text: 'non deve arrivare' }));

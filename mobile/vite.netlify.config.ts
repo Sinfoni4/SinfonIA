@@ -6,6 +6,8 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+import { appFiles } from './build/app-files';
+
 const rootDir = fileURLToPath(new URL('.', import.meta.url));
 const outDir = resolve(rootDir, 'release/netlify-demo');
 
@@ -42,7 +44,7 @@ function netlifyDemoArtifacts() {
 
 export default defineConfig({
   base: '/',
-  plugins: [react(), tailwindcss(), netlifyDemoArtifacts()],
+  plugins: [react(), tailwindcss(), netlifyDemoArtifacts(), appFiles()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
