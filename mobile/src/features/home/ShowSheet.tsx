@@ -9,6 +9,7 @@ import { fileProblem, isDuplicate, PHOTO_TYPES, uncertain } from '@/api/send-fil
 import { ModalDialog } from '@/design-system/ModalDialog';
 import { ListState, useList, useSettled } from '@/features/documenti/lists';
 import { documentsViewKey, START_VIEW } from '@/features/documenti/view';
+import { readyFile } from '@/features/moduli/upright';
 import { useMe, useSession } from '@/session/session';
 
 /** Dove va il file: nell'archivio dell'organizzazione o in una pratica. */
@@ -23,6 +24,7 @@ export function ShowSheet({ onClose }: { onClose: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
 
   const send = useMutation({
@@ -56,9 +58,14 @@ export function ShowSheet({ onClose }: { onClose: () => void }) {
     // Così si può scegliere di nuovo lo stesso file.
     input.value = '';
     if (!chosen) return;
-    const wrong = fileProblem(chosen);
-    setProblem(wrong);
-    if (!wrong) setFile(chosen);
+    setProblem(null);
+    setPreparing(true);
+    void readyFile(chosen).then((ready) => {
+      setPreparing(false);
+      const wrong = fileProblem(ready);
+      setProblem(wrong);
+      if (!wrong) setFile(ready);
+    });
   };
   const restart = () => {
     send.reset();
@@ -122,6 +129,11 @@ export function ShowSheet({ onClose }: { onClose: () => void }) {
               <input type="file" accept="application/pdf" onChange={(e) => choose(e.target)} />
             </Picker>
           </div>
+          {preparing && (
+            <p className="modal__note" role="status">
+              Preparo la foto…
+            </p>
+          )}
           {problem && (
             <p className="access__error" role="alert">
               {problem}

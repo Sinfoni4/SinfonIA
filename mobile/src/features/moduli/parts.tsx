@@ -1,6 +1,8 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
+import { readyFile } from './upright';
+
 import type { SectorModule } from '@/api/http';
 
 import { FILE_TYPES } from '@/api/send-file';
@@ -166,21 +168,26 @@ export function FilePicker({
   photo?: string;
   file?: string;
 }) {
+  const [preparing, setPreparing] = useState(false);
   const choose = (input: HTMLInputElement) => {
     const [first, ...others] = [...(input.files ?? [])];
     // Così si può scegliere di nuovo lo stesso file.
     input.value = '';
-    if (first) onFiles([first, ...others]);
+    if (!first) return;
+    setPreparing(true);
+    void Promise.all([readyFile(first), ...others.map(readyFile)])
+      .then(onFiles)
+      .finally(() => setPreparing(false));
   };
   return (
-    <div className="send__choices" aria-busy={busy}>
+    <div className="send__choices" aria-busy={busy || preparing}>
       <label className="send__choice">
         {photo}
         <input
           type="file"
           accept="image/*"
           capture="environment"
-          disabled={busy}
+          disabled={busy || preparing}
           onChange={(e) => choose(e.target)}
         />
       </label>
@@ -190,7 +197,7 @@ export function FilePicker({
           type="file"
           accept={types}
           multiple={multiple}
-          disabled={busy}
+          disabled={busy || preparing}
           onChange={(e) => choose(e.target)}
         />
       </label>

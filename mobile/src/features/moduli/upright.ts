@@ -1,3 +1,5 @@
+import { fileProblem } from '@/api/send-file';
+
 /** Il lato lungo che basta per leggere una fattura. */
 const LONG_SIDE = 2400;
 
@@ -24,4 +26,17 @@ export async function uprightJpeg(file: File): Promise<Blob> {
   } catch {
     return file;
   }
+}
+
+/**
+ * Una foto pronta da mandare: quelle che il server non prenderebbe, perché troppo pesanti o in un
+ * formato come HEIC, si alleggeriscono qui. Le altre, i PDF e ciò che il browser non sa aprire
+ * restano com'erano: il motivo del rifiuto lo dice `fileProblem`.
+ */
+export async function readyFile(file: File): Promise<File> {
+  const picture = file.type.startsWith('image/') || /\.hei[cf]$/i.test(file.name);
+  if (!picture || file.size === 0 || !fileProblem(file)) return file;
+  const light = await uprightJpeg(file);
+  if (light === file) return file;
+  return new File([light], `${file.name.replace(/\.[^.]+$/, '')}.jpg`, { type: 'image/jpeg' });
 }

@@ -449,12 +449,13 @@ describe('accise', () => {
     const router = open('/moduli/excise_refund/nuova');
     await screen.findByText(/Il PDF della fattura/);
     pick('Fotografa una pagina', photo('uno.jpg'));
+    await screen.findByText('Pagina 1: uno.jpg');
     pick(
       'Scegli foto o PDF',
       photo('due.jpg'),
       new File(['x'], 'altro.pdf', { type: 'application/pdf' }),
     );
-    expect(screen.getByRole('alert').textContent).toMatch(/Un PDF si carica da solo/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Un PDF si carica da solo/);
     expect(screen.getByText('Pagina 2: due.jpg')).toBeTruthy();
     await click('Carica');
     await screen.findByText('Fattura caricata: è da rivedere.');

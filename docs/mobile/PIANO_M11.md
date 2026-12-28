@@ -108,4 +108,5 @@ Dopo una sola apertura l'app si apre senza rete e lo dice; una risposta persa du
 - **La guida** `docs/mobile/PROVA_TELEFONI.md`: 22 passi per Android, da cui si comincia. L'iPhone segue.
 - **Corretto preparandola:** nei registri non c'era il pulsante per i numeri sotto zero (temperatura di «Osservazione in campo»). Ora c'è nella web app, nella dashboard e nella Mini App, solo dove il valore può essere negativo.
 - **Trovato sul telefono Android:** in Documenti, nelle pratiche e nei moduli il dito non faceva scorrere la pagina. Le versioni recenti di Chrome fermano lo scorrimento su un riquadro con `overscroll-behavior: contain` anche se non ha niente da scorrere. Corretto in `documenti.css`; ora una prova trascina il dito su ogni schermata. Vale nei browser recenti: il Chrome 124 di un PC non mostra il difetto.
-- **Da fare:** ripetere la prova su Android dopo l'installazione, poi l'iPhone.
+- **Foto dalla fotocamera:** oltre i 10 MB, o in formato HEIC, venivano rifiutate. Ora si alleggeriscono sul telefono (`readyFile` in `features/moduli/upright.ts`) ovunque si può scattare una foto; quelle già accettate dal server partono com'erano.
+- **Da fare:** riprovare i passi 9 e 10 su Android dopo l'installazione, poi l'iPhone.

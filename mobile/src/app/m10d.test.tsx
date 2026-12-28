@@ -364,7 +364,7 @@ describe('una voce scritta', () => {
       });
     await screen.findByText('Nessun file.');
     pick(new File(['x'], 'nota.docx', { type: 'application/msword' }));
-    expect(screen.getByRole('alert').textContent).toMatch(/Tipo di file non accettato/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Tipo di file non accettato/);
     pick(new File(['x'], 'foto.jpg', { type: 'image/jpeg' }));
     await screen.findByText('File aggiunto.');
     expect(writes()).toHaveLength(1);
