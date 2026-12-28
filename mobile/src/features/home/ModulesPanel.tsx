@@ -61,21 +61,11 @@ export function ModulesPanel({
                   {m.label}
                   {m.description && <span className="modules__where">{m.description}</span>}
                 </Link>
-              ) : m.dashboard === false ? (
+              ) : (
                 <div className="modules__item">
                   {m.label}
                   <span className="modules__where">Acceso solo per la Mini App di Telegram</span>
                 </div>
-              ) : (
-                <a
-                  className="modules__item"
-                  href={dashboardLink(`/settore/${m.id}`, orgId)}
-                  target="_blank"
-                  rel="noopener"
-                >
-                  {m.label}
-                  <span className="modules__where">Per ora si apre nella dashboard</span>
-                </a>
               )}
             </li>
           ))}

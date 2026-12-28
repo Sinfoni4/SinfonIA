@@ -204,7 +204,7 @@ describe('aprire un modulo', () => {
 
   it.each([
     ['spento', []],
-    ['con una pagina ancora da fare', [{ id: 'land', label: 'Terreni', ready: true }]],
+    ['ancora da fare', [{ id: 'land', label: 'Terreni', ready: false }]],
   ])('un modulo %s non si apre dall’indirizzo', async (_name, list) => {
     modules = list;
     const router = open(list.length ? '/moduli/land' : '/moduli/field_book');

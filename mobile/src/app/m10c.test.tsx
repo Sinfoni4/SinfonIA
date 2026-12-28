@@ -188,7 +188,7 @@ describe('moduli aziendali', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Moduli aziendali' }));
     const panel = await screen.findByRole('dialog');
     expect(within(panel).getByRole('link', { name: /Bandi/ }).getAttribute('href')).toBe(
-      '/app/settore/grants#org=org-b',
+      '/moduli/grants',
     );
     expect(within(panel).queryByText('Quaderno')).toBeNull();
     expect(calls.some((c) => c.path === '/organization/features')).toBe(false);

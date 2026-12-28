@@ -19,6 +19,12 @@ const SHARED = [
   'compliance',
   'excise',
   'winery',
+  'land',
+  'pac',
+  'pacRules',
+  'calls',
+  'grant-applications',
+  'documents',
 ];
 
 describe('one set of rules for the modules (M10d)', () => {
