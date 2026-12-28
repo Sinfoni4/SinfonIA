@@ -25,7 +25,15 @@ import { NativeSelect } from '@/components/ui/native-select';
  * The QR of an address, drawn as SVG from the matrix of the library: no markup is generated
  * elsewhere and inserted, and the address never leaves the browser.
  */
-export function QrCode({ value, size = 180 }: { value: string; size?: number }) {
+export function QrCode({
+  value,
+  size = 180,
+  label = 'QR del link di caricamento',
+}: {
+  value: string;
+  size?: number;
+  label?: string;
+}) {
   const cells = useMemo(() => {
     const qr = qrcode(0, 'M');
     qr.addData(value);
@@ -42,7 +50,7 @@ export function QrCode({ value, size = 180 }: { value: string; size?: number }) 
   return (
     <svg
       role="img"
-      aria-label="QR del link di caricamento"
+      aria-label={label}
       viewBox={`0 0 ${side} ${side}`}
       width={size}
       height={size}

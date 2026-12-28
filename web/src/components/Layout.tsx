@@ -32,6 +32,7 @@ import {
   Fuel,
   Settings,
   ShieldCheck,
+  Smartphone,
   SquareKanban,
   UserRound,
   Users,
@@ -188,6 +189,12 @@ function sections(me: Me): NavGroup[] {
           to: '/rete/statistiche',
           label: 'Statistiche',
           icon: <ChartColumn aria-hidden />,
+        }),
+        // M11-2: the web app for the phone, where the server has it.
+        ...item(me.mobileApp === true, {
+          to: '/telefono',
+          label: 'SinfonIA sul telefono',
+          icon: <Smartphone aria-hidden />,
         }),
       ],
     },

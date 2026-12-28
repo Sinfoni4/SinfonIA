@@ -23,6 +23,8 @@ export type Me = {
   organizations: Organization[];
   /** A platform administrator: the console is offered too (FE7). */
   platform: boolean;
+  /** SinfonIA Mobile is on, under /m/ (absent: older server, not offered). */
+  mobileApp?: boolean;
   /**
    * A03: `disabledFeatures`, the functions the platform turned off for the organization;
    * `sectorFeatures`, those of its sector turned on (absent: older server).

@@ -1,0 +1,71 @@
+/**
+ * The data of the browser tests of SinfonIA Mobile (M11-2): an invented farm and an invented
+ * workshop with every module of their sector on, the administrator of both and a colleague of the
+ * farm who is a simple member. Started by Playwright before the
+ * tests (web/e2e/mobile-setup.ts); never on staging. The accounts are repeated in
+ * web/e2e/mobile/helpers.ts.
+ */
+import { readFileSync } from 'node:fs';
+
+import { createPrismaClient } from '../../src/data/db/prisma.js';
+import { TenantRepository } from '../../src/data/repositories/tenant.repository.js';
+import { UserRepository } from '../../src/data/repositories/user.repository.js';
+import { SECTOR_FEATURES } from '../../src/modules/sector-features.js';
+
+const ADMIN = 'e2e.telefono@sinfonia.test';
+const MEMBER = 'e2e.telefono.socio@sinfonia.test';
+
+function databaseUrl(): string {
+  const url =
+    process.env.DATABASE_URL ??
+    /^DATABASE_URL="?([^"\r\n]+)/m.exec(readFileSync('.env.test', 'utf8'))?.[1];
+  if (!url) throw new Error('DATABASE_URL missing');
+  if (/staging/i.test(url)) throw new Error('The end-to-end tests never run on staging');
+  return url;
+}
+
+const prisma = createPrismaClient(databaseUrl());
+
+/** Every module of the sector, and a colour chosen by the administrator: contrast is checked too. */
+async function turnOn(id: string, module: string): Promise<void> {
+  const all = SECTOR_FEATURES.filter(
+    (f) => f.ready && (f.modules as readonly string[]).includes(module),
+  ).map((f) => f.id);
+  await prisma.tenant.update({
+    where: { id },
+    data: { availableFeatures: all, enabledFeatures: all, miniAppBackground: '#1f4d3a' },
+  });
+}
+
+try {
+  // At most 5 codes per email and hour: a new run starts without those of the previous ones.
+  await prisma.authChallenge.deleteMany({ where: { email: { in: [ADMIN, MEMBER] } } });
+  if (!(await prisma.user.findFirst({ where: { email: ADMIN }, select: { id: true } }))) {
+    const users = new UserRepository(prisma);
+    const farm = await new TenantRepository(prisma).createTenant({
+      name: 'Azienda Telefono E2E (dato di prova)',
+      module: 'agri',
+    });
+    await users.createUser(farm.id, { email: ADMIN, role: 'ADMIN' });
+    await users.createUser(farm.id, { email: MEMBER, role: 'MEMBER' });
+    await turnOn(farm.id, 'agri');
+    console.log('Dati di prova della web app creati (Azienda Telefono E2E).');
+  }
+  const workshop = 'Officina Telefono E2E (dato di prova)';
+  if (!(await prisma.tenant.findFirst({ where: { name: workshop }, select: { id: true } }))) {
+    const admin = await prisma.user.findFirstOrThrow({
+      where: { email: ADMIN },
+      select: { id: true },
+    });
+    const org = await new TenantRepository(prisma).createTenant({
+      name: workshop,
+      module: 'artisan',
+    });
+    await prisma.membership.create({
+      data: { userId: admin.id, orgId: org.id, role: 'ADMIN', status: 'ACTIVE' },
+    });
+    await turnOn(org.id, 'artisan');
+  }
+} finally {
+  await prisma.$disconnect();
+}

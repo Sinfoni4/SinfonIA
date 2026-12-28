@@ -37,6 +37,7 @@ import { ActivityChart } from '../components/ActivityChart';
 import { useSession } from '../session/session';
 
 import { PendingLine } from './CollectedPage';
+import { PhoneOffer } from './PhoneOffer';
 
 import type * as React from 'react';
 
@@ -91,6 +92,7 @@ export function HomePage({ me }: { me: Me }) {
           {own ? ': qui vedi le tue pratiche e le tue scadenze.' : '.'}
         </p>
       </div>
+      <PhoneOffer me={me} />
       <PendingLine me={me} />
       {summary.isError && (
         <p className="error m-0" role="alert">

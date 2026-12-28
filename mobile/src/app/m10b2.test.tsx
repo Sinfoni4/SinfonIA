@@ -152,15 +152,14 @@ describe('le parti spente dall’amministratore', () => {
     expect(screen.getByText(/crea una pratica per il nuovo trattore/)).toBeTruthy();
   });
 
-  it('elenca nell’Account i moduli attivi e dove si usano', async () => {
+  it('elenca nell’Account i moduli attivi e dice da dove si aprono', async () => {
     modules = [
       { id: 'land', label: 'Terreni', dashboard: true, miniApp: true },
       { id: 'winery', label: 'Cantina', dashboard: true, miniApp: false },
     ];
     openAt('/account');
     expect(await screen.findByRole('heading', { name: 'Moduli attivi' })).toBeTruthy();
-    expect(screen.getByText('dashboard e Mini App di Telegram')).toBeTruthy();
-    expect(screen.getByText('dashboard')).toBeTruthy();
+    expect(screen.getByText(/Si aprono dalla Home/)).toBeTruthy();
   });
 
   it('si adegua se una funzione viene spenta mentre è aperta', async () => {

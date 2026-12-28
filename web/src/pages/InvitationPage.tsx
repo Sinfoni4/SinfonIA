@@ -52,7 +52,8 @@ export function InvitationPage() {
     setError(null);
     try {
       await acceptInvitation(inviteToken.trim(), challengeId, code.trim());
-      void navigate('/', { replace: true });
+      // M11-2: the home then offers the app for the phone, once.
+      void navigate('/', { replace: true, state: { invited: true } });
     } catch (err: unknown) {
       setError(describeError(err));
       setBusy(false);

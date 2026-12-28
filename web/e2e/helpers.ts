@@ -8,7 +8,12 @@ export const NETWORK_ADMIN = 'e2e.rete@sinfonia.test';
 /** Logs in with the development code shown on screen (the e2e server never sends emails). */
 export async function login(page: Page, email = ADMIN): Promise<void> {
   await enterCode(page, email);
-  await expect(page.getByRole('list', { name: 'Indicatori' })).toBeVisible();
+  const home = page.getByRole('list', { name: 'Indicatori' });
+  // On a computer where other trials gave the person more organizations, the first is chosen.
+  const company = page.getByRole('button', { name: /^Azienda E2E/ }).first();
+  await expect(home.or(company).first()).toBeVisible();
+  if (await company.isVisible()) await company.click();
+  await expect(home).toBeVisible();
 }
 
 /** Asks for the code and enters it; where the login leads is up to the caller. */

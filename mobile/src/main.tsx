@@ -12,6 +12,7 @@ import { ApiError } from './api/http';
 import { App } from './app/App';
 import { CrashPage } from './app/avvisi/CrashPage';
 import { VersionNotice } from './app/avvisi/VersionNotice';
+import { listenForInstall } from './features/account/install';
 import './index.css';
 import './design-system/shell.css';
 import './design-system/header.css';
@@ -36,6 +37,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       .catch(() => undefined);
   });
 }
+
+listenForInstall();
 
 const router = createBrowserRouter(
   [
