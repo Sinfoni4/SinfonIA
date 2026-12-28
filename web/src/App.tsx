@@ -49,6 +49,7 @@ import {
 import { NewPracticePage } from './pages/NewPracticePage';
 import { DelegatedPacPage, PacPage } from './pages/PacPage';
 import { PeoplePage } from './pages/PeoplePage';
+import { PhonePage } from './pages/PhonePage';
 import { PlatformApp } from './pages/PlatformPages';
 import { PracticeDetailPage } from './pages/PracticeDetailPage';
 import { PracticesPage } from './pages/PracticesPage';
@@ -172,6 +173,8 @@ export function App() {
         <Route path="import-aziende" element={<ImportCompaniesPage me={me} />} />
         <Route path="archivio" element={<ArchivePage me={me} />} />
         <Route path="archivio/:documentId" element={<ArchivePage me={me} />} />
+        {/* M11-2: how to get SinfonIA Mobile, where the server has it. */}
+        {me.mobileApp && <Route path="telefono" element={<PhonePage />} />}
         <Route path="profilo" element={<ProfilePage me={me} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

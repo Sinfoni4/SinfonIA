@@ -1,6 +1,6 @@
 # SinfonIA Mobile M11: prova su telefoni veri e chiusura
 
-Stato: **approvato il 28/12/2026 con le scelte consigliate (1a, 2a, 3a, 4a, 5a, 6a)**. M11-1 scritta: vedi in fondo. Origine: `docs/mobile/PIANO.md`, fase M11. Punto di partenza: main `1350ef0`. È l'ultima fase della web app prevista dal piano.
+Stato: **approvato il 28/12/2026 con le scelte consigliate (1a, 2a, 3a, 4a, 5a, 6a)**. M11-1 unita e installata su staging il 28/12/2026; M11-2 scritta: vedi in fondo. Origine: `docs/mobile/PIANO.md`, fase M11. Punto di partenza: main `1350ef0`. È l'ultima fase della web app prevista dal piano.
 
 ## Obiettivo
 Dare la web app a una persona vera, con il suo telefono, e non doverla aiutare: la trova, la installa, ci resta dentro, capisce che cosa succede quando manca la rete, riceve le versioni nuove.
@@ -93,3 +93,13 @@ Dopo una sola apertura l'app si apre senza rete e lo dice; una risposta persa du
 - **Dettatura**: se il permesso arriva quando la pagina è già chiusa, il microfono si spegne subito.
 
 **Limite.** La memoria senza rete della dashboard resta com'era: alla prima riapertura senza rete può ancora essere vuota.
+
+## M11-2: che cosa c'è
+- **«SinfonIA sul telefono»** nella dashboard, tra gli Strumenti (`web/src/pages/PhonePage.tsx`): codice QR, indirizzo da copiare, passi per iPhone e Android. La vede chiunque entri, solo se sul server è impostata `MOBILE_DIST_DIR`: lo dice `mobileApp` in `GET /auth/me`.
+- **Dopo un invito** la Home lo propone una volta (`PhoneOffer.tsx`); si può chiudere.
+- **«Installa sul telefono»** in Account (`mobile/src/features/account/InstallApp.tsx`): il pulsante dove il browser lo permette, altrimenti i passi per quel telefono. Dentro l'app installata non compare.
+- **Corretto:** Account diceva che i moduli non si usano da questa app; da M10d si aprono dalla Home.
+- **Prove nel browser** (`web/e2e/mobile`), a ogni PR: voce di un registro, pratica e scadenza dall'assistente solo dopo il «sì», documento in una pratica, collega senza permesso, nuova versione, riapertura senza rete. Dati inventati da `scripts/e2e/mobile-seed.ts`. In locale: `npm run mobile:build`, poi `npm run web:e2e`.
+- **Accessibilità** di tutte le schermate, dei moduli e dei pannelli, con un colore scelto dall'amministratore: nomi, contrasto, un titolo, pulsanti da almeno 44 px, fuoco della tastiera, 320 px, testo al 200%. Ingranditi i pulsanti di Documenti e dell'Assistente, che erano da 42 px.
+
+**Limite.** Se nel Chromium di GitHub il service worker non si registra, come già succede per la dashboard, la prova senza rete lì si salta: resta in locale e sui telefoni veri.

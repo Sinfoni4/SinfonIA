@@ -29,6 +29,7 @@ const MORE_PAGES = [
   'attivita/assistente',
   'comunicazioni',
   'terreni',
+  'telefono',
 ];
 
 test.beforeAll(async ({ browser }, testInfo) => {

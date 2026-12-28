@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import { InstallApp } from './InstallApp';
+
 import { describeError } from '@/api/http';
 import { OrganizationList } from '@/features/accesso/OrganizationList';
 import { OrganizationHeader } from '@/features/aspetto/OrganizationHeader';
@@ -39,20 +41,13 @@ export function AccountPage() {
           <h2>Moduli attivi</h2>
           <ul className="account__modules">
             {modules.map((m) => (
-              <li key={m.id}>
-                {m.label}
-                <span>
-                  {[
-                    ...(m.dashboard ? ['dashboard'] : []),
-                    ...(m.miniApp ? ['Mini App di Telegram'] : []),
-                  ].join(' e ')}
-                </span>
-              </li>
+              <li key={m.id}>{m.label}</li>
             ))}
           </ul>
-          <p className="account__note">Si usano da dove è scritto accanto, non da questa app.</p>
+          <p className="account__note">Si aprono dalla Home, in «Moduli aziendali».</p>
         </>
       )}
+      <InstallApp />
       <button
         type="button"
         className="access__secondary account__exit"

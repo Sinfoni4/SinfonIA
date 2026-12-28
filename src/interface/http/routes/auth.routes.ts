@@ -35,6 +35,8 @@ export type AuthRoutesDeps = {
   perMinute: number;
   /** Dictation is on on this server (VOICE_TRANSCRIPTION): told to the dashboard and Mini App. */
   voiceInput?: boolean;
+  /** SinfonIA Mobile is served under /m/ (MOBILE_DIST_DIR): the dashboard offers it (M11-2). */
+  mobileApp?: boolean;
   /** Telegram Mini App: the bot token that signs the data of an opening; absent: no Mini App. */
   telegramBotToken?: string;
   /** Development only: signs an opening for a Telegram id, to preview the Mini App in a browser. */
@@ -209,6 +211,7 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesDeps> = (app, deps, don
       return reply.send(
         ok({
           ...profile,
+          mobileApp: deps.mobileApp === true,
           current: {
             orgId: auth.tenantId,
             role: auth.role,

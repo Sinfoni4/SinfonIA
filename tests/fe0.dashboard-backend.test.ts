@@ -101,7 +101,11 @@ describe.runIf(Boolean(DATABASE_URL))('backend for the dashboard (FE0)', () => {
     await writeFile(path.join(webDir, 'sw.js'), 'self.addEventListener("fetch", () => {});');
 
     const practices = new PracticeApplicationService(prisma);
-    const cfg = config({ AUTH_EMAIL_LOGIN: 'true', WEB_DIST_DIR: webDir });
+    const cfg = config({
+      AUTH_EMAIL_LOGIN: 'true',
+      WEB_DIST_DIR: webDir,
+      MOBILE_DIST_DIR: webDir,
+    });
     const llm = { complete: () => Promise.reject(new Error('no LLM in this test')) };
     app = buildServer(cfg, createLogger(cfg), {
       principals: testPrincipals(prisma),
@@ -228,6 +232,8 @@ describe.runIf(Boolean(DATABASE_URL))('backend for the dashboard (FE0)', () => {
         organizations: [expect.objectContaining({ orgId, role: 'MEMBER' })],
         // FE7: whether the console is offered too.
         platform: false,
+        // M11-2: SinfonIA Mobile is served here (MOBILE_DIST_DIR), so the dashboard offers it.
+        mobileApp: true,
         current: {
           orgId,
           role: 'MEMBER',

@@ -1,8 +1,11 @@
+import path from 'node:path';
+
 import { defineConfig, devices } from '@playwright/test';
 
 /**
  * End-to-end tests of the dashboard (FE5) in a real browser, against the server of
  * scripts/e2e/server.ts (test database, port 3300), which Playwright starts and stops.
+ * M11-2: also SinfonIA Mobile under /m/, on a phone (npm run mobile:build before).
  * Usage: npm run e2e (from web/) or npm run web:e2e (from the repository).
  */
 const PORT = Number(process.env.E2E_PORT ?? 3300);
@@ -13,6 +16,7 @@ const channel =
 
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/mobile-setup.ts',
   // One worker: the tests share the organization of the run and its data.
   workers: 1,
   fullyParallel: false,
@@ -27,12 +31,26 @@ export default defineConfig({
     ...(channel ? { channel } : {}),
   },
   projects: [
-    { name: 'computer', use: { ...devices['Desktop Chrome'], ...(channel ? { channel } : {}) } },
-    { name: 'telefono', use: { ...devices['Pixel 7'], ...(channel ? { channel } : {}) } },
+    {
+      name: 'computer',
+      testIgnore: '**/mobile/**',
+      use: { ...devices['Desktop Chrome'], ...(channel ? { channel } : {}) },
+    },
+    {
+      name: 'telefono',
+      testIgnore: '**/mobile/**',
+      use: { ...devices['Pixel 7'], ...(channel ? { channel } : {}) },
+    },
+    {
+      name: 'web app',
+      testMatch: '**/mobile/*.spec.ts',
+      use: { ...devices['Pixel 7'], ...(channel ? { channel } : {}) },
+    },
   ],
   webServer: {
     command: 'node --import tsx scripts/e2e/server.ts',
     cwd: '..',
+    env: { MOBILE_DIST_DIR: path.resolve('../mobile/dist') },
     url: `http://127.0.0.1:${PORT}/readyz`,
     // Always a fresh server: it clears the login codes of the test accounts at start.
     reuseExistingServer: false,

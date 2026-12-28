@@ -186,11 +186,15 @@
   overflow-wrap: anywhere;
 }
 
-.account__modules span {
-  display: block;
-  margin-top: 2px;
-  color: var(--gg-muted);
-  font-size: 0.82rem;
+.account__steps {
+  margin: 12px 0 16px;
+  padding-left: 22px;
+  list-style: decimal;
+  line-height: 1.6;
+}
+
+.account__note + .access__primary {
+  margin-top: 14px;
 }
 
 .account__note {

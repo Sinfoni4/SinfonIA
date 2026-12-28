@@ -397,6 +397,7 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       devTelegramWebApp: config.AUTH_DEV_SHOW_CODE,
       emailLogin: deps.emailLogin !== false,
       voiceInput: Boolean(deps.dictation),
+      mobileApp: Boolean(config.MOBILE_DIST_DIR),
     });
     // The platform console needs the login service (confirmation codes, first invitations).
     if (deps.prisma && deps.emailLogin !== false) {
