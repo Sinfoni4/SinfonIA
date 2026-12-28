@@ -41,6 +41,8 @@ export async function goTo(page: Page, path: string): Promise<void> {
 /** Writes to the assistant and waits for its answer. */
 export async function tell(page: Page, text: string): Promise<string> {
   const log = page.getByRole('log', { name: 'Conversazione' });
+  // Counting does not wait: the page may still be the previous one.
+  await expect(log).toBeVisible();
   const answers = log.getByRole('listitem').filter({ hasText: /^Assistente: / });
   const before = await answers.count();
   await page.getByLabel('Messaggio per l’assistente').fill(text);

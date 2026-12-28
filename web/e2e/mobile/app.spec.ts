@@ -50,6 +50,7 @@ test('opens a practice from the assistant only after a yes, and sends it a docum
   // Nothing is written before the confirmation.
   await section(page, 'Documenti');
   await page.getByPlaceholder('Cerca una pratica').fill(practice);
+  await expect(page.getByText(/Nessuna pratica/)).toBeVisible();
   await expect(page.getByRole('link', { name: practice })).toHaveCount(0);
   await section(page, 'Assistente');
   await tell(page, 'sì');
@@ -77,6 +78,8 @@ test('creates a deadline said in plain words, after a yes', async () => {
   await section(page, 'Assistente');
   await tell(page, `crea una scadenza per ${deadline} il ${day}`);
   await section(page, 'Attività');
+  await expect(page.getByRole('heading', { level: 1, name: 'Attività' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
   await expect(page.getByText(deadline)).toHaveCount(0);
   await section(page, 'Assistente');
   await tell(page, 'sì');
