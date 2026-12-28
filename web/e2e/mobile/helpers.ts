@@ -27,7 +27,10 @@ export async function enterCode(page: Page, email: string): Promise<void> {
 
 /** Opens a section from the bar at the bottom. */
 export async function section(page: Page, name: string): Promise<void> {
-  await page.getByRole('navigation').getByRole('link', { name, exact: true }).click();
+  const link = page.getByRole('navigation').getByRole('link', { name, exact: true });
+  await link.click();
+  // The new page is drawn: what is looked for next is not found in the one just left.
+  await expect(link).toHaveAttribute('aria-current', 'page');
 }
 
 /** Moves inside the app without reloading it. */
