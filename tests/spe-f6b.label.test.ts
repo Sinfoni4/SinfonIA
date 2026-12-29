@@ -23,7 +23,11 @@ import {
   extractProductLabel,
   type ProductLabelDomain,
 } from '../src/core/field-book/perception/product-label.js';
-import { nameOnLabel, type ProductFound } from '../src/core/field-book/perception/product-match.js';
+import {
+  nameOnLabel,
+  registrationNumbers,
+  type ProductFound,
+} from '../src/core/field-book/perception/product-match.js';
 import {
   loadProductLabel,
   loadTreatment,
@@ -130,6 +134,17 @@ describe('the authorization of a product on a day (SPE F6b)', () => {
 });
 
 describe('the label of a product (SPE F6b)', () => {
+  // F8b: as read on real photos; the numbers here are invented.
+  it('knows the number also without the word «registrazione», only beside the date of the decree', () => {
+    expect(registrationNumbers('Ministero della Salute n, 98765 del 01/02/2010')).toEqual([
+      '98765',
+    ]);
+    expect(registrationNumbers('Ministero della Sanità N. 3542 del 1.2.80')).toEqual(['3542']);
+    expect(registrationNumbers('Reg. Min. Salute n. 98765 del 01/02/2010')).toEqual(['98765']);
+    expect(registrationNumbers('nuoce gravemente alla salute n. 98765')).toEqual([]);
+    expect(registrationNumbers('Ministero della Salute\nn. 98765 del 01/02/2010')).toEqual([]);
+  });
+
   it('takes the product from the catalog, lot and expiry from the photo, never the doses', () => {
     const d = read([photo(LABEL)]);
     expect(d.data).toMatchObject({

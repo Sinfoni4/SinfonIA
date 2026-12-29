@@ -48,6 +48,8 @@ import {
 } from '../api/sector';
 import { DataTable, type DataColumn } from '../components/DataTable';
 import { DictateButton, isDictatable, withDictated } from '../components/DictateButton';
+import { fromLabel, LabelInUse, readsLabel } from '../components/LabelInUse';
+import { LabelReader } from '../components/LabelReader';
 import { SignButton } from '../components/SignButton';
 import { useSession } from '../session/session';
 
@@ -681,6 +683,8 @@ function EntryForm({
   const [problem, setProblem] = useState<string | null>(null);
   // A correction says why; the previous content stays in the history of the entry.
   const [reason, setReason] = useState('');
+  // SPE F8b: the label the form was filled in from, closed by the save of the entry.
+  const [readingId, setReadingId] = useState<string | null>(null);
 
   const save = useMutation({
     mutationFn: (draft: boolean) => {
@@ -697,7 +701,12 @@ function EntryForm({
           })
         : api(sectorPath(channel, featureId), {
             method: 'POST',
-            body: { kind: kind.kind, data, ...(kind.review ? { draft } : {}) },
+            body: {
+              kind: kind.kind,
+              data,
+              ...(kind.review ? { draft } : {}),
+              ...(readingId ? { perceptionDraftId: readingId } : {}),
+            },
           });
     },
     onSuccess: onDone,
@@ -741,6 +750,7 @@ function EntryForm({
             onChange={(e) => {
               setKindId(e.target.value);
               setValues({});
+              setReadingId(null);
             }}
           >
             {kinds.map((k) => (
@@ -751,6 +761,22 @@ function EntryForm({
           </NativeSelect>
         </Label>
       )}
+      {editing.mode === 'new' &&
+        channel === 'dashboard' &&
+        readsLabel(featureId, kind) &&
+        (readingId ? (
+          <LabelInUse onRemove={() => setReadingId(null)} />
+        ) : (
+          <LabelReader
+            title="Fotografa l’etichetta"
+            channel="web"
+            doneLabel="Usa nel trattamento"
+            onUse={(draft) => {
+              setValues((old) => fromLabel(old, draft));
+              setReadingId(draft.id);
+            }}
+          />
+        ))}
       <div className="grid gap-3 sm:grid-cols-2">
         {kind.fields.map((field) => {
           const input = (
@@ -845,7 +871,7 @@ function EntryForm({
           {problem ?? describeError(save.error)}
         </p>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={save.isPending}>
           {save.isPending ? 'Salvataggio…' : kind.review ? 'Salva e invia in revisione' : 'Salva'}
         </Button>

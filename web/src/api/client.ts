@@ -36,6 +36,8 @@ export type Me = {
     sectorFeatures?: SectorFeatureInfo[];
     /** Dictation (🎙️) is on: on the server and with the AI assistant on (absent: older server). */
     voiceInput?: boolean;
+    /** SPE F8b: photos of labels are read, on this server and for this organization. */
+    perception?: boolean;
     /** What the person may use here, custom role included (absent: older server, all). */
     permissions?: string[];
   };
@@ -234,6 +236,8 @@ export function describeError(err: unknown): string {
   if (!(err instanceof ApiError)) return 'Si è verificato un errore imprevisto.';
   // The backend already explains these in Italian (delegations, networks, assistance…).
   if (EXPLAINED_CODES.has(err.code)) return err.message;
+  // SPE: the reading of photos explains every refusal in Italian.
+  if (err.code.startsWith('PERCEPTION_')) return err.message;
   if (err.status === 0) return 'Servizio non raggiungibile: controlla la connessione e riprova.';
   if (err.status === 401) return 'Codice non valido o scaduto.';
   if (err.status === 403) return 'Non hai il permesso per questa operazione.';

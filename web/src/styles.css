@@ -1327,3 +1327,140 @@ table.list {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+
+/* SPE F8b: from the photos of a label to a form, in the dashboard and in the Mini App. */
+.label-reader-open {
+  margin: 0;
+}
+
+.label-reader {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.label-reader > *,
+.label-reader dl,
+.label-reader dd,
+.label-reader p {
+  margin: 0;
+}
+
+.label-reader button {
+  min-height: 44px;
+}
+
+.label-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.label-photos li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+}
+
+.label-photos li > div {
+  min-width: 0;
+  max-width: 18rem;
+}
+
+.label-photos img {
+  display: block;
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.label-pick,
+.label-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* The field covers its button, unseen: a touch and the keyboard reach it as usual. */
+.label-pick .label-pick-one {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid currentcolor;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.label-pick .label-pick-one input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.label-pick .label-pick-one:focus-within {
+  outline: 3px solid currentcolor;
+  outline-offset: 2px;
+}
+
+.label-pick .label-pick-one:has(input:disabled) {
+  opacity: 0.55;
+}
+
+.label-options button {
+  margin: 0;
+  text-align: left;
+  white-space: normal;
+}
+
+.label-question {
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.label-question legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.label-write {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.label-values {
+  display: grid;
+  gap: 10px;
+}
+
+.label-values strong {
+  margin-right: 10px;
+  overflow-wrap: anywhere;
+}
+
+.label-values small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.label-warnings {
+  padding-left: 1.2rem;
+}

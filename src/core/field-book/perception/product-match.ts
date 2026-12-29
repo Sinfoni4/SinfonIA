@@ -33,11 +33,22 @@ export const digits = (number: string) => number.replace(/\D/g, '').replace(/^0+
 
 /** «Registrazione del Ministero della Salute n. 012345 del 1/2/2010», «Reg. Min. San. N° 3542». */
 const REGISTRATION =
-  /\breg(?:istrazione|istrato|\.)?(?![\p{L}])[^\d\n]{0,60}?\bn(?:r|um(?:ero)?)?\s?[.°º]?\s*(\d{3,6})(?![\d/])/giu;
+  /\breg(?:istrazione|istrato|\.)?(?![\p{L}])[^\d\n]{0,60}?\bn(?:r|um(?:ero)?)?\s?[.,°º]?\s*(\d{3,6})(?![\d/])/giu;
+
+/**
+ * «Ministero della Salute n. 12345 del 1/2/2010», without the word: the date of the decree says it.
+ * On real photos the reader often takes the point for a comma.
+ */
+const OF_THE_MINISTRY =
+  /\b(?:salute|sanit[àa])[^\S\n]+n(?:r|um(?:ero)?)?[^\S\n]?[.,°º]?[^\S\n]*(\d{3,6})[^\S\n]+del[^\S\n]+\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/giu;
 
 /** The registration numbers printed on a label, each once. */
 export function registrationNumbers(text: string): string[] {
-  const found = new Map([...text.matchAll(REGISTRATION)].map((m) => [digits(m[1]), m[1]]));
+  const found = new Map(
+    [REGISTRATION, OF_THE_MINISTRY].flatMap((rule) =>
+      [...text.matchAll(rule)].map((m) => [digits(m[1]), m[1]] as const),
+    ),
+  );
   return [...found.values()];
 }
 

@@ -30,6 +30,8 @@ import {
   type SectorRegisterPage,
 } from '../api/sector';
 import { DictateButton, isDictatable, withDictated } from '../components/DictateButton';
+import { fromLabel, LabelInUse, readsLabel } from '../components/LabelInUse';
+import { LabelReader } from '../components/LabelReader';
 import { SignButton } from '../components/SignButton';
 import { useSession } from '../session/session';
 
@@ -322,6 +324,8 @@ function EntryForm({
   // A correction and a voiding say why: the entry keeps its history, it is never deleted.
   const [reason, setReason] = useState('');
   const [voiding, setVoiding] = useState(false);
+  // SPE F8b: the label the form was filled in from, closed by the save of the entry.
+  const [readingId, setReadingId] = useState<string | null>(null);
   const expected = record?.version ? { expectedVersion: record.version } : {};
 
   const save = useMutation({
@@ -334,7 +338,11 @@ function EntryForm({
           })
         : api(sectorPath('miniapp', featureId), {
             method: 'POST',
-            body: { kind: kind.kind, data },
+            body: {
+              kind: kind.kind,
+              data,
+              ...(readingId ? { perceptionDraftId: readingId } : {}),
+            },
           });
     },
     onSuccess: onDone,
@@ -380,6 +388,7 @@ function EntryForm({
               const next = kinds.find((k) => k.kind === e.target.value) ?? kind;
               setKindId(next.kind);
               setValues(initial(next));
+              setReadingId(null);
             }}
           >
             {kinds.map((k) => (
@@ -390,6 +399,22 @@ function EntryForm({
           </select>
         </label>
       )}
+      {!record &&
+        canManage &&
+        readsLabel(featureId, kind) &&
+        (readingId ? (
+          <LabelInUse mini onRemove={() => setReadingId(null)} />
+        ) : (
+          <LabelReader
+            title="Fotografa l’etichetta"
+            channel="tma"
+            doneLabel="Usa nel trattamento"
+            onUse={(draft) => {
+              setValues((old) => fromLabel(old, draft));
+              setReadingId(draft.id);
+            }}
+          />
+        ))}
       {kind.fields.map((field) => {
         const value = values[field.key] ?? '';
         const set = (v: string) => setValues((old) => ({ ...old, [field.key]: v }));

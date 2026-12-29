@@ -57,7 +57,8 @@ export default defineConfig({
   webServer: {
     command: 'node --import tsx scripts/e2e/server.ts',
     cwd: '..',
-    env: { MOBILE_DIST_DIR: path.resolve('../mobile/dist') },
+    // SPE F8b: photos are read on the server; nothing is sent anywhere (PERCEPTION_CLOUD_OCR off).
+    env: { MOBILE_DIST_DIR: path.resolve('../mobile/dist'), PERCEPTION_API: 'true' },
     url: `http://127.0.0.1:${PORT}/readyz`,
     // Always a fresh server: it clears the login codes of the test accounts at start.
     reuseExistingServer: false,

@@ -6,6 +6,7 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify from 'fastify';
 
 import { createMistralOcr } from '../../ai/ocr/mistral-ocr.js';
+import { perceptionEnabled } from '../../ai/perception/settings.js';
 import { trustedProxies, type AppConfig } from '../../config/config.js';
 import { resolvePlatformPrincipal } from '../../core/authz/platform.js';
 import { parseUsageRates } from '../../core/usage/usage.service.js';
@@ -397,6 +398,9 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       devTelegramWebApp: config.AUTH_DEV_SHOW_CODE,
       emailLogin: deps.emailLogin !== false,
       voiceInput: Boolean(deps.dictation),
+      ...(config.PERCEPTION_API && deps.prisma
+        ? { perception: (orgId: string) => perceptionEnabled(deps.prisma!, orgId) }
+        : {}),
       mobileApp: Boolean(config.MOBILE_DIST_DIR),
     });
     // The platform console needs the login service (confirmation codes, first invitations).

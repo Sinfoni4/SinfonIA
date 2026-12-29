@@ -401,6 +401,24 @@ describe('platform console (FE7)', () => {
     expect(await within(card).findByText('Salvato.')).toBeTruthy();
   });
 
+  it('turns the reading of photos on for one organization (SPE F8b)', async () => {
+    let enabled = false;
+    api({
+      [`GET /platform/organizations/${ORG}`]: () =>
+        ok({ ...DETAIL, module: 'agri', enabledFeatures: ['field_book'] }),
+      [`GET /platform/perception/organizations/${ORG}`]: () => ok({ orgId: ORG, enabled }),
+      [`PUT /platform/perception/organizations/${ORG}`]: (c) => {
+        enabled = (c.body as { enabled: boolean }).enabled;
+        return ok({ orgId: ORG, enabled });
+      },
+    });
+    openAt(`/piattaforma/organizzazioni/${ORG}`, 'platform');
+    const card = await screen.findByRole('region', { name: 'Lettura delle foto' });
+    await userEvent.click(within(card).getByRole('button', { name: 'Accendi la lettura' }));
+    expect(await within(card).findByRole('button', { name: 'Spegni la lettura' })).toBeTruthy();
+    expect(enabled).toBe(true);
+  });
+
   it('uploads the logo of the Mini App and previews it on the dark grey', async () => {
     let logo: unknown = null;
     api({

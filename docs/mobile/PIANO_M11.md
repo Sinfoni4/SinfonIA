@@ -105,9 +105,10 @@ Dopo una sola apertura l'app si apre senza rete e lo dice; una risposta persa du
 **Limite.** Se nel Chromium di GitHub il service worker non si registra, come già succede per la dashboard, la prova senza rete lì si salta: resta in locale e sui telefoni veri.
 
 ## M11-3: a che punto è
-- **La guida** `docs/mobile/PROVA_TELEFONI.md`: 22 passi per Android, da cui si comincia. L'iPhone segue.
+- **La guida** `docs/mobile/PROVA_TELEFONI.md`: 22 passi per Android, da cui si comincia, e una parte con ciò che cambia su iPhone.
 - **Corretto preparandola:** nei registri non c'era il pulsante per i numeri sotto zero (temperatura di «Osservazione in campo»). Ora c'è nella web app, nella dashboard e nella Mini App, solo dove il valore può essere negativo.
 - **Trovato sul telefono Android:** in Documenti, nelle pratiche e nei moduli il dito non faceva scorrere la pagina. Le versioni recenti di Chrome fermano lo scorrimento su un riquadro con `overscroll-behavior: contain` anche se non ha niente da scorrere. Corretto in `documenti.css`; ora una prova trascina il dito su ogni schermata. Vale nei browser recenti: il Chrome 124 di un PC non mostra il difetto.
 - **Foto dalla fotocamera:** oltre i 10 MB, o in formato HEIC, venivano rifiutate. Ora si alleggeriscono sul telefono (`readyFile` in `features/moduli/upright.ts`) ovunque si può scattare una foto; quelle già accettate dal server partono com'erano.
 - **Fotocamera dentro SinfonIA:** con quella del telefono Android può chiudere la pagina per liberare memoria, e la foto si perde senza un errore. «Scatta una foto» ora resta nell'app (`features/fotocamera`), ovunque; quella del telefono resta come alternativa e dove il browser non dà la fotocamera.
-- **Da fare:** riprovare i passi 9 e 10 su Android dopo l'installazione, poi l'iPhone.
+- **Android, 29/12/2026:** la foto scattata dentro SinfonIA arriva nei Documenti. Restano da confermare la leggibilità del testo piccolo e l'avviso di nuova versione (passo 22).
+- **Da fare:** la prova su iPhone, con la parte dedicata della guida.
