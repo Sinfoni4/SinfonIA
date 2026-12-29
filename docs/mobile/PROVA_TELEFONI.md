@@ -1,6 +1,6 @@
-# Prova di SinfonIA sul telefono (M11-3): Android
+# Prova di SinfonIA sul telefono (M11-3)
 
-Serve circa mezz'ora. Si prova su **staging**, con Chrome. Le prove su iPhone seguono dopo.
+Serve circa mezz'ora. Si prova su **staging**, con Chrome su Android. Per l'iPhone c'è la parte dopo il passo 22.
 
 **Prima di cominciare**
 - Usa un'organizzazione di prova in cui sei amministratore, con accesi il Quaderno di campagna e la voce (se «Parla» dice che la voce non è attiva, salta i passi 13–15).
@@ -61,6 +61,23 @@ Annota anche: modello del telefono, versione di Android e tastiera usata.
 |---|---|---|
 | 22 | Lascia l'app aperta in secondo piano durante un'installazione su staging, poi torna nell'app dopo almeno 5 minuti | «C'è una nuova versione»: «Aggiorna» la carica, «Più tardi» ti lascia dove sei |
 
+## iPhone
+Si fa **dopo** Android, con Safari e la stessa organizzazione di prova. Valgono i passi da 1 a 22; qui c'è solo ciò che cambia. Segna gli esiti con «i» davanti al numero: «i9 ok». Annota modello dell'iPhone e versione di iOS.
+
+| N. | Che cosa cambia su iPhone |
+|---|---|
+| 1 | Il QR si inquadra con l'app Fotocamera e si apre in **Safari** |
+| 3 | Non c'è il pulsante «Installa»: ci sono tre passi per Safari |
+| 4 | «Condividi», «Aggiungi alla schermata Home», «Aggiungi». Aperta dall'icona, l'app può chiedere di nuovo l'accesso: è normale, una volta sola. Segna se succede |
+| 6 | La tastiera dei numeri non ha il meno: scrivi 3,5 e tocca il pulsante **«−»** accanto al campo. Deve diventare -3,5 |
+| 7 | Non c'è il tasto «indietro»: usa «Annulla» in fondo al modulo. Prova anche a trascinare il dito dal bordo sinistro e segna che cosa succede |
+| 9 | Fallo dall'app installata. L'immagine della fotocamera deve stare dentro SinfonIA, non aprirsi a schermo intero in un altro riquadro. Segna se il permesso viene chiesto ogni volta |
+| 11 | Scegli dalla galleria una foto scattata con l'iPhone (formato HEIC). Deve arrivare e aprirsi |
+| 12 | «Salva» e «Condividi» possono aprire lo stesso pannello di iOS. Segna se poi riesci a tornare nell'app |
+| 14 | Se avevi negato il microfono, il permesso si cambia dalle Impostazioni dell'iPhone. Il testo capito deve corrispondere a quello detto: l'iPhone registra in un formato diverso |
+| 20 | Impostazioni, Accessibilità, testo più grande. Se nell'app non cambia niente, segnalo |
+| 21 | VoiceOver al posto di TalkBack |
+
 ## Alla fine
 Le prove restano solo nell'organizzazione di prova. Per cancellare i dati creati decidiamo insieme.
 
@@ -71,5 +88,9 @@ Le prove restano solo nell'organizzazione di prova. Per cancellare i dati creati
 
 **28/12/2026, Android, seconda prova (versione `e23f035`).**
 - La foto ancora non arriva: dopo la spunta ricompaiono le tre scelte, senza messaggi. Android chiude la pagina mentre la fotocamera è aperta, e la foto si perde. Lo stesso effetto si ottiene sul PC ricaricando la pagina in quel momento.
-- Corretto aprendo la fotocamera dentro SinfonIA. **Da riprovare** dopo l'installazione: passi 9 e 10.
+- Corretto aprendo la fotocamera dentro SinfonIA. Riprovato: vedi sotto.
+
+**29/12/2026, Android, terza prova (versione `2cf3026`).**
+- Con la fotocamera dentro SinfonIA la foto arriva nei Documenti: il difetto tra i passi 9 e 10 è risolto.
+- Da confermare: il testo piccolo di un foglio si legge nella foto; passo 22 alla prossima installazione.
 - Da aggiungere: modello del telefono e versione di Android.
