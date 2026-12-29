@@ -54,7 +54,11 @@ export function ChooseOrganizationPage({
             {error}
           </p>
         )}
-        <button type="button" className="link" onClick={() => void logout()}>
+        <button
+          type="button"
+          className="link"
+          onClick={() => void logout().catch((err: unknown) => setError(describeError(err)))}
+        >
           Esci
         </button>
       </section>

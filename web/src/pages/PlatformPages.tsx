@@ -223,7 +223,9 @@ function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
         email: admin.email,
         detail: 'Gestore della piattaforma',
         menu: (
-          <DropdownMenuItem onSelect={() => void logout()}>
+          <DropdownMenuItem
+            onSelect={() => void logout().catch((err: unknown) => setError(describeError(err)))}
+          >
             <LogOut aria-hidden />
             Esci
           </DropdownMenuItem>

@@ -315,7 +315,9 @@ export function Layout({ me }: { me: Me }) {
                 Profilo
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void logout()}>
+            <DropdownMenuItem
+              onSelect={() => void logout().catch((err: unknown) => setError(describeError(err)))}
+            >
               <LogOut aria-hidden />
               Esci
             </DropdownMenuItem>

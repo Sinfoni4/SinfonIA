@@ -136,6 +136,20 @@ function Outside({ state }: { state: Exclude<SessionState, { status: 'loading' |
     );
   }
 
+  if (state.status === 'unreachable') {
+    return (
+      <div className="ma-center">
+        <div className="ma-brand">
+          <Logo size={44} /> SinfonIA
+        </div>
+        <p role="alert">Servizio non raggiungibile. Controlla la connessione.</p>
+        <button type="button" className="ma-primary" onClick={state.retry}>
+          Riprova
+        </button>
+      </div>
+    );
+  }
+
   // Development only: the server signs an opening for a Telegram id (the route exists only there).
   const preview = async (event: FormEvent) => {
     event.preventDefault();
