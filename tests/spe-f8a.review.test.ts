@@ -25,10 +25,12 @@ import { deleteExpiredMedia } from '../src/ai/perception/jobs/retention.js';
 import { MACHINE_PLATE_SCHEMA_ID } from '../src/ai/perception/schemas/index.js';
 import { getSwitch, setSwitch } from '../src/ai/perception/settings.js';
 import { loadConfig } from '../src/config/config.js';
+import { SimulatedEmailSender } from '../src/core/email/email.sender.js';
 import {
   PRODUCT_LABEL_SCHEMA_ID,
   registerFieldBookPerception,
 } from '../src/core/field-book/perception/register.js';
+import { LoginService } from '../src/core/identity/login.service.js';
 import { PracticeApplicationService } from '../src/core/practice/practice.application.service.js';
 import { createPrismaClient } from '../src/data/db/prisma.js';
 import { TenantRepository } from '../src/data/repositories/tenant.repository.js';
@@ -37,7 +39,7 @@ import { LocalStorageService } from '../src/data/storage/storage.service.js';
 import { buildServer } from '../src/interface/http/server.js';
 import { createLogger } from '../src/shared/logger.js';
 
-import { authHeaders, TEST_AUTH_ENV, testPrincipals } from './helpers/auth.js';
+import { authHeaders, TEST_AUTH_ENV, TEST_AUTH_SECRET, testPrincipals } from './helpers/auth.js';
 import { goodPhotos } from './helpers/photos.js';
 
 import type { PerceptionChannel, PrismaClient } from '@prisma/client';
@@ -240,6 +242,9 @@ describe.runIf(Boolean(DATABASE_URL))('the review of a draft (SPE F8a)', () => {
       decisionEngine: new DecisionEngine(),
       normalizerService: new NormalizerService(),
       storage,
+      login: new LoginService(prisma, new SimulatedEmailSender(), TEST_AUTH_SECRET, {
+        webUrl: 'https://app.sinfonia.test/',
+      }),
     });
     await app.ready();
   });
@@ -643,6 +648,19 @@ describe.runIf(Boolean(DATABASE_URL))('the review of a draft (SPE F8a)', () => {
     const url = `/platform/perception/organizations/${org.b}`;
     expect((await call('stranger', 'PUT', url, { enabled: true })).status).toBeGreaterThan(400);
     expect((await call('stranger', 'GET', url)).status).toBeGreaterThan(400);
+  });
+
+  // F8b: the screens offer the photo only where it is read.
+  it('tells the dashboard and the Mini App whether photos are read', async () => {
+    const shown = async () => {
+      const me = await call('stranger', 'GET', '/auth/me');
+      return (me.data as unknown as { current: { perception: boolean } }).current.perception;
+    };
+    const actor = { userId: people.admin };
+    expect(await shown()).toBe(true);
+    await setSwitch(prisma, actor, org.b, false);
+    expect(await shown()).toBe(false);
+    await setSwitch(prisma, actor, org.b, true);
   });
 
   it('deletes the files at their expiry, whatever became of the job', async () => {

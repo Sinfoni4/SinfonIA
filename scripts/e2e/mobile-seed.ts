@@ -14,6 +14,9 @@ import { SECTOR_FEATURES } from '../../src/modules/sector-features.js';
 
 const ADMIN = 'e2e.telefono@sinfonia.test';
 const MEMBER = 'e2e.telefono.socio@sinfonia.test';
+/** SPE F8b: photographs a label in the dashboard (web/e2e/label.spec.ts). */
+const GROWER = 'e2e.etichette@sinfonia.test';
+const FARM = 'Azienda Telefono E2E (dato di prova)';
 
 function databaseUrl(): string {
   const url =
@@ -39,17 +42,39 @@ async function turnOn(id: string, module: string): Promise<void> {
 
 try {
   // At most 5 codes per email and hour: a new run starts without those of the previous ones.
-  await prisma.authChallenge.deleteMany({ where: { email: { in: [ADMIN, MEMBER] } } });
+  await prisma.authChallenge.deleteMany({ where: { email: { in: [ADMIN, MEMBER, GROWER] } } });
   if (!(await prisma.user.findFirst({ where: { email: ADMIN }, select: { id: true } }))) {
     const users = new UserRepository(prisma);
     const farm = await new TenantRepository(prisma).createTenant({
-      name: 'Azienda Telefono E2E (dato di prova)',
+      name: FARM,
       module: 'agri',
     });
     await users.createUser(farm.id, { email: ADMIN, role: 'ADMIN' });
     await users.createUser(farm.id, { email: MEMBER, role: 'MEMBER' });
     await turnOn(farm.id, 'agri');
     console.log('Dati di prova della web app creati (Azienda Telefono E2E).');
+  }
+  const grown = await prisma.tenant.findFirstOrThrow({
+    where: { name: FARM },
+    select: { id: true },
+  });
+  if (!(await prisma.user.findFirst({ where: { email: GROWER }, select: { id: true } }))) {
+    await new UserRepository(prisma).createUser(grown.id, { email: GROWER, role: 'ADMIN' });
+  }
+  await prisma.tenant.update({
+    where: { id: grown.id },
+    data: { miniAppFeatures: ['field_book'] },
+  });
+  await prisma.perceptionSettings.upsert({
+    where: { orgId: grown.id },
+    create: { orgId: grown.id, enabled: true },
+    update: { enabled: true },
+  });
+  const product = { orgId: grown.id, name: 'Rametto E2E (dato di prova)' };
+  if (!(await prisma.plantProduct.findFirst({ where: product, select: { id: true } }))) {
+    await prisma.plantProduct.create({
+      data: { ...product, registrationNumber: '000001', kind: 'FITOSANITARIO' },
+    });
   }
   const workshop = 'Officina Telefono E2E (dato di prova)';
   if (!(await prisma.tenant.findFirst({ where: { name: workshop }, select: { id: true } }))) {

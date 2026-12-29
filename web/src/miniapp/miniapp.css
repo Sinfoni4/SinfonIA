@@ -1325,3 +1325,35 @@
   border: 2px solid var(--ma-text);
   box-shadow: none;
 }
+
+/* SPE F8b: the reader of a label, with the colors of the Mini App. */
+.ma-reader {
+  border-color: rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+}
+
+.ma-reader h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+/* The background may be a color chosen by the administrator: the muted grey is too weak on it. */
+.ma-reader a,
+.ma-reader dt,
+.ma-reader .ma-muted {
+  color: var(--ma-soft);
+}
+
+.ma-reader .label-question {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.ma-reader .label-options button:not(.ma-link),
+.ma-reader .label-write button:not(.ma-link) {
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ma-text);
+  font-size: 15px;
+}

@@ -35,6 +35,8 @@ export type AuthRoutesDeps = {
   perMinute: number;
   /** Dictation is on on this server (VOICE_TRANSCRIPTION): told to the dashboard and Mini App. */
   voiceInput?: boolean;
+  /** SPE F8b: whether the organization reads photos; absent: the engine is off on this server. */
+  perception?: (orgId: string) => Promise<boolean>;
   /** SinfonIA Mobile is served under /m/ (MOBILE_DIST_DIR): the dashboard offers it (M11-2). */
   mobileApp?: boolean;
   /** Telegram Mini App: the bot token that signs the data of an opening; absent: no Mini App. */
@@ -223,6 +225,7 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesDeps> = (app, deps, don
             // Dictation: on the server and with the AI assistant on for the organization.
             voiceInput:
               deps.voiceInput === true && featureEnabled(auth.disabledFeatures, 'ai_chat'),
+            perception: (await deps.perception?.(auth.tenantId)) ?? false,
           },
         }),
       );

@@ -240,6 +240,7 @@ describe.runIf(Boolean(DATABASE_URL))('backend for the dashboard (FE0)', () => {
           disabledFeatures: [],
           sectorFeatures: [],
           voiceInput: false,
+          perception: false,
           // What the person may use: the dashboard shows only these sections.
           permissions: expect.arrayContaining(['practice.read', 'practice.create']) as unknown,
         },

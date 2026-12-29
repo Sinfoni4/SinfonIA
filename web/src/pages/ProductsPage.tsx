@@ -21,6 +21,8 @@ import {
   type ProductPage,
 } from '../api/products';
 import { saveBlob } from '../api/sector';
+import { LabelInUse } from '../components/LabelInUse';
+import { LabelReader } from '../components/LabelReader';
 import { useSession } from '../session/session';
 
 const KINDS = Object.keys(PRODUCT_KIND_LABELS) as ProductKind[];
@@ -341,17 +343,27 @@ function NewProduct({
   path,
   title,
   onDone,
+  onKnown,
 }: {
   path: string;
   title: string;
   onDone: () => Promise<unknown>;
+  /** SPE F8b: from a label too; a product already in the list is opened, not written again. */
+  onKnown?: (id: string) => void;
 }) {
   const { api } = useSession();
   const [form, setForm] = useState<ProductForm>(EMPTY_PRODUCT);
+  const [readingId, setReadingId] = useState<string | null>(null);
+  const [known, setKnown] = useState<string | null>(null);
   const create = useMutation({
-    mutationFn: () => api(path, { method: 'POST', body: productBody(form) }),
+    mutationFn: () =>
+      api(path, {
+        method: 'POST',
+        body: { ...productBody(form), ...(readingId ? { perceptionDraftId: readingId } : {}) },
+      }),
     onSuccess: async () => {
       setForm(EMPTY_PRODUCT);
+      setReadingId(null);
       await onDone();
     },
   });
@@ -365,6 +377,44 @@ function NewProduct({
       }}
     >
       <h2 id="new-product-title">{title}</h2>
+      {known && (
+        <p className="notice" role="status">
+          «{known}» è già tra i prodotti: non serve aggiungerlo. Lo trovi aperto qui sopra.
+        </p>
+      )}
+      {onKnown &&
+        (readingId ? (
+          <LabelInUse onRemove={() => setReadingId(null)} attached={false} />
+        ) : (
+          <LabelReader
+            title="Aggiungi da etichetta"
+            channel="web"
+            doneLabel="Continua"
+            onUse={(draft) => {
+              const { product, registrationNumber, holder, activeSubstances } = draft.data;
+              const id = product?.resolution?.ref;
+              if (id) {
+                setKnown(product?.value ?? '');
+                onKnown(id);
+                void api(`/v1/perception/drafts/${draft.id}/reject`, {
+                  method: 'POST',
+                  body: { reason: 'Il prodotto è già nel catalogo' },
+                }).catch(() => undefined);
+                return;
+              }
+              setKnown(null);
+              setForm({
+                ...EMPTY_PRODUCT,
+                name: product?.value ?? '',
+                registrationNumber: registrationNumber?.value ?? '',
+                holder: holder?.value ?? '',
+                activeSubstances: activeSubstances?.value ?? '',
+                source: 'Etichetta del prodotto',
+              });
+              setReadingId(draft.id);
+            }}
+          />
+        ))}
       <ProductFields form={form} setForm={setForm} idPrefix="new" />
       <span className="actions">
         <button type="submit" disabled={!form.name.trim() || create.isPending}>
@@ -453,7 +503,12 @@ export function ProductsPage({ me }: { me: Me }) {
         />
       )}
       {staff && (
-        <NewProduct path="/products" title="Nuovo prodotto dell'azienda" onDone={refresh} />
+        <NewProduct
+          path="/products"
+          title="Nuovo prodotto dell'azienda"
+          onDone={refresh}
+          onKnown={setOpen}
+        />
       )}
     </>
   );

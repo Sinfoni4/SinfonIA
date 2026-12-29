@@ -766,6 +766,9 @@ function OrganizationPage() {
           {(org.enabledFeatures ?? []).includes('excise_refund') && (
             <ExciseReadingCard orgId={org.id} />
           )}
+          {(org.enabledFeatures ?? []).includes('field_book') && (
+            <PhotoReadingCard orgId={org.id} />
+          )}
           <NetworkLinksCard org={org} />
           <PlatformMemberImport org={org} />
 
@@ -1203,6 +1206,52 @@ function NetworkLinksCard({ org }: { org: OrganizationDetail }) {
             </p>
           )}
         </>
+      )}
+    </section>
+  );
+}
+
+/**
+ * SPE F8b: the reading of the photos of labels, for one organization. Not shown where the server
+ * has the engine off (the route is not there).
+ */
+function PhotoReadingCard({ orgId }: { orgId: string }) {
+  const { api } = useSession();
+  const queryClient = useQueryClient();
+  const path = `/platform/perception/organizations/${orgId}`;
+  const key = ['platform', 'organization', orgId, 'photo-reading'];
+  const current = useQuery({
+    queryKey: key,
+    queryFn: () => api<{ enabled: boolean }>(path),
+    retry: false,
+  });
+  const save = useMutation({
+    mutationFn: (enabled: boolean) => api(path, { method: 'PUT', body: { enabled } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
+  });
+  if (!current.data) return null;
+  const { enabled } = current.data;
+  return (
+    <section className="card form" aria-labelledby="photo-reading-title">
+      <h2 id="photo-reading-title">Lettura delle foto</h2>
+      <p>
+        {enabled
+          ? 'Accesa: nel quaderno e nei prodotti si può fotografare l’etichetta.'
+          : 'Spenta: quaderno e prodotti si compilano a mano.'}
+      </p>
+      <p className="muted">
+        Le foto si leggono sul server e si cancellano alla scadenza. Le persone vedono il cambio
+        riaprendo la pagina.
+      </p>
+      <span className="actions">
+        <button type="button" disabled={save.isPending} onClick={() => save.mutate(!enabled)}>
+          {enabled ? 'Spegni la lettura' : 'Accendi la lettura'}
+        </button>
+      </span>
+      {save.isError && (
+        <p className="error" role="alert">
+          {describeError(save.error)}
+        </p>
       )}
     </section>
   );
