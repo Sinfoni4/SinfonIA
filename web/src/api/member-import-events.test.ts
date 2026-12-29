@@ -94,4 +94,24 @@ describe('the list of imported companies as CSV (IMP-3)', () => {
       '',
     ]);
   });
+
+  it('never holds a name that a spreadsheet would read as a formula', async () => {
+    const { importedCompaniesCsv } = await import('./network');
+    const text = importedCompaniesCsv({
+      kind: 'caa',
+      companies: [
+        {
+          orgId: 'o-1',
+          name: '=1+1',
+          vatNumber: null,
+          status: 'CONFIRMED',
+          importedAt: '2026-12-01T10:00:00Z',
+          fileName: '@a;b.csv',
+          canResend: false,
+          canWithdraw: false,
+        },
+      ],
+    });
+    expect(text.split('\r\n')[1]).toBe(`'=1+1;;delega attiva;01/12/2026;"'@a;b.csv"`);
+  });
 });

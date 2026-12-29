@@ -9,6 +9,7 @@ import { AuditService } from '../../data/services/audit.service.js';
 import { defaultStorageService, type StorageService } from '../../data/storage/storage.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { requireDatabase } from '../../runtime/runtime.guard.js';
+import { csvCell } from '../../shared/csv.js';
 import { authorize, scopedUserId, type Principal } from '../authz/authorization.service.js';
 import { AttachmentRejectedError, DuplicateAttachmentError } from '../errors/attachment.errors.js';
 import { attachmentUsage, recordUsage } from '../usage/usage.service.js';
@@ -29,7 +30,7 @@ import {
 } from './document-request.js';
 import { isPersonPractice } from './practice-holder.js';
 import { moduleOfTenant, resolvePracticeCreation, visibleSubState } from './practice-module.js';
-import { escapeCsvField, exportFilterRange, exportFilterTitle } from './practice.export.js';
+import { exportFilterRange, exportFilterTitle } from './practice.export.js';
 import { readPracticePayload } from './practice.payload.js';
 
 import type { PracticeCommand } from './practice.commands.js';
@@ -838,10 +839,10 @@ export class PracticeApplicationService {
         // Fase 2B: the state in the words of the specification and the priority.
         lines.push(
           [
-            escapeCsvField(name),
-            escapeCsvField(row.createdAt.toISOString()),
-            escapeCsvField(practiceStateLabel(row.status)),
-            escapeCsvField(PRIORITY_LABELS[row.priority]),
+            csvCell(name),
+            csvCell(row.createdAt.toISOString()),
+            csvCell(practiceStateLabel(row.status)),
+            csvCell(PRIORITY_LABELS[row.priority]),
           ].join(','),
         );
       }

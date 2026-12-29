@@ -1,3 +1,4 @@
+import { csvCell } from '../../shared/csv.js';
 import { tableFileFromRows, tableFileName, type TableFile } from '../../shared/table-file.js';
 
 import { REVIEW_STATE_LABELS } from './register-review.js';
@@ -32,17 +33,8 @@ function valueText(field: FieldDefinition, value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
-/**
- * A spreadsheet must never read a value as a formula: a text starting with =, +, -, @ or a
- * control character gets a leading apostrophe (OWASP CSV injection).
- */
-function safeCell(value: string): string {
-  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-}
-
 export function csvText(rows: string[][]): string {
-  const line = (row: string[]) =>
-    row.map((cell) => `"${safeCell(cell).replace(/"/g, '""')}"`).join(';');
+  const line = (row: string[]) => row.map(csvCell).join(';');
   // BOM and semicolons: Excel in Italian opens it with accents and columns right.
   return `\uFEFF${rows.map(line).join('\r\n')}\r\n`;
 }

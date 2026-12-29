@@ -1,3 +1,4 @@
+import { csvCell } from '../../shared/csv.js';
 import { recordUsage } from '../usage/usage.service.js';
 
 import type { PrismaLike } from '../../data/types/prisma.js';
@@ -221,13 +222,6 @@ const CSV_DATE = new Intl.DateTimeFormat('it-IT', {
 });
 
 const BOM = String.fromCharCode(0xfeff);
-
-/** A CSV cell between quotes, never read as a formula by a spreadsheet. */
-export function csvCell(value: string): string {
-  // Never read as a formula by a spreadsheet.
-  const text = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return `"${text.replace(/"/g, '""')}"`;
-}
 
 /** The log as CSV: when, what, who, channel, outcome; never the text of a notice. */
 export function notificationLogCsv(rows: NotificationLogRow[]): string {

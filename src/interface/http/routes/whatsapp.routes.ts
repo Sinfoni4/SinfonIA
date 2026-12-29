@@ -1,5 +1,5 @@
 import { errorLabel } from '../../../shared/errors.js';
-import { verifyWebhookSignature } from '../../whatsapp/whatsapp.channel.js';
+import { verifyWebhookSignature, verifyWebhookToken } from '../../whatsapp/whatsapp.channel.js';
 
 import type { FastifyPluginCallback } from 'fastify';
 
@@ -33,7 +33,10 @@ export const whatsappRoutes: FastifyPluginCallback<WhatsAppRoutesOptions> = (
   // Subscription handshake: Meta calls with hub.mode=subscribe and expects hub.challenge back.
   app.get(WHATSAPP_WEBHOOK_PATH, async (req, reply) => {
     const query = req.query as Record<string, string | undefined>;
-    if (query['hub.mode'] === 'subscribe' && query['hub.verify_token'] === options.verifyToken) {
+    if (
+      query['hub.mode'] === 'subscribe' &&
+      verifyWebhookToken(query['hub.verify_token'], options.verifyToken)
+    ) {
       return reply.type('text/plain').send(query['hub.challenge'] ?? '');
     }
     return reply.status(403).send({ ok: false });

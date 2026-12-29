@@ -154,6 +154,20 @@ describe('WhatsApp webhook routes', () => {
       url: '/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=nope&hub.challenge=4242',
     });
     expect(wrong.statusCode).toBe(403);
+
+    // Same length, repeated or missing: refused too, never an error.
+    const other = `${VERIFY_TOKEN.slice(0, -1)}${VERIFY_TOKEN.endsWith('x') ? 'y' : 'x'}`;
+    for (const token of [
+      `&hub.verify_token=${other}`,
+      `&hub.verify_token=${VERIFY_TOKEN}&hub.verify_token=${VERIFY_TOKEN}`,
+      '',
+    ]) {
+      const res = await app.inject({
+        method: 'GET',
+        url: `/webhooks/whatsapp?hub.mode=subscribe${token}&hub.challenge=4242`,
+      });
+      expect(res.statusCode).toBe(403);
+    }
   });
 
   it('rejects a delivery with an invalid signature and does not process it', async () => {

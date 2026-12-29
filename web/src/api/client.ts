@@ -269,6 +269,9 @@ export function describeError(err: unknown): string {
   if (EXPLAINED_CODES.has(err.code)) return err.message;
   // SPE: the reading of photos explains every refusal in Italian.
   if (err.code.startsWith('PERCEPTION_')) return err.message;
+  // A function turned off is not a missing permission; the modules name the function, in Italian.
+  if (err.code.endsWith('_FEATURE_OFF')) return err.message;
+  if (err.code === 'FEATURE_DISABLED') return 'Questa funzione è spenta per l’organizzazione.';
   if (err.status === 0) return 'Servizio non raggiungibile: controlla la connessione e riprova.';
   if (err.status === 401) return 'Codice non valido o scaduto.';
   if (err.status === 403) return 'Non hai il permesso per questa operazione.';

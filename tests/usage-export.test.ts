@@ -122,7 +122,7 @@ describe.runIf(Boolean(DATABASE_URL))('usage export as CSV', () => {
     });
     await reverseUsageEvent(
       prisma,
-      { eventId: event.id, reason: 'Contate due volte', actorUserId: adminId },
+      { eventId: event.id, reason: '=Contate due volte', actorUserId: adminId },
       () => Promise.resolve(),
     );
     const rows = parse(
@@ -130,7 +130,7 @@ describe.runIf(Boolean(DATABASE_URL))('usage export as CSV', () => {
     ).slice(1);
     expect(rows.map((r) => [r[2], r[3], r[5], r[6]])).toEqual([
       ["Richieste all'assistente", '3', '', ''],
-      ["Richieste all'assistente", '-3', `rettifica di ${event.id}`, 'Contate due volte'],
+      ["Richieste all'assistente", '-3', `rettifica di ${event.id}`, "'=Contate due volte"],
     ]);
   });
 

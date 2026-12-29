@@ -142,7 +142,6 @@ const EXPLAINED = new Set([
   'PERIOD_CLOSED',
   'REASON_REQUIRED',
   'SECTOR_FEATURE_NOT_READY',
-  'SECTOR_FEATURE_OFF',
   'SECTOR_RECORD_INVALID',
   'TOO_MANY_ATTACHMENTS',
   'VERSION_CONFLICT',
@@ -153,6 +152,8 @@ const EXPLAINED = new Set([
 export function describeError(err: unknown): string {
   if (!(err instanceof ApiError)) return 'Si è verificato un errore: riprova.';
   if (EXPLAINED.has(err.code) || err.code.startsWith('VOICE_INPUT_')) return err.message;
+  // Il modulo spento: il server dice quale.
+  if (err.code.endsWith('_FEATURE_OFF')) return err.message;
   switch (err.status) {
     case 0:
       return 'Servizio non raggiungibile: controlla la connessione e riprova.';

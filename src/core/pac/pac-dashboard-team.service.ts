@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { csvCell } from '../../shared/csv.js';
 import { todayInRome } from '../compliance/compliance.dates.js';
 import { auditDelegatedUse } from '../delegation/delegation.service.js';
 import {
@@ -7,7 +8,6 @@ import {
   periodBounds,
   type StatsPeriodKind,
 } from '../network/network-stats.service.js';
-import { csvCell } from '../notifications/notification-log.service.js';
 
 import { usableAccesses } from './pac-assisted.service.js';
 import { recordReading, workDashboard } from './pac-dashboard.service.js';
