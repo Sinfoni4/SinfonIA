@@ -22,7 +22,7 @@ import type { PrismaClient, UserRole } from '@prisma/client';
 export class CustomRoleError extends Error {
   constructor(
     message: string,
-    readonly statusCode: 400 | 409 = 400,
+    readonly statusCode: 400 | 403 | 409 = 400,
     readonly code = 'CUSTOM_ROLE_INVALID',
   ) {
     super(message);
@@ -80,6 +80,33 @@ export async function ensureMemberManager(tx: PrismaTx, orgId: string): Promise<
       'LAST_MEMBER_MANAGER',
     );
   }
+}
+
+function ownLimit(): CustomRoleError {
+  return new CustomRoleError(
+    'Il tuo ruolo personalizzato può cambiarlo solo un altro amministratore',
+    403,
+    'CUSTOM_ROLE_OWN',
+  );
+}
+
+/**
+ * V2: who works with a custom role never changes their own access, or a limit would last only as
+ * long as they want: another administrator does it.
+ */
+export async function ensureNotOwnLimit(
+  tx: PrismaTx,
+  orgId: string,
+  actorUserId: string | null,
+  /** Only when it is this custom role; without it, any. */
+  roleId?: string,
+): Promise<void> {
+  if (!actorUserId) return;
+  const own = await tx.membership.findFirst({
+    where: { orgId, userId: actorUserId, status: 'ACTIVE', customRoleId: roleId ?? { not: null } },
+    select: { id: true },
+  });
+  if (own) throw ownLimit();
 }
 
 function toView(row: {
@@ -175,6 +202,7 @@ export async function updateCustomRole(
         select: { baseRole: true },
       });
       if (!current) throw new NotFoundError('Custom role not found');
+      if (input.permissions) await ensureNotOwnLimit(tx, orgId, actor.userId, roleId);
       const name = input.name !== undefined ? cleanName(input.name) : undefined;
       if (input.permissions) checkPermissions(current.baseRole, input.permissions);
       const row = await tx.orgRole.update({
@@ -261,6 +289,8 @@ export async function setMemberCustomRole(
       throw new NotFoundError('Membership not found');
     }
     if (membership.customRoleId === roleId) return { customRoleId: roleId };
+    // Taking a limit too: the only administrator could not take it off again.
+    if (actor.userId === userId) throw ownLimit();
     let name: string | null = null;
     if (roleId) {
       const role = await tx.orgRole.findFirst({

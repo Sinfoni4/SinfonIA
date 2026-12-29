@@ -430,7 +430,7 @@ Fino all'approvazione delle regole: **comportamento attuale invariato**, documen
 
 ### 4.2 Inviti
 
-Nominativi (email, organizzazione, ruolo iniziale, scadenza proposta 7 giorni, creatore), monouso, revocabili. Accettazione solo verificando **la stessa email**. Persona già esistente → nuova appartenenza. I codici invito permanenti attuali vengono disattivati dopo la migrazione.
+Nominativi (email, organizzazione, ruolo iniziale, scadenza proposta 7 giorni, creatore), monouso, revocabili. Accettazione solo verificando **la stessa email**. Persona già esistente → nuova appartenenza. Un invito non abbassa mai il ruolo di chi lavora già nell'organizzazione (V2). I codici invito permanenti attuali vengono disattivati dopo la migrazione.
 
 ### 4.3 Recupero degli account — D8
 

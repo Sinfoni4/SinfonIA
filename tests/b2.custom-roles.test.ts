@@ -18,6 +18,7 @@ import {
   PermissionDeniedError,
   permits,
 } from '../src/core/authz/authorization.service.js';
+import { setMemberCustomRole } from '../src/core/authz/custom-roles.service.js';
 import { customRoleProblems, parseCustomPermissions } from '../src/core/authz/permissions.js';
 import { findChannelMemberships } from '../src/core/identity/membership.service.js';
 import { PracticeApplicationService } from '../src/core/practice/practice.application.service.js';
@@ -283,8 +284,12 @@ describe.runIf(Boolean(DATABASE_URL))('custom roles with PostgreSQL (B2)', () =>
     const refused = await call('POST', `/members/${admin}/custom-role`, asAdmin(), {
       roleId: reduced,
     });
-    expect(refused.statusCode).toBe(409);
-    expect(refused.json<{ error: { code: string } }>().error.code).toBe('LAST_MEMBER_MANAGER');
+    // V2: nobody changes their own limits, and nobody takes them from the last manager.
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json<{ error: { code: string } }>().error.code).toBe('CUSTOM_ROLE_OWN');
+    await expect(
+      setMemberCustomRole(prisma, orgId, admin, reduced, { userId: otherAdmin }),
+    ).rejects.toMatchObject({ statusCode: 409, code: 'LAST_MEMBER_MANAGER' });
   });
 
   it('never crosses organizations', async () => {

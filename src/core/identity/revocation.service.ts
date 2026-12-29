@@ -2,7 +2,7 @@ import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { can } from '../authz/authorization.service.js';
-import { ensureMemberManager } from '../authz/custom-roles.service.js';
+import { ensureMemberManager, ensureNotOwnLimit } from '../authz/custom-roles.service.js';
 
 import type { PrismaTx } from '../../data/types/prisma.js';
 import type { PrismaClient, UserRole, UserStatus } from '@prisma/client';
@@ -161,6 +161,7 @@ export async function changeMemberRole(
     if (!membership) throw new NotFoundError('Membership not found');
     const previous = membership.role;
     if (previous === role) return { changed: false };
+    if (actor.userId === userId) await ensureNotOwnLimit(tx, orgId, actor.userId);
     const admins = await lockActiveAdmins(tx, orgId);
     if (admins.length === 1 && admins[0] === userId) throw new LastAdminError();
     await tx.membership.update({

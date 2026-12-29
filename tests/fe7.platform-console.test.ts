@@ -222,7 +222,7 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
       ) as { sid: string };
       await prisma.session.update({
         where: { id: sessionId.sid },
-        data: { createdAt: new Date(Date.now() - 13 * 60 * 60_000) },
+        data: { codeVerifiedAt: new Date(Date.now() - 13 * 60 * 60_000) },
       });
       const old = await get('/platform/me', headers);
       expect(old.statusCode).toBe(401);

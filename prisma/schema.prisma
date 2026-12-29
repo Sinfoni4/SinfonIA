@@ -855,6 +855,8 @@ model Session {
   previousTokenHash String?   @map("previous_token_hash")
   /// When that token was replaced for the first time.
   previousTokenAt   DateTime? @map("previous_token_at")
+  /// V2: when a code received by email opened this session; null when a chat did.
+  codeVerifiedAt    DateTime? @map("code_verified_at")
   createdAt         DateTime  @default(now()) @map("created_at")
   lastSeenAt        DateTime? @map("last_seen_at")
   expiresAt         DateTime  @map("expires_at")
