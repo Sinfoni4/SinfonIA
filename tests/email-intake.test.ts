@@ -47,7 +47,11 @@ const INTAKE = 'documenti@synfonia.test';
 describe('the checks on an email', () => {
   const ours = (results: string) => `${AUTHSERV}; ${results}`;
 
-  const settings = { authservId: AUTHSERV, intakeDomain: 'synfonia.test' };
+  const settings = {
+    authservId: AUTHSERV,
+    source: 'authentication-results' as const,
+    intakeDomain: 'synfonia.test',
+  };
   const plain = (lines: string[]) => ({
     authenticationResults: lines,
     arcAuthenticationResults: [],
@@ -78,7 +82,7 @@ describe('the checks on an email', () => {
   });
 
   it('reads the ARC chain of Register.it: the receipt, under the delivery from the alias', () => {
-    const regit = { authservId: 'scott*', intakeDomain: 'synfonia.it' };
+    const regit = { authservId: 'scott*', source: 'arc' as const, intakeDomain: 'synfonia.it' };
     // As Register.it wrote them on a real test email (addresses replaced), the most recent first.
     const delivery = (n: number, server = 'scott17', srsDomain = 'esempio.it') =>
       `i=${n}; ${server}; spf=pass (${server}: domain of srs0=+7jpdsct=j7=${srsDomain}=noreply@synfonia.it designates 192.0.2.1 as permited sender) smtp.mailfrom=srs0=+7jpdsct=j7=${srsDomain}=noreply@synfonia.it; arc=pass`;
@@ -117,6 +121,69 @@ describe('the checks on an email', () => {
     expect(arc([delivery(2), receipt(2), receipt(1)]).pass).toBe(false);
     expect(arc([delivery(2), 'senza numero; scott17; spf=pass']).pass).toBe(false);
     expect(arc([]).pass).toBe(false);
+  });
+
+  it('never takes a verdict from where our provider does not write it (V2)', () => {
+    const from = 'mario@esempio.it';
+    const forged = 'scott1; dmarc=pass header.from=esempio.it';
+    const chain = [
+      'i=2; scott17; spf=pass smtp.mailfrom=srs0=a=j7=altrove.it=noreply@synfonia.it; arc=pass',
+      'i=1; scott17; spf=pass smtp.mailfrom=truffa@altrove.it; arc=none',
+    ];
+    const headers = { authenticationResults: [forged], arcAuthenticationResults: chain };
+    const settingsOf = (source: 'arc' | 'authentication-results') => ({
+      authservId: 'scott*',
+      source,
+      intakeDomain: 'synfonia.it',
+    });
+    // Register.it writes only the chain: the other header is the sender's own.
+    expect(authVerdict(headers, settingsOf('arc'), from).pass).toBe(false);
+    expect(
+      authVerdict({ ...headers, arcAuthenticationResults: [] }, settingsOf('arc'), from).pass,
+    ).toBe(false);
+    // And the other way round, for a provider that writes only Authentication-Results.
+    const good = [
+      'i=2; scott17; spf=pass smtp.mailfrom=srs0=a=j7=esempio.it=noreply@synfonia.it; arc=pass',
+      'i=1; scott17; spf=pass smtp.mailfrom=mario@esempio.it; arc=none',
+    ];
+    const onlyArc = { authenticationResults: [], arcAuthenticationResults: good };
+    expect(authVerdict(onlyArc, settingsOf('arc'), from).pass).toBe(true);
+    expect(authVerdict(onlyArc, settingsOf('authentication-results'), from).pass).toBe(false);
+  });
+
+  it('refuses an alias hop our provider did not confirm (V2)', () => {
+    const verdict = (delivery: string) =>
+      authVerdict(
+        {
+          authenticationResults: [],
+          arcAuthenticationResults: [
+            `i=2; scott17; ${delivery}`,
+            'i=1; scott1; dkim=pass header.d=esempio.it; spf=pass smtp.mailfrom=mario@esempio.it',
+          ],
+        },
+        { authservId: 'scott*', source: 'arc', intakeDomain: 'synfonia.it' },
+        'mario@esempio.it',
+      ).pass;
+    const envelope = 'smtp.mailfrom=srs0=a=j7=esempio.it=noreply@synfonia.it';
+    expect(verdict(`spf=pass ${envelope}; arc=pass`)).toBe(true);
+    // Sent straight to the mailbox with an envelope and a first set made up by the sender.
+    expect(verdict(`spf=fail ${envelope}; arc=pass`)).toBe(false);
+    expect(verdict(`spf=softfail ${envelope}`)).toBe(false);
+    expect(verdict(`spf=pass ${envelope}; arc=fail`)).toBe(false);
+  });
+
+  it('never reads as a verdict what the sender put in an address (V2)', () => {
+    const verdict = (line: string) =>
+      authVerdict(plain([ours(line)]), settings, 'a@esempio.it').pass;
+    expect(verdict('spf=pass smtp.mailfrom="x; dkim=pass header.d=esempio.it; y"@truffa.it')).toBe(
+      false,
+    );
+    // Nor is such a header skipped, to read the one the sender wrote below it.
+    const below = [ours('spf=pass smtp.mailfrom="x"@truffa.it'), ours('dmarc=pass')];
+    expect(authVerdict(plain(below), settings, 'a@esempio.it').pass).toBe(false);
+    // DMARC passed, but for the domain of another address of the email.
+    expect(verdict('dmarc=pass header.from=truffa.it')).toBe(false);
+    expect(verdict('dmarc=pass (p=none) header.from=esempio.it')).toBe(true);
   });
 
   it('matches the name of our servers, never more', () => {
@@ -164,7 +231,10 @@ describe('the checks on an email', () => {
     const imap = { IMAP_HOST: 'imap.provider.test', IMAP_USER: 'u', IMAP_PASSWORD: 'x' };
     const withId = (id: string) =>
       loadConfig({ ...base, ...imap, EMAIL_INTAKE_ADDRESS: INTAKE, EMAIL_INTAKE_AUTHSERV_ID: id });
-    expect(emailIntakeSettings(withId('scott*'))?.authservId).toBe('scott*');
+    expect(emailIntakeSettings(withId('scott*'))).toMatchObject({
+      authservId: 'scott*',
+      authSource: 'arc',
+    });
     expect(() => withId('*')).toThrow(/too broad/);
     expect(() => withId('s*.*')).toThrow(/too broad/);
     expect(() => withId('scott(1)')).toThrow(/EMAIL_INTAKE_AUTHSERV_ID/);
@@ -324,7 +394,12 @@ describe.runIf(Boolean(DATABASE_URL))('upload by email (documenti@)', () => {
       documents,
       principals: createPrismaPrincipalResolver(prisma),
       storage,
-      settings: { address: INTAKE, authservId: AUTHSERV, appUrl: 'https://sinfonia.test/app' },
+      settings: {
+        address: INTAKE,
+        authservId: AUTHSERV,
+        authSource: 'authentication-results',
+        appUrl: 'https://sinfonia.test/app',
+      },
     });
     const cfg = loadConfig({
       NODE_ENV: 'test',
@@ -453,7 +528,31 @@ describe.runIf(Boolean(DATABASE_URL))('upload by email (documenti@)', () => {
     const start = new Date();
     box.put(email({ from: address('single'), auth: null, extra: [delivery, receipt], parts: pdf }));
     box.put(email({ from: address('single'), auth: null, extra: [receipt], parts: pdf }));
-    expect(await round()).toMatchObject({ read: 2, imported: 1, rejected: 1 });
+    // V2: a header our provider never writes, and an email that names two senders.
+    box.put(email({ from: address('single'), extra: [receipt], parts: pdf }));
+    box.put(
+      email({
+        from: address('single'),
+        auth: null,
+        extra: [delivery, receipt, `From: Altra <altra@${domain}>`],
+        parts: pdf,
+      }),
+    );
+    const arc = new EmailIntakeService(prisma, {
+      documents: new CompanyDocumentService(prisma, {
+        storage,
+        retryFailedOcr: false,
+        ocrService: { processDocument: () => Promise.reject(new Error('no OCR in this test')) },
+      }),
+      principals: createPrismaPrincipalResolver(prisma),
+      storage,
+      settings: { address: INTAKE, authservId: AUTHSERV, authSource: 'arc' },
+    });
+    expect(await readMailbox(box, arc, sender)).toMatchObject({
+      read: 4,
+      imported: 1,
+      rejected: 3,
+    });
     expect(await prisma.companyDocument.count({ where: { orgId: org.one, source: 'email' } })).toBe(
       before + 1,
     );

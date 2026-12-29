@@ -14,6 +14,7 @@ import {
 import { pseudonymizeNames } from '../src/ai/security/name-pseudonymizer.js';
 import { checkPromptInjection, normalizeForInspection } from '../src/ai/security/prompt-guard.js';
 import { loadConfig } from '../src/config/config.js';
+import { MinuteWindows } from '../src/interface/http/middleware/rate-limit.js';
 import { buildServer } from '../src/interface/http/server.js';
 import { createLogger } from '../src/shared/logger.js';
 
@@ -101,6 +102,52 @@ describe('HTTP protections', () => {
     expect((await ai()).statusCode).toBe(429);
     // The general quota of the same user is untouched.
     expect((await list(tenantId, user)).statusCode).toBe(200);
+  });
+
+  it('keeps the AI limit however the address is written (V2)', async () => {
+    const tenantId = randomUUID();
+    const headers = authHeaders(tenantId, randomUUID(), 'ADMIN');
+    const statuses: number[] = [];
+    for (const url of ['/ai/execute', '/ai/%65xecute', '/%61i/execute']) {
+      const payload = { input: 'lista pratiche' };
+      statuses.push((await app.inject({ method: 'POST', url, headers, payload })).statusCode);
+    }
+    expect(statuses[1]).not.toBe(404);
+    expect(statuses[2]).toBe(429);
+  });
+
+  it('counts the refused logins of an address, and never stops who is logged in (V2)', async () => {
+    const remoteAddress = '192.0.2.77';
+    const refused = async () =>
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/practices',
+          headers: { authorization: 'Bearer non.valido.affatto' },
+          remoteAddress,
+        })
+      ).statusCode;
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i++) statuses.push(await refused());
+    expect(statuses).toEqual([401, 401, 401, 401, 401, 429]);
+    const inside = await app.inject({
+      method: 'GET',
+      url: '/practices',
+      headers: authHeaders(randomUUID(), randomUUID(), 'ADMIN'),
+      remoteAddress,
+    });
+    expect(inside.statusCode).toBe(200);
+  });
+
+  it('forgets the windows that are over (V2)', () => {
+    let now = 0;
+    const windows = new MinuteWindows(2, () => now);
+    for (let i = 0; i < 50; i++) windows.hit(`t${i}`);
+    expect([windows.hit('a'), windows.hit('a'), windows.hit('a')]).toEqual([null, null, 60]);
+    expect(windows.size).toBe(51);
+    now = 61_000;
+    expect(windows.hit('a')).toBeNull();
+    expect(windows.size).toBe(1);
   });
 
   it('caps a whole tenant, whatever the number of its users', async () => {

@@ -197,6 +197,11 @@ const ConfigSchema = z
         })
         .optional(),
     ),
+    // Where the provider writes the verdict: the ARC chain (Register.it), or
+    // «Authentication-Results» for a provider that writes it and removes those of the sender.
+    EMAIL_INTAKE_AUTH_SOURCE: unsetIfEmpty(
+      z.enum(['arc', 'authentication-results']).default('arc'),
+    ),
     EMAIL_INTAKE_INTERVAL_MS: z.coerce.number().int().min(30_000).default(120_000),
     IMAP_HOST: unsetIfEmpty(z.string().trim().min(1).optional()),
     IMAP_PORT: z.coerce.number().int().min(1).max(65535).default(993),
@@ -378,6 +383,7 @@ export type SmtpSettings = {
 export type EmailIntakeSettings = {
   address: string;
   authservId: string;
+  authSource: 'arc' | 'authentication-results';
   intervalMs: number;
   imap: { host: string; port: number; user: string; password: string };
 };
@@ -396,6 +402,7 @@ export function emailIntakeSettings(config: AppConfig): EmailIntakeSettings | un
   return {
     address,
     authservId,
+    authSource: config.EMAIL_INTAKE_AUTH_SOURCE,
     intervalMs: config.EMAIL_INTAKE_INTERVAL_MS,
     imap: { host, port: config.IMAP_PORT, user, password },
   };

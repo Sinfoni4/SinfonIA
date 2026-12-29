@@ -16,7 +16,11 @@ import { createAuthHook, isPublicPath } from './auth/auth.hook.js';
 import { AuthService } from './auth/auth.service.js';
 import { requireAuthContext } from './auth/guards.js';
 import { issueAuthToken } from './auth/token.js';
-import { buildRateLimitOptions, createTenantLimiter } from './middleware/rate-limit.js';
+import {
+  buildRateLimitOptions,
+  createRefusalLimiter,
+  createTenantLimiter,
+} from './middleware/rate-limit.js';
 import { requestContextHook } from './middleware/request-context.js';
 import { aiRoutes } from './routes/ai.routes.js';
 import { assistanceRoutes } from './routes/assistance.routes.js';
@@ -167,6 +171,8 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
       authService,
       deps.principals,
       prisma ? (identity) => resolvePlatformPrincipal(prisma, identity) : undefined,
+      // As wide as a whole organization: many people may share one address.
+      createRefusalLimiter(config.RATE_LIMIT_TENANT_PER_MINUTE),
     ),
   );
 

@@ -20,6 +20,7 @@ import { AuditService } from '../../data/services/audit.service.js';
 
 import { authVerdict, domainOf, isAutomatic, sentTo, shortSubject } from './email-intake.checks.js';
 
+import type { AuthSource } from './email-intake.checks.js';
 import type { StorageService } from '../../data/storage/storage.service.js';
 import type { Principal, PrincipalResolver } from '../authz/authorization.service.js';
 import type { CompanyDocumentService } from '../documents/company-document.service.js';
@@ -35,8 +36,9 @@ const PLACEHOLDER_EMAIL = /@local\.invalid$/i;
 export type IntakeSettings = {
   /** The upload address, e.g. documenti@synfonia.it. */
   address: string;
-  /** The authserv-id our provider writes in «Authentication-Results». */
+  /** The authserv-id our provider writes, and where it writes it. */
   authservId: string;
+  authSource: AuthSource;
   /** The dashboard, for the link in the answer. */
   appUrl?: string;
 };
@@ -174,7 +176,9 @@ export class EmailIntakeService {
       return reason;
     };
 
-    const from = addressesOf(mail.from)[0] ?? '';
+    // One sender only: with two, the verdict of one would be used for the other.
+    const senders = headerLines(mail, 'from').length === 1 ? addressesOf(mail.from) : [];
+    const from = senders.length === 1 ? senders[0] : '';
     if (isAutomatic((name) => headerText(mail, name))) {
       return { action: 'delete', status: 'rejected', reason: await reject('automatica') };
     }
@@ -185,6 +189,7 @@ export class EmailIntakeService {
       },
       {
         authservId: this.deps.settings.authservId,
+        source: this.deps.settings.authSource,
         intakeDomain: domainOf(this.deps.settings.address),
       },
       from,

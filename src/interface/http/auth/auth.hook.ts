@@ -51,7 +51,14 @@ export function createAuthHook(
     sessionId: string;
     authVersion: number;
   }) => Promise<PlatformPrincipal>,
+  /** V2: counts the refusals; true when it answered itself (too many). */
+  refusals?: (req: FastifyRequest, reply: FastifyReply) => Promise<boolean>,
 ) {
+  const refuse = async (req: FastifyRequest, reply: FastifyReply, err: unknown): Promise<void> => {
+    const mapped = mapErrorToHttp(err);
+    if (mapped.statusCode === 401 && (await refusals?.(req, reply))) return;
+    await reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+  };
   return async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
     const path = req.url.split('?')[0] ?? req.url;
     if (isPublicPath(path)) return;
@@ -65,8 +72,7 @@ export function createAuthHook(
         attachPlatformContext(req, principal);
         req.log = req.log.child({ platformUserId: principal.userId });
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
-        await reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+        await refuse(req, reply, err);
       }
       return;
     }
@@ -93,8 +99,7 @@ export function createAuthHook(
         role: auth.role,
       });
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
-      await reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+      await refuse(req, reply, err);
     }
   };
 }

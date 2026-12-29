@@ -24,7 +24,8 @@ const AI_PATHS: ReadonlySet<string> = new Set([
 ]);
 const WINDOW_MS = 60_000;
 
-const pathOf = (req: FastifyRequest) => req.url.split('?')[0] ?? req.url;
+/** The route that answers, not the address as written: «/ai/%65xecute» is «/ai/execute» too. */
+const routeOf = (req: FastifyRequest) => req.routeOptions.url ?? '';
 
 function identityKey(req: FastifyRequest): string {
   const ctx = getRequestContext(req);
@@ -33,31 +34,72 @@ function identityKey(req: FastifyRequest): string {
 
 const RATE_LIMITED = 'Troppe richieste: riprova tra poco.';
 
+/** Counts by key in windows of one minute, in memory; the windows that are over are forgotten. */
+export class MinuteWindows {
+  private readonly windows = new Map<string, { start: number; count: number }>();
+  private swept = 0;
+
+  constructor(
+    private readonly perMinute: number,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  get size(): number {
+    return this.windows.size;
+  }
+
+  /** Counts one more; the seconds to wait when it is over the limit, null when it is not. */
+  hit(key: string): number | null {
+    const t = this.now();
+    if (t - this.swept >= WINDOW_MS) {
+      this.swept = t;
+      for (const [k, w] of this.windows) if (t - w.start >= WINDOW_MS) this.windows.delete(k);
+    }
+    let window = this.windows.get(key);
+    if (!window || t - window.start >= WINDOW_MS) {
+      window = { start: t, count: 0 };
+      this.windows.set(key, window);
+    }
+    window.count++;
+    return window.count > this.perMinute ? Math.ceil((window.start + WINDOW_MS - t) / 1000) : null;
+  }
+}
+
+async function tooMany(reply: FastifyReply, retryAfter: number): Promise<void> {
+  await reply
+    .status(429)
+    .header('retry-after', String(retryAfter))
+    .send(fail('RATE_LIMITED', RATE_LIMITED));
+}
+
 /**
  * Fixed-window limit for a whole tenant, on top of the per-user one: many users of one cooperative
  * cannot saturate the service for the others. In memory, like the per-user limit: with several
  * instances behind a load balancer both need a shared store (Redis).
  */
-export function createTenantLimiter(perMinute: number, now: () => number = Date.now) {
-  const windows = new Map<string, { start: number; count: number }>();
+export function createTenantLimiter(perMinute: number) {
+  const windows = new MinuteWindows(perMinute);
   return async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    if (UNLIMITED_PATHS.has(pathOf(req))) return;
+    if (UNLIMITED_PATHS.has(routeOf(req))) return;
     const tenantId = getRequestContext(req)?.tenantId;
     if (!tenantId) return;
-    const t = now();
-    let window = windows.get(tenantId);
-    if (!window || t - window.start >= WINDOW_MS) {
-      window = { start: t, count: 0 };
-      windows.set(tenantId, window);
-    }
-    window.count++;
-    if (window.count > perMinute) {
-      const retryAfter = Math.ceil((window.start + WINDOW_MS - t) / 1000);
-      await reply
-        .status(429)
-        .header('retry-after', String(retryAfter))
-        .send(fail('RATE_LIMITED', RATE_LIMITED));
-    }
+    const retryAfter = windows.hit(tenantId);
+    if (retryAfter !== null) await tooMany(reply, retryAfter);
+  };
+}
+
+/**
+ * V2: the requests refused for a missing or bad token, which never reach the limits above, by
+ * address. Only those: behind the same address (an office) who is logged in goes on working.
+ * True when the answer was given here.
+ */
+export function createRefusalLimiter(perMinute: number) {
+  const windows = new MinuteWindows(perMinute);
+  return async (req: FastifyRequest, reply: FastifyReply): Promise<boolean> => {
+    const retryAfter = windows.hit(req.ip);
+    if (retryAfter === null) return false;
+    await tooMany(reply, retryAfter);
+    return true;
   };
 }
 
@@ -70,11 +112,11 @@ export function buildRateLimitOptions(options: RateLimitOptions): RateLimitPlugi
     global: true,
     hook: 'preHandler',
     timeWindow: WINDOW_MS,
-    max: (req) => (AI_PATHS.has(pathOf(req)) ? options.aiPerMinute : options.perUserPerMinute),
+    max: (req) => (AI_PATHS.has(routeOf(req)) ? options.aiPerMinute : options.perUserPerMinute),
     // The AI endpoint has its own bucket, so heavy AI use does not consume the general quota.
     keyGenerator: (req) =>
-      AI_PATHS.has(pathOf(req)) ? `ai:${identityKey(req)}` : identityKey(req),
-    allowList: (req) => UNLIMITED_PATHS.has(pathOf(req)),
+      AI_PATHS.has(routeOf(req)) ? `ai:${identityKey(req)}` : identityKey(req),
+    allowList: (req) => UNLIMITED_PATHS.has(routeOf(req)),
     errorResponseBuilder: (_req, context) => ({
       statusCode: context.statusCode,
       ...fail('RATE_LIMITED', RATE_LIMITED),
