@@ -10,6 +10,39 @@ const DATABASE_URL = process.env.DATABASE_URL;
 const itWithDb = it.runIf(Boolean(DATABASE_URL));
 
 describe('practice application service', () => {
+  itWithDb('never exports a name that a spreadsheet would read as a formula', async () => {
+    const prisma = createPrismaClient(DATABASE_URL!);
+    await prisma.$connect();
+    try {
+      const tenant = await new TenantRepository(prisma).createTenant({ name: 't-export-formula' });
+      const user = await new UserRepository(prisma).createUser(tenant.id, {
+        email: 'export-formula@test.local',
+        role: 'MEMBER',
+      });
+      const service = new PracticeApplicationService(prisma);
+      for (const name of ['=1+1', '@prova', 'Totale = 5']) {
+        await service.createPractice({
+          tenantId: tenant.id,
+          userId: user.id,
+          name,
+          kind: 'generic',
+        });
+      }
+      const { csv } = await service.exportPractices({
+        tenantId: tenant.id,
+        filter: { type: 'all' },
+      });
+      const names = csv
+        .trim()
+        .split('\n')
+        .slice(1)
+        .map((line) => line.split(',')[0]);
+      expect(names.sort()).toEqual([`"'=1+1"`, `"'@prova"`, '"Totale = 5"']);
+    } finally {
+      await prisma.$disconnect();
+    }
+  });
+
   itWithDb('creates canonical practices only for a persisted tenant user', async () => {
     const prisma = createPrismaClient(DATABASE_URL!);
     await prisma.$connect();

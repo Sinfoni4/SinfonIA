@@ -19,6 +19,7 @@ import {
   suggestDocumentCategory,
   type DocumentCategory,
 } from '../../modules/registry.js';
+import { csvCell } from '../../shared/csv.js';
 import { readImageMeta, type ImageMeta } from '../../shared/exif.js';
 import { recordConsultation } from '../audit/consultation.js';
 import {
@@ -36,7 +37,6 @@ import {
   type FieldValue,
   type ValidatedData,
 } from '../practice/attachment-validation.js';
-import { escapeCsvField } from '../practice/practice.export.js';
 import { readPracticePayload } from '../practice/practice.payload.js';
 import { personLabel } from '../sector/sector-records.service.js';
 import { attachmentUsage, recordUsage } from '../usage/usage.service.js';
@@ -521,13 +521,7 @@ function checkReason(reason: string | undefined, what: string): string {
 }
 
 function csvLine(values: Array<string | number | null>): string {
-  return values
-    .map((v) => {
-      const text = v === null ? '' : String(v);
-      // Never read as a formula by a spreadsheet.
-      return escapeCsvField(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text);
-    })
-    .join(';');
+  return values.map((v) => csvCell(v === null ? '' : String(v))).join(';');
 }
 
 export class CompanyDocumentService {

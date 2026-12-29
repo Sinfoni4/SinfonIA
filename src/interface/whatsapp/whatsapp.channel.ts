@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 import { getTenantById } from '../../core/tenant/tenant.store.js';
 import { normalizePhoneNumber } from '../../data/repositories/whatsapp-identity.repository.js';
@@ -55,6 +55,13 @@ export function verifyWebhookSignature(
   );
   const received = Buffer.from(header);
   return received.length === expected.length && timingSafeEqual(received, expected);
+}
+
+/** The token of the subscription handshake, compared in constant time whatever its length. */
+export function verifyWebhookToken(received: unknown, expected: string): boolean {
+  if (typeof received !== 'string') return false;
+  const digest = (value: string) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(digest(received), digest(expected));
 }
 
 type WebhookPayload = {

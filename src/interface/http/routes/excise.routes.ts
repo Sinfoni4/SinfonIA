@@ -589,6 +589,12 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
       await requireExcise(db, actor.orgId);
       return actor;
     };
+    /** The invoices too are read only with the function on, as the vehicles. */
+    const invoiceReader = async (req: FastifyRequest): Promise<Actor> => {
+      const actor = await r.actor(req, 'read');
+      await requireExcise(db, actor.orgId);
+      return actor;
+    };
 
     app.get(r.prefix, r.read, async (req, reply) => {
       try {
@@ -721,7 +727,7 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
     app.get(`${r.prefix}/invoices`, r.read, async (req, reply) => {
       try {
         const { state } = StateQuery.parse(req.query);
-        const actor = await r.actor(req, 'read');
+        const actor = await invoiceReader(req);
         return reply.send(
           ok(
             await listInvoices(db, actor, {
@@ -781,7 +787,7 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
 
     app.get(`${r.prefix}/invoices/:id`, r.read, async (req, reply) => {
       try {
-        const actor = await r.actor(req, 'read');
+        const actor = await invoiceReader(req);
         return reply.send(ok(await getInvoice(db, actor, idOf(req))));
       } catch (err: unknown) {
         return sendError(reply, err);
@@ -917,7 +923,7 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
 
     app.get(`${r.prefix}/invoices/:id/file`, r.read, async (req, reply) => {
       try {
-        const actor = await r.actor(req, 'read');
+        const actor = await invoiceReader(req);
         const invoice = await getInvoice(db, actor, idOf(req));
         if (!invoice.documentId) {
           return reply.status(404).send(fail('EXCISE_NOT_FOUND', 'File non trovato'));
@@ -942,7 +948,7 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
     // SPE F4: an invoice read from its XML, as a text to read next to its data.
     app.get(`${r.prefix}/invoices/:id/text`, r.read, async (req, reply) => {
       try {
-        const actor = await r.actor(req, 'read');
+        const actor = await invoiceReader(req);
         const view = await getInvoiceText(
           db,
           actor,

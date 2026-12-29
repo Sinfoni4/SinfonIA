@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { NotFoundError } from '../../data/errors/errors.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
+import { csvCell } from '../../shared/csv.js';
 import { periodBounds } from '../network/network-stats.service.js';
 
 import type { PrismaLike } from '../../data/types/prisma.js';
@@ -365,11 +366,7 @@ export type UsageExport = {
 };
 
 const cell = (value: string | number | null): string =>
-  value === null
-    ? ''
-    : typeof value === 'number'
-      ? String(value)
-      : `"${value.replace(/"/g, '""')}"`;
+  value === null ? '' : typeof value === 'number' ? String(value) : csvCell(value);
 
 /** Date and time in Italy, as `2026-11-18 14:05`. */
 function italianDateTime(d: Date): string {

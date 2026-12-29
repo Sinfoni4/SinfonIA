@@ -86,7 +86,3 @@ export function exportFilterTitle(filter: PracticeExportFilter): string {
       return '📄 Export pratiche';
   }
 }
-
-export function escapeCsvField(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`;
-}

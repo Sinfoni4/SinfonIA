@@ -445,6 +445,23 @@ describe.runIf(Boolean(DATABASE_URL))('fuel invoices of the excise refund (ART-A
     expect(otherList.invoices).toEqual([]);
   });
 
+  it('with the function off no invoice is read, as the vehicles', async () => {
+    const id = data<InvoiceList>(await haulier('GET', '/excise/invoices')).invoices[0].id;
+    await prisma.tenant.update({ where: { id: org.haulier }, data: { enabledFeatures: [] } });
+    try {
+      for (const url of ['', `/${id}`, `/${id}/file`, `/${id}/text`]) {
+        const res = await haulier('GET', `/excise/invoices${url}`);
+        expect([url, res.status, res.body.error?.code]).toEqual([url, 403, 'EXCISE_FEATURE_OFF']);
+      }
+    } finally {
+      await prisma.tenant.update({
+        where: { id: org.haulier },
+        data: { enabledFeatures: ['excise_refund'] },
+      });
+    }
+    expect((await haulier('GET', `/excise/invoices/${id}`)).status).toBe(200);
+  });
+
   it('an association works on them through a delegation that covers «Rimborso accise»', async () => {
     const grant = async (operations: string[]) => {
       const g = await prisma.accessGrant.create({

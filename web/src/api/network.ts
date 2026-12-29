@@ -191,7 +191,11 @@ export const CAA_IMPORTED_STATUS_LABELS: Record<ImportedCompanyStatus, string> =
 /** The list as a CSV file (semicolon, for Italian spreadsheets). */
 export function importedCompaniesCsv(list: ImportedCompanies): string {
   const labels = list.kind === 'caa' ? CAA_IMPORTED_STATUS_LABELS : IMPORTED_STATUS_LABELS;
-  const cell = (v: string) => (/[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const cell = (value: string) => {
+    // Never read as a formula by a spreadsheet, as the files of the server.
+    const v = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+    return /[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  };
   const lines = [
     ['Azienda', 'Partita IVA', 'Stato', 'Importata il', 'File'],
     ...list.companies.map((c) => [
