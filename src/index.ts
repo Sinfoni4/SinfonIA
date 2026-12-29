@@ -462,6 +462,7 @@ async function main() {
           settings: {
             address: intakeSettings.address,
             authservId: intakeSettings.authservId,
+            authSource: intakeSettings.authSource,
             ...(config.WEB_PUBLIC_URL ? { appUrl: `${config.WEB_PUBLIC_URL}/app` } : {}),
           },
         }),

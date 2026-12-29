@@ -371,6 +371,7 @@ export async function runHarness(args: {
       OCR_MAX_ATTEMPTS: 3,
       WHATSAPP_API_VERSION: 'v21.0',
       SMTP_PORT: 465,
+      EMAIL_INTAKE_AUTH_SOURCE: 'arc',
       EMAIL_INTAKE_INTERVAL_MS: 120_000,
       IMAP_PORT: 993,
       SMTP_SECURE: undefined,

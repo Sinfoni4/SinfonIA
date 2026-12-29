@@ -2,7 +2,8 @@
  * Upload by email: the checks on an email before anything of it is kept. Pure functions on the
  * headers, so they are tested without a mailbox.
  *
- * Only the verdict our provider wrote counts. Two forms are read:
+ * Only the verdict our provider wrote counts. Providers write it in one of two forms, and only the
+ * one of ours is read (EMAIL_INTAKE_AUTH_SOURCE): in the other, whatever it says is the sender's.
  * - «Authentication-Results» (RFC 8601) with the authserv-id of our provider: the first one, the
  *   one it added last, on top of the others;
  * - the ARC chain (RFC 8617), which is what Register.it writes: one «ARC-Authentication-Results»
@@ -16,6 +17,7 @@
  * The authserv-id is set in EMAIL_INTAKE_AUTHSERV_ID: a name, or a pattern where «*» stands for
  * letters and digits (Register.it signs with the name of each of its servers, e.g. «scott*»). A
  * header with another id may have been written by the sender and is ignored. No verdict: refused.
+ * Refused too: a value with quotes, where an address made up for it could read as a verdict.
  */
 
 export type AuthVerdict =
@@ -28,8 +30,14 @@ export type AuthHeaders = {
   arcAuthenticationResults: readonly string[];
 };
 
-/** Who our provider is: its authserv-id (or pattern) and the domain of the upload address. */
-export type AuthSettings = { authservId: string; intakeDomain: string };
+/** Where our provider writes its verdict. */
+export type AuthSource = 'arc' | 'authentication-results';
+
+/**
+ * Who our provider is: its authserv-id (or pattern), where it writes the verdict and the domain of
+ * the upload address.
+ */
+export type AuthSettings = { authservId: string; source: AuthSource; intakeDomain: string };
 
 /** The domain of an address, lower case; '' when there is none. */
 export function domainOf(address: string): string {
@@ -66,6 +74,8 @@ type Result = { method: string; result: string; props: Map<string, string> };
 
 /** The authserv-id and the results of one header value, comments removed. */
 function splitResults(value: string): { id: string; results: Result[] } {
+  // "a; dkim=pass header.d=…"@… is a valid envelope address: the provider copies it as it is.
+  if (value.includes('"')) return { id: '', results: [] };
   // Comments in parentheses carry no meaning for the verdict.
   const clean = value.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ');
   const parts = clean.split(';').map((p) => p.trim());
@@ -111,7 +121,14 @@ function envelopeDomain(results: Result[]): string {
 
 /** DMARC passed, or DKIM or SPF passed for a domain aligned with the sender. */
 function judge(results: Result[], fromDomain: string): 'dmarc' | 'dkim' | 'spf' | null {
-  if (results.some((r) => r.method === 'dmarc' && r.result === 'pass')) return 'dmarc';
+  const dmarc = results.some(
+    (r) =>
+      r.method === 'dmarc' &&
+      r.result === 'pass' &&
+      // The domain it passed for, when the provider names it: the sender's, not another one.
+      aligned(r.props.get('header.from') ?? fromDomain, fromDomain),
+  );
+  if (dmarc) return 'dmarc';
   const dkim = results.some(
     (r) =>
       r.method === 'dkim' &&
@@ -140,8 +157,8 @@ export function srsOriginalDomain(envelope: string, atDomain: string): string | 
 }
 
 /**
- * Whether the sender of `from` is verified by our provider, from Authentication-Results or, when
- * there is none of ours, from the last two sets of the ARC chain (receipt and alias delivery).
+ * Whether the sender of `from` is verified by our provider: from Authentication-Results, or from
+ * the last two sets of the ARC chain (receipt and alias delivery), as `source` says.
  */
 export function authVerdict(
   headers: AuthHeaders,
@@ -150,11 +167,16 @@ export function authVerdict(
 ): AuthVerdict {
   const fromDomain = domainOf(from);
   if (!fromDomain) return { pass: false };
-  for (const header of headers.authenticationResults) {
-    const results = parseAuthResults(header, settings.authservId);
-    if (!results) continue;
-    const by = judge(results, fromDomain);
-    return by ? { pass: true, by, via: 'authentication-results' } : { pass: false };
+  if (settings.source === 'authentication-results') {
+    for (const header of headers.authenticationResults) {
+      // It may be ours, and the ones below it are the sender's: never skipped.
+      if (header.includes('"')) return { pass: false };
+      const results = parseAuthResults(header, settings.authservId);
+      if (!results) continue;
+      const by = judge(results, fromDomain);
+      return by ? { pass: true, by, via: 'authentication-results' } : { pass: false };
+    }
+    return { pass: false };
   }
 
   const sets = headers.arcAuthenticationResults.map(parseArcResults);
@@ -171,11 +193,14 @@ export function authVerdict(
   if (!delivery || !receipt) return { pass: false };
   if (!isOurServer(delivery.id, settings.authservId)) return { pass: false };
   if (!isOurServer(receipt.id, settings.authservId)) return { pass: false };
-  // The alias hop: the envelope rewritten at our domain, naming the domain of the receipt.
-  const named = srsOriginalDomain(
-    delivery.results.find((r) => r.method === 'spf')?.props.get('smtp.mailfrom') ?? '',
-    settings.intakeDomain,
-  );
+  // The alias hop: the envelope rewritten at our domain, naming the domain of the receipt. It must
+  // come from a server of our domain, or the sender made it up and wrote the receipt too.
+  const hop = delivery.results.find((r) => r.method === 'spf');
+  if (hop?.result !== 'pass') return { pass: false };
+  if (delivery.results.some((r) => r.method === 'arc' && r.result === 'fail')) {
+    return { pass: false };
+  }
+  const named = srsOriginalDomain(hop.props.get('smtp.mailfrom') ?? '', settings.intakeDomain);
   const receiptDomain = envelopeDomain(receipt.results);
   if (!named || !receiptDomain || named !== receiptDomain) return { pass: false };
   const by = judge(receipt.results, fromDomain);
