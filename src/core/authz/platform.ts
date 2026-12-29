@@ -7,7 +7,7 @@ import type { PlatformRole, PrismaClient } from '@prisma/client';
  * organization role gives no right on the platform.
  */
 
-/** G2: the console needs a login code entered in the last 12 hours. */
+/** G2: the console needs a login code, received by email, entered in the last 12 hours. */
 export const PLATFORM_RECENT_LOGIN_MS = 12 * 60 * 60_000;
 
 export type PlatformPrincipal = { userId: string; sessionId: string; email: string };
@@ -62,10 +62,14 @@ export async function resolvePlatformPrincipal(
       expiresAt: { gt: now },
       authVersion: identity.authVersion,
     },
-    select: { createdAt: true },
+    select: { codeVerifiedAt: true },
   });
   if (!session) throw new PlatformAccessError('not-admin');
-  if (now.getTime() - session.createdAt.getTime() > PLATFORM_RECENT_LOGIN_MS) {
+  // V2: a session opened by a chat has no code, so it never opens the console.
+  if (
+    !session.codeVerifiedAt ||
+    now.getTime() - session.codeVerifiedAt.getTime() > PLATFORM_RECENT_LOGIN_MS
+  ) {
     throw new PlatformAccessError('reauth');
   }
   return { userId: identity.userId, sessionId: identity.sessionId, email: user.email };

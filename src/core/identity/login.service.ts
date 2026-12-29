@@ -13,6 +13,7 @@ import { withTransaction } from '../../data/transactions/transaction.js';
 import { sectorFeaturesOn, type ActiveSectorFeature } from '../../modules/registry.js';
 import { isPlatformAdmin, resolvePlatformPrincipal } from '../authz/platform.js';
 
+import { applyInvitedMembership } from './invited-membership.js';
 import { revokeAllSessions } from './revocation.service.js';
 
 import type { PrismaTx } from '../../data/types/prisma.js';
@@ -306,6 +307,8 @@ export class LoginService {
       select: { authVersion: true, emailVerifiedAt: true, platformRole: true },
     });
     if (!user) throw new LoginError();
+    // A code received by email: not the opening of a chat, nor a demo code shown on screen.
+    const byEmailCode = !channel && !demo;
     const secret = randomBytes(32).toString('base64url');
     const session = await this.prisma.session.create({
       data: {
@@ -313,10 +316,11 @@ export class LoginService {
         authVersion: user.authVersion,
         refreshTokenHash: sha256(secret),
         expiresAt: new Date(this.now().getTime() + SESSION_TTL_MS),
+        codeVerifiedAt: byEmailCode ? this.now() : null,
       },
       select: { id: true },
     });
-    if (!user.emailVerifiedAt && !channel && !demo) {
+    if (!user.emailVerifiedAt && byEmailCode) {
       // The code proves control of the mailbox (not the legal identity).
       await this.prisma.user.update({
         where: { id: userId },
@@ -368,7 +372,8 @@ export class LoginService {
           miniApp: m.org.miniAppFeatures,
         }),
       })),
-      platform: isPlatformAdmin(user.platformRole),
+      // The console would refuse a session without an email code: it is not offered.
+      platform: byEmailCode && isPlatformAdmin(user.platformRole),
     };
   }
 
@@ -807,18 +812,10 @@ export async function acceptInvitationIn(
   let id: string;
   if (existing.length === 1) {
     id = existing[0].id;
-    await tx.membership.upsert({
-      where: { userId_orgId: { userId: id, orgId: invitation.orgId } },
-      create: { userId: id, orgId: invitation.orgId, role: invitation.role, invitedBy: null },
-      update: {
-        role: invitation.role,
-        status: 'ACTIVE',
-        revokedAt: null,
-        revokedBy: null,
-        revocationReason: null,
-        // B2: a custom role is built on the previous role.
-        customRoleId: null,
-      },
+    await applyInvitedMembership(tx, {
+      userId: id,
+      orgId: invitation.orgId,
+      role: invitation.role,
     });
   } else {
     // New person, with the membership of the invitation (MF12 step 3).

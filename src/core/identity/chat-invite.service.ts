@@ -6,6 +6,7 @@ import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 
 import { shortRef } from './channel-link.service.js';
+import { applyInvitedMembership } from './invited-membership.js';
 import { CHAT_INVITE_EMAIL } from './login.service.js';
 
 export { CHAT_INVITE_EMAIL };
@@ -225,18 +226,7 @@ export class ChatInviteService {
       // Someone already in SinfonIA: one more membership, not a second person.
       if (linked.user.status !== 'ACTIVE') throw new ChatInviteError();
       userId = linked.userId;
-      await tx.membership.upsert({
-        where: { userId_orgId: { userId, orgId: invitation.orgId } },
-        create: { userId, orgId: invitation.orgId, role: invitation.role, invitedBy: null },
-        update: {
-          role: invitation.role,
-          status: 'ACTIVE',
-          revokedAt: null,
-          revokedBy: null,
-          revocationReason: null,
-          customRoleId: null,
-        },
-      });
+      await applyInvitedMembership(tx, { userId, orgId: invitation.orgId, role: invitation.role });
     } else {
       userId = (
         await new UserRepository(tx).createUser(invitation.orgId, {
