@@ -129,28 +129,50 @@ export type RequestOptions = {
   /** Multipart body (file uploads); the browser sets its content type. */
   form?: FormData;
   token?: string;
+  /** How long to wait, when the usual time does not fit. */
+  timeoutMs?: number;
   /** Extra headers (e.g. the token of an upload link, never put in the address). */
   headers?: Record<string, string>;
 };
 
+/**
+ * V2: no request waits forever. Long enough for the slowest answers of the server (the assistant,
+ * the reading of a document); short on the login, where the other windows wait in line.
+ */
+const TIMEOUT_MS = 120_000;
+const LOGIN_TIMEOUT_MS = 30_000;
+/** Files travel slowly on a poor line, in both directions. */
+export const FILE_TIMEOUT_MS = 300_000;
+
+/** The error of a call that had no answer, or only a part of it. */
+export function noAnswer(err: unknown): never {
+  if ((err as { name?: unknown } | null)?.name === 'TimeoutError') {
+    throw new ApiError(
+      0,
+      'TIMEOUT',
+      'Il servizio non ha risposto in tempo. Se stavi salvando, controlla se l’operazione è riuscita prima di riprovare.',
+    );
+  }
+  throw new ApiError(0, 'NETWORK', 'Servizio non raggiungibile');
+}
+
 /** The raw response of a call (for downloads); errors still become ApiError. */
 export async function send(path: string, options: RequestOptions = {}): Promise<Response> {
-  let response: Response;
-  try {
-    response = await fetch(path, {
-      method: options.method ?? 'GET',
-      credentials: 'same-origin',
-      headers: {
-        'x-sinfonia-client': 'web',
-        ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}),
-        ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
-        ...options.headers,
-      },
-      body: options.form ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
-    });
-  } catch {
-    throw new ApiError(0, 'NETWORK', 'Servizio non raggiungibile');
-  }
+  const timeout =
+    options.timeoutMs ??
+    (options.form ? FILE_TIMEOUT_MS : path.startsWith('/auth/') ? LOGIN_TIMEOUT_MS : TIMEOUT_MS);
+  const response = await fetch(path, {
+    method: options.method ?? 'GET',
+    credentials: 'same-origin',
+    signal: AbortSignal.timeout(timeout),
+    headers: {
+      'x-sinfonia-client': 'web',
+      ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
+      ...options.headers,
+    },
+    body: options.form ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
+  }).catch(noAnswer);
   if (!response.ok) {
     const envelope = (await response.json().catch(() => null)) as Envelope<unknown> | null;
     const error = envelope && !envelope.success ? envelope.error : undefined;
@@ -166,7 +188,10 @@ export async function send(path: string, options: RequestOptions = {}): Promise<
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const response = await send(path, options);
   if (response.status === 204) return undefined as T;
-  const envelope = (await response.json().catch(() => null)) as Envelope<T> | null;
+  const envelope = (await response.json().catch((err: unknown) =>
+    // Not JSON is an answer that is not valid; anything else, an answer that stopped half-way.
+    err instanceof SyntaxError ? null : noAnswer(err),
+  )) as Envelope<T> | null;
   if (!envelope || !envelope.success) {
     throw new ApiError(response.status, 'BAD_RESPONSE', 'Risposta non valida');
   }
@@ -178,6 +203,9 @@ const EXPLAINED_CODES = new Set([
   // V2: a limited administrator on their own role, and the console without a recent email code.
   'CUSTOM_ROLE_OWN',
   'PLATFORM_REAUTH',
+  // V2: a logout that did not reach the server, and an answer that never came.
+  'LOGOUT_FAILED',
+  'TIMEOUT',
   // M10b-2: why a function cannot be turned on or off from the settings.
   'FEATURE_LOCKED',
   'FEATURE_NOT_AVAILABLE',

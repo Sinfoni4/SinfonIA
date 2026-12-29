@@ -45,7 +45,10 @@ export function ProfilePage({ me }: { me: Me }) {
       <section className="card">
         <h2>Uscita</h2>
         <div className="actions">
-          <button type="button" onClick={() => void logout()}>
+          <button
+            type="button"
+            onClick={() => void logout().catch((err: unknown) => setError(describeError(err)))}
+          >
             Esci da questo dispositivo
           </button>
           {confirming ? (

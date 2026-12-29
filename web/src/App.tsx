@@ -59,6 +59,7 @@ import { RequestsPage } from './pages/RequestsPage';
 import { ReviewPage } from './pages/ReviewPage';
 import { DelegatedRegisterPage, SectorFeaturePage } from './pages/SectorFeaturePage';
 import { SettingsPage } from './pages/SettingsPage';
+import { UnreachablePage } from './pages/UnreachablePage';
 import { UploadLinkPage } from './pages/UploadLinkPage';
 import { OrganizationUsagePage } from './pages/UsagePages';
 import { DelegatedWastePage, WastePage } from './pages/WastePage';
@@ -89,6 +90,7 @@ export function App() {
   // The link of an invitation email works whether or not someone is logged in (P9).
   if (pathname === '/invito') return <InvitationPage />;
   if (state.status === 'anonymous') return <LoginPage notice={state.notice} />;
+  if (state.status === 'unreachable') return <UnreachablePage retry={state.retry} />;
   if (state.status === 'choosing') {
     return <ChooseOrganizationPage organizations={state.organizations} platform={state.platform} />;
   }
