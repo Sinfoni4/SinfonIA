@@ -14,6 +14,7 @@ import { sectorFeaturesOn, type ActiveSectorFeature } from '../../modules/regist
 import { isPlatformAdmin, resolvePlatformPrincipal } from '../authz/platform.js';
 
 import { applyInvitedMembership } from './invited-membership.js';
+import { networkOf } from './request-origin.js';
 import { revokeAllSessions } from './revocation.service.js';
 
 import type { PrismaTx } from '../../data/types/prisma.js';
@@ -27,6 +28,8 @@ import type { OrganizationType, PrismaClient, UserRole } from '@prisma/client';
  *
  * - Codes: 6 digits, 10 minutes, stored as an HMAC with the server secret, at most 5 attempts,
  *   consumed atomically once.
+ * - Login codes are counted by email and origin, so who asks for them in the place of a person
+ *   does not keep that person out; a wider limit holds for the email from everywhere (V2).
  * - Starting a login answers the same way whether the email exists or not.
  * - Refresh token `<sessionId>.<random>`: only its hash is stored; it changes at every use, and
  *   presenting an old one revokes the session (a stolen token used twice).
@@ -36,8 +39,11 @@ import type { OrganizationType, PrismaClient, UserRole } from '@prisma/client';
 
 export const LOGIN_CODE_TTL_MS = 10 * 60_000;
 export const MAX_CODE_ATTEMPTS = 5;
-/** Codes an email can request per hour. */
+/** Codes an email can request per hour; for a login, from one origin (V2). */
 export const MAX_CHALLENGES_PER_HOUR = 5;
+/** Login codes of an email per hour from every origin: a limit to guessing and to the emails. */
+export const MAX_CHALLENGES_PER_HOUR_ALL_ORIGINS = 15;
+const CHALLENGE_WINDOW_MS = 60 * 60_000;
 /** Proposal: a session lasts 30 days, the access token 10 minutes. */
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
 /** M11: how long a replaced refresh token is still accepted, if the new one was never used. */
@@ -153,6 +159,13 @@ export class LoginService {
     return createHmac('sha256', this.secret).update(`${challengeId}:${code}`).digest('hex');
   }
 
+  /** Keyed and tied to the email: neither the address nor a link between two emails comes out. */
+  private originHash(email: string, address: string): string {
+    return createHmac('sha256', this.secret)
+      .update(`origin:${email}:${networkOf(address)}`)
+      .digest('hex');
+  }
+
   /** The only active account with that email, or null (none, placeholder, or ambiguous). */
   /** Demo (DEMO_LOGIN): an account @sinfonia.test that is not a platform administrator. */
   private async isDemoAccount(userId: string, email: string): Promise<boolean> {
@@ -182,16 +195,26 @@ export class LoginService {
     purpose: 'LOGIN' | 'INVITATION' | 'STEP_UP',
     email: string,
     userId: string | null,
+    /** The address of a login, asked by who is not known yet; absent: one limit for the email. */
+    address?: string,
   ): Promise<{ id: string; code: string } | null> {
     const normalized = normalizeEmail(email);
-    const recent = await this.prisma.authChallenge.count({
-      where: {
-        purpose,
-        email: normalized,
-        createdAt: { gt: new Date(this.now().getTime() - 60 * 60_000) },
-      },
+    const originHash = address === undefined ? null : this.originHash(normalized, address);
+    const since = new Date(this.now().getTime() - CHALLENGE_WINDOW_MS);
+    // The origin serves only to count: once the hour is over it is forgotten.
+    await this.prisma.authChallenge.updateMany({
+      where: { originHash: { not: null }, createdAt: { lte: since } },
+      data: { originHash: null },
     });
-    if (recent >= MAX_CHALLENGES_PER_HOUR) return null;
+    const recent = { purpose, email: normalized, createdAt: { gt: since } };
+    const everywhere = await this.prisma.authChallenge.count({ where: recent });
+    if (originHash === null) {
+      if (everywhere >= MAX_CHALLENGES_PER_HOUR) return null;
+    } else {
+      if (everywhere >= MAX_CHALLENGES_PER_HOUR_ALL_ORIGINS) return null;
+      const here = await this.prisma.authChallenge.count({ where: { ...recent, originHash } });
+      if (here >= MAX_CHALLENGES_PER_HOUR) return null;
+    }
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const id = randomUUID();
     await this.prisma.authChallenge.create({
@@ -200,6 +223,7 @@ export class LoginService {
         purpose,
         email: normalized,
         userId,
+        originHash,
         codeHash: this.codeHash(id, code),
         expiresAt: new Date(this.now().getTime() + LOGIN_CODE_TTL_MS),
       },
@@ -213,9 +237,10 @@ export class LoginService {
    */
   async startLogin(
     email: string,
+    address?: string,
   ): Promise<{ challengeId: string; devCode?: string; demoCode?: string }> {
     const userId = await this.accountFor(email);
-    const challenge = await this.createChallenge('LOGIN', email, userId);
+    const challenge = await this.createChallenge('LOGIN', email, userId, address);
     if (!challenge) {
       this.log?.warn({ email: emailRef(email) }, 'Login codes per hour exceeded');
       // Same shape of answer: a random id that matches no challenge.
