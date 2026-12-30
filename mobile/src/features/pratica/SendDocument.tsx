@@ -1,4 +1,3 @@
-import { useMutation } from '@tanstack/react-query';
 import { Camera, FolderOpen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -7,6 +6,7 @@ import { sizeLabel } from '@/api/practices';
 import { FILE_TYPES, isDuplicate, uncertain } from '@/api/send-file';
 import { PhotoButton } from '@/features/fotocamera/PhotoButton';
 import { readyFile } from '@/features/moduli/upright';
+import { useSend } from '@/lib/useSend';
 import { useSession } from '@/session/session';
 
 /** A che cosa risponde il file: una richiesta, un documento previsto, o niente di preciso. */
@@ -37,7 +37,7 @@ export function SendDocument({
     title.current?.scrollIntoView?.({ block: 'start' });
   }, []);
 
-  const send = useMutation({
+  const send = useSend({
     mutationFn: (input: { file: File; again: boolean }) => {
       const form = new FormData();
       if (target.expectedKey) form.append('expectedKey', target.expectedKey);

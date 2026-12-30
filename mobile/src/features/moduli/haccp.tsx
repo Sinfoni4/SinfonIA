@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
 
 import { Dictate } from './Dictate';
@@ -32,6 +32,7 @@ import {
 } from '@/api/foodSafety';
 import { fileProblem, isDuplicate, uncertain } from '@/api/send-file';
 import { LoadProblem } from '@/design-system/LoadProblem';
+import { useSend } from '@/lib/useSend';
 import { useMe, useSession } from '@/session/session';
 
 /**
@@ -175,7 +176,7 @@ function LotSearch() {
   const { orgId } = useMe().current;
   const [code, setCode] = useState('');
   const [chosen, setChosen] = useState<string | null>(null);
-  const found = useMutation({
+  const found = useSend({
     mutationFn: (q: string) => api<FoodLot[]>(`/food-safety/lots?${new URLSearchParams({ q })}`),
     onSuccess: (lots) => setChosen(lots.length === 1 ? lots[0].id : null),
   });
@@ -415,7 +416,7 @@ function ReadingForm({
     select: (all) => all.filter((l) => l.state !== 'CLOSED'),
     enabled: batch,
   });
-  const save = useMutation({
+  const save = useSend({
     mutationFn: (conform?: boolean) =>
       api<FoodReadingResult>('/food-safety/readings', {
         method: 'POST',
@@ -556,7 +557,7 @@ function ReadingPhoto({ readingId, name }: { readingId: string; name: string }) 
   const archive = useArchive(`Foto della rilevazione ${name}`);
   const [added, setAdded] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
-  const save = useMutation({
+  const save = useSend({
     mutationFn: async ({ file, again }: { file: File; again: boolean }) => {
       const documentId = await archive(file, again);
       await api(`/food-safety/readings/${readingId}/photos`, {

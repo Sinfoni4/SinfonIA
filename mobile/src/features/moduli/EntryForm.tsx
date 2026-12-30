@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 
 import { Dictate } from './Dictate';
@@ -32,6 +32,7 @@ import {
 } from '@/api/sector';
 import { uncertain } from '@/api/send-file';
 import { useSettled } from '@/features/documenti/lists';
+import { useSend } from '@/lib/useSend';
 import { useMe, useSession } from '@/session/session';
 
 type Values = Record<string, string>;
@@ -78,7 +79,7 @@ export function EntryForm({
     };
   }, []);
 
-  const save = useMutation({
+  const save = useSend({
     mutationFn: (draft: boolean) => {
       const data = formToData(kind, values);
       const review = kind.review ? { draft } : {};

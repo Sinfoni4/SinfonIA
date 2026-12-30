@@ -16,6 +16,11 @@ const ADMIN = 'e2e.telefono@sinfonia.test';
 const MEMBER = 'e2e.telefono.socio@sinfonia.test';
 /** SPE F8b: photographs a label in the dashboard (web/e2e/label.spec.ts). */
 const GROWER = 'e2e.etichette@sinfonia.test';
+/** V3: a person at work, and who changes their access meanwhile (web/e2e/mobile/changes.spec.ts). */
+const BOSS = 'e2e.turno.capo@sinfonia.test';
+const WORKER = 'e2e.turno@sinfonia.test';
+const SHIFT = 'Azienda Turno E2E (dato di prova)';
+const SHOP = 'Bottega Turno E2E (dato di prova)';
 const FARM = 'Azienda Telefono E2E (dato di prova)';
 
 function databaseUrl(): string {
@@ -42,7 +47,9 @@ async function turnOn(id: string, module: string): Promise<void> {
 
 try {
   // At most 5 codes per email and hour: a new run starts without those of the previous ones.
-  await prisma.authChallenge.deleteMany({ where: { email: { in: [ADMIN, MEMBER, GROWER] } } });
+  await prisma.authChallenge.deleteMany({
+    where: { email: { in: [ADMIN, MEMBER, GROWER, BOSS, WORKER] } },
+  });
   if (!(await prisma.user.findFirst({ where: { email: ADMIN }, select: { id: true } }))) {
     const users = new UserRepository(prisma);
     const farm = await new TenantRepository(prisma).createTenant({
@@ -91,6 +98,29 @@ try {
     });
     await turnOn(org.id, 'artisan');
   }
+  // V3: an organization of their own, whose modules and roles change during the tests.
+  if (!(await prisma.user.findFirst({ where: { email: BOSS }, select: { id: true } }))) {
+    const users = new UserRepository(prisma);
+    const tenants = new TenantRepository(prisma);
+    const shift = await tenants.createTenant({ name: SHIFT, module: 'agri' });
+    await users.createUser(shift.id, { email: BOSS, role: 'ADMIN' });
+    const worker = await users.createUser(shift.id, { email: WORKER, role: 'OPERATOR' });
+    const shop = await tenants.createTenant({ name: SHOP, module: 'agri' });
+    await prisma.membership.create({
+      data: { userId: worker.id, orgId: shop.id, role: 'OPERATOR', status: 'ACTIVE' },
+    });
+    await turnOn(shop.id, 'agri');
+  }
+  // As at the start, also after a run that stopped half way.
+  const shift = await prisma.tenant.findFirstOrThrow({
+    where: { name: SHIFT },
+    select: { id: true },
+  });
+  await turnOn(shift.id, 'agri');
+  await prisma.membership.updateMany({
+    where: { orgId: shift.id, user: { email: WORKER } },
+    data: { role: 'OPERATOR', status: 'ACTIVE', customRoleId: null },
+  });
 } finally {
   await prisma.$disconnect();
 }

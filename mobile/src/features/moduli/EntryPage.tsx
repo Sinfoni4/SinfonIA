@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useLocation, useParams } from 'react-router';
 
@@ -21,6 +21,7 @@ import {
 import { fileProblem, uncertain } from '@/api/send-file';
 import { LoadProblem } from '@/design-system/LoadProblem';
 import { FileOpener } from '@/features/documenti/FileOpener';
+import { useSend } from '@/lib/useSend';
 import { useMe, useSession } from '@/session/session';
 
 /** Una voce di un registro: che cosa dice, i suoi file, la rettifica e l'annullamento. */
@@ -212,7 +213,7 @@ function AddFile({
 }) {
   const { api } = useSession();
   const [problem, setProblem] = useState<string | null>(null);
-  const send = useMutation({
+  const send = useSend({
     mutationFn: (file: File) => {
       const form = new FormData();
       form.append('file', file);
@@ -266,7 +267,7 @@ function VoidForm({
   const { api } = useSession();
   const [reason, setReason] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const voidIt = useMutation({
+  const voidIt = useSend({
     mutationFn: () =>
       api<SectorRecord>(sectorVoidPath('mobile', feature, record.id), {
         method: 'POST',
