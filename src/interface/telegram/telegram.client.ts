@@ -1,10 +1,17 @@
 import { errorLabel } from '../../shared/errors.js';
 import { log } from '../../shared/log.js';
 
+import { ChatQueues } from './chat-queues.js';
+
 const TELEGRAM_API_BASE = 'https://api.telegram.org';
 // A Bot API call that never answers must not block its caller (e.g. the outbox dispatcher).
 const REQUEST_TIMEOUT_MS = 30_000;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
+/** V2: chats served at the same time; the messages of one chat always go in order. */
+export const MAX_CHATS_TOGETHER = 4;
+/** How often new messages are asked for while others are still being handled. */
+const BUSY_POLL_MS = 500;
+const CONFIRM_TIMEOUT_MS = 5_000;
 
 export type TelegramPhotoSize = {
   file_id: string;
@@ -115,7 +122,13 @@ function sleep(ms: number): Promise<void> {
 export class TelegramClient {
   private readonly listeners = new Map<string, Set<Listener>>();
   private polling = false;
+  /** The first update not concluded yet: Telegram delivers again from here after a crash. */
   private offset = 0;
+  private confirmedOffset = 0;
+  /** Updates received and not confirmed yet, in order: true once concluded. */
+  private readonly received = new Map<number, boolean>();
+  private readonly queues = new ChatQueues(MAX_CHATS_TOGETHER);
+  private onConcluded: (() => void) | null = null;
   private abortController: AbortController | null = null;
   private loopPromise: Promise<void> | null = null;
 
@@ -290,31 +303,93 @@ export class TelegramClient {
   private async pollLoop(): Promise<void> {
     while (this.polling) {
       try {
-        const updates = await this.getUpdates();
-        for (const update of updates) {
-          this.offset = Math.max(this.offset, update.update_id + 1);
-          if (update.message) {
-            await this.emit('message', update.message);
-          }
-          if (update.callback_query) {
-            await this.emit('callback_query', update.callback_query);
-          }
-        }
+        for (const update of await this.getUpdates()) this.accept(update);
+        if (this.received.size > 0) await this.someConcluded();
       } catch (error: unknown) {
-        if (!this.polling) return;
+        if (!this.polling) break;
         await this.emit('polling_error', toError(error));
         await sleep(1_000);
       }
     }
+    // What was received is concluded before stopping, and told to Telegram: otherwise the next
+    // start would answer the same messages again.
+    await this.queues.idle();
+    await this.confirm();
   }
 
-  private async getUpdates(): Promise<TelegramUpdate[]> {
+  /** Puts an update in the line of its chat, once: until it is confirmed it comes again. */
+  private accept(update: TelegramUpdate): void {
+    const id = update.update_id;
+    // Below the offset: concluded while the request that brings it again was on its way.
+    if (id < this.offset || this.received.has(id)) return;
+    this.received.set(id, false);
+    const chat =
+      update.message?.chat.id ??
+      update.callback_query?.message?.chat.id ??
+      update.callback_query?.from.id;
+    if (chat === undefined) {
+      this.conclude(id);
+      return;
+    }
+    this.queues.add(chat, async () => {
+      try {
+        if (update.message) await this.emit('message', update.message);
+        if (update.callback_query) await this.emit('callback_query', update.callback_query);
+      } finally {
+        this.conclude(id);
+      }
+    });
+  }
+
+  private conclude(id: number): void {
+    this.received.set(id, true);
+    for (const [received, concluded] of this.received) {
+      if (!concluded) break;
+      this.received.delete(received);
+      this.offset = Math.max(this.offset, received + 1);
+    }
+    this.onConcluded?.();
+  }
+
+  /**
+   * A short pause while messages are being handled: Telegram answers at once with those, so asking
+   * without a pause would be a busy loop. Ends early when one is concluded.
+   */
+  private async someConcluded(): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    await new Promise<void>((resolve) => {
+      this.onConcluded = resolve;
+      timer = setTimeout(resolve, BUSY_POLL_MS);
+    });
+    clearTimeout(timer);
+    this.onConcluded = null;
+  }
+
+  private async confirm(): Promise<void> {
+    if (this.offset <= this.confirmedOffset) return;
+    try {
+      // One update at most comes back, and it stays unconfirmed: the next start handles it.
+      await this.getUpdates({
+        timeout: 0,
+        limit: 1,
+        signal: AbortSignal.timeout(CONFIRM_TIMEOUT_MS),
+      });
+    } catch (error: unknown) {
+      log.warn({ error: errorLabel(toError(error)) }, 'Telegram updates not confirmed on stop');
+    }
+  }
+
+  private async getUpdates(
+    options: { timeout?: number; limit?: number; signal?: AbortSignal } = {},
+  ): Promise<TelegramUpdate[]> {
+    const offset = this.offset;
     const url = new URL(`${TELEGRAM_API_BASE}/bot${this.token}/getUpdates`);
-    url.searchParams.set('timeout', '25');
-    url.searchParams.set('offset', String(this.offset));
+    url.searchParams.set('timeout', String(options.timeout ?? 25));
+    url.searchParams.set('offset', String(offset));
+    if (options.limit) url.searchParams.set('limit', String(options.limit));
 
     const response = await fetch(url, {
-      signal: this.abortController?.signal,
+      signal: options.signal ?? this.abortController?.signal,
     });
     const payload = (await response.json()) as TelegramResponse<TelegramUpdate[]>;
 
@@ -326,6 +401,7 @@ export class TelegramClient {
       );
     }
 
+    this.confirmedOffset = offset;
     return payload.result;
   }
 
