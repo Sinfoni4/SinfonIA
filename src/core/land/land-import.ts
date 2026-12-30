@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { parseCsv } from '../../shared/table-file.js';
+import { unpacksWithin } from '../../shared/unpacked-size.js';
 
 import { AreaError, parseDecimal, toSquareMetres } from './land-units.js';
 import {
@@ -25,6 +26,8 @@ import type { PrismaClient } from '@prisma/client';
 
 export const MAX_IMPORT_ROWS = 2000;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
+/** V5: an Excel file is compressed; opened, it takes some 20 times this in memory. */
+const MAX_UNPACKED_BYTES = 25 * 1024 * 1024;
 
 export const TEMPLATE_HEADERS = [
   'Comune',
@@ -88,6 +91,9 @@ export async function rowsOf(input: { fileName: string; content: Buffer }): Prom
   if (input.content.length > MAX_FILE_BYTES)
     throw new LandError('File troppo grande (massimo 5 MB)');
   if (/\.xlsx$/i.test(input.fileName)) {
+    if (!(await unpacksWithin(input.content, MAX_UNPACKED_BYTES))) {
+      throw new LandError('File Excel non leggibile o troppo grande: dividilo in più file');
+    }
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(input.content as unknown as ArrayBuffer);
     const sheet = workbook.worksheets[0];

@@ -1,5 +1,7 @@
 import { createRequire } from 'node:module';
 
+import { assertDecodable, MAX_IMAGE_PIXELS } from '../../shared/image-size.js';
+
 import { WorkerThread } from './worker-thread.js';
 
 /**
@@ -11,6 +13,11 @@ import { WorkerThread } from './worker-thread.js';
  * update was served. Pixel-level preprocessing has the same cost. OCR itself already runs in
  * Tesseract's own worker.
  */
+
+/** An A3 sheet at scale 2 is 4 million pixels: only a page of an unusual size is drawn smaller. */
+const MAX_PAGE_PIXELS = 25_000_000;
+/** More than an A4 sheet at 300 dpi: beyond it a second read gains nothing. */
+const MAX_CLEAN_PIXELS = 16_000_000;
 
 export type PdfExtraction = {
   totalPages: number;
@@ -44,10 +51,11 @@ const { parentPort, workerData } = require('node:worker_threads');
 const unpdf = require(workerData.unpdfPath);
 const canvas = require(workerData.canvasPath);
 const canvasImport = () => Promise.resolve(canvas);
+const { maxImagePixels, maxPagePixels, maxCleanPixels } = workerData;
 let queue = Promise.resolve();
 
 async function extractPdf({ data, maxPages, minTextChars }) {
-  const pdf = await unpdf.getDocumentProxy(new Uint8Array(data));
+  const pdf = await unpdf.getDocumentProxy(new Uint8Array(data), { maxImageSize: maxImagePixels });
   try {
     const { totalPages, text: pageTexts } = await unpdf.extractText(pdf, { mergePages: false });
     const text = pageTexts.join('\\n');
@@ -57,7 +65,10 @@ async function extractPdf({ data, maxPages, minTextChars }) {
     const images = [];
     const pages = Math.min(pdf.numPages, maxPages);
     for (let page = 1; page <= pages; page++) {
-      const png = await unpdf.renderPageAsImage(pdf, page, { canvasImport, scale: 2 });
+      // An ordinary page at scale 2; one that declares a huge sheet, smaller.
+      const sheet = (await pdf.getPage(page)).getViewport({ scale: 1 });
+      const scale = Math.min(2, Math.sqrt(maxPagePixels / (sheet.width * sheet.height)));
+      const png = await unpdf.renderPageAsImage(pdf, page, { canvasImport, scale });
       images.push(new Uint8Array(png));
     }
     return { totalPages: pdf.numPages, text: null, images };
@@ -71,7 +82,10 @@ async function extractPdf({ data, maxPages, minTextChars }) {
 // which copes with the shadows and folds of thermal receipts where a global threshold fails.
 async function preprocess({ data }) {
   const image = await canvas.loadImage(Buffer.from(data));
-  const scale = Math.max(image.width, image.height) < 2000 ? 2 : 1;
+  // A very large photo is brought down: the work below takes some 40 bytes for each pixel.
+  const scale = Math.max(image.width, image.height) < 2000
+    ? 2
+    : Math.min(1, Math.sqrt(maxCleanPixels / (image.width * image.height)));
   const w = Math.round(image.width * scale);
   const h = Math.round(image.height * scale);
   const surface = canvas.createCanvas(w, h);
@@ -139,6 +153,9 @@ export class DocumentWorker implements PdfExtractor, ImagePreprocessor {
         data: {
           unpdfPath: require.resolve('unpdf'),
           canvasPath: require.resolve('@napi-rs/canvas'),
+          maxImagePixels: MAX_IMAGE_PIXELS,
+          maxPagePixels: MAX_PAGE_PIXELS,
+          maxCleanPixels: MAX_CLEAN_PIXELS,
         },
       };
     });
@@ -163,6 +180,7 @@ export class DocumentWorker implements PdfExtractor, ImagePreprocessor {
   }
 
   async preprocess(image: Buffer): Promise<Buffer> {
+    assertDecodable(image);
     const result = (await this.thread.request({ op: 'preprocess' }, image)) as {
       image: Uint8Array;
     };

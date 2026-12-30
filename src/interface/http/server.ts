@@ -16,6 +16,8 @@ import { createAuthHook, isPublicPath } from './auth/auth.hook.js';
 import { AuthService } from './auth/auth.service.js';
 import { requireAuthContext } from './auth/guards.js';
 import { issueAuthToken } from './auth/token.js';
+import { mapErrorToHttp } from './errors/error-mapper.js';
+import { fail, type ApiFailure } from './errors/http.errors.js';
 import {
   buildRateLimitOptions,
   createRefusalLimiter,
@@ -49,7 +51,7 @@ import { sectorRoutes } from './routes/sector.routes.js';
 import { uploadLinkRoutes } from './routes/upload-link.routes.js';
 import { voiceRoutes, type VoiceRoutesDeps } from './routes/voice.routes.js';
 import { wasteRoutes } from './routes/waste.routes.js';
-import { MOBILE_BASE, WEB_BASE, webRoutes } from './routes/web.routes.js';
+import { isPagePath, MOBILE_BASE, WEB_BASE, webRoutes } from './routes/web.routes.js';
 import { whatsappRoutes, type WhatsAppRoutesOptions } from './routes/whatsapp.routes.js';
 import { wineryRoutes } from './routes/winery.routes.js';
 
@@ -156,6 +158,24 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
 
   // Request context and logging correlation (requestId).
   app.addHook('onRequest', requestContextHook);
+
+  // V5: what no route answered (a body too large, a limit, a surprise) has the answer of the
+  // others: never the message of an unexpected error, which goes only to the log, without values.
+  app.setErrorHandler((err: unknown, _req, reply) => {
+    if (isAnswer(err))
+      return reply.status(err.statusCode).send(fail(err.error.code, err.error.message));
+    const mapped = mapErrorToHttp(err, reply.log);
+    return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
+  });
+
+  // V5: the answers of the API hold the data of a company: no browser or proxy keeps a copy. The
+  // pages hold none and say themselves how long they last. Camera and microphone are used by the
+  // pages of SinfonIA only; the position, never.
+  app.addHook('onRequest', (req, reply, next) => {
+    if (!isPagePath(req.url.split('?')[0] ?? '')) reply.header('cache-control', 'no-store');
+    reply.header('permissions-policy', 'camera=(self), microphone=(self), geolocation=()');
+    next();
+  });
 
   // Authentication is required for every route except liveness/readiness.
   const authService = new AuthService({
@@ -454,6 +474,18 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
 
   // Future-ready: auth middleware, rate limiting (structure only).
   return app;
+}
+
+/** An answer already made (the limits), thrown by its plugin. */
+function isAnswer(err: unknown): err is ApiFailure & { statusCode: number } {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'success' in err &&
+    err.success === false &&
+    'statusCode' in err &&
+    typeof err.statusCode === 'number'
+  );
 }
 
 /** The database name of a connection URL, without anything else of it. */

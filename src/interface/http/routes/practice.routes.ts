@@ -112,7 +112,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
 
       return reply.status(201).send(ok(created));
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -142,7 +142,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
 
       return reply.status(200).send(ok(result));
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -165,7 +165,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           }),
         );
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     });
@@ -188,7 +188,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           });
           return reply.send(ok(result));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -203,7 +203,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           const grant = requirePermission(req, 'practice.assign');
           return reply.send(ok(await listAssignees(prisma, grant.principal.tenantId)));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -231,7 +231,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
             ),
           );
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -253,7 +253,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           const grant = staffGrant(req);
           return reply.send(ok(await listOpenDocumentRequests(prisma, grant.principal.tenantId)));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -279,7 +279,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           });
           return reply.status(201).send(ok(created));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -300,7 +300,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           });
           return reply.send(ok({ cancelled: true }));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -323,7 +323,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           });
           return reply.send(ok(result));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -351,7 +351,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
             ),
           );
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -377,7 +377,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           });
           return reply.send(ok(result));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -403,7 +403,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           });
           return reply.send(ok(result));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -418,7 +418,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           const grant = requirePermission(req, 'practice.assign');
           return reply.send(ok(await listHolderCandidates(prisma, grant.principal.tenantId)));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -441,7 +441,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           });
           return reply.send(ok(result));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -470,7 +470,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
             ok(await listPracticeComments(prisma, commentActor(grant.principal), id)),
           );
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -499,7 +499,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           });
           return reply.status(201).send(ok(created));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -526,7 +526,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
             ),
           );
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -549,7 +549,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           });
           return reply.send(ok(result));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -590,7 +590,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
         .status(200)
         .send(ok({ ...practice, waitingOnCompany, allowedTransitions, actions }));
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -620,7 +620,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
 
         return reply.status(200).send(ok(exported));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -646,7 +646,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
 
         return reply.status(200).send(ok(updated));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -674,7 +674,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
         });
         return reply.send(ok(updated));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -702,7 +702,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
         });
         return reply.send(ok(updated));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -737,7 +737,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
 
         return reply.status(201).send(ok(result));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -761,7 +761,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
 
         return reply.status(200).send(ok(attachments));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -792,7 +792,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           .type(file.mimeType)
           .send(file.content);
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },

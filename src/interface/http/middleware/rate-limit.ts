@@ -1,4 +1,6 @@
+import { networkOf } from '../../../core/identity/request-origin.js';
 import { fail } from '../errors/http.errors.js';
+import { isPagePath } from '../routes/web.routes.js';
 
 import { getRequestContext } from './request-context.js';
 
@@ -29,8 +31,13 @@ const routeOf = (req: FastifyRequest) => req.routeOptions.url ?? '';
 
 function identityKey(req: FastifyRequest): string {
   const ctx = getRequestContext(req);
-  return ctx?.tenantId && ctx.userId ? `user:${ctx.tenantId}:${ctx.userId}` : `ip:${req.ip}`;
+  return ctx?.tenantId && ctx.userId
+    ? `user:${ctx.tenantId}:${ctx.userId}`
+    : `ip:${networkOf(req.ip)}`;
 }
+
+/** The files of the dashboard and of SinfonIA Mobile: no data, and many people on one address. */
+const isPage = (req: FastifyRequest) => isPagePath(routeOf(req));
 
 const RATE_LIMITED = 'Troppe richieste: riprova tra poco.';
 
@@ -96,7 +103,7 @@ export function createTenantLimiter(perMinute: number) {
 export function createRefusalLimiter(perMinute: number) {
   const windows = new MinuteWindows(perMinute);
   return async (req: FastifyRequest, reply: FastifyReply): Promise<boolean> => {
-    const retryAfter = windows.hit(req.ip);
+    const retryAfter = windows.hit(networkOf(req.ip));
     if (retryAfter === null) return false;
     await tooMany(reply, retryAfter);
     return true;
@@ -112,10 +119,20 @@ export function buildRateLimitOptions(options: RateLimitOptions): RateLimitPlugi
     global: true,
     hook: 'preHandler',
     timeWindow: WINDOW_MS,
-    max: (req) => (AI_PATHS.has(routeOf(req)) ? options.aiPerMinute : options.perUserPerMinute),
-    // The AI endpoint has its own bucket, so heavy AI use does not consume the general quota.
+    max: (req) =>
+      AI_PATHS.has(routeOf(req))
+        ? options.aiPerMinute
+        : isPage(req)
+          ? options.perTenantPerMinute
+          : options.perUserPerMinute,
+    // The AI endpoint has its own bucket, so heavy AI use does not consume the general quota; the
+    // pages too, as wide as an organization: an office opening them together is not an attack.
     keyGenerator: (req) =>
-      AI_PATHS.has(routeOf(req)) ? `ai:${identityKey(req)}` : identityKey(req),
+      AI_PATHS.has(routeOf(req))
+        ? `ai:${identityKey(req)}`
+        : isPage(req)
+          ? `page:${identityKey(req)}`
+          : identityKey(req),
     allowList: (req) => UNLIMITED_PATHS.has(routeOf(req)),
     errorResponseBuilder: (_req, context) => ({
       statusCode: context.statusCode,

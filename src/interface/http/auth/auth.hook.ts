@@ -55,7 +55,7 @@ export function createAuthHook(
   refusals?: (req: FastifyRequest, reply: FastifyReply) => Promise<boolean>,
 ) {
   const refuse = async (req: FastifyRequest, reply: FastifyReply, err: unknown): Promise<void> => {
-    const mapped = mapErrorToHttp(err);
+    const mapped = mapErrorToHttp(err, req.log);
     if (mapped.statusCode === 401 && (await refusals?.(req, reply))) return;
     await reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
   };
