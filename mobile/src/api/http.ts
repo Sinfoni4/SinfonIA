@@ -72,6 +72,8 @@ async function call<T>(
   timeout: number,
   read: (response: Response) => Promise<T>,
 ): Promise<T> {
+  // Il telefono sa di essere senza rete: la richiesta non parte, e lo si può dire con certezza.
+  if (navigator.onLine === false) throw new ApiError(0, 'OFFLINE', 'Senza rete');
   try {
     const response = await fetch(path, {
       method: options.method ?? 'GET',
@@ -156,6 +158,7 @@ export function describeError(err: unknown): string {
   if (err.code.endsWith('_FEATURE_OFF')) return err.message;
   switch (err.status) {
     case 0:
+      if (err.code === 'OFFLINE') return 'Sei senza rete: riprova quando torna la connessione.';
       return 'Servizio non raggiungibile: controlla la connessione e riprova.';
     case 401:
       return 'Sessione terminata: accedi di nuovo.';

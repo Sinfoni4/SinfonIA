@@ -91,7 +91,11 @@ export function tokenOwner(token: string): string | null {
 }
 
 const refused = (err: unknown) => err instanceof ApiError && err.status === 401;
-const turnedOff = (err: unknown) => err instanceof ApiError && err.code === 'FEATURE_DISABLED';
+/** Il server rifiuta ciò che l'app offriva: un modulo spento o un permesso tolto nel frattempo. */
+const takenAway = (err: unknown) =>
+  err instanceof ApiError &&
+  err.status === 403 &&
+  (['FEATURE_DISABLED', 'FORBIDDEN'].includes(err.code) || err.code.endsWith('_FEATURE_OFF'));
 
 /** Tornando nell'app dopo questo tempo si rilegge che cosa è acceso per l'organizzazione. */
 const ME_FRESH_MS = 10 * 60_000;
@@ -206,8 +210,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try {
         return await run(token.current ?? undefined);
       } catch (err: unknown) {
-        // Spenta mentre l'app era aperta: si tolgono le voci che non servono più.
-        if (turnedOff(err)) void reread();
+        // Tolto mentre l'app era aperta: spariscono le voci che non servono più.
+        if (takenAway(err)) void reread();
         if (!refused(err) || !org || epoch.current !== mine) throw err;
         try {
           return await run(await renew(org));

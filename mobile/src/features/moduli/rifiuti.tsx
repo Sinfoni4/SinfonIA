@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router';
 
@@ -35,6 +35,7 @@ import {
   type WasteUnit,
 } from '@/api/waste';
 import { LoadProblem } from '@/design-system/LoadProblem';
+import { useSend } from '@/lib/useSend';
 import { useMe, useSession } from '@/session/session';
 
 /**
@@ -215,7 +216,7 @@ function LoadForm({
     (t) => t.eerCode && t.confirmedAt && !t.archivedAt && (!t.siteId || t.siteId === site),
   );
   const register = useWaste<RegisterEntry[]>('register', '/waste/register', false);
-  const save = useMutation({
+  const save = useSend({
     mutationFn: () =>
       api<{ year: number; number: number }>('/waste/register', {
         method: 'POST',
@@ -406,7 +407,7 @@ function ReturnForm({ form }: { form: WasteForm }) {
   const [photo, setPhoto] = useState<File | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const done = useRef(false);
-  const save = useMutation({
+  const save = useSend({
     mutationFn: async (again: boolean) => {
       const documentId = photo ? await archive(photo, again) : null;
       return api(`/waste/forms/${form.id}/return`, {

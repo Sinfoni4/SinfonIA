@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 
@@ -27,6 +27,7 @@ import {
 import { momentLabel } from '@/api/practices';
 import { PHOTO_TYPES, uncertain } from '@/api/send-file';
 import { LoadProblem } from '@/design-system/LoadProblem';
+import { useSend } from '@/lib/useSend';
 import { useMe, useSession } from '@/session/session';
 
 /**
@@ -194,7 +195,7 @@ function ConfirmVehicle({ vehicle }: { vehicle: Vehicle }) {
   const key = useKey();
   const [euro, setEuro] = useState(vehicle.euroClass === null ? '' : String(vehicle.euroClass));
   const [mass, setMass] = useState(vehicle.maxMassKg === null ? '' : String(vehicle.maxMassKg));
-  const confirm = useMutation({
+  const confirm = useSend({
     mutationFn: async () => {
       await api(`/excise/vehicles/${vehicle.id}`, {
         method: 'PUT',
@@ -263,7 +264,7 @@ function KmForm({ vehicle, quarter }: { vehicle: Vehicle; quarter: string }) {
   const [problem, setProblem] = useState<string | null>(null);
   const unit = vehicle.unit === 'HOURS' ? 'ore' : 'km';
   const name = vehicle.unit === 'HOURS' ? 'Ore' : 'Km';
-  const save = useMutation({
+  const save = useSend({
     mutationFn: () =>
       api('/excise/km', {
         method: 'POST',
@@ -347,7 +348,7 @@ function UploadForm({ xml }: { xml: boolean }) {
     queryFn: () => api<InvoiceList>('/excise/invoices'),
     enabled: false,
   });
-  const upload = useMutation({
+  const upload = useSend({
     mutationFn: async () => {
       const form = new FormData();
       const document = files.find(isDocument);
@@ -488,7 +489,7 @@ export function ExciseInvoicePage({ module, id }: ModulePageProps) {
     queryKey: [...key, 'invoice', id],
     queryFn: () => api<InvoiceDetail>(`/excise/invoices/${id}`),
   });
-  const validate = useMutation({
+  const validate = useSend({
     mutationFn: () => api<InvoiceDetail>(`/excise/invoices/${id}/validate`, { method: 'POST' }),
     // Anche dopo un esito incerto: la pagina mostra lo stato vero.
     onSettled: () => queryClient.invalidateQueries({ queryKey: key }),

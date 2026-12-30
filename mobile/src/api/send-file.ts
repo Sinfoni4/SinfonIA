@@ -10,7 +10,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
 
 /** Nessuna risposta, o un intermediario che ha rinunciato: il file può essere arrivato lo stesso. */
 export const uncertain = (err: unknown) =>
-  err instanceof ApiError && [0, 502, 504].includes(err.status);
+  err instanceof ApiError && err.code !== 'OFFLINE' && [0, 502, 504].includes(err.status);
 
 /** Lo stesso file c'è già: si può mandare comunque. */
 export const isDuplicate = (err: unknown) =>

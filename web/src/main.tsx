@@ -10,7 +10,16 @@ import './ui.css';
 
 // Answers are kept only in memory and only while the session lasts (§6 of the frontend plan).
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 } },
+  defaultOptions: {
+    // Without network it tries anyway and says so: by itself the library waits for it in silence.
+    mutations: { networkMode: 'always' },
+    queries: {
+      networkMode: 'always',
+      retry: 1,
+      refetchOnWindowFocus: false,
+      staleTime: 30_000,
+    },
+  },
 });
 
 // Cantiere 3 (item 45): installable on the phone. The worker keeps only the dashboard's own

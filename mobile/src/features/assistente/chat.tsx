@@ -48,7 +48,7 @@ const ChatContext = createContext<Chat | null>(null);
 
 function problemOf(err: unknown): string {
   // Senza risposta non si sa se è stato scritto qualcosa: non si rimanda da soli.
-  if (err instanceof ApiError && err.status === 0) {
+  if (err instanceof ApiError && err.status === 0 && err.code !== 'OFFLINE') {
     return 'Non è arrivata la risposta, e il messaggio potrebbe essere stato ricevuto. Se chiedevi di registrare qualcosa, controlla prima di rimandarlo.';
   }
   if (err instanceof ApiError && err.status === 404) {

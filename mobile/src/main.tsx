@@ -20,7 +20,10 @@ import { SessionProvider } from './session/session';
 
 const queryClient = new QueryClient({
   defaultOptions: {
+    // Senza rete si prova lo stesso, e si dice: di suo la libreria aspetterebbe la rete in silenzio.
+    mutations: { networkMode: 'always' },
     queries: {
+      networkMode: 'always',
       // Un rifiuto del server resta un rifiuto: si riprova solo se non ha risposto.
       retry: (failures, err) => failures < 1 && !(err instanceof ApiError && err.status !== 0),
       // L'app installata resta aperta per ore: tornando si rilegge ciò che è vecchio.

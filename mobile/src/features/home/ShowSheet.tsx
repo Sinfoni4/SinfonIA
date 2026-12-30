@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Camera, FileText, Folder, Image, Sparkles, SquareStack } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -11,6 +11,7 @@ import { ListState, useList, useSettled } from '@/features/documenti/lists';
 import { documentsViewKey, START_VIEW } from '@/features/documenti/view';
 import { PhotoButton } from '@/features/fotocamera/PhotoButton';
 import { readyFile } from '@/features/moduli/upright';
+import { useSend } from '@/lib/useSend';
 import { useMe, useSession } from '@/session/session';
 
 /** Dove va il file: nell'archivio dell'organizzazione o in una pratica. */
@@ -28,7 +29,7 @@ export function ShowSheet({ onClose }: { onClose: () => void }) {
   const [preparing, setPreparing] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
 
-  const send = useMutation({
+  const send = useSend({
     mutationFn: (input: { file: File; to: Destination; again: boolean }) => {
       const form = new FormData();
       form.append('file', input.file);
