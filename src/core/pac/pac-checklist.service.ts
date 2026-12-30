@@ -4,7 +4,7 @@ import { withTransaction } from '../../data/transactions/transaction.js';
 import { AGRI_PROFILE } from '../../modules/agri-profile.js';
 import { isItalianRegion } from '../../modules/italian-regions.js';
 import { todayInRome, toIsoDate } from '../compliance/compliance.dates.js';
-import { syncPacDeadline } from '../compliance/linked-deadlines.js';
+import { pacDeadlineInStep, syncPacDeadline } from '../compliance/linked-deadlines.js';
 import { documentWhere } from '../land/land-tenure.js';
 import { listPlots } from '../land/land.service.js';
 import { personLabel } from '../sector/sector-records.service.js';
@@ -19,7 +19,7 @@ import {
 } from './pac-campaign.service.js';
 import { deadlineDate, deadlineOf, describeDeadline } from './pac-deadline.js';
 import { PAC_FEATURE, PacError } from './pac-interventions.js';
-import { nextReview, syncReview } from './pac-review.js';
+import { nextReview, reviewApplies, syncReview } from './pac-review.js';
 import {
   answerFacts,
   answerText,
@@ -228,6 +228,43 @@ export async function lockCampaign(tx: PrismaTx, orgId: string, campaignId: stri
   return rows[0];
 }
 
+type SyncedItem = PacChecklistItem & { ruleVersion: PacRuleVersion; rule: { code: string } };
+
+/**
+ * The items whose deadlines need nothing if the item itself does not change, in one reading: each
+ * one would take six, for every item of every campaign at every change of the rules (V4).
+ */
+async function itemsInStep(
+  tx: PrismaTx,
+  orgId: string,
+  items: SyncedItem[],
+  campaign: { year: number; state: PacCampaignState },
+): Promise<Set<string>> {
+  if (items.length === 0) return new Set();
+  const ids = items.map((i) => i.id);
+  const deadlines = await tx.complianceDeadline.findMany({
+    where: { OR: [{ pacChecklistItemId: { in: ids } }, { pacReviewItemId: { in: ids } }] },
+  });
+  const own = new Map(deadlines.map((d) => [d.pacChecklistItemId, d]));
+  const reviews = new Set(deadlines.map((d) => d.pacReviewItemId));
+  return new Set(
+    items
+      .filter(
+        (i) =>
+          // Without periodic verifications, past ones included: those look at the checks too.
+          i.ruleVersion.reviewEveryMonths === null &&
+          !reviews.has(i.id) &&
+          reviewApplies(i) === (i.appliesSince !== null) &&
+          pacDeadlineInStep(
+            own.get(i.id),
+            orgId,
+            wantedDeadline(i, i.ruleVersion, i.rule.code, campaign),
+          ),
+      )
+      .map((i) => i.id),
+  );
+}
+
 const sameReasons = (a: Prisma.JsonValue, b: RuleReason[]) =>
   JSON.stringify(a) === JSON.stringify(b);
 const sameDay = (a: Date | null, b: Date | null) =>
@@ -276,6 +313,7 @@ export async function syncCampaignChecklist(
       include: { rule: { select: { code: true } } },
     });
     const byRule = new Map(existing.map((i) => [i.ruleId, i]));
+    const inStep = await itemsInStep(tx, orgId, existing, campaign);
     // The first evaluation of a campaign is not a change.
     const first = existing.length === 0;
     let relevant = 0;
@@ -326,7 +364,7 @@ export async function syncCampaignChecklist(
         !sameReasons(item.reasons, result.reasons) ||
         item.missing.join('\u0000') !== result.missing.join('\u0000');
       if (!versionChanged && !outcomeChanged && !dueChanged && !restored && !reasonsChanged) {
-        touched.push(item.id);
+        if (!inStep.has(item.id)) touched.push(item.id);
         continue;
       }
       const marked = versionChanged || outcomeChanged || dueChanged || restored;
@@ -425,6 +463,9 @@ async function pacOn(db: PrismaLike, orgId: string): Promise<boolean> {
   return Boolean(org?.enabledFeatures.includes(PAC_FEATURE));
 }
 
+/** Campaigns evaluated together after a change of the rules: the others keep the database free. */
+const SYNC_TOGETHER = 4;
+
 /**
  * After a rule is published or retired (WF-E, step 4): every open campaign is evaluated again and
  * the administrators of a company whose checklist changed hear it once (at most once a day for a
@@ -440,11 +481,16 @@ export async function syncAllChecklists(
     select: { id: true, orgId: true, year: true },
   });
   let notified = 0;
-  for (const c of campaigns) {
-    if (!(await pacOn(prisma, c.orgId))) continue;
-    const result = await syncCampaignChecklist(prisma, c.orgId, c.id, { now });
-    if (options.notify && result.relevant > 0 && (await notifyChange(prisma, c, now))) notified++;
-  }
+  // Each campaign has its own lock and transaction: a few go together, one after the other each.
+  const waiting = campaigns.values();
+  const work = async () => {
+    for (const c of waiting) {
+      if (!(await pacOn(prisma, c.orgId))) continue;
+      const result = await syncCampaignChecklist(prisma, c.orgId, c.id, { now });
+      if (options.notify && result.relevant > 0 && (await notifyChange(prisma, c, now))) notified++;
+    }
+  };
+  await Promise.all(Array.from({ length: SYNC_TOGETHER }, work));
   return { campaigns: campaigns.length, notified };
 }
 

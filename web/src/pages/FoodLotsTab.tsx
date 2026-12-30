@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 
 import {
@@ -29,6 +29,8 @@ import { useFoodScope } from './food-safety-scope';
 
 import type { ArchiveDocument } from '../api/documents';
 import type { FoodRecallStart } from '../api/foodRecalls';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 7C-3a (AGR-07): the lots of a plant. Who manages HACCP writes a lot, what went into it (a

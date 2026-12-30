@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
@@ -19,6 +19,8 @@ import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
 
 import type { ArchiveDocument } from '../api/documents';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 7A-2b (AGR-11): the expenses of an application with their checks, the summary by category,

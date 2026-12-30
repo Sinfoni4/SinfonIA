@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
@@ -22,6 +22,8 @@ import {
 } from '../api/excise';
 import { formatDateTime } from '../api/organization';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase ART-A1-2a (ART-32): the excise refund rates and the fuel suppliers in the platform console.

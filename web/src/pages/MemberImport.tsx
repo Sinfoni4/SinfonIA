@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { describeError } from '../api/client';
@@ -19,6 +19,8 @@ import {
 } from '../api/network';
 import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase IMP-1: the member companies of an association from a file, for the association («Import

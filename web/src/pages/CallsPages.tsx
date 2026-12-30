@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
@@ -24,6 +24,8 @@ import { ConditionEditor } from './PacRulesPage';
 
 import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 7A-1 (AGR-11): the calls for grants. A company sees those for its sector (of the platform,

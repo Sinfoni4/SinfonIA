@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { saveBlob } from '../api/sector';
@@ -13,6 +13,8 @@ import {
 import { useSession } from '../session/session';
 
 import { useWasteScope } from './waste-scope';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 7B-3 (AGR-09): what leaves SinfonIA about waste. The register of a year (a site or all) as

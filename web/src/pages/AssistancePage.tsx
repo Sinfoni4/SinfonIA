@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import {
@@ -14,6 +14,8 @@ import {
 import { describeError, type Me } from '../api/client';
 import { formatDateTime } from '../api/organization';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * H10: the requests sent from the chat with «parla con un operatore». An administrator or operator

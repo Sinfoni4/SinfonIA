@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
@@ -31,6 +31,8 @@ import { OperationsTab, useLedger } from './WineryOperations';
 
 import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 7D-1 (AGR-04): the cellar. The cellars with their codes, the vessels, the products and the

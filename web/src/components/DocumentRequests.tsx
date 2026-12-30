@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 
 import { describeError } from '../api/client';
@@ -9,6 +9,8 @@ import {
   type ExpectedDocument,
 } from '../api/practices';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 const STATUS_TEXT: Record<DocumentRequest['status'], string> = {
   OPEN: 'aperta',

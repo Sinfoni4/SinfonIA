@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 
 import { describeError } from '../api/client';
@@ -12,6 +12,8 @@ import {
   type DocumentType,
 } from '../api/review';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * A1: confirms or corrects the data read from a document, including its type. Starts from the

@@ -4,7 +4,7 @@
  * Login codes are limited to 5 per email per hour, so the tests of a device run in order on one
  * page and log in once; the consultant logs in last.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 
 import {
   accessibilityProblems,
@@ -42,12 +42,16 @@ test.afterAll(async () => {
   await page.context().close();
 });
 
-/** Creates a practice from the dashboard and stays on its page. */
-async function createPractice(name: string) {
+async function openNewPractice(name: string) {
   await openSection(page, 'Pratiche');
   // The button of the page (the sidebar has its own «Nuova pratica» too).
   await page.locator('#contenuto').getByRole('link', { name: 'Nuova pratica' }).click();
   await page.getByLabel('Nome').fill(name);
+}
+
+/** Creates a practice from the dashboard and stays on its page. */
+async function createPractice(name: string) {
+  await openNewPractice(name);
   await page.getByRole('button', { name: 'Crea pratica' }).click();
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 }
@@ -69,6 +73,38 @@ test('creates a practice, finds it, opens it and validates it', async () => {
   await page.getByRole('button', { name: 'Valida' }).click();
   await page.getByRole('button', { name: 'Conferma' }).click();
   await expect(page.getByText('In verifica (validata)', { exact: true }).first()).toBeVisible();
+});
+
+test('creates one practice also with two clicks in the same moment (V4)', async () => {
+  const name = unique('Doppio clic');
+  await openNewPractice(name);
+  let sent = 0;
+  const count = (r: Request) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname === '/practices') sent += 1;
+  };
+  page.on('request', count);
+  await page.getByRole('button', { name: 'Crea pratica' }).evaluate((button) => {
+    (button as HTMLButtonElement).click();
+    (button as HTMLButtonElement).click();
+  });
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+  page.off('request', count);
+  expect(sent).toBe(1);
+});
+
+test('says that the network is missing, and keeps what is written (V4)', async () => {
+  const name = unique('Senza rete');
+  await openNewPractice(name);
+  await page.context().setOffline(true);
+  try {
+    await page.getByRole('button', { name: 'Crea pratica' }).click();
+    await expect(page.getByRole('alert').first()).toContainText('Servizio non raggiungibile');
+    await expect(page.getByLabel('Nome')).toHaveValue(name);
+  } finally {
+    await page.context().setOffline(false);
+  }
+  await page.getByRole('button', { name: 'Crea pratica' }).click();
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 });
 
 test('assigns a practice on the board and moves it after a confirmation', async () => {

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 
@@ -7,6 +7,8 @@ import { FALLBACK_MODULE, fieldValues, type CurrentModule } from '../api/modules
 import { holderLabel, type HolderCandidate, type Practice } from '../api/practices';
 import { missingRequired, PracticeFieldInputs } from '../components/PracticeFieldInputs';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * P5: a new practice; kinds and fields come from the module (A02). AGX-03: administrators and

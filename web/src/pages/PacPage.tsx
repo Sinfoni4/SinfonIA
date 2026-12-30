@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 
@@ -41,6 +41,8 @@ import { CampaignRequests } from './PacRequests';
 
 import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /** Fase 5A: the CAP campaigns of the company. */
 export function PacPage({ me }: { me: Me }) {

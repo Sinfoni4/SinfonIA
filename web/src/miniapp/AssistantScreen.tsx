@@ -1,4 +1,3 @@
-import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 
@@ -7,6 +6,8 @@ import { DictateButton, withDictated } from '../components/DictateButton';
 import { useSession } from '../session/session';
 
 import { BackIcon, ChatIcon } from './icons';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /** One answer of the assistant, with the buttons that answer it (as in the chat). */
 export type AppChatReply = { text: string; buttons: Array<{ label: string; answer: string }> };

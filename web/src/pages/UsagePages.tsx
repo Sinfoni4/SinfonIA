@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { describeError, type Me } from '../api/client';
@@ -20,6 +20,8 @@ import { FormatSelect } from '../components/ExportFormat';
 import { useSession } from '../session/session';
 
 import { ActivityTabs } from './ActivityPage';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Downloads the events of the period as a CSV file (opens in Excel), for invoicing and checks.

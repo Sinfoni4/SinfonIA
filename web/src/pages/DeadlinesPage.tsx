@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
@@ -22,6 +22,8 @@ import {
 } from '../api/compliance';
 import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as DeadlineCategory[];
 /** «PAC» comes from the rules of the CAP (5C), «BANDO» from a call followed (7A-1): never by hand. */

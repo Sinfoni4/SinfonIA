@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
@@ -22,6 +22,8 @@ import { useSession } from '../session/session';
 import { BackIcon } from './icons';
 
 import type { Me } from '../api/client';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase ART-A4b (ART-32): the excise refund in the Mini App, for the people of the company. The

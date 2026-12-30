@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
@@ -22,6 +22,8 @@ import { useSession } from '../session/session';
 import { orNull, Problem, useWineryRefresh, useWineryScope, Warnings } from './winery-scope';
 
 import type { ArchiveDocument } from '../api/documents';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 7D-2a (AGR-04): the operations of the cellar register in liters and the balances replayed

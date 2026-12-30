@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
@@ -13,6 +13,8 @@ import { DictateButton, withDictated } from '../components/DictateButton';
 import { useSession } from '../session/session';
 
 import { BackIcon, MegaphoneIcon } from './icons';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /** «12/11» or «12/11/2025» for another year. */
 function shortDate(iso: string): string {

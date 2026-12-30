@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
@@ -37,6 +37,8 @@ import { ValidationForm } from '../components/ValidationForm';
 import { useSession } from '../session/session';
 
 import { UploadLinksBox } from './UploadLinks';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /** P4: one practice, its allowed state changes and its attachments. */
 export function PracticeDetailPage({ me }: { me: Me }) {

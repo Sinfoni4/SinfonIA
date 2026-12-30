@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { DEFAULT_BACKGROUND } from '../api/appearance';
@@ -11,6 +11,8 @@ import {
   type OrganizationLogo,
 } from '../api/logo';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * The logo of an organization, shown next to its name in the Telegram Mini App: read, uploaded

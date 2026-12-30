@@ -208,6 +208,7 @@ Per misurare l'accuratezza dell'OCR su documenti reali vedi
 - `npm test` / `npm run test:watch`: test suite Vitest
 - `npm run test:integration`: avvia il PostgreSQL di test, applica le migrazioni e lancia Vitest
 - `npm run test:db:up` / `npm run test:db:down`: gestione del database di test
+- `npm run test:full`: svuota il database di test su questo PC e lancia tutta la suite, come su GitHub
 - `npm run test:db:reset`: ricrea da zero il database di test (distruttivo, solo test)
 - `npm run test:core`, `npm run test:domain`, `npm run ai:test`: harness AI (non Vitest)
 - `npm run secret:scan`: scansione di token/chiavi nei file del repository

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { describeError, type Me } from '../api/client';
@@ -19,6 +19,7 @@ import { NETWORK_TYPES } from '../api/organization';
 import { useSession } from '../session/session';
 
 import { Badge } from '@/components/ui/badge';
+import { useMutation } from '@/hooks/use-mutation';
 
 type Change = {
   orgId: string;

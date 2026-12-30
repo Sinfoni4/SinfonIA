@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 
 import {
@@ -30,6 +30,8 @@ import { useFoodScope } from './food-safety-scope';
 import { BlockLotPrompt, LotPicker } from './FoodLotsTab';
 
 import type { ArchiveDocument } from '../api/documents';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 7C-2 (AGR-07): the readings of the control points, the non-conformities and the registers

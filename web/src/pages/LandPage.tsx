@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 
@@ -39,6 +39,8 @@ import { useSession } from '../session/session';
 
 import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 type Tab = 'parcels' | 'plots' | 'crops' | 'anomalies';
 const TABS: Array<{ id: Tab; label: string }> = [

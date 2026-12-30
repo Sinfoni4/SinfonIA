@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { distanceLabel, PHOTO_FLAG_LABELS, type ArchiveDocument } from '../api/documents';
@@ -19,6 +19,8 @@ import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
 
 import { useArchive } from './PacControls';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 5F-2A: the anomaly cases of a CAP campaign. A signal of the Area Monitoring System, a check

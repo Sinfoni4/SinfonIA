@@ -7,6 +7,7 @@ import { parseIsoDate } from './compliance.dates.js';
 import type { PrismaLike } from '../../data/types/prisma.js';
 import type {
   ComplianceCategory,
+  ComplianceDeadline,
   DeadlineCertainty,
   PracticeStatus,
   TenureKind,
@@ -345,6 +346,31 @@ export async function syncEquipmentDeadline(
     desired,
     input.now ?? new Date(),
     input.actorUserId ?? null,
+  );
+}
+
+/**
+ * Whether `syncPacDeadline` would leave a deadline as it is: who checks many items reads their
+ * deadlines together and brings in step only the others. In doubt it says no.
+ */
+export function pacDeadlineInStep(
+  existing:
+    | Pick<
+        ComplianceDeadline,
+        'tenantId' | 'title' | 'category' | 'dueDate' | 'status' | 'certainty' | 'userId'
+      >
+    | undefined,
+  orgId: string,
+  desired: { title: string; dueDate: Date; certainty: 'CONFIRMED' | 'TO_VERIFY' } | null,
+): boolean {
+  if (!desired) return !existing || existing.status !== 'OPEN';
+  return (
+    existing?.tenantId === orgId &&
+    existing.title === clip(desired.title) &&
+    existing.category === 'PAC' &&
+    existing.userId === null &&
+    existing.dueDate.getTime() === desired.dueDate.getTime() &&
+    (existing.certainty === desired.certainty || existing.certainty === 'INFORMATIONAL')
   );
 }
 

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
@@ -27,6 +27,8 @@ import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
 import type { FoodRecallStart } from '../api/foodRecalls';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 7C-1 (AGR-07): food safety and self-control. SinfonIA keeps the plants, the plan as its

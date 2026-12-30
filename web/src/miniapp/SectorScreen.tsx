@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState, type FormEvent } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 
@@ -40,6 +40,8 @@ import { FoodSafetyScreen } from './FoodSafetyScreen';
 import { BackIcon, DocIcon, PlusIcon } from './icons';
 import { WasteScreen } from './WasteScreen';
 import { WineryScreen } from './WineryScreen';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 type View = { mode: 'list' } | { mode: 'new' } | { mode: 'edit'; record: SectorRecord };
 

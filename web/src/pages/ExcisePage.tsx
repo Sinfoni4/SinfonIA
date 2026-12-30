@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
@@ -22,6 +22,8 @@ import { RefundTab } from './ExciseRefund';
 
 import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase ART-A1-2b (ART-32): the refund of the excise on commercial diesel, for a haulier. The

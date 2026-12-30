@@ -1,8 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { describeError } from '../api/client';
 import { NOTICE_CHANNEL_LABELS, type NoticeChannel } from '../api/organization';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 const CHANNELS = Object.keys(NOTICE_CHANNEL_LABELS) as NoticeChannel[];
 const QUERY_KEY = ['me', 'notice-channel'];

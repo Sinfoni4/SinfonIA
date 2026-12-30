@@ -1,10 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 
 import { type IssuedLink, type ChatInvite } from '../api/channels';
 import { ApiError, describeError, ROLE_LABELS, type Me, type Role } from '../api/client';
 import { formatDate } from '../api/practices';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 const STATUS: Record<ChatInvite['status'], string> = {
   PENDING: 'da usare',

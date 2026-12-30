@@ -105,6 +105,25 @@ export default [
     },
   },
   {
+    // V4: two clicks in the same moment send once.
+    files: ['web/src/**/*.{ts,tsx}', 'mobile/src/**/*.{ts,tsx}'],
+    ignores: ['web/src/hooks/use-mutation.ts', 'mobile/src/lib/useSend.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@tanstack/react-query',
+              importNames: ['useMutation'],
+              message: 'Usa @/hooks/use-mutation (dashboard) o @/lib/useSend (web app).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The service workers of the dashboard and of SinfonIA Mobile: the browser's worker scope.
     files: ['web/public/sw.js', 'mobile/public/sw.js'],
     languageOptions: {

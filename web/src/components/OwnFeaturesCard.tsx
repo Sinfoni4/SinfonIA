@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { describeError } from '../api/client';
@@ -14,6 +14,8 @@ import {
 import { useSession } from '../session/session';
 
 import type { MemberChannel } from '../api/member-modules';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 type Change = { feature: string; label: string; enabled: boolean; channel?: MemberChannel };
 
