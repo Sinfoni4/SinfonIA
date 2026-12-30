@@ -39,7 +39,7 @@ export const complianceRoutes: FastifyPluginCallback<ComplianceRoutesDeps> = (ap
 
         return reply.status(201).send(ok(created));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -70,7 +70,7 @@ export const complianceRoutes: FastifyPluginCallback<ComplianceRoutesDeps> = (ap
 
         return reply.send(ok(deadlines));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -93,7 +93,7 @@ export const complianceRoutes: FastifyPluginCallback<ComplianceRoutesDeps> = (ap
 
         return reply.send(ok(closed));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -116,7 +116,7 @@ export const complianceRoutes: FastifyPluginCallback<ComplianceRoutesDeps> = (ap
         });
         return reply.send(ok(changed));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },

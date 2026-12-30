@@ -75,7 +75,19 @@ import { AuthError } from '../auth/auth.errors.js';
 
 export type NormalizedError = { statusCode: number; code: string; message: string };
 
-export function mapErrorToHttp(err: unknown): NormalizedError {
+type ErrorLog = { error: (obj: unknown, msg: string) => void };
+
+/**
+ * The answer to an error. With the log of the request, an error nobody foresaw is written there:
+ * the person only reads «Internal server error», so without it nothing would tell what happened.
+ */
+export function mapErrorToHttp(err: unknown, log?: ErrorLog): NormalizedError {
+  const mapped = normalize(err);
+  if (mapped.code === 'INTERNAL_ERROR') log?.error({ err }, 'Unexpected error');
+  return mapped;
+}
+
+function normalize(err: unknown): NormalizedError {
   if (err instanceof AuthError) {
     return { statusCode: err.statusCode, code: err.code, message: err.message };
   }
@@ -191,6 +203,20 @@ export function mapErrorToHttp(err: unknown): NormalizedError {
   if (err instanceof OpenAIProviderError) {
     const code = err.statusCode === 429 ? 'RATE_LIMIT' : 'LLM_UNAVAILABLE';
     return { statusCode: err.statusCode ?? 502, code, message: err.message };
+  }
+
+  // Fastify's own refusals: a body too large or not JSON, an unknown content type.
+  if (err instanceof Error && 'code' in err && 'statusCode' in err) {
+    const { code, statusCode } = err;
+    if (
+      typeof code === 'string' &&
+      code.startsWith('FST_') &&
+      typeof statusCode === 'number' &&
+      statusCode >= 400 &&
+      statusCode < 500
+    ) {
+      return { statusCode, code, message: err.message };
+    }
   }
 
   return { statusCode: 500, code: 'INTERNAL_ERROR', message: 'Internal server error' };

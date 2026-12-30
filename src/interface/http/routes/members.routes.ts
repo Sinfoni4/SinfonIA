@@ -101,7 +101,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
       const auth = requirePermission(req, 'members.read').principal;
       return reply.send(ok(await listMembers(deps.prisma, auth.tenantId)));
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -117,7 +117,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         await revokeMembership(deps.prisma, auth.tenantId, userId, { userId: auth.userId }, reason);
         return reply.send(ok({ userId, status: 'REVOKED' }));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -133,7 +133,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         await reactivateMembership(deps.prisma, auth.tenantId, userId, { userId: auth.userId });
         return reply.send(ok({ userId, status: 'ACTIVE' }));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -153,7 +153,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         });
         return reply.send(ok({ userId, role, changed }));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -173,7 +173,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         });
         return reply.send(ok({ userId, permission: body.permission, granted: body.granted }));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -193,7 +193,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         });
         return reply.send(ok({ userId, receivesScheduledExport: enabled }));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -211,7 +211,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
           const auth = requirePermission(req, 'members.read').principal;
           return reply.send(ok(await login.listInvitations(auth.tenantId)));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -228,7 +228,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
           });
           return reply.status(201).send(ok(created));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -247,7 +247,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
             ? reply.send(ok({ invitationId, revoked: true }))
             : reply.status(404).send(fail('NOT_FOUND', 'Invitation not found'));
         } catch (err: unknown) {
-          const mapped = mapErrorToHttp(err);
+          const mapped = mapErrorToHttp(err, reply.log);
           return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
         }
       },
@@ -261,7 +261,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
       const { userId } = MemberParamsSchema.parse(req.params);
       return reply.send(ok(await memberCard(deps.prisma, auth.tenantId, userId)));
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -278,7 +278,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         if (!deps.chatInvites) throw new NotFoundError('Not available');
         return reply.send(ok(await deps.chatInvites.listInvites(auth.tenantId)));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -300,7 +300,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
           ),
         );
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -317,7 +317,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         await deps.chatInvites.revokeInvite(auth.tenantId, id, { userId: auth.userId });
         return reply.send(ok({ revoked: true }));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -330,7 +330,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
       if (!deps.chatInvites) throw new NotFoundError('Not available');
       return reply.status(201).send(ok(await deps.chatInvites.createOwnLink(auth.userId)));
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -341,7 +341,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
       const auth = requirePrincipal(req);
       return reply.send(ok({ channel: await getNoticeChannel(deps.prisma, auth.userId) }));
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -360,7 +360,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         }),
       );
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -376,7 +376,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         }),
       );
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -396,7 +396,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         });
         return reply.send(ok({ revoked: true }));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -416,7 +416,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         if (member === 0) throw new NotFoundError('Member not found');
         return reply.send(ok(deps.channelLinks ? await deps.channelLinks.list(userId) : []));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -437,7 +437,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         });
         return reply.send(ok({ revoked: true }));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },
@@ -474,7 +474,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
       );
       return reply.send(ok(catalog));
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -485,7 +485,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
       const { principal } = requirePermission(req, 'members.manage');
       return reply.send(ok(roleTemplatesFor(await shownFor(principal.tenantId))));
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -495,7 +495,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
       const auth = requirePermission(req, 'members.read').principal;
       return reply.send(ok(await listCustomRoles(deps.prisma, auth.tenantId)));
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -510,7 +510,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
           ok(await createCustomRole(deps.prisma, auth.tenantId, body, { userId: auth.userId })),
         );
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -526,7 +526,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         ),
       );
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -538,7 +538,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
       await deleteCustomRole(deps.prisma, auth.tenantId, roleId, { userId: auth.userId });
       return reply.send(ok({ id: roleId, deleted: true }));
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -559,7 +559,7 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
           ),
         );
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     },

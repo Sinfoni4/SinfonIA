@@ -163,7 +163,7 @@ async function moduleView(prisma: PrismaClient, orgId: string) {
 }
 
 function sendError(reply: FastifyReply, err: unknown) {
-  const mapped = mapErrorToHttp(err);
+  const mapped = mapErrorToHttp(err, reply.log);
   return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
 }
 

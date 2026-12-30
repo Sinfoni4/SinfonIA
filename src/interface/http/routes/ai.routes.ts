@@ -80,7 +80,7 @@ export const aiRoutes: FastifyPluginCallback<AiRoutesDeps> = (app, deps, done) =
         },
       });
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });
@@ -291,7 +291,7 @@ export const aiRoutes: FastifyPluginCallback<AiRoutesDeps> = (app, deps, done) =
         return reply.status(200).send({ success: false, error: failureError, meta: { trace } });
       } catch (err: unknown) {
         const latencyMs = Math.round(performance.now() - startTime);
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
 
         const isAmbiguous =
           mapped.code === 'INTERPRETER_ERROR' &&

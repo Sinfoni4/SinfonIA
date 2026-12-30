@@ -3,6 +3,8 @@ import path from 'node:path';
 
 import { createWorker, OEM, PSM, type Worker } from 'tesseract.js';
 
+import { assertDecodable } from '../../shared/image-size.js';
+
 import { DocumentWorker } from './document-worker.js';
 
 import type { ImagePreprocessor, PdfExtractor } from './document-worker.js';
@@ -121,6 +123,7 @@ export class TesseractOcrEngine implements OcrEngine {
     options: { layout?: OcrLayout } = {},
   ): Promise<{ text: string; confidence: number }> {
     const run = this.queue.then(async () => {
+      assertDecodable(image);
       const worker = await this.getWorker();
       const layout = options.layout ?? 'auto';
       if (layout !== this.layout) {

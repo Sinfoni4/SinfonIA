@@ -110,7 +110,7 @@ const OFFICIAL_BODY_LIMIT = Math.ceil((MAX_OFFICIAL_BYTES * 4) / 3) + 64 * 1024;
 const OfficialBody = ImportBody.extend({ contentBase64: z.string().max(OFFICIAL_BODY_LIMIT) });
 
 function sendError(reply: FastifyReply, err: unknown) {
-  const mapped = mapErrorToHttp(err);
+  const mapped = mapErrorToHttp(err, reply.log);
   return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
 }
 

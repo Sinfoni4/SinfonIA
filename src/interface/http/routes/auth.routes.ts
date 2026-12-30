@@ -75,6 +75,9 @@ const SESSION_TTL_SECONDS = Math.floor(SESSION_TTL_MS / 1000);
 export const authRoutes: FastifyPluginCallback<AuthRoutesDeps> = (app, deps, done) => {
   // Public (no token yet, see PUBLIC_PATHS): stricter per-address limits.
   const LIMIT = { rateLimit: { max: deps.perMinute, timeWindow: '1 minute' } };
+  // V5: opening the page or renewing the access carries a secret nobody can guess, and an office
+  // does it all together from one address: only a wide limit.
+  const RENEW = { rateLimit: { max: Math.max(deps.perMinute, 120), timeWindow: '1 minute' } };
   const handle =
     <T>(
       schema: z.ZodType<T>,
@@ -88,7 +91,7 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesDeps> = (app, deps, don
           ? reply.status(204).send()
           : reply.status(status).send(ok(result));
       } catch (err: unknown) {
-        const mapped = mapErrorToHttp(err);
+        const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
       }
     };
@@ -144,7 +147,7 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesDeps> = (app, deps, don
 
   app.post(
     '/auth/token',
-    { config: LIMIT },
+    { config: RENEW },
     handle(TokenSchema, async (b, req, reply) => {
       const refreshToken = readRefreshCookie(req);
       if (!refreshToken) throw new LoginError();
@@ -170,7 +173,7 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesDeps> = (app, deps, don
   if (email)
     app.post(
       '/auth/platform-token',
-      { config: LIMIT },
+      { config: RENEW },
       handle(z.object({}).passthrough(), async (_b, req, reply) => {
         const refreshToken = readRefreshCookie(req);
         if (!refreshToken) throw new LoginError();
@@ -184,7 +187,7 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesDeps> = (app, deps, don
     );
   app.post(
     '/auth/logout',
-    { config: LIMIT },
+    { config: RENEW },
     handle(z.object({}).passthrough(), async (_b, req, reply) => {
       const refreshToken = readRefreshCookie(req);
       if (refreshToken) await deps.login.logout(refreshToken);
@@ -230,7 +233,7 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesDeps> = (app, deps, don
         }),
       );
     } catch (err: unknown) {
-      const mapped = mapErrorToHttp(err);
+      const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
     }
   });

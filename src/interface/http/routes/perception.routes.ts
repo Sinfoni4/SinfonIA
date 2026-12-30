@@ -118,7 +118,7 @@ const IdempotencyKey = z
   .regex(/^[\x21-\x7e]+$/, 'Idempotency-Key: solo caratteri ASCII visibili');
 
 function sendError(reply: FastifyReply, err: unknown) {
-  const mapped = mapErrorToHttp(err);
+  const mapped = mapErrorToHttp(err, reply.log);
   return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
 }
 
