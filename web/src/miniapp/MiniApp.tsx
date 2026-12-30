@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router';
 
@@ -27,10 +27,12 @@ import {
   useSummary,
 } from './MiniAppScreens';
 import { SectorScreen } from './SectorScreen';
+
 import '@fontsource/ibm-plex-sans/latin-400.css';
 import '@fontsource/ibm-plex-sans/latin-500.css';
 import '@fontsource/ibm-plex-sans/latin-600.css';
 import './miniapp.css';
+import { useMutation } from '@/hooks/use-mutation';
 
 /** What the «+» sheet shows: the menu, or one of its forms. */
 export type SheetIntent =

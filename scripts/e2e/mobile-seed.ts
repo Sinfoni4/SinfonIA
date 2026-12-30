@@ -68,6 +68,10 @@ try {
   if (!(await prisma.user.findFirst({ where: { email: GROWER }, select: { id: true } }))) {
     await new UserRepository(prisma).createUser(grown.id, { email: GROWER, role: 'ADMIN' });
   }
+  // V4: without what the previous runs left. The same photo is archived once, and a full list hides
+  // the deadline a test looks for.
+  await prisma.companyDocument.deleteMany({ where: { orgId: grown.id } });
+  await prisma.complianceDeadline.deleteMany({ where: { tenantId: grown.id } });
   await prisma.tenant.update({
     where: { id: grown.id },
     data: { miniAppFeatures: ['field_book'] },

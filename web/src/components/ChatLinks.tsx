@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import {
@@ -12,6 +12,8 @@ import { formatDate } from '../api/practices';
 import { useSession } from '../session/session';
 
 import { IssuedLinkBox } from './ChatInvites';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 type Props = { mode: 'own' } | { mode: 'member'; userId: string; orgId: string };
 

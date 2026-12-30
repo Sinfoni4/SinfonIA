@@ -138,10 +138,13 @@ describe.runIf(Boolean(DATABASE_URL))('CAP checklist of Fase 5C with PostgreSQL'
   };
   const deadlineOf = (itemId: string) =>
     prisma.complianceDeadline.findUnique({ where: { pacChecklistItemId: itemId } });
-  const publish = async (versionId: string, notify = true) => {
+  const publishOnly = async (versionId: string) => {
     await changeRuleState(prisma, { userId: people.author }, versionId, { to: 'IN_REVIEW' });
     await changeRuleState(prisma, { userId: people.validator }, versionId, { to: 'PUBLISHED' });
-    return syncAllChecklists(prisma, { notify });
+  };
+  const publish = async (versionId: string) => {
+    await publishOnly(versionId);
+    return syncAllChecklists(prisma, { notify: true });
   };
   const rule = async (key: keyof typeof CODE, content: Omit<RuleContentInput, 'sources'>) => {
     const created = await createRule(
@@ -303,7 +306,8 @@ describe.runIf(Boolean(DATABASE_URL))('CAP checklist of Fase 5C with PostgreSQL'
       deadline: { label: 'Altro', day: 1, month: 3 },
       certainty: 'CONFIRMED',
     });
-    for (const k of ['vine', 'land', 'veneto'] as const) await publish(versions[k], false);
+    for (const k of ['vine', 'land', 'veneto'] as const) await publishOnly(versions[k]);
+    await syncAllChecklists(prisma);
 
     // Outside a draft the deadline of a version never changes.
     await expect(
@@ -312,7 +316,8 @@ describe.runIf(Boolean(DATABASE_URL))('CAP checklist of Fase 5C with PostgreSQL'
         data: { deadlineDay: 16 },
       }),
     ).rejects.toThrow(/outside a draft/);
-  });
+    // The open campaigns of every other test file are evaluated too.
+  }, 60_000);
 
   it('evaluates the published rules on the data of the company, with why', async () => {
     const { data, vine, land, veneto } = await checklist();
@@ -478,6 +483,19 @@ describe.runIf(Boolean(DATABASE_URL))('CAP checklist of Fase 5C with PostgreSQL'
     // The next evaluation gives back the certainty of the rule.
     await checklist();
     expect((await deadlineOf(vine.id))!.certainty).toBe('CONFIRMED');
+  });
+
+  it('puts a deadline right again also when its item did not change (V4)', async () => {
+    const { vine } = await checklist();
+    const { id, title } = (await deadlineOf(vine.id))!;
+    const change = (data: { title?: string; dueDate?: Date }) =>
+      prisma.complianceDeadline.update({ where: { id }, data });
+    await change({ title: 'Titolo cambiato' });
+    await syncOrganizationChecklists(prisma, org.farm);
+    expect((await deadlineOf(vine.id))!.title).toBe(title);
+    await change({ dueDate: new Date('2027-05-20') });
+    await syncOrganizationChecklists(prisma, org.farm);
+    expect((await deadlineOf(vine.id))!.dueDate.toISOString().slice(0, 10)).toBe('2027-05-15');
   });
 
   it('follows a new version of a rule and tells the administrators once', async () => {

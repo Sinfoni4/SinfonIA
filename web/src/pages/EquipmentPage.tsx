@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
@@ -21,6 +21,8 @@ import {
 } from '../api/equipment';
 import { italianDate } from '../api/land';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 const KINDS = Object.keys(EQUIPMENT_KIND_LABELS) as EquipmentKind[];
 

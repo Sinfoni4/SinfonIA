@@ -1,4 +1,3 @@
-import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 
 import { describeError, type Me } from '../api/client';
@@ -6,6 +5,8 @@ import { type ExportFilter, type ExportResult } from '../api/compliance';
 import { FORMAT_LABELS, saveExport, type ExportFormat } from '../api/exports';
 import { FormatSelect } from '../components/ExportFormat';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 type Period = 'all' | 'today' | 'month' | 'year';
 

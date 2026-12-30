@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { dayText, LOT_STATE_LABELS, LOT_UNIT_LABELS, qtyText, type FoodLot } from '../api/foodLots';
@@ -26,6 +26,8 @@ import { useSession } from '../session/session';
 import { useFoodScope } from './food-safety-scope';
 
 import type { ArchiveDocument } from '../api/documents';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 7C-3b-1 (AGR-07): withdrawals and recalls. The person chooses the lots and confirms one by

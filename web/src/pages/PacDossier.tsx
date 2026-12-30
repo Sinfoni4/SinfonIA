@@ -1,9 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { describePacError, type PacDossier, type PacDossierCheck } from '../api/pac';
 import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 5D-2B: the dossier of a CAP campaign, a PDF of what SinfonIA holds about it. Every dossier

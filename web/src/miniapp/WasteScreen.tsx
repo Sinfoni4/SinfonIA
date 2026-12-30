@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
@@ -18,6 +18,8 @@ import { BackIcon, PlusIcon } from './icons';
 
 import type { Me } from '../api/client';
 import type { ArchiveDocumentDetail } from '../api/documents';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 7B-3 (AGR-09): waste in the Mini App. What is in storage and by when it must leave, the

@@ -1,9 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 
 import { describeError } from '../api/client';
 import { USAGE_LABELS, type QuotaStatus, type UsageKind } from '../api/usage';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /** The kinds a quota makes sense for (not the tokens, counted with the requests). */
 const QUOTA_KINDS: UsageKind[] = [

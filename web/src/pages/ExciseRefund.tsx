@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState, type FormEvent } from 'react';
 
 import { romeDay } from '../api/delegations';
@@ -20,6 +20,8 @@ import {
 } from '../api/excise';
 import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase ART-A2b (ART-32): the refund of the quarter, computed by the server at every opening with the

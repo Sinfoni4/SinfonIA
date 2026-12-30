@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeftRight,
   Building2,
@@ -77,6 +77,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { SidebarMenuButton } from '@/components/ui/sidebar';
+import { useMutation } from '@/hooks/use-mutation';
 
 /** Fase 7A-1: the calls for grants of the platform. */
 const PLATFORM_CALLS = { base: '/piattaforma/bandi', apiPrefix: '/platform/calls', platform: true };

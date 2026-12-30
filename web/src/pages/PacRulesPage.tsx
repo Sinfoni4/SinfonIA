@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
@@ -41,6 +41,8 @@ import {
   type Simulation,
 } from '../api/pacRules';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 5B: the rules of the CAP in the platform console. One person writes a version, another

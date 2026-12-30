@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
@@ -24,6 +24,8 @@ import { useSession } from '../session/session';
 import { useWasteScope } from './waste-scope';
 
 import type { ArchiveDocument } from '../api/documents';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 7B-2 (AGR-09): what happens to the waste. The register is numbered by site and year and

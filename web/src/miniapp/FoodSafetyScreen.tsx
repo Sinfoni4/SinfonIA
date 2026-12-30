@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
@@ -24,6 +24,8 @@ import { BackIcon } from './icons';
 
 import type { Me } from '../api/client';
 import type { ArchiveDocumentDetail } from '../api/documents';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 7C-2 (AGR-07): HACCP in the Mini App. The points whose reading is still due, a reading in

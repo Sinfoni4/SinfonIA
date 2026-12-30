@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
@@ -41,6 +41,8 @@ import { missingRequired, PracticeFieldInputs } from '../components/PracticeFiel
 import { useSession } from '../session/session';
 
 import { AttachmentItem, UploadForm } from './PracticeDetailPage';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /** The code of an organization (its id). */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
@@ -22,6 +22,8 @@ import { useArchive } from './PacControls';
 import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 7A-2a (AGR-11): the application of a company for a call it follows. SinfonIA never sends

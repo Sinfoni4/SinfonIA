@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
@@ -22,6 +22,8 @@ import {
 import { formatDateTime, NETWORK_TYPES } from '../api/organization';
 import { DictateButton, withDictated } from '../components/DictateButton';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /** Fase 2D: whether the current organization is a network (Fase 6A-2: or a CAA) whose staff may write. */
 function canSend(me: Me): boolean {

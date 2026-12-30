@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { ApiError } from '../api/client';
@@ -8,6 +8,8 @@ import { useSession } from '../session/session';
 import { useArchive } from './PacControls';
 
 import type { ArchiveDocumentDetail } from '../api/documents';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 5E-2: the requests on a CAP campaign. Whom the company delegated its campaigns to (a CAA)

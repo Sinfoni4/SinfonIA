@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 
 import {
@@ -18,6 +18,8 @@ import {
 import { saveBlob } from '../api/sector';
 import { InvoiceText } from '../components/InvoiceText';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase ART-A2a (ART-32): the fuel invoices of a company. The PDF exported by Argo is uploaded and

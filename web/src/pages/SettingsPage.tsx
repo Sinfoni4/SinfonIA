@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 
 import {
@@ -26,6 +26,8 @@ import {
 import { LogoCard } from '../components/LogoCard';
 import { OwnFeaturesCard } from '../components/OwnFeaturesCard';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 const FREQUENCIES = Object.keys(FREQUENCY_LABELS) as Frequency[];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);

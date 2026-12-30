@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
@@ -17,6 +17,7 @@ import { useSession } from '../session/session';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Upload by email: the files sent to the upload address, waiting to be put where they belong (a

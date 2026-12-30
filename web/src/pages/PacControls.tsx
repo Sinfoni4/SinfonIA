@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 
 import { italianDate } from '../api/land';
@@ -20,6 +20,8 @@ import {
 import { useSession } from '../session/session';
 
 import type { ArchiveDocument } from '../api/documents';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 5D-2A (PAC-09): verifications of the items, controls of the paying agency or of other

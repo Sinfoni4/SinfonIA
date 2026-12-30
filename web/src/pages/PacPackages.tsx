@@ -1,9 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { describePacError, type PacPackage, type PacPackageRecipient } from '../api/pac';
 import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
+
+import { useMutation } from '@/hooks/use-mutation';
 
 /**
  * Fase 5E-1: the package a company delivers to whom it delegated its CAP campaign (a CAA): the

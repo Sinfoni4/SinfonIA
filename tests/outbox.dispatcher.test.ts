@@ -325,7 +325,9 @@ describeWithDb('outbox dispatcher with PostgreSQL (Step 5)', () => {
   function dispatcher(channels: Partial<FakeChannels>, options: { maxAttempts?: number } = {}) {
     return new OutboxDispatcher(prisma, {
       handlers: [new PracticeExportHandler(prisma, channels)],
-      // Other test files write outbox messages too: claim generously, assert only on our tenants.
+      // Other test files write outbox messages too (V4): their events are never taken from them,
+      // and a long queue never leaves ours out.
+      only: true,
       batchSize: 500,
       baseBackoffMs: 1000,
       maxBackoffMs: 60_000,
@@ -472,6 +474,12 @@ describeWithDb('outbox dispatcher with PostgreSQL (Step 5)', () => {
 
     await dispatcher(fakeChannels()).dispatchOnce();
     expect((await reload(noRecipients.id)).error).toBe(NO_RECIPIENTS);
+    // Only a dispatcher of every event meets an unknown one: ours goes first, and alone.
+    await prisma.outboxMessage.update({
+      where: { id: unknown.id },
+      data: { nextAttemptAt: new Date(0) },
+    });
+    await new OutboxDispatcher(prisma, { handlers: [], batchSize: 1, now }).dispatchOnce();
     expect((await reload(unknown.id)).error).toBe(`${NO_HANDLER}: SOMETHING_ELSE`);
     expect((await reload(unknown.id)).status).toBe('DEAD_LETTER');
   });
@@ -487,11 +495,13 @@ describeWithDb('outbox dispatcher with PostgreSQL (Step 5)', () => {
       const channels = fakeChannels();
       const second = new OutboxDispatcher(prisma2, {
         handlers: [new PracticeExportHandler(prisma2, channels)],
+        only: true,
         batchSize: 3,
         now,
       });
       const first = new OutboxDispatcher(prisma, {
         handlers: [new PracticeExportHandler(prisma, channels)],
+        only: true,
         batchSize: 3,
         now,
       });
@@ -516,7 +526,12 @@ describeWithDb('outbox dispatcher with PostgreSQL (Step 5)', () => {
     const repo = new OutboxRepository(prisma);
 
     // A worker claims the message and never reports back.
-    const claimed = await repo.claimDue({ now: clock, leaseMs: 60_000, limit: 500 });
+    const claimed = await repo.claimDue({
+      now: clock,
+      leaseMs: 60_000,
+      limit: 500,
+      only: [PRACTICE_EXPORT_GENERATED],
+    });
     expect(claimed.map((m) => m.id)).toContain(message.id);
 
     const channels = fakeChannels();
@@ -563,6 +578,7 @@ describeWithDb('outbox dispatcher with PostgreSQL (Step 5)', () => {
 
     await new OutboxDispatcher(prisma, {
       handlers: [new PracticeExportHandler(prisma, { telegram })],
+      only: true,
       batchSize: 500,
       leaseMs: 60_000,
       now,
@@ -588,6 +604,7 @@ describeWithDb('outbox dispatcher with PostgreSQL (Step 5)', () => {
 
     await new OutboxDispatcher(prisma, {
       handlers: [brokenHandler, new PracticeExportHandler(prisma, channels)],
+      only: true,
       batchSize: 500,
       now,
     }).dispatchOnce();
@@ -601,15 +618,25 @@ describeWithDb('outbox dispatcher with PostgreSQL (Step 5)', () => {
     const message = await enqueue(tenantId);
     const repo = new OutboxRepository(prisma);
 
-    const firstClaim = (await repo.claimDue({ now: clock, leaseMs: 60_000, limit: 500 })).find(
-      (m) => m.id === message.id,
-    )!;
+    const firstClaim = (
+      await repo.claimDue({
+        now: clock,
+        leaseMs: 60_000,
+        limit: 500,
+        only: [PRACTICE_EXPORT_GENERATED],
+      })
+    ).find((m) => m.id === message.id)!;
     expect(await repo.moveToDeadLetter(firstClaim, 'test')).toBe(true);
     expect(await repo.requeueDeadLetter(message.id, clock)).toBe(true);
 
-    const secondClaim = (await repo.claimDue({ now: clock, leaseMs: 60_000, limit: 500 })).find(
-      (m) => m.id === message.id,
-    )!;
+    const secondClaim = (
+      await repo.claimDue({
+        now: clock,
+        leaseMs: 60_000,
+        limit: 500,
+        only: [PRACTICE_EXPORT_GENERATED],
+      })
+    ).find((m) => m.id === message.id)!;
     // Same attempt number as the stale claim, different token.
     expect(secondClaim.attempts).toBe(firstClaim.attempts);
     expect(await repo.scheduleRetry(firstClaim, clock, 'stale')).toBe(false);

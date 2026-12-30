@@ -14,6 +14,7 @@
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:full": "npm run test:db:clean -- --yes && vitest run",
     "test:core": "dotenv -e .env.test -- tsx scripts/test-db.ts --mode=strict && dotenv -e .env.test -- tsx tests/core/ai.core.harness.ts --mode=strict",
     "test:domain": "dotenv -e .env.test -- tsx scripts/test-db.ts --mode=strict && dotenv -e .env.test -- tsx tests/domain/artist-practice.harness.ts --mode=strict",
     "test:all": "dotenv -e .env.test -- tsx scripts/test-db.ts --mode=strict && dotenv -e .env.test -- tsx tests/test.all.ts --mode=strict",
