@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 
-import { type Me } from '../api/client';
+import { allows, type Me } from '../api/client';
 import { hectares, italianDate, toSquareMetres, type AreaUnit } from '../api/land';
 import {
   describeChecklistEvent,
@@ -47,15 +47,17 @@ import { useMutation } from '@/hooks/use-mutation';
 /** Fase 5A: the CAP campaigns of the company. */
 export function PacPage({ me }: { me: Me }) {
   const staff = me.current.role !== 'MEMBER';
+  const manages = staff && allows(me, 'pac_campaign.manage');
   return (
     <>
       <h1>Campagne PAC</h1>
       <Pac
         apiBase="/pac"
         documentsPath="/documents"
-        canManage={staff}
+        canManage={manages}
         owner={null}
-        canPrepare
+        canPrepare={manages}
+        canDownload={staff && allows(me, 'document.read')}
         canApprove={me.current.role === 'ADMIN'}
       />
     </>
@@ -94,6 +96,7 @@ export function DelegatedPacPage() {
           canManage={grant.operations.includes('UPDATE')}
           owner={grant.grantor.name}
           canPrepare={grant.operations.includes('EXPORT')}
+          canDownload
           canApprove={false}
           initialOpen={search.get('campagna')}
         />
@@ -118,6 +121,8 @@ type PacProps = {
   owner: string | null;
   /** Fase 5E-1: who may prepare a delivery package, and who may approve it. */
   canPrepare: boolean;
+  /** A1: who may open one: in the company, who reads the whole archive. */
+  canDownload: boolean;
   canApprove: boolean;
   /** The campaign to open at once, if any. */
   initialOpen?: string | null;
@@ -129,6 +134,7 @@ function Pac({
   canManage,
   owner,
   canPrepare,
+  canDownload,
   canApprove,
   initialOpen = null,
 }: PacProps) {
@@ -167,6 +173,7 @@ function Pac({
         canManage={canManage}
         owner={owner}
         canPrepare={canPrepare}
+        canDownload={canDownload}
         canApprove={canApprove}
         id={open}
         onClose={() => setOpen(null)}
@@ -243,6 +250,7 @@ function CampaignDetail({
   canManage,
   owner,
   canPrepare,
+  canDownload,
   canApprove,
   id,
   onClose,
@@ -252,6 +260,8 @@ function CampaignDetail({
   canManage: boolean;
   owner: string | null;
   canPrepare: boolean;
+  /** A1: who may open one: in the company, who reads the whole archive. */
+  canDownload: boolean;
   canApprove: boolean;
   id: string;
   onClose: () => void;
@@ -332,6 +342,7 @@ function CampaignDetail({
             apiBase={apiBase}
             campaignId={c.id}
             canPrepare={canPrepare}
+            canDownload={canDownload}
             canManage={canManage}
             canApprove={canApprove}
             owner={owner}

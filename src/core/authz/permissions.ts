@@ -253,6 +253,19 @@ export function serializeCustomPermissions(permissions: CustomPermissions): stri
   );
 }
 
+/**
+ * A1: the permissions in `given` that go beyond `own` (missing there, or with a wider scope).
+ * Empty: who has `own` may give them to somebody else.
+ */
+export function permissionsBeyond(own: CustomPermissions, given: CustomPermissions): Permission[] {
+  return PERMISSIONS.filter((p) => {
+    const wanted = given[p];
+    if (!wanted) return false;
+    const has = own[p];
+    return !has || SCOPE_RANK[wanted] > SCOPE_RANK[has];
+  });
+}
+
 /** The narrower of two scopes: a custom role never widens its base role. */
 export function narrowerScope(a: PermissionScope, b: PermissionScope): PermissionScope {
   return SCOPE_RANK[a] <= SCOPE_RANK[b] ? a : b;

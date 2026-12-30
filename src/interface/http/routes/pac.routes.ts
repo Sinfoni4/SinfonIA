@@ -750,22 +750,27 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
       }
     });
 
-    app.post(`${r.prefix}/campaigns/:id/packages`, { config: r.config }, async (req, reply) => {
-      try {
-        // Preparing a package is an export: a delegation needs EXPORT, for itself only.
-        const c = await r.ctx(req, false, true);
-        const body = PackageBody.parse(req.body ?? {});
-        const grantId = c.actorOrgId ? GrantParams.parse(req.params).grantId : body.grantId;
-        if (!grantId) throw new PacError('Scegli a chi è destinato il pacchetto');
-        const id = r.idOf(req);
-        await syncCampaignChecklist(deps.prisma, c.orgId, id);
-        return reply
-          .status(201)
-          .send(ok(await preparePackage(deps.prisma, storage, c, id, grantId)));
-      } catch (err: unknown) {
-        return sendError(reply, err);
-      }
-    });
+    app.post(
+      `${r.prefix}/campaigns/:id/packages`,
+      { config: r.configWrite },
+      async (req, reply) => {
+        try {
+          // Preparing a package is an export: a delegation needs EXPORT, for itself only. A1: in the
+          // company it is for who manages the campaigns.
+          const c = await r.ctx(req, true, true);
+          const body = PackageBody.parse(req.body ?? {});
+          const grantId = c.actorOrgId ? GrantParams.parse(req.params).grantId : body.grantId;
+          if (!grantId) throw new PacError('Scegli a chi è destinato il pacchetto');
+          const id = r.idOf(req);
+          await syncCampaignChecklist(deps.prisma, c.orgId, id);
+          return reply
+            .status(201)
+            .send(ok(await preparePackage(deps.prisma, storage, c, id, grantId)));
+        } catch (err: unknown) {
+          return sendError(reply, err);
+        }
+      },
+    );
 
     app.get(
       `${r.prefix}/campaigns/:id/packages/:packageId/download`,
@@ -777,6 +782,11 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
           const delegation = c.actorOrgId
             ? { grantId: GrantParams.parse(req.params).grantId }
             : null;
+          // A1: the package holds documents of the archive, so in the company it is for who reads
+          // the whole archive.
+          if (!delegation && c.reach.documents === 'none') {
+            throw new PermissionDeniedError('document.read');
+          }
           const file = await downloadPackage(
             deps.prisma,
             storage,

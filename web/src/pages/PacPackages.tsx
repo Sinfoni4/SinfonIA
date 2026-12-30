@@ -30,14 +30,17 @@ export function CampaignPackages({
   apiBase,
   campaignId,
   canPrepare,
+  canDownload,
   canManage,
   canApprove,
   owner,
 }: {
   apiBase: string;
   campaignId: string;
-  /** Who may prepare one: who works in the company, or a delegate with «esportare». */
+  /** Who may prepare one: who manages the campaigns, or a delegate with «esportare». */
   canPrepare: boolean;
+  /** Who may open one: in the company, who reads the whole archive. */
+  canDownload: boolean;
   /** Who may withdraw one: who manages the campaigns of the company. */
   canManage: boolean;
   /** Only the administrators of the company approve what leaves it. */
@@ -163,7 +166,7 @@ export function CampaignPackages({
         <ul className="plain" aria-label="Pacchetti">
           {rows.map((p) => {
             const open = p.state === 'PREPARED' || p.state === 'APPROVED';
-            const canDownload = !delegated || p.state === 'APPROVED' || p.state === 'RECEIVED';
+            const ready = !delegated || p.state === 'APPROVED' || p.state === 'RECEIVED';
             return (
               <li key={p.id} className="card">
                 <strong>Per {p.recipient}</strong>{' '}
@@ -189,7 +192,7 @@ export function CampaignPackages({
                   <code>SHA-256 {p.sha256}</code>
                 </p>
                 <span className="actions">
-                  {canDownload && p.state !== 'WITHDRAWN' && (
+                  {canDownload && ready && p.state !== 'WITHDRAWN' && (
                     <button
                       type="button"
                       className={delegated && p.state === 'APPROVED' ? undefined : 'secondary'}

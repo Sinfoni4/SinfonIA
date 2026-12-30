@@ -1,0 +1,122 @@
+# A1 — Chi vede e fa che cosa in SinfonIA
+
+Approvata il 30/12/2026. Ricavata dal codice, descrive le regole **in vigore**; le modifiche approvate per i passi successivi sono in fondo.
+
+## Come si legge
+
+- **Tutto**: su tutta l'organizzazione. **Propri**: solo ciò che la persona ha creato o inviato. **No**: rifiutato.
+- Conta il ruolo nell'organizzazione in cui si sta lavorando, riletto dal database a ogni richiesta.
+- Un **ruolo personalizzato** può solo togliere permessi o restringerli. Non aggiunge mai nulla al ruolo di base.
+- **Nessuno dà più permessi di quanti ne ha**: vale per inviti, cambi di ruolo, riattivazioni, ruoli personalizzati e permessi aggiuntivi. Chi non ha limiti non se ne accorge.
+- Un modulo spento è chiuso per tutti, amministratore compreso.
+
+## Livelli
+
+| Livello | Chi è | Dove lavora |
+|---|---|---|
+| Gestore della piattaforma | Chi amministra SinfonIA | Solo la console; nessun diritto dentro le organizzazioni |
+| Amministratore | Responsabile dell'organizzazione | Dashboard, web app, Mini App, bot |
+| Operatore | Chi lavora per tutta l'organizzazione | Come sopra |
+| Collaboratore | Chi inserisce e vede le proprie cose | Come sopra |
+| Delegato | Persona di un'altra organizzazione, o consulente | L'azienda che l'ha delegato, dalla sezione Deleghe |
+
+## Funzioni comuni
+
+| Operazione | Amministratore | Operatore | Collaboratore |
+|---|---|---|---|
+| Creare una pratica | Sì | Sì | Sì |
+| Leggere le pratiche | Tutto | Tutto | Propri |
+| Commentare una pratica | Tutto | Tutto | Propri |
+| Note interne, priorità, annullamento, assegnazione | Tutto | Tutto | No |
+| Far avanzare una pratica | Tutto | Tutto | No |
+| Esportare le pratiche | Tutto | Propri (tutto se autorizzato) | Propri |
+| Eliminare una pratica dalla chat | Propri | Propri | Propri |
+| Allegare file a una pratica | Propri | Propri | Propri |
+| Leggere gli allegati, confermare i dati letti | Tutto | Tutto | Propri |
+| Archivio: leggere | Tutto | Tutto | Propri |
+| Archivio: caricare | Sì | Sì | Sì |
+| Archivio: verificare e riordinare | Tutto | Tutto | No |
+| Documenti riservati agli amministratori | Sì | No | No |
+| Scadenze: leggere | Tutto | Tutto | Propri |
+| Scadenze: creare e chiudere | Tutto | Tutto | No |
+| Assistenza: chiedere | Sì | Sì | Sì |
+| Assistenza: gestire le richieste | Tutto | Tutto | No |
+| Comunicazioni ricevute: leggere | Sì | Sì | Sì |
+| Comunicazioni ricevute: rispondere | Sì | Sì | No |
+| Assistente (chat e voce) | Sulle proprie pratiche | Sulle proprie pratiche | Sulle proprie pratiche |
+
+## Moduli
+
+| Modulo | Amministratore | Operatore | Collaboratore |
+|---|---|---|---|
+| Registri: quaderno, DVR, carburante, BIO, formazione, abilitazioni, fascicolo PAC, avvio d'impresa | Legge e scrive tutto | Legge e scrive tutto | Legge e scrive i propri |
+| Revisione del quaderno | Sì | Propri (tutto se autorizzato) | No |
+| Riaprire un registro chiuso | Sì | No | No |
+| Terreni | Legge e scrive | Legge e scrive | Legge |
+| Campagne PAC | Legge e scrive | Legge e scrive | Legge |
+| Bandi e contributi | Legge e scrive | Legge e scrive | Legge |
+| Rifiuti e RENTRI | Legge e scrive | Legge e scrive | Legge |
+| Cantina e registri | Legge e scrive | Legge e scrive | Legge |
+| HACCP | Legge e scrive | Legge e scrive | Punti assegnati: legge e registra |
+| Rimborso accise | Legge e scrive | Legge e scrive | Legge |
+| Approvare la dichiarazione accise | Sì | No | No |
+
+Nei moduli l'esportazione del registro segue la lettura; un permesso separato è previsto in A4.
+
+**Pacchetti PAC per il delegato:** li prepara chi gestisce le campagne, li scarica chi legge tutto l'archivio, li approva l'amministratore.
+
+## Amministrazione
+
+| Operazione | Amministratore | Operatore | Collaboratore |
+|---|---|---|---|
+| Persone, ruoli, inviti | Sì | No | No |
+| Impostazioni, aspetto, moduli, profilo aziendale | Sì | No | No |
+| Registro attività e consumi | Sì | No | No |
+| Dare e revocare deleghe, indicare chi usa quelle ricevute | Sì | No | No |
+| Usare una delega ricevuta | Se nominato e approvato | Se nominato e approvato | Se nominato e approvato |
+| Adesione a reti | Sì | No | No |
+| Rete: aderenti, importazione | Sì | No | No |
+| Rete: statistiche aggregate | Sì | Sì | No |
+| Rete o CAA: comunicazioni e bandi pubblicati | Sì | Sì | No |
+
+## Delegato
+
+- Vede solo l'azienda che ha dato la delega, fino alla scadenza: 12 mesi, 3 se può esportare o annullare.
+- L'azienda sceglie le operazioni (leggere, creare, modificare, approvare, annullare, esportare) e le aree: pratiche sempre comprese; a scelta archivio, profilo, registri, terreni, PAC, bandi, rifiuti, HACCP, cantina, accise.
+- Non vede i documenti riservati e non può ridelegare.
+- La persona deve essere indicata dal suo ente e approvata dall'azienda. Alla revoca l'accesso finisce subito.
+
+## Canali
+
+| Funzione | Dashboard | Web app | Mini App | Bot |
+|---|---|---|---|---|
+| Pratiche | Sì | Sì | Sì | Sì |
+| Documenti e foto | Sì | Sì | Sì | Sì |
+| Assistente | — | Sì | Sì | Sì |
+| Quaderno e altri registri | Sì | Sì | Sì | Quaderno |
+| HACCP, rifiuti, cantina, accise | Sì | Sì | Sì | — |
+| Terreni, Campagne PAC, Bandi | Sì | Sì | — | — |
+| Persone, deleghe, impostazioni | Sì | — | — | — |
+| Console | Sì | — | — | — |
+
+I permessi sono gli stessi su ogni canale: li decide il server. Un modulo può essere acceso separatamente per la dashboard e per la Mini App; la web app apre quelli accesi in almeno uno dei due.
+
+## Come è verificata
+
+- `tests/authz.matrix.test.ts`: ogni permesso per ogni ruolo. Un cambio non voluto fa fallire i controlli.
+- `tests/route-permissions.a1.test.ts` (nuovo): a un amministratore si toglie un permesso alla volta e ogni operazione che lo dichiara deve rifiutare. Le operazioni sono lette dal server: quelle nuove entrano da sole.
+- `tests/give-permissions.a1.test.ts` (nuovo): nessuno dà più di quanto ha, per ogni strada.
+- `tests/authz.coverage.test.ts`: nessun controllo di ruolo fuori dal servizio di autorizzazione.
+
+## Scelte approvate il 30/12/2026
+
+1. Due ruoli di piattaforma, Titolare e Tecnico, in due aree della stessa app. Il Tecnico è nominato dal Titolare.
+2. Un solo Titolare, con recupero di emergenza dal server.
+3. Secondo fattore con app di autenticazione, obbligatorio per entrambi.
+4. Il Tecnico non nomina se stesso e ogni sua nomina avvisa gli amministratori. Accesso di assistenza solo con il consenso dell'azienda: in lettura, a tempo, registrato.
+5. Modelli di ruolo pronti per tipo di organizzazione, sui tre ruoli di base.
+6. Un solo concetto di «area» per territorio, settore, sede e reparto.
+7. Deleghe anche per singole pratiche.
+8. Cooperative con imprese socie e soci persone; progetti di rete, offerte e licenze più avanti.
+
+Ordine: A2 isolamento, A3 piattaforma e secondo fattore, A4 ruoli, aree e moduli per persona, A5 deleghe e cooperative.

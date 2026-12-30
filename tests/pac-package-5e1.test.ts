@@ -276,6 +276,32 @@ describe.runIf(Boolean(DATABASE_URL))('delivery packages of CAP campaigns (Fase 
     });
   });
 
+  it('never gives the documents of the archive to who may not read them (A1)', async () => {
+    const [latest] = await list(own(), as('admin'));
+    const file = own(`/${latest.id}/download`);
+    // A collaborator reads the campaigns, not the whole archive.
+    expect((await call('GET', `/documents/${docs.open}`, as('member'))).statusCode).toBe(404);
+    expect((await call('GET', file, as('member'))).statusCode).toBe(403);
+    expect((await prepare(as('member'))).statusCode).toBe(403);
+    // An operator does both, until a custom role leaves only the reading of the campaigns.
+    expect((await call('GET', file, as('operator'))).statusCode).toBe(200);
+    const role = await prisma.orgRole.create({
+      data: {
+        orgId: org.farm,
+        name: `Solo campagne ${run}`,
+        baseRole: 'OPERATOR',
+        permissions: ['pac_campaign.read:tenant'],
+      },
+    });
+    const limit = (customRoleId: string | null) =>
+      prisma.membership.updateMany({ where: { userId: people.operator }, data: { customRoleId } });
+    await limit(role.id);
+    expect((await list(own(), as('operator'))).length).toBeGreaterThan(0);
+    expect((await call('GET', file, as('operator'))).statusCode).toBe(403);
+    expect((await prepare(as('operator'))).statusCode).toBe(403);
+    await limit(null);
+  });
+
   it('lets only an administrator approve, and the delegate download only what is approved', async () => {
     const [latest] = await list(own(), as('admin'));
     // Not approved yet: the delegate does not even see it.

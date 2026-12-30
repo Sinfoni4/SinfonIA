@@ -5,6 +5,8 @@ import { withTransaction } from '../../data/transactions/transaction.js';
 import {
   customRoleProblems,
   parseCustomPermissions,
+  permissionsBeyond,
+  ROLE_PERMISSIONS,
   serializeCustomPermissions,
   type CustomPermissions,
 } from './permissions.js';
@@ -109,6 +111,36 @@ export async function ensureNotOwnLimit(
   if (own) throw ownLimit();
 }
 
+/**
+ * A1: nobody gives more than they have. Who works with a custom role invites, promotes, reactivates
+ * or builds roles only within their own permissions; otherwise a limit could be avoided through a
+ * second account. The whole base role gives anything up to itself. Checked in the transaction of
+ * every change that gives permissions; an actor who is not a member (the console, the import of a
+ * network) has rules of its own.
+ */
+export async function ensureMayGive(
+  tx: PrismaTx,
+  orgId: string,
+  actorUserId: string | null,
+  /** The whole base role, or only these permissions. */
+  given: UserRole | CustomPermissions,
+): Promise<void> {
+  if (!actorUserId) return;
+  const own = await tx.membership.findFirst({
+    where: { orgId, userId: actorUserId, status: 'ACTIVE', customRoleId: { not: null } },
+    select: { customRole: { select: { permissions: true } } },
+  });
+  if (!own?.customRole) return;
+  const permissions = typeof given === 'string' ? ROLE_PERMISSIONS[given] : given;
+  if (permissionsBeyond(parseCustomPermissions(own.customRole.permissions), permissions).length) {
+    throw new CustomRoleError(
+      'Il tuo ruolo non comprende tutti i permessi che vuoi dare: chiedi a un amministratore senza limiti',
+      403,
+      'BEYOND_OWN_PERMISSIONS',
+    );
+  }
+}
+
 function toView(row: {
   id: string;
   name: string;
@@ -161,6 +193,7 @@ export async function createCustomRole(
   checkPermissions(input.baseRole, input.permissions);
   try {
     return await withTransaction(prisma, async (tx) => {
+      await ensureMayGive(tx, orgId, actor.userId, input.permissions);
       const row = await tx.orgRole.create({
         data: {
           orgId,
@@ -202,7 +235,10 @@ export async function updateCustomRole(
         select: { baseRole: true },
       });
       if (!current) throw new NotFoundError('Custom role not found');
-      if (input.permissions) await ensureNotOwnLimit(tx, orgId, actor.userId, roleId);
+      if (input.permissions) {
+        await ensureNotOwnLimit(tx, orgId, actor.userId, roleId);
+        await ensureMayGive(tx, orgId, actor.userId, input.permissions);
+      }
       const name = input.name !== undefined ? cleanName(input.name) : undefined;
       if (input.permissions) checkPermissions(current.baseRole, input.permissions);
       const row = await tx.orgRole.update({
@@ -292,10 +328,11 @@ export async function setMemberCustomRole(
     // Taking a limit too: the only administrator could not take it off again.
     if (actor.userId === userId) throw ownLimit();
     let name: string | null = null;
+    let given: UserRole | CustomPermissions = membership.role;
     if (roleId) {
       const role = await tx.orgRole.findFirst({
         where: { id: roleId, orgId },
-        select: { name: true, baseRole: true },
+        select: { name: true, baseRole: true, permissions: true },
       });
       if (!role) throw new NotFoundError('Custom role not found');
       if (role.baseRole !== membership.role) {
@@ -306,7 +343,9 @@ export async function setMemberCustomRole(
         );
       }
       name = role.name;
+      given = parseCustomPermissions(role.permissions);
     }
+    await ensureMayGive(tx, orgId, actor.userId, given);
     await tx.membership.update({
       where: { userId_orgId: { userId, orgId } },
       data: { customRoleId: roleId },

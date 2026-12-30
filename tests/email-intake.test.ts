@@ -593,6 +593,30 @@ describe.runIf(Boolean(DATABASE_URL))('upload by email (documenti@)', () => {
         .status,
     ).toBe(404);
 
+    // A1: who may not upload there is refused before anything changes; the files stay waiting.
+    const reader = await prisma.orgRole.create({
+      data: {
+        orgId: org.two,
+        name: 'Solo lettura (dato di prova)',
+        baseRole: 'ADMIN',
+        permissions: ['document.read:tenant'],
+      },
+    });
+    const limit = (customRoleId: string | null) =>
+      prisma.membership.update({
+        where: { userId_orgId: { userId: people.multi, orgId: org.two } },
+        data: { customRoleId },
+      });
+    await limit(reader.id);
+    expect(
+      (await call('POST', `/email-intake/${first.id}/claim`, org.two, people.multi, 'ADMIN'))
+        .status,
+    ).toBe(403);
+    expect((await prisma.emailIntake.findUniqueOrThrow({ where: { id: first.id } })).status).toBe(
+      'PENDING_ORG',
+    );
+    await limit(null);
+
     const claimed = await call(
       'POST',
       `/email-intake/${first.id}/claim`,

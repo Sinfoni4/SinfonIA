@@ -78,7 +78,7 @@ function feature(id: string, label: string) {
 }
 
 function stub(
-  role: 'ADMIN' | 'OPERATOR',
+  role: 'ADMIN' | 'OPERATOR' | 'MEMBER',
   type: string,
   routes: Record<string, (c: Call) => Answer>,
 ) {
@@ -197,6 +197,22 @@ describe('delivery packages (Fase 5E-1)', () => {
     await user.click(within(section).getByRole('button', { name: 'Approva la consegna' }));
     expect(await within(section).findByText('Approvato, da scaricare')).toBeTruthy();
     expect(within(section).queryByRole('button', { name: 'Approva la consegna' })).toBeNull();
+  });
+
+  it('offers a collaborator neither the preparation nor the file (A1)', async () => {
+    stub('MEMBER', 'COMPANY', {
+      'GET /pac/campaigns': () => ok([CAMPAIGN]),
+      'GET /pac/campaigns/c1': () => ok(CAMPAIGN),
+      'GET /pac/campaigns/c1/dossiers': () => ok([]),
+      'GET /pac/campaigns/c1/packages': () => ok([pack('APPROVED')]),
+    });
+    openAt('/campagne-pac');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Apri la campagna 2028' }));
+    const section = await screen.findByRole('region', { name: 'Pacchetto per la consegna' });
+    expect(await within(section).findByText('Approvato, da scaricare')).toBeTruthy();
+    expect(within(section).queryByRole('button', { name: 'Scarica' })).toBeNull();
+    expect(within(section).queryByRole('button', { name: 'Prepara il pacchetto' })).toBeNull();
   });
 
   it('lets the delegate download an approved package as the receipt', async () => {
