@@ -2,7 +2,12 @@ import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { can } from '../authz/authorization.service.js';
-import { ensureMemberManager, ensureNotOwnLimit } from '../authz/custom-roles.service.js';
+import {
+  ensureMayGive,
+  ensureMemberManager,
+  ensureNotOwnLimit,
+} from '../authz/custom-roles.service.js';
+import { parseCustomPermissions } from '../authz/permissions.js';
 
 import type { PrismaTx } from '../../data/types/prisma.js';
 import type { PrismaClient, UserRole, UserStatus } from '@prisma/client';
@@ -162,6 +167,7 @@ export async function changeMemberRole(
     const previous = membership.role;
     if (previous === role) return { changed: false };
     if (actor.userId === userId) await ensureNotOwnLimit(tx, orgId, actor.userId);
+    await ensureMayGive(tx, orgId, actor.userId, role);
     const admins = await lockActiveAdmins(tx, orgId);
     if (admins.length === 1 && admins[0] === userId) throw new LastAdminError();
     await tx.membership.update({
@@ -193,6 +199,18 @@ export async function reactivateMembership(
   actor: Actor,
 ): Promise<void> {
   await withTransaction(prisma, async (tx) => {
+    const closed = await tx.membership.findFirst({
+      where: { userId, orgId, status: { not: 'ACTIVE' } },
+      select: { role: true, customRole: { select: { permissions: true } } },
+    });
+    if (closed) {
+      await ensureMayGive(
+        tx,
+        orgId,
+        actor.userId,
+        closed.customRole ? parseCustomPermissions(closed.customRole.permissions) : closed.role,
+      );
+    }
     const { count } = await tx.membership.updateMany({
       where: { userId, orgId, status: { not: 'ACTIVE' } },
       data: { status: 'ACTIVE', revokedAt: null, revokedBy: null, revocationReason: null },

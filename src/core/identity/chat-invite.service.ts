@@ -4,6 +4,7 @@ import { NotFoundError } from '../../data/errors/errors.js';
 import { UserRepository } from '../../data/repositories/user.repository.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
+import { ensureMayGive } from '../authz/custom-roles.service.js';
 
 import { shortRef } from './channel-link.service.js';
 import { applyInvitedMembership } from './invited-membership.js';
@@ -87,6 +88,7 @@ export class ChatInviteService {
     const token = newToken();
     const expiresAt = new Date(this.now().getTime() + CHAT_INVITE_TTL_MS);
     await withTransaction(this.prisma, async (tx) => {
+      await ensureMayGive(tx, orgId, actor.userId, role);
       const created = await tx.invitation.create({
         data: {
           orgId,

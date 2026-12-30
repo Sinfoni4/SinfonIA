@@ -11,6 +11,7 @@ import { UserRepository } from '../../data/repositories/user.repository.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { sectorFeaturesOn, type ActiveSectorFeature } from '../../modules/registry.js';
+import { ensureMayGive } from '../authz/custom-roles.service.js';
 import { isPlatformAdmin, resolvePlatformPrincipal } from '../authz/platform.js';
 
 import { applyInvitedMembership } from './invited-membership.js';
@@ -604,6 +605,9 @@ export class LoginService {
       select: { name: true },
     });
     const invitation = await withTransaction(this.prisma, async (tx) => {
+      if (!actor.platform && !actor.organization) {
+        await ensureMayGive(tx, orgId, actor.userId, role);
+      }
       const created = await tx.invitation.create({
         data: {
           orgId,

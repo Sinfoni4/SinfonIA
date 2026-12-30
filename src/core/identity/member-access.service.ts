@@ -2,6 +2,7 @@ import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { can } from '../authz/authorization.service.js';
+import { ensureMayGive } from '../authz/custom-roles.service.js';
 import { GRANTABLE_TENANT_SCOPES, tenantScopeKey, type Permission } from '../authz/permissions.js';
 
 import type { PrismaClient } from '@prisma/client';
@@ -51,6 +52,7 @@ export async function setTenantScope(
     if (granted && GRANTABLE_TENANT_SCOPES[permission]?.includes(membership.role) !== true) {
       throw new MemberAccessError(`${permission} cannot be widened for this role`);
     }
+    if (granted) await ensureMayGive(tx, orgId, actor.userId, { [permission]: 'tenant' });
     const has = membership.extraPermissions.includes(key);
     if (has === granted) return;
     await tx.membership.update({

@@ -89,7 +89,8 @@ describe.runIf(Boolean(DATABASE_URL))('access after the audit (V2)', () => {
       { userId: admin.id },
     );
     await setMemberCustomRole(prisma, orgId, limited.id, role.id, { userId: admin.id });
-    await acceptByEmail(orgId, limited.email, 'ADMIN', limited.id);
+    // A1: the limited administrator can no longer send this invitation; another one can.
+    await acceptByEmail(orgId, limited.email, 'ADMIN', admin.id);
     expect((await membership(orgId, limited.id)).customRoleId).toBe(role.id);
   });
 

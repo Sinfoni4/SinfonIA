@@ -17,6 +17,7 @@ import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser';
 
 import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
+import { authorize } from '../authz/authorization.service.js';
 
 import { authVerdict, domainOf, isAutomatic, sentTo, shortSubject } from './email-intake.checks.js';
 
@@ -400,6 +401,9 @@ export class EmailIntakeService {
   /** The files of a waiting email into the organization the person is working in. */
   async claim(principal: Principal, id: string): Promise<{ imported: number; refused: FileOut[] }> {
     const row = await this.pendingOf(principal, id);
+    // A1: before anything changes; otherwise the archive would refuse the files and they would be
+    // deleted with the email. The email stays, for another organization or for later.
+    authorize(principal, 'document.create');
     // Taken once: two clicks at once never import the files twice.
     const taken = await this.prisma.emailIntake.updateMany({
       where: { id, status: 'PENDING_ORG' },
