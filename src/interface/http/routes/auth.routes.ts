@@ -110,7 +110,7 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesDeps> = (app, deps, don
     app.post(
       '/auth/login/start',
       { config: LIMIT },
-      handle(StartSchema, (b) => deps.login.startLogin(b.email), 202),
+      handle(StartSchema, (b, req) => deps.login.startLogin(b.email, req.ip), 202),
     );
   if (email)
     app.post(

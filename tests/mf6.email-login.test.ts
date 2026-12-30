@@ -17,6 +17,7 @@ import { SimulatedEmailSender } from '../src/core/email/email.sender.js';
 import {
   LoginService,
   MAX_CHALLENGES_PER_HOUR,
+  MAX_CHALLENGES_PER_HOUR_ALL_ORIGINS,
   PREVIOUS_TOKEN_MS,
 } from '../src/core/identity/login.service.js';
 import { revokeAllSessions } from '../src/core/identity/revocation.service.js';
@@ -209,6 +210,68 @@ describe.runIf(Boolean(DATABASE_URL))('email login and invitations (MF6)', () =>
       await post('/auth/login/start', { email });
     }
     expect(mail.sent.filter((m) => m.to === email)).toHaveLength(MAX_CHALLENGES_PER_HOUR);
+  });
+
+  const startFrom = (email: string, remoteAddress: string) =>
+    app.inject({ method: 'POST', url: '/auth/login/start', payload: { email }, remoteAddress });
+
+  it('lets the person in while someone else uses up the codes of their email (V2)', async () => {
+    const email = `disturbo-${run}@mf6.local`;
+    await new UserRepository(prisma).createUser(orgA, { email, role: 'MEMBER' });
+    const received = () => mail.sent.filter((m) => m.to === email).length;
+    for (let i = 0; i < MAX_CHALLENGES_PER_HOUR + 3; i++) await startFrom(email, '203.0.113.9');
+    expect(received()).toBe(MAX_CHALLENGES_PER_HOUR);
+
+    const own = await startFrom(email, '198.51.100.20');
+    expect(received()).toBe(MAX_CHALLENGES_PER_HOUR + 1);
+    const { challengeId } = own.json<{ data: { challengeId: string } }>().data;
+    const verified = await post('/auth/login/verify', { challengeId, code: codeIn(email) });
+    expect(verified.statusCode).toBe(200);
+  });
+
+  it('limits the codes of an email whatever the number of addresses (V2)', async () => {
+    const email = `tetto-${run}@mf6.local`;
+    await new UserRepository(prisma).createUser(orgA, { email, role: 'MEMBER' });
+    const answers = [];
+    for (let i = 0; i < MAX_CHALLENGES_PER_HOUR_ALL_ORIGINS + 4; i++) {
+      answers.push(await startFrom(email, `203.0.113.${100 + i}`));
+    }
+    expect(mail.sent.filter((m) => m.to === email)).toHaveLength(
+      MAX_CHALLENGES_PER_HOUR_ALL_ORIGINS,
+    );
+    // Over the limit the answer looks the same: nothing is told to who is trying.
+    expect(new Set(answers.map((a) => a.statusCode))).toEqual(new Set([202]));
+  });
+
+  it('counts the addresses of one IPv6 network as a single origin (V2)', async () => {
+    const email = `ipv6-${run}@mf6.local`;
+    await new UserRepository(prisma).createUser(orgA, { email, role: 'MEMBER' });
+    for (let i = 1; i <= MAX_CHALLENGES_PER_HOUR + 2; i++) {
+      await startFrom(email, `2001:db8:1:2::${i}`);
+    }
+    expect(mail.sent.filter((m) => m.to === email)).toHaveLength(MAX_CHALLENGES_PER_HOUR);
+  });
+
+  it('never stores the address, and forgets the origin after an hour (V2)', async () => {
+    const email = `impronta-${run}@mf6.local`;
+    const other = `impronta-altra-${run}@mf6.local`;
+    await startFrom(email, '203.0.113.77');
+    await startFrom(other, '203.0.113.77');
+    const [first, second] = await Promise.all(
+      [email, other].map((e) => prisma.authChallenge.findFirstOrThrow({ where: { email: e } })),
+    );
+    expect(first.originHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(first)).not.toContain('203.0.113.77');
+    // The same address under two emails cannot be linked.
+    expect(first.originHash).not.toBe(second.originHash);
+
+    await prisma.authChallenge.update({
+      where: { id: first.id },
+      data: { createdAt: new Date(Date.now() - 61 * 60_000) },
+    });
+    await startFrom(other, '203.0.113.77');
+    const old = await prisma.authChallenge.findUniqueOrThrow({ where: { id: first.id } });
+    expect(old.originHash).toBeNull();
   });
 
   it('gives 10-minute access tokens per organization and rotates the refresh token', async () => {
