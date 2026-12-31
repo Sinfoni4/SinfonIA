@@ -1,4 +1,4 @@
-import { noticeRoleWhere } from '../authz/notice-audience.js';
+import { administratorWho, noticeRoleWhere } from '../authz/notice-audience.js';
 import { parseCustomPermissions } from '../authz/permissions.js';
 
 import type { PrismaLike } from '../../data/types/prisma.js';
@@ -184,8 +184,8 @@ export async function chatRecipientsOf(
 
 /**
  * Chat accounts that receive the scheduled export (D5b option b): active ADMINs of an active
- * organization who chose it, through an active link. Checked at every delivery, so a lost role,
- * membership or link stops it.
+ * organization who chose it and may still export every practice, through an active link. Checked at
+ * every delivery, so a lost role, permission, membership or link stops it.
  */
 export async function scheduledExportRecipients(
   prisma: PrismaLike,
@@ -201,7 +201,7 @@ export async function scheduledExportRecipients(
         memberships: {
           some: {
             ...activeMembership(tenantId),
-            role: 'ADMIN',
+            ...administratorWho('practice.export'),
             scheduledExportSince: { not: null },
           },
         },

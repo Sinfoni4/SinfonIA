@@ -1,8 +1,8 @@
 import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
-import { can } from '../authz/authorization.service.js';
 import { ensureMayGive } from '../authz/custom-roles.service.js';
+import { administratorWho } from '../authz/notice-audience.js';
 import { GRANTABLE_TENANT_SCOPES, tenantScopeKey, type Permission } from '../authz/permissions.js';
 
 import type { PrismaClient } from '@prisma/client';
@@ -27,7 +27,7 @@ type Actor = { userId: string | null };
 async function activeMembership(prisma: PrismaClient, orgId: string, userId: string) {
   const membership = await prisma.membership.findFirst({
     where: { orgId, userId, status: 'ACTIVE', user: { status: 'ACTIVE' } },
-    select: { role: true, extraPermissions: true, scheduledExportSince: true },
+    select: { scheduledExportSince: true },
   });
   if (!membership) throw new NotFoundError('Membership not found');
   return membership;
@@ -88,7 +88,11 @@ export async function setScheduledExport(
     if (actor.userId !== userId) {
       throw new MemberAccessError('Only the person can choose to receive the scheduled export');
     }
-    if (!can(membership.role, 'members.manage')) {
+    // The export holds every practice: a role narrowed without that permission does not get it.
+    const may = await prisma.membership.count({
+      where: { orgId, userId, ...administratorWho('practice.export') },
+    });
+    if (may === 0) {
       throw new MemberAccessError('Only administrators receive the scheduled export');
     }
   }

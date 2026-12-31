@@ -1,5 +1,6 @@
 import { tenantScopeKey } from './permissions.js';
 
+import type { Permission } from './permissions.js';
 import type { UserRole } from '@prisma/client';
 
 /**
@@ -10,11 +11,16 @@ import type { UserRole } from '@prisma/client';
  */
 export function noticeRoleWhere(role: UserRole) {
   if (role !== 'ADMIN') return { role };
+  return administratorWho('organization.manage');
+}
+
+/** The administrators who still have a permission on the whole organization. */
+export function administratorWho(permission: Permission) {
   return {
-    role,
+    role: 'ADMIN' as const,
     OR: [
       { customRoleId: null },
-      { customRole: { permissions: { has: tenantScopeKey('organization.manage') } } },
+      { customRole: { permissions: { has: tenantScopeKey(permission) } } },
     ],
   };
 }
