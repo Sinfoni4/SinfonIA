@@ -24,6 +24,10 @@ export const PUBLIC_PATHS = new Set([
   '/auth/login/verify',
   '/auth/token',
   '/auth/platform-token',
+  // A3-2: the second factor of the console, with the cookie of a login that has it still to pass.
+  '/auth/platform-factor/setup',
+  '/auth/platform-factor/activate',
+  '/auth/platform-factor/verify',
   '/auth/logout',
   '/auth/invitations/start',
   '/auth/invitations/accept',

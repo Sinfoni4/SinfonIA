@@ -5,7 +5,8 @@ Stato: **piano approvato il 31/12/2026** con le otto scelte consigliate. Modific
 | Passo | Stato |
 |---|---|
 | A3-1 | Fatto; si installa insieme ad A3-2 |
-| A3-2, A3-3, A3-4 | Da fare |
+| A3-2 | Fatto; da installare |
+| A3-3, A3-4 | Da fare |
 
 ## Da dove si parte
 
@@ -49,6 +50,16 @@ Ogni passo è una PR con le sue prove. Push, unione e installazione si approvano
 - Un codice usato non vale una seconda volta; dopo pochi errori ci si ferma.
 - Codici di recupero mostrati una volta sola. Il segreto è cifrato nel database con una chiave che sta solo sul server.
 - Conferma richiesta anche per nomine, moduli, limiti e dati identificativi.
+
+Com'è stato fatto:
+
+- L'app si attiva entro un'ora dal codice via email; altrimenti si rifà l'accesso. Chi l'ha già attiva non può sovrascriverla.
+- Dopo 5 codici sbagliati di seguito ci si ferma 15 minuti, anche con il codice giusto. Resta scritto nel registro.
+- I codici di recupero sono 10. Quando se ne usa uno, la persona riceve un'email.
+- Nella pagina «Funzioni» le caselle non si salvano più una a una: si scelgono le modifiche e si salvano insieme con un solo codice, tutte o nessuna.
+- Pagina «Sicurezza» per tutti e due i ruoli: nuovi codici di recupero e cambio del telefono.
+- Il Titolare azzera l'app di un Tecnico dalla pagina «Tecnici». La sua si azzera solo dal server.
+- Togliere il ruolo cancella anche l'app e i codici di recupero.
 
 ### A3-3 Amministratori delle aziende
 - Dalla console si invita un amministratore anche dopo il primo.
@@ -111,6 +122,17 @@ ALTER TABLE "session" ADD COLUMN "second_factor_at" TIMESTAMPTZ;
 ```
 
 Sono solo aggiunte: nessun dato esistente cambia o si cancella, e la versione precedente del programma continua a funzionare finché il Titolare non è impostato. Per tornare indietro si toglie prima il ruolo del Titolare, poi tabelle, indice e colonna. Il valore aggiunto al ruolo resta, senza effetto.
+
+## La chiave del secondo fattore
+
+`PLATFORM_FACTOR_KEY`, 32 byte in base64 o esadecimale, solo nel file di configurazione del server. La crea e la conserva il Titolare, separata dai backup.
+
+| Caso | Che cosa succede |
+|---|---|
+| Manca | Nessuno entra nella console. Il resto di SinfonIA funziona |
+| È cambiata o persa | I codici non sono più riconosciuti: si azzera l'app di ognuno dal server e la si attiva di nuovo |
+
+Per azzerarla dal server: `npm run platform:admin -- --reset-factor <email>`.
 
 ## Passaggio dei gestori di oggi
 

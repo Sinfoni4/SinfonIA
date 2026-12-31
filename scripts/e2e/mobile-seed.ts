@@ -5,8 +5,10 @@
  * tests (web/e2e/mobile-setup.ts); never on staging. The accounts are repeated in
  * web/e2e/mobile/helpers.ts.
  */
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
+import { encryptSecret } from '../../src/core/identity/totp.js';
 import { createPrismaClient } from '../../src/data/db/prisma.js';
 import { TenantRepository } from '../../src/data/repositories/tenant.repository.js';
 import { UserRepository } from '../../src/data/repositories/user.repository.js';
@@ -21,6 +23,7 @@ const BOSS = 'e2e.turno.capo@sinfonia.test';
 const WORKER = 'e2e.turno@sinfonia.test';
 /** The console (web/e2e/console.spec.ts). */
 const PLATFORM = 'e2e.piattaforma@sinfonia.test';
+const TECHNICIAN = 'e2e.tecnico@sinfonia.test';
 const SHIFT = 'Azienda Turno E2E (dato di prova)';
 const SHOP = 'Bottega Turno E2E (dato di prova)';
 const FARM = 'Azienda Telefono E2E (dato di prova)';
@@ -58,9 +61,30 @@ try {
     where: { email: PLATFORM },
     data: { platformRole: 'PLATFORM_OWNER' },
   });
+  // A3-2: their authenticator app is on, with an invented secret that web/e2e/helpers.ts knows; the
+  // technician has none yet, and sets it up in the test.
+  const owner = await prisma.user.findFirst({ where: { email: PLATFORM }, select: { id: true } });
+  if (owner) {
+    const secretEncrypted = encryptSecret(Buffer.alloc(20, 9), Buffer.alloc(32, 7), owner.id);
+    await prisma.platformSecondFactor.deleteMany({ where: { userId: owner.id } });
+    await prisma.platformSecondFactor.create({
+      data: { userId: owner.id, secretEncrypted, confirmedAt: new Date() },
+    });
+  }
+  const { id: technician } = await prisma.user.upsert({
+    where: {
+      id:
+        (await prisma.user.findFirst({ where: { email: TECHNICIAN }, select: { id: true } }))?.id ??
+        randomUUID(),
+    },
+    create: { email: TECHNICIAN, platformRole: 'PLATFORM_ADMIN' },
+    update: { status: 'ACTIVE', platformRole: 'PLATFORM_ADMIN' },
+    select: { id: true },
+  });
+  await prisma.platformSecondFactor.deleteMany({ where: { userId: technician } });
   // At most 5 codes per email and hour: a new run starts without those of the previous ones.
   await prisma.authChallenge.deleteMany({
-    where: { email: { in: [ADMIN, MEMBER, GROWER, BOSS, WORKER] } },
+    where: { email: { in: [ADMIN, MEMBER, GROWER, BOSS, WORKER, TECHNICIAN] } },
   });
   if (!(await prisma.user.findFirst({ where: { email: ADMIN }, select: { id: true } }))) {
     const users = new UserRepository(prisma);

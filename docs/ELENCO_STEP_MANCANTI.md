@@ -164,7 +164,7 @@ Fatti nel frattempo e tolti dall'elenco: le 5 funzioni agricole già «in prepar
 
 ## 4. Sicurezza e accessi
 
-15. Secondo fattore per la console di piattaforma (app di autenticazione o passkey, G2). (2–3 gg)
+15. ~~Secondo fattore per la console di piattaforma (G2).~~ Fatto con A3-2 ([piano A3](consolidamento/A3_PIANO.md)).
 16. **FE10/A7** Accesso eccezionale dell'amministratore tecnico (richiesta motivata, approvazione, durata, chiusura). *Bloccato da* D9.
 17. Recupero degli account con email segnaposto e fusione di account. *Bloccato da* D8. (2–3 gg)
 18. Rilevamento di anomalie di sicurezza (accessi sospetti, picchi).

@@ -7,10 +7,13 @@ import { expect, test, type Page } from '@playwright/test';
 
 import {
   accessibilityProblems,
+  appCode,
   enterCode,
   focusPageStart,
   openSection,
+  OWNER_SECRET,
   PLATFORM_ADMIN,
+  TECHNICIAN,
 } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
@@ -32,6 +35,7 @@ const SECTIONS = [
   ['Registro', 'Registro della piattaforma'],
   ['Salute', 'Salute del sistema'],
   ['Consumi IA', 'Consumi IA'],
+  ['Sicurezza', 'Sicurezza'],
   // A3-1: the part of the owner.
   ['Tecnici', 'Titolare e Tecnici'],
   ['Consumi', 'Consumi'],
@@ -39,7 +43,17 @@ const SECTIONS = [
 
 test('chooses the console after the login and lists the organizations', async () => {
   await page.getByRole('button', { name: /Console di piattaforma/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Organizzazioni' })).toBeVisible();
+  // A3-2: the code of the app first. The other project may have used the one of these thirty
+  // seconds: then the next.
+  const home = page.getByRole('heading', { level: 1, name: 'Organizzazioni' });
+  const refused = page.getByRole('alert');
+  for (const ahead of [0, 1]) {
+    await page.getByLabel('Codice dell’app').fill(appCode(OWNER_SECRET, ahead));
+    await page.getByRole('button', { name: 'Entra', exact: true }).click();
+    await expect(home.or(refused)).toBeVisible();
+    if (await home.isVisible()) break;
+  }
+  await expect(home).toBeVisible();
   // The test database holds many organizations: the search finds the one of the tests.
   await page.getByRole('searchbox', { name: 'Cerca' }).fill('Azienda E2E');
   await expect(page.getByRole('link', { name: 'Azienda E2E' }).first()).toBeVisible();
@@ -77,4 +91,71 @@ test('opens the page of an organization', async () => {
   await page.getByRole('link', { name: 'Azienda E2E' }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'Azienda E2E' })).toBeVisible();
   expect(await accessibilityProblems(page)).toEqual([]);
+});
+
+test('gathers the changes of the functions before asking for a code', async ({ isMobile }) => {
+  test.skip(isMobile, 'the same page');
+  await openSection(page, 'Funzioni', 'Sezioni della console');
+  await page.getByRole('searchbox', { name: 'Cerca' }).fill('Azienda E2E');
+  const first = page
+    .getByRole('checkbox', { name: /: la gestisce anche l’amministratore di Azienda E2E$/ })
+    .first();
+  await first.focus();
+  await page.keyboard.press('Space');
+  // The keyboard keeps its place in the table.
+  await expect(first).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Una modifica da salvare' })).toBeVisible();
+  expect(await accessibilityProblems(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Annulla le modifiche' }).click();
+  await expect(page.getByRole('heading', { name: 'Una modifica da salvare' })).toBeHidden();
+});
+
+test('sets the app up at the first entry of a technician', async ({
+  browser,
+  isMobile,
+}, testInfo) => {
+  test.skip(isMobile, 'once for each run: the app stays on');
+  const context = await browser.newContext(testInfo.project.use);
+  const own = await context.newPage();
+  await enterCode(own, TECHNICIAN);
+  await expect(own.getByRole('img', { name: 'QR per l’app di autenticazione' })).toBeVisible();
+  await own.getByText('Non riesci a inquadrarlo?').click();
+  const key = ((await own.locator('details code').textContent()) ?? '').replace(/\s/g, '');
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const bits = [...key].map((c) => letters.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const secret = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => parseInt(b, 2)));
+  // On a phone too it fits the screen.
+  await own.setViewportSize({ width: 360, height: 740 });
+  const fits = () =>
+    own.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    );
+  expect(await fits()).toBe(true);
+  expect(await accessibilityProblems(own)).toEqual([]);
+  await own.getByLabel(/Scrivi le 6 cifre/).fill(appCode(secret));
+  await own.getByRole('button', { name: 'Attiva' }).click();
+  const codes = own.getByRole('list', { name: 'Codici di recupero' }).getByRole('listitem');
+  await expect(codes).toHaveCount(10);
+  // The next button is under the pointer now, and the check cannot read the colour it takes there
+  // (color-mix): the pointer moves away first.
+  await own.mouse.move(0, 0);
+  await own.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished)));
+  expect(await fits()).toBe(true);
+  expect(await accessibilityProblems(own)).toEqual([]);
+  const recovery = (await codes.first().textContent()) ?? '';
+  await own.getByRole('button', { name: /Li ho salvati/ }).click();
+  await expect(own.getByRole('heading', { level: 1, name: 'Organizzazioni' })).toBeVisible();
+  await context.close();
+
+  // Another computer, without the phone: a recovery code opens it.
+  const other = await browser.newContext(testInfo.project.use);
+  const again = await other.newPage();
+  await enterCode(again, TECHNICIAN);
+  await again.getByRole('button', { name: /uso un codice di recupero/ }).click();
+  await again.getByLabel('Codice di recupero').fill(recovery);
+  await again.getByRole('button', { name: 'Entra', exact: true }).click();
+  await expect(again.getByRole('heading', { level: 1, name: 'Organizzazioni' })).toBeVisible();
+  await openSection(again, 'Sicurezza', 'Sezioni della console');
+  await expect(again.getByText(/Codici di recupero ancora validi: 9 su 10/)).toBeVisible();
+  await other.close();
 });

@@ -58,7 +58,12 @@ export default defineConfig({
     command: 'node --import tsx scripts/e2e/server.ts',
     cwd: '..',
     // SPE F8b: photos are read on the server; nothing is sent anywhere (PERCEPTION_CLOUD_OCR off).
-    env: { MOBILE_DIST_DIR: path.resolve('../mobile/dist'), PERCEPTION_API: 'true' },
+    env: {
+      MOBILE_DIST_DIR: path.resolve('../mobile/dist'),
+      PERCEPTION_API: 'true',
+      // A3-2: the invented key of scripts/e2e/mobile-seed.ts.
+      PLATFORM_FACTOR_KEY: Buffer.alloc(32, 7).toString('base64'),
+    },
     url: `http://127.0.0.1:${PORT}/readyz`,
     // Always a fresh server: it clears the login codes of the test accounts at start.
     reuseExistingServer: false,

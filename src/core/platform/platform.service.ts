@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 
 import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
-import { withTransaction } from '../../data/transactions/transaction.js';
+import { withTransaction, type TransactionHost } from '../../data/transactions/transaction.js';
 import {
   isSectorFeature,
   sectorFeatureApplies,
@@ -639,7 +639,7 @@ async function recordActivations(
  * the dashboard and in the Mini App apart (`channel`). Recorded like the module.
  */
 export async function setOrganizationFeature(
-  prisma: PrismaClient,
+  prisma: TransactionHost,
   orgId: string,
   input: { feature: string; enabled: boolean; channel?: SectorChannel },
   actor: PlatformActor,
@@ -746,7 +746,7 @@ export async function setOrganizationFeature(
  * a function no longer available stays on until someone turns it off.
  */
 export async function setFeatureAccess(
-  prisma: PrismaClient,
+  prisma: TransactionHost,
   orgId: string,
   input: { feature: string; allowed: boolean },
   actor: PlatformActor,
@@ -797,6 +797,33 @@ export async function setFeatureAccess(
       });
     }
     return { availableFeatures, lockedFeatures };
+  });
+}
+
+export type FeatureChange = { orgId: string; feature: string } & (
+  { enabled: boolean; channel?: SectorChannel } | { allowed: boolean }
+);
+
+/** A3-2: the changes chosen in the console's table, saved together: all of them or none. */
+export async function setFeatures(
+  prisma: PrismaClient,
+  changes: FeatureChange[],
+  actor: PlatformActor,
+): Promise<void> {
+  await withTransaction(prisma, async (tx) => {
+    const inThis: TransactionHost = { $transaction: (fn) => fn(tx) };
+    // Always the same order of organizations: two saves at once wait, instead of blocking each
+    // other. Who may change a function comes last: turning it on or off changes that too.
+    const last = (c: FeatureChange) => Number('allowed' in c);
+    const ordered = [...changes].sort(
+      (a, b) => a.orgId.localeCompare(b.orgId) || last(a) - last(b),
+    );
+    for (const change of ordered) {
+      const { orgId, ...input } = change;
+      await ('allowed' in input
+        ? setFeatureAccess(inThis, orgId, input, actor)
+        : setOrganizationFeature(inThis, orgId, input, actor));
+    }
   });
 }
 

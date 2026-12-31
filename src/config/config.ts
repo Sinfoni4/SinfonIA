@@ -168,6 +168,18 @@ const ConfigSchema = z
       .optional()
       .default('false')
       .transform((v) => v === 'true' || v === '1'),
+    // A3-2: the 32-byte key (base64 or hex) that encrypts the secrets of the authenticator apps of
+    // the platform console. Kept only on the server; without it the console stays closed, and with
+    // another one each person sets up the app again.
+    PLATFORM_FACTOR_KEY: unsetIfEmpty(
+      z
+        .string()
+        .trim()
+        .refine((v) => /^[0-9a-f]{64}$/i.test(v) || Buffer.from(v, 'base64').length === 32, {
+          message: 'PLATFORM_FACTOR_KEY must be 32 bytes (base64 or hex)',
+        })
+        .optional(),
+    ),
     // Transactional emails (login codes, invitations) through SMTP (D11). All four of SMTP_HOST,
     // SMTP_USER, SMTP_PASSWORD and EMAIL_FROM together; absent: simulated, nothing leaves the server.
     SMTP_HOST: unsetIfEmpty(z.string().trim().min(1).optional()),

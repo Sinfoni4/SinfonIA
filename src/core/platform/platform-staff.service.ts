@@ -22,6 +22,8 @@ export type PlatformStaffMember = {
   staff: PlatformStaffRole;
   /** Whether they ever entered a code received at that address. */
   entered: boolean;
+  /** A3-2: whether the authenticator app is on. */
+  factorActive: boolean;
   /** A technician still in an organization: the console is closed to them until they leave it. */
   inOrganization: boolean;
 };
@@ -38,6 +40,7 @@ export async function listPlatformStaff(
       email: true,
       platformRole: true,
       emailVerifiedAt: true,
+      secondFactor: { select: { confirmedAt: true } },
       memberships: { where: { status: 'ACTIVE' }, select: { id: true }, take: 1 },
     },
   });
@@ -50,6 +53,7 @@ export async function listPlatformStaff(
             email: p.email,
             staff,
             entered: p.emailVerifiedAt !== null,
+            factorActive: Boolean(p.secondFactor?.confirmedAt),
             inOrganization: p.memberships.length > 0,
           },
         ]
@@ -100,7 +104,7 @@ async function accountOf(tx: Tx, email: string) {
   });
 }
 
-/** Takes the role away and closes every session of the person at once. */
+/** Takes the role away, with the second factor, and closes every session at once. */
 async function removeRole(tx: Tx, userId: string, reason: string): Promise<void> {
   await tx.user.update({
     where: { id: userId },
@@ -110,6 +114,8 @@ async function removeRole(tx: Tx, userId: string, reason: string): Promise<void>
     where: { userId, revokedAt: null },
     data: { revokedAt: new Date(), revocationReason: reason },
   });
+  await tx.platformSecondFactor.deleteMany({ where: { userId } });
+  await tx.platformRecoveryCode.deleteMany({ where: { userId } });
 }
 
 /** One change at a time, and only while who asks is still the owner. */
@@ -154,6 +160,19 @@ export async function appointTechnician(
     });
     return { userId: person.id, email: person.email };
   });
+}
+
+/** The address of a technician, or not found: the owner is not reset from the console. */
+export async function technicianEmail(
+  prisma: Pick<PrismaClient, 'user'>,
+  userId: string,
+): Promise<{ email: string }> {
+  const person = await prisma.user.findFirst({
+    where: { id: userId, platformRole: 'PLATFORM_ADMIN' },
+    select: { email: true },
+  });
+  if (!person) throw new NotFoundError('Technician not found');
+  return person;
 }
 
 /** Removes a technician, effective at their next request. */

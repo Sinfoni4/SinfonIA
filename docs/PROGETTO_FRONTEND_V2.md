@@ -100,7 +100,7 @@ Le scelte **G1–G9** (§9) sono state **approvate dal proprietario il 30/10/202
 1. **Area separata della stessa app**: `/app/piattaforma`, visibile solo a chi ha un ruolo di piattaforma: `PLATFORM_OWNER` (Titolare) o `PLATFORM_ADMIN` (Tecnico), dal 31/12/2026 ([A3](consolidamento/A3_PIANO.md)).
 2. **Token separato**: il token di piattaforma (10 minuti) non è legato a un'organizzazione e non vale sulle rotte delle organizzazioni; un token di organizzazione non vale sulle rotte `/platform/*`. Essere super admin **non** rende membri di alcuna organizzazione.
 3. **Ruolo letto dal database a ogni richiesta**, come per i membri: togliere `PLATFORM_ADMIN` ha effetto subito.
-4. **Verifica recente**: per entrare nella console serve un codice inserito nelle ultime 12 ore; per le azioni critiche (sospensione, nuova organizzazione) se ne chiede uno nuovo. Un secondo fattore (app di autenticazione o passkey) è proposto come tappa successiva (G2), con nuova dipendenza da approvare.
+4. **Secondo fattore** (A3-2): dopo il codice via email la console chiede quello dell'app di autenticazione e resta aperta 8 ore; le azioni critiche (organizzazioni, nomine, moduli, limiti, dati identificativi) ne chiedono uno nuovo. Dettagli in [A3](consolidamento/A3_PIANO.md).
 5. **Registro dedicato** (B18): ogni azione della console viene registrata nel registro della piattaforma e, se riguarda un'organizzazione, anche nel suo registro attività, così l'organizzazione vede che cosa è stato fatto.
 6. **Letture trasversali isolate**: un solo servizio (`src/core/platform/`) legge tra organizzazioni, solo conteggi e metadati, con un test che vieta l'accesso a contenuti di pratiche, allegati e scadenze da quel servizio.
 
@@ -171,7 +171,7 @@ L'ordine proposto (G8) mette prima la console perché sostituisce gli script per
 | #   | Tema                             | Decisione                                                                                                                                                        |
 | :-- | :------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | G1  | Dove sta la console              | area `/app/piattaforma` della stessa app, con token separato. Alternativa: app separata su un indirizzo dedicato e raggiungibile solo da rete fidata             |
-| G2  | Verifica per la console          | v1: codice email recente (12 ore) e nuovo codice per le azioni critiche; poi secondo fattore (app di autenticazione o passkey)                                   |
+| G2  | Verifica per la console          | v1: codice email recente e nuovo codice per le azioni critiche; dal passo A3-2 app di autenticazione, 8 ore                                                      |
 | G3  | Che cosa vede la console         | conteggi, stati, date e contatto degli amministratori; nessun nome di pratica, documento, scadenza o altro dato delle persone                                    |
 | G4  | Chi nomina i super admin         | solo uno script sul server, con registrazione; mai dall'interfaccia. Almeno due super admin per non restare senza accesso                                        |
 | G5  | Sezioni per tipo                 | tabella del §4.2, con attivazione «su richiesta» decisa dalla piattaforma                                                                                        |

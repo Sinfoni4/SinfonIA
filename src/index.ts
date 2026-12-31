@@ -490,6 +490,7 @@ async function main() {
           exposeCodes: config.AUTH_DEV_SHOW_CODE,
           demoLogin: config.DEMO_LOGIN,
           webUrl: config.WEB_PUBLIC_URL,
+          platformFactorKey: config.PLATFORM_FACTOR_KEY,
         })
       : undefined;
   // Fase IMP-2: the import of member companies invites by email, so only with email login.

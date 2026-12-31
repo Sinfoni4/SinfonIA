@@ -67,7 +67,6 @@ function api(routes: Record<string, (c: Call) => Answer>) {
       }),
     'GET /platform/organizations': () => ok({ items: [ROW], total: 1, page: 1, totalPages: 1 }),
     [`GET /platform/organizations/${ORG}`]: () => ok(DETAIL),
-    'POST /platform/verification': () => ok({ challengeId: 'c-1', devCode: '654321' }),
     'GET /dashboard/summary': () =>
       ok({
         practices: {
@@ -93,7 +92,11 @@ function api(routes: Record<string, (c: Call) => Answer>) {
       calls.push(call);
       const key = `${call.method} ${call.path}`;
       const answer = (routes[key] ?? base[key])?.(call) ?? failure(404, 'NOT_FOUND');
-      return Promise.resolve(new Response(JSON.stringify(answer.body), { status: answer.status }));
+      return Promise.resolve(
+        new Response(answer.status === 204 ? null : JSON.stringify(answer.body), {
+          status: answer.status,
+        }),
+      );
     }),
   );
 }
@@ -219,10 +222,7 @@ describe('platform console (FE7)', () => {
           ],
         }),
       'GET /platform/organizations': () => ok({ items: [farm], total: 1, page: 1, totalPages: 1 }),
-      [`PATCH /platform/organizations/${ORG}/features/assistance`]: () =>
-        ok({ disabledFeatures: [], enabledFeatures: ['field_book'], miniAppFeatures: [] }),
-      [`PATCH /platform/organizations/${ORG}/features/field_book`]: () =>
-        ok({ disabledFeatures: [], enabledFeatures: ['field_book'], miniAppFeatures: [] }),
+      'PATCH /platform/features': () => ok({}),
     });
     openAt('/piattaforma/funzioni', 'platform');
     const book = await screen.findByRole('checkbox', {
@@ -235,14 +235,7 @@ describe('platform console (FE7)', () => {
     });
     expect((bookInApp as HTMLInputElement).checked).toBe(false);
     await userEvent.click(bookInApp);
-    await waitFor(() =>
-      expect(
-        calls.find(
-          (c) =>
-            c.method === 'PATCH' && c.path === `/platform/organizations/${ORG}/features/field_book`,
-        )?.body,
-      ).toEqual({ enabled: true, channel: 'miniapp' }),
-    );
+    expect(screen.getByRole('heading', { name: 'Una modifica da salvare' })).toBeTruthy();
     expect(screen.getAllByText('in preparazione').length).toBeGreaterThan(0);
     // A function of another sector is not offered to this organization.
     expect(screen.queryByRole('checkbox', { name: /Bandi e contributi/ })).toBeNull();
@@ -251,14 +244,6 @@ describe('platform console (FE7)', () => {
     });
     expect((assistance as HTMLInputElement).checked).toBe(false);
     await userEvent.click(assistance);
-    await waitFor(() =>
-      expect(
-        calls.find(
-          (c) =>
-            c.method === 'PATCH' && c.path === `/platform/organizations/${ORG}/features/assistance`,
-        )?.body,
-      ).toEqual({ enabled: true }),
-    );
     // M10b-2: whether the administrator may change it too, apart from on and off.
     const admin = (label: string) =>
       screen.getByRole<HTMLInputElement>('checkbox', {
@@ -267,12 +252,30 @@ describe('platform console (FE7)', () => {
     expect(admin('Quaderno di campagna').checked).toBe(true);
     expect(admin('Richieste di assistenza').checked).toBe(false);
     await userEvent.click(admin('Quaderno di campagna'));
-    await waitFor(() =>
-      expect(
-        calls.find((c) => c.method === 'PATCH' && c.path.endsWith('/features/field_book/access'))
-          ?.body,
-      ).toEqual({ allowed: false }),
-    );
+    // Changed and put back: nothing to save.
+    await userEvent.click(book);
+    expect(screen.getByRole('heading', { name: '4 modifiche da salvare' })).toBeTruthy();
+    await userEvent.click(book);
+    // A3-2: nothing leaves until it is saved, all together with one code.
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Salva le modifiche' });
+    expect(save.disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText('Codice di conferma'), '654321');
+    await userEvent.click(save);
+    expect((await screen.findByRole('status')).textContent).toBe('Modifiche salvate.');
+    expect(calls.filter((c) => c.method === 'PATCH').map((c) => [c.path, c.body])).toEqual([
+      [
+        '/platform/features',
+        {
+          changes: [
+            { orgId: ORG, feature: 'field_book', enabled: true, channel: 'miniapp' },
+            { orgId: ORG, feature: 'assistance', enabled: true },
+            { orgId: ORG, feature: 'field_book', allowed: false },
+          ],
+          verification: { code: '654321' },
+        },
+      ],
+    ]);
   });
 
   it('resumes the console after a reload and goes back to the organization', async () => {
@@ -303,10 +306,6 @@ describe('platform console (FE7)', () => {
     await userEvent.type(screen.getByLabelText('Email del primo amministratore'), 'admin@alfa.it');
     const create = screen.getByRole('button', { name: "Crea e invia l'invito" });
     expect((create as HTMLButtonElement).disabled).toBe(true);
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Invia il codice di conferma alla mia email' }),
-    );
-    expect((await screen.findByRole('note')).textContent).toContain('654321');
     await userEvent.type(screen.getByLabelText('Codice di conferma'), '654321');
     await userEvent.click(create);
     await waitFor(() =>
@@ -315,7 +314,7 @@ describe('platform console (FE7)', () => {
         type: 'COOPERATIVE',
         module: 'generic',
         firstAdminEmail: 'admin@alfa.it',
-        verification: { challengeId: 'c-1', code: '654321' },
+        verification: { code: '654321' },
       }),
     );
     expect((await screen.findByRole('status')).textContent).toContain('admin@alfa.it');
@@ -333,15 +332,14 @@ describe('platform console (FE7)', () => {
     await userEvent.type(screen.getByLabelText('Motivo'), 'Contratto scaduto');
     const confirm = screen.getByRole('button', { name: 'Conferma sospensione' });
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Invia il codice di conferma alla mia email' }),
-    );
-    await userEvent.type(await screen.findByLabelText('Codice di conferma'), '654321');
+    // Every card that changes something has its own field: this one is of the suspension.
+    const card = within(confirm.closest<HTMLElement>('.card')!);
+    await userEvent.type(card.getByLabelText('Codice di conferma'), '654321');
     await userEvent.click(confirm);
     await waitFor(() =>
       expect(posted(`/platform/organizations/${ORG}/suspend`)[0]?.body).toEqual({
         reason: 'Contratto scaduto',
-        verification: { challengeId: 'c-1', code: '654321' },
+        verification: { code: '654321' },
       }),
     );
   });
@@ -466,6 +464,8 @@ describe('platform console (FE7)', () => {
     await userEvent.type(refs, 'odoo res.partner');
     expect((await screen.findByRole('alert')).textContent).toContain('sistema = riferimento');
     const save = screen.getByRole('button', { name: 'Salva dati identificativi' });
+    const card = within(screen.getByRole('region', { name: 'Dati identificativi' }));
+    await userEvent.type(card.getByLabelText('Codice di conferma'), '654321');
     expect((save as HTMLButtonElement).disabled).toBe(true);
     await userEvent.clear(refs);
     await userEvent.type(refs, 'odoo = res.partner/42');
@@ -479,6 +479,7 @@ describe('platform console (FE7)', () => {
         taxCode: '12345678903',
         vatNumber: '12345678903',
         externalRefs: { odoo: 'res.partner/42' },
+        verification: { code: '654321' },
       }),
     );
   });
@@ -641,12 +642,11 @@ describe('owner and technicians (A3-1)', () => {
   const people = [
     { userId: 'u-1', email: 'gestore@sinfonia.it', staff: 'OWNER', entered: true },
     { userId: TECH, email: 'tecnico@sinfonia.it', staff: 'TECHNICIAN', entered: false },
-  ].map((p) => ({ ...p, inOrganization: false }));
+  ].map((p) => ({ ...p, factorActive: true, inOrganization: false }));
   const staff = (maxTechnicians: number) => ({
     'GET /platform/staff': () => ok({ people, maxTechnicians }),
   });
   const code = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(screen.getByRole('button', { name: /Invia il codice/ }));
     await user.type(await screen.findByLabelText('Codice di conferma'), '654321');
   };
 
@@ -678,7 +678,7 @@ describe('owner and technicians (A3-1)', () => {
     expect((await screen.findByRole('status')).textContent).toContain('avvisalo tu');
     expect(posted('/platform/staff')[0].body).toEqual({
       email: 'nuovo@sinfonia.it',
-      verification: { challengeId: 'c-1', code: '654321' },
+      verification: { code: '654321' },
     });
     expect(screen.getByText('Console del Titolare')).toBeTruthy();
   });
@@ -701,5 +701,175 @@ describe('owner and technicians (A3-1)', () => {
     expect(posted(`/platform/staff/${TECH}/revoke`)).toHaveLength(1);
     expect(screen.queryByLabelText('Email del Tecnico')).toBeNull();
     expect(screen.getByText(/il massimo/)).toBeTruthy();
+  });
+});
+
+describe('the second factor (A3-2)', () => {
+  const URI = 'otpauth://totp/SinfonIA:gestore?secret=ABCDEFGH&issuer=SinfonIA';
+  const CODES = Array.from({ length: 10 }, (_, i) => `AAAA-BBBB-CC${String.fromCharCode(65 + i)}2`);
+  /** The console asks for `asked` until the step that satisfies it. */
+  const waiting = (asked: 'PLATFORM_FACTOR_SETUP' | 'PLATFORM_FACTOR_REQUIRED') => {
+    let passed = false;
+    return {
+      pass: () => {
+        passed = true;
+      },
+      routes: {
+        'POST /auth/platform-token': () =>
+          passed ? ok({ accessToken: 'ptok', expiresIn: 600 }) : failure(401, asked),
+      },
+    };
+  };
+
+  it('sets the app up with a QR, and shows the recovery codes before the console', async () => {
+    const server = waiting('PLATFORM_FACTOR_SETUP');
+    api({
+      ...server.routes,
+      'POST /auth/platform-factor/setup': () => ok({ secret: 'ABCDEFGH', uri: URI }),
+      'POST /auth/platform-factor/activate': (c) => {
+        if ((c.body as { code: string }).code !== '654321') {
+          return failure(403, 'PLATFORM_CODE_INVALID', 'Codice non valido o già usato');
+        }
+        server.pass();
+        return ok({ recoveryCodes: CODES });
+      },
+    });
+    openAt('/piattaforma', 'platform');
+    const user = userEvent.setup();
+    expect(await screen.findByRole('img', { name: 'QR per l’app di autenticazione' })).toBeTruthy();
+    expect(screen.getByText('ABCD EFGH')).toBeTruthy();
+    const field = screen.getByLabelText<HTMLInputElement>(/Scrivi le 6 cifre/);
+    await user.type(field, '111111');
+    await user.click(screen.getByRole('button', { name: 'Attiva' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Codice non valido');
+    expect(field.value).toBe('');
+    await user.type(field, '654321');
+    await user.click(screen.getByRole('button', { name: 'Attiva' }));
+    const list = await screen.findByRole('list', { name: 'Codici di recupero' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((i) => i.textContent),
+    ).toEqual(CODES);
+    await user.click(screen.getByRole('button', { name: /Li ho salvati/ }));
+    expect(await screen.findByRole('heading', { name: 'Organizzazioni' })).toBeTruthy();
+    // One QR only: another would cancel the one on the screen.
+    expect(posted('/auth/platform-factor/setup')).toHaveLength(1);
+    expect(JSON.stringify(localStorage)).not.toContain('ABCDEFGH');
+  });
+
+  it('opens with the code of the app, or with a recovery code', async () => {
+    const server = waiting('PLATFORM_FACTOR_REQUIRED');
+    api({
+      ...server.routes,
+      'POST /auth/platform-factor/verify': () => {
+        server.pass();
+        return { status: 204 };
+      },
+    });
+    openAt('/piattaforma', 'platform');
+    const user = userEvent.setup();
+    expect(await screen.findByLabelText('Codice dell’app')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /uso un codice di recupero/ }));
+    const enter = screen.getByRole<HTMLButtonElement>('button', { name: 'Entra' });
+    await user.type(screen.getByLabelText('Codice di recupero'), 'aaaa-bbbb');
+    expect(enter.disabled).toBe(true);
+    await user.type(screen.getByLabelText('Codice di recupero'), '-ccca');
+    await user.click(enter);
+    expect(await screen.findByRole('heading', { name: 'Organizzazioni' })).toBeTruthy();
+    expect(posted('/auth/platform-factor/verify')[0].body).toEqual({ code: 'aaaa-bbbb-ccca' });
+  });
+
+  it('asks for it again when the eight hours are over, without another login', async () => {
+    let over = false;
+    api({
+      'POST /auth/platform-token': () =>
+        over
+          ? failure(401, 'PLATFORM_FACTOR_REQUIRED')
+          : ok({ accessToken: 'ptok', expiresIn: 600 }),
+      'GET /platform/factor': () =>
+        over
+          ? failure(401, 'PLATFORM_FACTOR_REQUIRED')
+          : ok({ activeSince: null, recoveryCodesLeft: 10 }),
+    });
+    openAt('/piattaforma', 'platform');
+    const link = await screen.findByRole('link', { name: 'Sicurezza' });
+    over = true;
+    await userEvent.click(link);
+    expect(await screen.findByLabelText('Codice dell’app')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ricevi il codice di accesso' })).toBeNull();
+  });
+
+  it('goes back to the company it was asked from', async () => {
+    api(waiting('PLATFORM_FACTOR_REQUIRED').routes);
+    openAt('/', ORG);
+    await userEvent.click(await screen.findByRole('button', { name: 'Console' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Torna indietro' }));
+    expect(await screen.findByRole('heading', { name: 'Cooperativa Alfa' })).toBeTruthy();
+  });
+
+  it('gives new recovery codes, and closes the console for a new phone', async () => {
+    let gone = false;
+    api({
+      'GET /platform/factor': () =>
+        ok({ activeSince: '2027-01-10T10:00:00Z', recoveryCodesLeft: 7 }),
+      'POST /platform/factor/recovery-codes': () => ok({ recoveryCodes: CODES }),
+      'POST /platform/factor/reset': () => {
+        gone = true;
+        return { status: 204 };
+      },
+      'POST /auth/platform-token': () =>
+        gone ? failure(401, 'PLATFORM_FACTOR_SETUP') : ok({ accessToken: 'ptok', expiresIn: 600 }),
+      'POST /auth/platform-factor/setup': () => ok({ secret: 'ABCDEFGH', uri: URI }),
+    });
+    openAt('/piattaforma/sicurezza', 'platform');
+    const user = userEvent.setup();
+    expect(await screen.findByText('7')).toBeTruthy();
+    const code = async () => user.type(screen.getByLabelText('Codice di conferma'), '654321');
+    await code();
+    await user.click(screen.getByRole('button', { name: 'Genera nuovi codici di recupero' }));
+    expect(await screen.findByRole('list', { name: 'Codici di recupero' })).toBeTruthy();
+    const change = screen.getByRole<HTMLButtonElement>('button', { name: 'Cambia telefono' });
+    // The code of before is used: another is needed.
+    expect(change.disabled).toBe(true);
+    await code();
+    await user.click(change);
+    expect(await screen.findByRole('img', { name: 'QR per l’app di autenticazione' })).toBeTruthy();
+  });
+
+  it('lets the owner start a technician’s app again', async () => {
+    const TECH = 'b0000000-0000-4000-8000-000000000002';
+    const row = { userId: TECH, email: 'tecnico@sinfonia.it', staff: 'TECHNICIAN', entered: true };
+    api({
+      'GET /platform/staff': () =>
+        ok({
+          people: [
+            { ...row, factorActive: true, inOrganization: false },
+            {
+              ...row,
+              userId: `${TECH}b`,
+              email: 'altro@sinfonia.it',
+              factorActive: false,
+              inOrganization: false,
+            },
+          ],
+          maxTechnicians: 3,
+        }),
+      [`POST /platform/staff/${TECH}/factor-reset`]: () =>
+        ok({ email: 'tecnico@sinfonia.it', noticeSent: true }),
+    });
+    openAt('/piattaforma/tecnici', 'platform');
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole('button', { name: 'Azzera l’app di tecnico@sinfonia.it' }),
+    );
+    expect(screen.queryByRole('button', { name: 'Azzera l’app di altro@sinfonia.it' })).toBeNull();
+    expect(screen.getByText('App di autenticazione da attivare')).toBeTruthy();
+    await user.type(screen.getByLabelText('Codice di conferma'), '654321');
+    await user.click(screen.getByRole('button', { name: 'Azzera l’app' }));
+    expect((await screen.findByRole('status')).textContent).toContain('attiva di nuovo l’app');
+    expect(posted(`/platform/staff/${TECH}/factor-reset`)[0].body).toEqual({
+      verification: { code: '654321' },
+    });
   });
 });

@@ -259,6 +259,8 @@ model User {
   channelIdentities   ChannelIdentity[]
   sessions            Session[]
   authChallenges      AuthChallenge[]
+  secondFactor        PlatformSecondFactor?
+  recoveryCodes       PlatformRecoveryCode[]
   grantsReceived      AccessGrant[]            @relation("GrantGranteeUser")
   beneficiaryOf       AccessGrantBeneficiary[]
   assistanceRequests  AssistanceRequest[]
@@ -860,6 +862,8 @@ model Session {
   previousTokenAt   DateTime? @map("previous_token_at")
   /// V2: when a code received by email opened this session; null when a chat did.
   codeVerifiedAt    DateTime? @map("code_verified_at")
+  /// A3-2: when this session passed the second factor of the platform console.
+  secondFactorAt    DateTime? @map("second_factor_at") @db.Timestamptz(6)
   createdAt         DateTime  @default(now()) @map("created_at")
   lastSeenAt        DateTime? @map("last_seen_at")
   expiresAt         DateTime  @map("expires_at")
@@ -872,12 +876,44 @@ model Session {
   @@map("session")
 }
 
+/// A3-2: the authenticator app of who works in the platform console.
+model PlatformSecondFactor {
+  userId          String    @id @map("user_id") @db.Uuid
+  /// Encrypted with PLATFORM_FACTOR_KEY, which is only on the server.
+  secretEncrypted String    @map("secret_encrypted")
+  /// Null until the first code of the app is entered.
+  confirmedAt     DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  /// The 30 seconds of the last code accepted: a code is good once.
+  lastUsedStep    BigInt?   @map("last_used_step")
+  failedAttempts  Int       @default(0) @map("failed_attempts")
+  lockedUntil     DateTime? @map("locked_until") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("platform_second_factor")
+}
+
+/// A3-2: single-use codes for who lost the phone; only their keyed fingerprint.
+model PlatformRecoveryCode {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @unique @map("code_hash")
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("platform_recovery_code")
+}
+
 enum AuthChallengePurpose {
   LOGIN
   INVITATION
   TELEGRAM_LINK
   EMAIL_ADD
-  /// A fresh code that confirms a critical action of the platform console (G2).
+  /// Until A3-2: the code by email that confirmed a critical action of the console. Not used now.
   STEP_UP
 }
 
