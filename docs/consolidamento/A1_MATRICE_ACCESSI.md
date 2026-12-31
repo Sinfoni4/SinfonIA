@@ -107,6 +107,13 @@ I permessi sono gli stessi su ogni canale: li decide il server. Un modulo può e
 - `tests/route-permissions.a1.test.ts` (nuovo): a un amministratore si toglie un permesso alla volta e ogni operazione che lo dichiara deve rifiutare. Le operazioni sono lette dal server: quelle nuove entrano da sole.
 - `tests/give-permissions.a1.test.ts` (nuovo): nessuno dà più di quanto ha, per ogni strada.
 - `tests/authz.coverage.test.ts`: nessun controllo di ruolo fuori dal servizio di autorizzazione.
+- `tests/isolation.a2.test.ts` (A2-1): un'azienda di prova ha un oggetto vero di ogni tipo. L'amministratore di un'altra azienda, con gli stessi moduli, prova ogni operazione che ha un codice nell'indirizzo:
+  - è sempre rifiutato, il rifiuto non nomina i dati dell'altra azienda e i dati dopo sono identici;
+  - elenchi, ricerche, riepiloghi ed esportazioni (anche dentro PDF, Excel e ZIP) non mostrano nulla dell'altra azienda;
+  - chi ne ha diritto, delegato compreso, con le stesse richieste arriva all'oggetto.
+  - Operazioni e tabelle sono lette dal server e dal database: una funzione nuova senza il suo oggetto di prova fa fallire i controlli.
+  - Una sola operazione mostra apposta qualcosa di un'altra azienda: il nome di chi si sta per delegare, dal codice che ha dato.
+  - Non ancora provati qui: codici dentro le richieste e file (A2-2); collega, delega scaduta o revocata, persona rimossa (A2-3); chat, bot e avvisi (A2-4).
 
 ## Scelte approvate il 30/12/2026
 
