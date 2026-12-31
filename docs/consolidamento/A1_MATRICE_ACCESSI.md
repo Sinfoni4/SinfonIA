@@ -125,7 +125,17 @@ I permessi sono gli stessi su ogni canale: li decide il server. Un modulo può e
   - **Operatore:** fa tutto tranne ciò che è dell'amministratore.
   - **Delegato:** non apre nulla con la delega scaduta, revocata, sospesa o non ancora iniziata, con l'azienda sospesa o le deleghe spente, o se la persona non è approvata. Vede solo la parte delegata, con la sola lettura non cambia né esporta, e non mescola due aziende che lo hanno delegato.
   - **Persona rimossa, account disattivato, azienda sospesa, sessione chiusa o scaduta:** ogni richiesta è respinta subito, anche con la sessione ancora aperta. Un cambio di ruolo vale dalla richiesta successiva.
-- Non ancora provati: chat, bot e avvisi (A2-4).
+- `tests/isolation-chat.a2.test.ts` (A2-4): bot, Mini App e app per il telefono, con gli stessi comandi detti da persone diverse.
+  - Su pratiche, documenti, scadenze e comunicazioni di altri la risposta è la stessa di un nome inventato, e nulla cambia. Chi ha il diritto riceve la risposta.
+  - L'assistente IA riceve solo le pratiche di chi parla. Se indica una pratica di altri, non viene mostrata né modificata.
+  - Chi lavora per due aziende le tiene separate, anche nelle conferme in attesa di un «sì».
+- `tests/isolation-notices.a2.test.ts` (A2-4): ognuno dei 33 tipi di avviso in chat arriva esattamente a chi deve.
+  - Non arriva a colleghi non interessati, amministratori con ruolo ridotto, persone rimosse o disattivate, altre aziende. Si ferma subito con la delega revocata, la chat scollegata o l'azienda sospesa.
+  - Un nuovo tipo di avviso senza la sua riga nella prova fa fallire i controlli.
+- Le email vanno solo alla persona interessata: codici e inviti (`tests/mf6.email-login.test.ts`), file arrivati da un link (`tests/upload-links.test.ts`), risposte della casella, mai a mittenti sconosciuti o non verificati (`tests/email-intake.test.ts`).
+- `tests/owner-filter.rules.test.ts` (A2-4): ogni lettura o modifica nel database dice di chi sono le righe, oppure è nell'elenco rivisto con il motivo.
+- L'export programmato di tutte le pratiche va solo agli amministratori che possono esportarle, controllato a ogni invio.
+- La protezione aggiuntiva nel database è una proposta: `docs/consolidamento/A2_PROTEZIONE_DATABASE.md`.
 
 ## Scelte approvate il 30/12/2026
 
