@@ -67,6 +67,16 @@ export type ExciseReading = {
   };
 };
 
+/** A3-1: who works in the console, seen by the owner alone. */
+export type PlatformStaffMember = {
+  userId: string;
+  email: string;
+  staff: 'OWNER' | 'TECHNICIAN';
+  entered: boolean;
+  inOrganization: boolean;
+};
+export type PlatformStaff = { people: PlatformStaffMember[]; maxTechnicians: number };
+
 export type OrganizationPage = {
   items: OrganizationRow[];
   total: number;
@@ -354,6 +364,13 @@ export function describePlatformAction(row: PlatformAuditRow): string {
       return `Stornato un consumo di ${org}${row.details.reason ? `: ${row.details.reason}` : ''}`;
     case 'NETWORK_INVITATION_SENT':
       return `Invitata ${row.details.organization ? `«${row.details.organization}»` : "un'organizzazione"} ad aderire alla rete ${org}`;
+    case 'PLATFORM_OWNER_SET':
+      return `${row.targetEmail ?? 'Una persona'} è ora il Titolare della piattaforma`;
+    case 'PLATFORM_TECHNICIAN_APPOINTED':
+      return `${row.targetEmail ?? 'Una persona'} è ora un Tecnico della piattaforma`;
+    case 'PLATFORM_TECHNICIAN_REVOKED':
+      return `${row.targetEmail ?? 'Una persona'} non è più un Tecnico della piattaforma`;
+    // Before A3-1.
     case 'PLATFORM_ADMIN_GRANTED':
       return `${row.targetEmail ?? 'Una persona'} è ora gestore della piattaforma`;
     case 'PLATFORM_ADMIN_REVOKED':

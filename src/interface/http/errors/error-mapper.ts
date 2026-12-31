@@ -18,7 +18,7 @@ import { ValidationError } from '../../../ai/validation/validation.errors.js';
 import { AssistanceError } from '../../../core/assistance/assistance.service.js';
 import { PermissionDeniedError } from '../../../core/authz/authorization.service.js';
 import { CustomRoleError } from '../../../core/authz/custom-roles.service.js';
-import { PlatformAccessError } from '../../../core/authz/platform.js';
+import { PlatformAccessError, PlatformForbiddenError } from '../../../core/authz/platform.js';
 import { CallError } from '../../../core/calls/call-content.js';
 import { CommunicationError } from '../../../core/communications/communication.service.js';
 import { DelegationError } from '../../../core/delegation/delegation.service.js';
@@ -115,6 +115,7 @@ function normalize(err: unknown): NormalizedError {
     err instanceof LogoRejectedError ||
     err instanceof AppearanceRejectedError ||
     err instanceof PlatformAccessError ||
+    err instanceof PlatformForbiddenError ||
     err instanceof PlatformActionError ||
     err instanceof AttachmentValidationError ||
     err instanceof AssistanceError ||

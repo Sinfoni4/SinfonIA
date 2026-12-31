@@ -8,7 +8,7 @@ import Fastify from 'fastify';
 import { createMistralOcr } from '../../ai/ocr/mistral-ocr.js';
 import { perceptionEnabled } from '../../ai/perception/settings.js';
 import { trustedProxies, type AppConfig } from '../../config/config.js';
-import { resolvePlatformPrincipal } from '../../core/authz/platform.js';
+import { isPlatformPermission, resolvePlatformPrincipal } from '../../core/authz/platform.js';
 import { parseUsageRates } from '../../core/usage/usage.service.js';
 import { runtimeState } from '../../runtime/runtime.state.js';
 
@@ -64,6 +64,7 @@ import type { PdfOcr } from '../../ai/ocr/mistral-ocr.js';
 import type { AITracer } from '../../ai/tracing/ai.tracer.js';
 import type { PrincipalResolver } from '../../core/authz/authorization.service.js';
 import type { Permission } from '../../core/authz/permissions.js';
+import type { PlatformPermission } from '../../core/authz/platform.js';
 import type { ComplianceService } from '../../core/compliance/compliance.service.js';
 import type { CompanyDocumentService } from '../../core/documents/company-document.service.js';
 import type { EmailIntakeService } from '../../core/email-intake/email-intake.service.js';
@@ -81,10 +82,11 @@ import type { PrismaClient } from '@prisma/client';
 declare module 'fastify' {
   interface FastifyContextConfig {
     /**
-     * Permission the route needs; "authenticated" = any signed-in member; "platform" = the
-     * platform console (only under /platform/, G1). Checked at startup.
+     * Permission the route needs; "authenticated" = any signed-in member; "platform:…" = the
+     * platform console (only under /platform/, G1), for both its roles or for the owner alone
+     * (A3-1). Checked at startup.
      */
-    permission?: Permission | 'authenticated' | 'platform';
+    permission?: Permission | 'authenticated' | PlatformPermission;
   }
 }
 
@@ -201,9 +203,9 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
   app.addHook('onRoute', (route) => {
     const onConsole = route.url.startsWith('/platform/');
     // The console and the organizations never share a route (G1).
-    if (onConsole !== (route.config?.permission === 'platform')) {
+    if (onConsole !== isPlatformPermission(route.config?.permission)) {
       throw new Error(
-        `Route ${route.method.toString()} ${route.url}: "platform" is for /platform/ routes only`,
+        `Route ${route.method.toString()} ${route.url}: "platform:…" is for /platform/ routes only`,
       );
     }
     if (isPublicPath(route.url) || route.config?.permission) return;

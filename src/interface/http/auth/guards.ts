@@ -9,6 +9,7 @@ import { AuthError } from './auth.errors.js';
 
 import type { AuthContext } from './auth.types.js';
 import type { Permission } from '../../../core/authz/permissions.js';
+import type { PlatformPrincipal } from '../../../core/authz/platform.js';
 import type { FastifyRequest } from 'fastify';
 
 export function requireAuthContext(req: FastifyRequest): AuthContext {
@@ -39,12 +40,8 @@ export function requirePermission(req: FastifyRequest, permission: Permission): 
   return authorize(requirePrincipal(req), permission);
 }
 
-/** The platform administrator of a console request (G1); the hook has already checked it. */
-export function requirePlatform(req: FastifyRequest): {
-  userId: string;
-  sessionId: string;
-  email: string;
-} {
+/** Who uses the console (G1); the hook has already checked the person and the route's role. */
+export function requirePlatform(req: FastifyRequest): PlatformPrincipal {
   const platform = getRequestContext(req)?.platform;
   if (!platform) throw new AuthError('Platform authentication required', 'MISSING_TOKEN');
   return platform;

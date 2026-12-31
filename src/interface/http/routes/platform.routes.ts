@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { isPlatformOwner, MAX_TECHNICIANS } from '../../../core/authz/platform.js';
 import { FEATURE_LABELS, FEATURES } from '../../../core/features/features.js';
 import { MODULE_IDS } from '../../../core/modules/module.contract.js';
 import { previewMemberImport } from '../../../core/network/member-import.js';
@@ -9,6 +10,12 @@ import {
   readOrganizationLogo,
 } from '../../../core/organization/organization-logo.js';
 import { aiUsage, systemHealth } from '../../../core/platform/platform-health.service.js';
+import {
+  appointTechnician,
+  listPlatformStaff,
+  platformOwnerEmail,
+  revokeTechnician,
+} from '../../../core/platform/platform-staff.service.js';
 import {
   createOrganization,
   getOrganization,
@@ -145,6 +152,10 @@ const SuspendBodySchema = z
   })
   .strict();
 
+const AppointBodySchema = z
+  .object({ email: z.string().trim().email().max(254), verification: VerificationSchema })
+  .strict();
+
 const ReactivateBodySchema = z.object({ verification: VerificationSchema }).strict();
 
 /** A03: the module and the functions turned off (the full list: what is not in it is on). */
@@ -214,14 +225,58 @@ function sendError(reply: FastifyReply, err: unknown) {
  * confirmation code (G2).
  */
 export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, deps, done) => {
-  const config = { permission: 'platform' as const };
+  const config = { permission: 'platform:shared' as const };
+  /** A3-1: costs, reversals and technicians, for the owner alone; checked by the auth hook. */
+  const ownerOnly = { permission: 'platform:owner' as const };
 
   // The administrator and their own organizations, to go back to them from the console.
   app.get('/platform/me', { config }, async (req, reply) => {
     try {
-      const { userId, email } = requirePlatform(req);
+      const { userId, email, staff } = requirePlatform(req);
       const { organizations } = await deps.login.profile(userId);
-      return reply.send(ok({ userId, email, organizations }));
+      return reply.send(ok({ userId, email, staff, organizations }));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // A3-1: who works in the console, seen and changed by the owner alone.
+  app.get('/platform/staff', { config: ownerOnly }, async (req, reply) => {
+    try {
+      requirePlatform(req);
+      return reply.send(
+        ok({ people: await listPlatformStaff(deps.prisma), maxTechnicians: MAX_TECHNICIANS }),
+      );
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/platform/staff', { config: ownerOnly }, async (req, reply) => {
+    try {
+      const { userId } = requirePlatform(req);
+      const body = AppointBodySchema.parse(req.body);
+      await deps.login.confirmStepUp(userId, body.verification.challengeId, body.verification.code);
+      const named = await appointTechnician(deps.prisma, body.email, { userId });
+      const noticeSent = await deps.login.sendPlatformNotice(
+        named.email,
+        'Sei un Tecnico di SinfonIA',
+        'Il Titolare di SinfonIA ti ha nominato Tecnico della piattaforma.\n' +
+          'Per entrare nella console usa questo indirizzo email e il codice che riceverai.',
+      );
+      return reply.status(201).send(ok({ ...named, noticeSent }));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/platform/staff/:id/revoke', { config: ownerOnly }, async (req, reply) => {
+    try {
+      const { userId } = requirePlatform(req);
+      const { id } = IdParamsSchema.parse(req.params);
+      const body = ReactivateBodySchema.parse(req.body);
+      await deps.login.confirmStepUp(userId, body.verification.challengeId, body.verification.code);
+      return reply.send(ok(await revokeTechnician(deps.prisma, id, { userId })));
     } catch (err: unknown) {
       return sendError(reply, err);
     }
@@ -281,13 +336,24 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
 
   app.post('/platform/organizations/:id/suspend', { config }, async (req, reply) => {
     try {
-      const { userId } = requirePlatform(req);
+      const person = requirePlatform(req);
+      const { userId } = person;
       const { id } = IdParamsSchema.parse(req.params);
       const body = SuspendBodySchema.parse(req.body);
       await deps.login.confirmStepUp(userId, body.verification.challengeId, body.verification.code);
-      return reply.send(
-        ok(await setOrganizationSuspended(deps.prisma, id, true, { userId }, body.reason)),
-      );
+      const done = await setOrganizationSuspended(deps.prisma, id, true, { userId }, body.reason);
+      // A3-1: the owner is told when a technician suspends an organization.
+      const owner = isPlatformOwner(person) ? null : await platformOwnerEmail(deps.prisma);
+      if (owner) {
+        const { name } = await getOrganization(deps.prisma, id);
+        await deps.login.sendPlatformNotice(
+          owner,
+          'Un Tecnico ha sospeso un’organizzazione su SinfonIA',
+          `${person.email} ha sospeso «${name}».\nMotivo: ${body.reason}\n` +
+            'Trovi l’operazione nel registro della console, da cui puoi anche riattivarla.',
+        );
+      }
+      return reply.send(ok(done));
     } catch (err: unknown) {
       return sendError(reply, err);
     }
@@ -511,7 +577,7 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
   });
 
   // AGX-07: usage of every organization in a fixed period, with the internal cost.
-  app.get('/platform/usage', { config }, async (req, reply) => {
+  app.get('/platform/usage', { config: ownerOnly }, async (req, reply) => {
     try {
       requirePlatform(req);
       const query = StatsQuerySchema.parse(req.query);
@@ -584,7 +650,7 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
   );
 
   // Every usage event of the period as a CSV file, with the internal cost.
-  app.get('/platform/usage/export', { config }, async (req, reply) => {
+  app.get('/platform/usage/export', { config: ownerOnly }, async (req, reply) => {
     try {
       requirePlatform(req);
       const query = StatsQuerySchema.parse(req.query);
@@ -604,7 +670,7 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
   });
 
   // AGX-07: a wrong event is reversed by a new one, with the reason; both logs record it.
-  app.post('/platform/usage/:id/reverse', { config }, async (req, reply) => {
+  app.post('/platform/usage/:id/reverse', { config: ownerOnly }, async (req, reply) => {
     try {
       const { userId } = requirePlatform(req);
       const { id } = IdParamsSchema.parse(req.params);
@@ -637,9 +703,17 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
 
   app.get('/platform/audit', { config }, async (req, reply) => {
     try {
-      requirePlatform(req);
+      const person = requirePlatform(req);
       const query = AuditQuerySchema.parse(req.query);
-      return reply.send(ok(await listPlatformAudit(deps.prisma, query)));
+      // A3-1: the whole log is of the owner; a technician reads what they did themselves.
+      return reply.send(
+        ok(
+          await listPlatformAudit(deps.prisma, {
+            ...query,
+            ...(isPlatformOwner(person) ? {} : { actorUserId: person.userId }),
+          }),
+        ),
+      );
     } catch (err: unknown) {
       return sendError(reply, err);
     }

@@ -12,7 +12,7 @@ import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { sectorFeaturesOn, type ActiveSectorFeature } from '../../modules/registry.js';
 import { ensureMayGive } from '../authz/custom-roles.service.js';
-import { isPlatformAdmin, resolvePlatformPrincipal } from '../authz/platform.js';
+import { isPlatformAdmin, platformStaffRole, resolvePlatformPrincipal } from '../authz/platform.js';
 
 import { applyInvitedMembership } from './invited-membership.js';
 import { networkOf } from './request-origin.js';
@@ -554,6 +554,20 @@ export class LoginService {
       : { challengeId: challenge.id };
   }
 
+  /**
+   * A3-1: tells somebody of the console what happened. The action is already done and in the log,
+   * so an email that does not leave never undoes it: false, and the caller says so.
+   */
+  async sendPlatformNotice(to: string, subject: string, text: string): Promise<boolean> {
+    try {
+      await this.email.send({ to: normalizeEmail(to), subject, text });
+      return true;
+    } catch (err: unknown) {
+      this.log?.warn({ err, email: emailRef(to) }, 'Platform notice not sent');
+      return false;
+    }
+  }
+
   /** Consumes a confirmation code of that same person, or throws LoginError (401). */
   async confirmStepUp(userId: string, challengeId: string, code: string): Promise<void> {
     const challenge = await this.consumeChallenge(challengeId, code, 'STEP_UP');
@@ -832,7 +846,7 @@ export async function acceptInvitationIn(
   if (accepted.count !== 1) throw new InvitationError('Invito non valido o scaduto');
   const existing = await tx.user.findMany({
     where: { email: { equals: invitation.email, mode: 'insensitive' }, status: 'ACTIVE' },
-    select: { id: true },
+    select: { id: true, platformRole: true },
     take: 2,
   });
   if (existing.length > 1) {
@@ -840,6 +854,12 @@ export async function acceptInvitationIn(
   }
   let id: string;
   if (existing.length === 1) {
+    // A3 (scelte 3 and 4): a technician of the platform never enters an organization.
+    if (platformStaffRole(existing[0].platformRole) === 'TECHNICIAN') {
+      throw new InvitationError(
+        'Questo è l’account di un Tecnico di SinfonIA: non può far parte di un’azienda',
+      );
+    }
     id = existing[0].id;
     await applyInvitedMembership(tx, {
       userId: id,

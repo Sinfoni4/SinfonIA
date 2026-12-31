@@ -927,9 +927,13 @@ function recordOf(value: unknown): Record<string, unknown> {
 
 export async function listPlatformAudit(
   prisma: PrismaClient,
-  input: { page: number; limit: number; orgId?: string },
+  /** `actorUserId`: only what that person did (A3-1: the technicians). */
+  input: { page: number; limit: number; orgId?: string; actorUserId?: string },
 ): Promise<{ items: PlatformAuditRow[]; total: number; page: number; totalPages: number }> {
-  const where: Prisma.PlatformAuditLogWhereInput = input.orgId ? { orgId: input.orgId } : {};
+  const where: Prisma.PlatformAuditLogWhereInput = {
+    ...(input.orgId ? { orgId: input.orgId } : {}),
+    ...(input.actorUserId ? { actorUserId: input.actorUserId } : {}),
+  };
   const [total, rows] = await Promise.all([
     prisma.platformAuditLog.count({ where }),
     prisma.platformAuditLog.findMany({

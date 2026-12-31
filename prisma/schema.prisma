@@ -714,9 +714,12 @@ enum UserStatus {
   DISABLED
 }
 
+/// A3-1: PLATFORM_OWNER is the «Titolare» (one at most: partial unique index
+/// user_one_platform_owner, only in the migration), PLATFORM_ADMIN the «Tecnico».
 enum PlatformRole {
   NONE
   PLATFORM_ADMIN
+  PLATFORM_OWNER
 }
 
 enum MembershipStatus {

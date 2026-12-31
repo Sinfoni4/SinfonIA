@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { CustomPermissions } from '../../../core/authz/permissions.js';
+import type { PlatformPrincipal } from '../../../core/authz/platform.js';
 import type { AuthContext, AuthRole } from '../auth/auth.types.js';
 import type { FastifyRequest } from 'fastify';
 
@@ -16,7 +17,7 @@ export type RequestContext = {
   /** B2: the custom role of the membership, read with the role; null = the base role. */
   customPermissions?: CustomPermissions | null;
   /** Platform console requests (G1): no organization and no role, never both. */
-  platform?: { userId: string; sessionId: string; email: string };
+  platform?: PlatformPrincipal;
 };
 
 const CONTEXT_KEY = 'requestContext' as const;
@@ -61,10 +62,7 @@ export function attachAuthenticatedContext(
   ctx.customPermissions = auth.customPermissions ?? null;
 }
 
-export function attachPlatformContext(
-  req: FastifyRequest,
-  principal: { userId: string; sessionId: string; email: string },
-): void {
+export function attachPlatformContext(req: FastifyRequest, principal: PlatformPrincipal): void {
   const ctx = getRequestContext(req);
   if (!ctx) {
     throw new Error('Request context must be created before authentication');

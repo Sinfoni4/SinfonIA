@@ -67,6 +67,7 @@ import { fail, ok } from '../errors/http.errors.js';
 import { attachmentBodyLimit, readAttachmentUpload } from './attachment-upload.js';
 
 import type { Permission } from '../../../core/authz/permissions.js';
+import type { PlatformPermission } from '../../../core/authz/platform.js';
 import type { StorageService } from '../../../data/storage/storage.service.js';
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyInstance, FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
@@ -558,7 +559,7 @@ function registerPublisherRoutes(
   app: FastifyInstance,
   deps: CallRoutesDeps,
   prefix: string,
-  config: { config: { permission: Permission | 'platform' } },
+  config: { config: { permission: Permission | PlatformPermission } },
   owner: (req: FastifyRequest) => Promise<CallOwner>,
 ) {
   const db = deps.prisma;
@@ -680,7 +681,7 @@ export const platformCallRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, d
     app,
     deps,
     '/platform/calls',
-    { config: { permission: 'platform' } },
+    { config: { permission: 'platform:shared' } },
     (req) => Promise.resolve({ orgId: null, userId: requirePlatform(req).userId }),
   );
   done();

@@ -14,11 +14,23 @@ Approvata il 30/12/2026. Ricavata dal codice, descrive le regole **in vigore**; 
 
 | Livello | Chi è | Dove lavora |
 |---|---|---|
-| Gestore della piattaforma | Chi amministra SinfonIA | Solo la console; nessun diritto dentro le organizzazioni |
+| Titolare della piattaforma | Il responsabile di SinfonIA, uno solo | Tutta la console; nessun diritto in più dentro le organizzazioni |
+| Tecnico della piattaforma | Chi lo assiste, al massimo tre | La console tecnica, con un account che non fa parte di nessuna azienda |
 | Amministratore | Responsabile dell'organizzazione | Dashboard, web app, Mini App, bot |
 | Operatore | Chi lavora per tutta l'organizzazione | Come sopra |
 | Collaboratore | Chi inserisce e vede le proprie cose | Come sopra |
 | Delegato | Persona di un'altra organizzazione, o consulente | L'azienda che l'ha delegato, dalla sezione Deleghe |
+
+## Console della piattaforma (A3-1)
+
+| Operazione | Titolare | Tecnico |
+|---|---|---|
+| Nominare e revocare i Tecnici | Sì | No |
+| Creare, configurare, sospendere e riattivare le organizzazioni | Sì | Sì; se sospende, il Titolare riceve un'email |
+| Cataloghi, bandi, regole, aliquote, salute del sistema, consumi dell'IA | Sì | Sì |
+| Consumi con i costi interni, esportazione, storni | Sì | No |
+| Registro della piattaforma | Tutto | Solo le proprie azioni |
+| Cambiare il Titolare | Solo dal server | No |
 
 ## Funzioni comuni
 

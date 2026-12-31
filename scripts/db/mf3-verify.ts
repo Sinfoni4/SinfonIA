@@ -13,11 +13,16 @@ export type IdentityCheck = { name: string; ok: boolean; count: number; detail: 
 
 const CHECKS: Array<{ name: string; sql: string; detail: string; informational?: boolean }> = [
   {
-    // MF12: a person exists only through the organizations it belongs to.
+    // MF12: a person exists only through the organizations it belongs to. A3-1: except who works in
+    // the platform console, now or before (the log, which cannot be changed, says it).
     name: 'users_without_membership',
-    detail: 'users with no membership at all',
+    detail: 'users with no membership at all, nor a role in the console',
     sql: `SELECT count(*)::int n FROM "user" u
-           WHERE NOT EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id)`,
+           WHERE NOT EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id)
+             AND u.platform_role = 'NONE'
+             AND NOT EXISTS (SELECT 1 FROM platform_audit_log l
+                              WHERE l.action IN ('PLATFORM_TECHNICIAN_APPOINTED', 'PLATFORM_OWNER_SET')
+                                AND l.payload->>'targetUserId' = u.id::text)`,
   },
   {
     name: 'whatsapp_without_link',

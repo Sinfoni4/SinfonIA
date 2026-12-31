@@ -6,8 +6,8 @@ import { configDefaults, defineConfig } from 'vitest/config';
 dotenv.config({ path: '.env.test' });
 dotenv.config();
 
-/** They compare whole organizations before and after: nothing else may run meanwhile. */
-const ALONE = 'tests/isolation*.a2.test.ts';
+/** They compare whole organizations (or the whole platform) before and after: nothing else may run. */
+const ALONE = 'tests/isolation*.a[23].test.ts';
 
 export default defineConfig({
   test: {

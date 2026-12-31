@@ -86,7 +86,7 @@ Per la Mini App (sezione 9) serve lo staging pubblico con il tunnel: `npm run st
 
 | # | Cosa fare | Atteso | Esito |
 | :-: | :--- | :--- | :-: |
-| 8.1 | `npm run platform:admin` per dare il ruolo di gestore a un account, poi entrare e scegliere **Console di piattaforma** | Elenco delle organizzazioni | |
+| 8.1 | `npm run platform:admin -- --owner <email>` per dare il ruolo di Titolare a un account, poi entrare e scegliere **Console di piattaforma** | Elenco delle organizzazioni | |
 | 8.2 | **Salute** | Database, coda dei messaggi, lettura documenti, spazio, ultimo backup | |
 | 8.3 | **Consumi IA** e **Consumi** | Dati del mese; esportazione in CSV, Excel e PDF | |
 

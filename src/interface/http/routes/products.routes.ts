@@ -286,7 +286,7 @@ export const platformProductRoutes: FastifyPluginCallback<ProductRoutesDeps> = (
   done,
 ) => {
   // --- the platform ------------------------------------------------------------------------------
-  const platform = { config: { permission: 'platform' as const } };
+  const platform = { config: { permission: 'platform:shared' as const } };
 
   app.get('/platform/products', platform, async (req, reply) => {
     try {

@@ -52,6 +52,7 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
   let orgId: string;
   let adminId: string;
   let platformAdminId: string;
+  let memberId: string;
   const platformEmail = `gestore-${run}@fe7.local`;
   const otherPlatformEmail = `gestore2-${run}@fe7.local`;
   const memberEmail = `membro-${run}@fe7.local`;
@@ -113,15 +114,14 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
     const users = new UserRepository(prisma);
     adminId = (await users.createUser(orgId, { email: `admin-${run}@fe7.local`, role: 'ADMIN' }))
       .id;
-    await users.createUser(orgId, { email: memberEmail, role: 'MEMBER' });
+    memberId = (await users.createUser(orgId, { email: memberEmail, role: 'MEMBER' })).id;
     await users.createUser(orgId, { email: `chat-${run}@local.invalid`, role: 'ADMIN' });
-    // Platform administrators are members of an organization too (old columns, until MF12).
-    platformAdminId = (await users.createUser(orgId, { email: platformEmail, role: 'MEMBER' })).id;
-    const other = await users.createUser(orgId, { email: otherPlatformEmail, role: 'MEMBER' });
-    await prisma.user.updateMany({
-      where: { id: { in: [platformAdminId, other.id] } },
-      data: { platformRole: 'PLATFORM_ADMIN' },
-    });
+    // Two technicians, with accounts of their own (A3-1): the owner has the tests of
+    // platform-staff.a3.test.ts.
+    const technician = async (email: string) =>
+      (await prisma.user.create({ data: { email, platformRole: 'PLATFORM_ADMIN' } })).id;
+    platformAdminId = await technician(platformEmail);
+    await technician(otherPlatformEmail);
     await prisma.practice.create({
       data: {
         tenantId: orgId,
@@ -237,6 +237,10 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
       expect(
         (await get('/platform/me', { authorization: `Bearer ${fresh.token}` })).statusCode,
       ).toBe(401);
+      await prisma.user.updateMany({
+        where: { email: otherPlatformEmail },
+        data: { platformRole: 'PLATFORM_ADMIN' },
+      });
     });
   });
 
@@ -314,7 +318,7 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
         data: { items: Array<{ id: string; members: number; practices: number }> };
       }>().data.items;
       expect(items).toHaveLength(1);
-      expect(items[0]).toMatchObject({ id: orgId, members: 5, practices: 1, module: 'generic' });
+      expect(items[0]).toMatchObject({ id: orgId, members: 3, practices: 1, module: 'generic' });
       // A02: the list filters by sector module.
       const bySector = async (module: string) =>
         get(`/platform/organizations?search=fe7-${run}&module=${module}`, bearer());
@@ -846,7 +850,7 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
         app.inject({ method, url: '/organization/logo', headers, ...(payload ? { payload } : {}) });
       const body = { contentType: 'image/svg+xml', data: b64(SVG) };
       // A member who is not an administrator: refused.
-      const notAdmin = authHeaders(orgId, platformAdminId, 'MEMBER');
+      const notAdmin = authHeaders(orgId, memberId, 'MEMBER');
       expect((await own('POST', notAdmin, body)).statusCode).toBe(403);
       expect(await logoOf()).toBeNull();
 

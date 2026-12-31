@@ -68,7 +68,7 @@ export const platformPacRuleRoutes: FastifyPluginCallback<PacRuleRoutesDeps> = (
   deps,
   done,
 ) => {
-  const platform = { config: { permission: 'platform' as const } };
+  const platform = { config: { permission: 'platform:shared' as const } };
   const db = deps.prisma;
 
   app.get('/platform/pac-rules/facts', platform, async (req, reply) => {

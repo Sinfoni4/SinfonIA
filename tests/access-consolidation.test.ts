@@ -133,6 +133,8 @@ describe.runIf(Boolean(DATABASE_URL))('access after the audit (V2)', () => {
       PlatformAccessError,
     );
 
+    // A3-1: a technician has an account of their own, in no organization.
+    await prisma.membership.deleteMany({ where: { userId: manager.id } });
     const { challengeId, devCode } = await login.startLogin(manager.email);
     const byEmail = await login.verifyLogin(challengeId, devCode!);
     expect(byEmail.platform).toBe(true);

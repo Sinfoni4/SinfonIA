@@ -12,6 +12,7 @@ import { ExecutorService } from '../../src/ai/execution/executor.service.js';
 import { InterpreterService } from '../../src/ai/interpreter/interpreter.service.js';
 import { NormalizerService } from '../../src/ai/normalization/normalizer.service.js';
 import { loadConfig } from '../../src/config/config.js';
+import { isPlatformPermission } from '../../src/core/authz/platform.js';
 import { ComplianceService } from '../../src/core/compliance/compliance.service.js';
 import { CompanyDocumentService } from '../../src/core/documents/company-document.service.js';
 import { SimulatedEmailSender } from '../../src/core/email/email.sender.js';
@@ -384,7 +385,7 @@ export async function twoOrganizations(databaseUrl: string) {
       if (method === 'HEAD' || method === 'OPTIONS') continue;
       const permission = route.config?.permission ?? 'public';
       // The console is another door, with its own tests.
-      if (permission === 'platform' || permission === 'public') continue;
+      if (isPlatformPermission(permission) || permission === 'public') continue;
       routes.push({ method: method as Method, url: route.url, permission });
     }
   });

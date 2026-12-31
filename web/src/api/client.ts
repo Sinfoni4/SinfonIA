@@ -106,7 +106,13 @@ export function sectorPath(id: string): string {
 }
 
 /** The platform administrator in the console, with their own organizations to go back to. */
-export type PlatformAdmin = { userId: string; email: string; organizations: Organization[] };
+export type PlatformAdmin = {
+  userId: string;
+  email: string;
+  /** A3-1: the owner («Titolare») or a technician («Tecnico»). */
+  staff: 'OWNER' | 'TECHNICIAN';
+  organizations: Organization[];
+};
 
 export class ApiError extends Error {
   constructor(
