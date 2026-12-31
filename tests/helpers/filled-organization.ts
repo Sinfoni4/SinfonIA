@@ -188,6 +188,8 @@ const ALSO_LINKED: Record<string, string[]> = {
   perception_media: ['storage_key'],
   wine_movement: ['vessel_id'],
 };
+/** Who made an object, even where the database does not ask for it. */
+const AUTHOR = /^(created|uploaded|recorded|entered)_by$|^(author|user)_id$/;
 /** Optional texts worth filling: where people write. */
 const WRITTEN = new Set(['notes', 'note', 'description', 'address', 'municipality', 'subject']);
 
@@ -246,6 +248,7 @@ export async function fillOrganization(
         column.needed ||
         ALSO_LINKED[table]?.includes(column.name) ||
         OWNER.includes(column.name) ||
+        AUTHOR.test(column.name) ||
         column.name === 'owner_org_id' ||
         column.name === 'id' ||
         (WRITTEN.has(column.name) && column.type === 'text')
