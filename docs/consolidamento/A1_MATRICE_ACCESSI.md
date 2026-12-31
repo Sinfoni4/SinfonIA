@@ -21,7 +21,9 @@ Approvata il 30/12/2026. Ricavata dal codice, descrive le regole **in vigore**; 
 | Collaboratore | Chi inserisce e vede le proprie cose | Come sopra |
 | Delegato | Persona di un'altra organizzazione, o consulente | L'azienda che l'ha delegato, dalla sezione Deleghe |
 
-## Console della piattaforma (A3-1)
+## Console della piattaforma (A3-1, A3-2)
+
+Per tutti e due serve anche il codice dell'app di autenticazione: per entrare, ogni 8 ore, e a ogni azione critica.
 
 | Operazione | Titolare | Tecnico |
 |---|---|---|
@@ -31,6 +33,8 @@ Approvata il 30/12/2026. Ricavata dal codice, descrive le regole **in vigore**; 
 | Consumi con i costi interni, esportazione, storni | Sì | No |
 | Registro della piattaforma | Tutto | Solo le proprie azioni |
 | Cambiare il Titolare | Solo dal server | No |
+| Azzerare l'app di autenticazione di un Tecnico | Sì | No |
+| Azzerare quella del Titolare | Solo dal server | No |
 
 ## Funzioni comuni
 

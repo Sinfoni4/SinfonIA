@@ -1,82 +1,59 @@
 import { useState } from 'react';
 
-import { describeError } from '../api/client';
-import { useSession } from '../session/session';
-
 import type { Verification } from '../api/platform';
 
-import { useMutation } from '@/hooks/use-mutation';
-
-/** G2: the fresh code that confirms a critical action of the console, sent with the action. */
+/**
+ * A3-2: a new code of the authenticator app, or a recovery code: to enter the console and to
+ * confirm a critical action, sent with the action itself.
+ */
 export function useConfirmationCode() {
-  const { api } = useSession();
-  const [challenge, setChallenge] = useState<{ challengeId: string; devCode?: string } | null>(
-    null,
-  );
   const [code, setCode] = useState('');
-  const request = useMutation({
-    mutationFn: () =>
-      api<{ challengeId: string; devCode?: string }>('/platform/verification', {
-        method: 'POST',
-        body: {},
-      }),
-    onSuccess: (data) => {
-      setChallenge(data);
-      setCode('');
-    },
-  });
-  const verification: Verification | null =
-    challenge && /^\d{6}$/.test(code) ? { challengeId: challenge.challengeId, code } : null;
-  const reset = () => {
-    setChallenge(null);
+  const [recovery, setRecovery] = useState(false);
+  const written = code.trim();
+  const complete = recovery
+    ? /^[a-z2-7]{12}$/i.test(written.replace(/[\s-]/g, ''))
+    : /^\d{6}$/.test(written);
+  const verification: Verification | null = complete ? { code: written } : null;
+  const reset = () => setCode('');
+  const switchKind = () => {
+    setRecovery((r) => !r);
     setCode('');
   };
-  return { request, challenge, code, setCode, verification, reset };
+  return { code, setCode, recovery, switchKind, verification, reset };
 }
 
 export function ConfirmationCode({
   confirm,
   idPrefix,
+  label = 'Codice di conferma',
 }: {
   confirm: ReturnType<typeof useConfirmationCode>;
   idPrefix: string;
+  label?: string;
 }) {
-  if (!confirm.challenge) {
-    return (
-      <>
-        <button
-          type="button"
-          className="secondary"
-          disabled={confirm.request.isPending}
-          onClick={() => confirm.request.mutate()}
-        >
-          Invia il codice di conferma alla mia email
-        </button>
-        {confirm.request.isError && (
-          <p className="error" role="alert">
-            {describeError(confirm.request.error)}
-          </p>
-        )}
-      </>
-    );
-  }
+  const { recovery } = confirm;
   return (
     <>
-      <p className="muted">Ti abbiamo inviato un codice di 6 cifre. Vale 10 minuti.</p>
-      {confirm.challenge.devCode && (
-        <p className="dev-code" role="note">
-          Ambiente di sviluppo: il codice è <strong>{confirm.challenge.devCode}</strong>
-        </p>
-      )}
-      <label htmlFor={`${idPrefix}-code`}>Codice di conferma</label>
+      <label htmlFor={`${idPrefix}-code`}>{recovery ? 'Codice di recupero' : label}</label>
       <input
         id={`${idPrefix}-code`}
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        maxLength={6}
+        inputMode={recovery ? 'text' : 'numeric'}
+        autoComplete={recovery ? 'off' : 'one-time-code'}
+        maxLength={recovery ? 20 : 6}
         value={confirm.code}
-        onChange={(e) => confirm.setCode(e.target.value.replace(/\D/g, ''))}
+        aria-describedby={`${idPrefix}-code-help`}
+        onChange={(e) =>
+          confirm.setCode(recovery ? e.target.value : e.target.value.replace(/\D/g, ''))
+        }
       />
+      <p className="muted" id={`${idPrefix}-code-help`}>
+        {recovery
+          ? 'Uno dei dieci codici salvati quando hai attivato l’app. Vale una volta sola.'
+          : 'Le 6 cifre dell’app di autenticazione sul tuo telefono. Ogni codice vale una volta sola: per un’altra azione aspetta il successivo.'}
+      </p>
+      <button type="button" className="link" onClick={confirm.switchKind}>
+        {recovery ? 'Usa il codice dell’app' : 'Non ho il telefono: uso un codice di recupero'}
+      </button>
     </>
   );
 }

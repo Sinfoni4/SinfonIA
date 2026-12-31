@@ -15,6 +15,7 @@ import {
   listPlatformStaff,
   platformOwnerEmail,
   revokeTechnician,
+  technicianEmail,
 } from '../../../core/platform/platform-staff.service.js';
 import {
   createOrganization,
@@ -25,8 +26,7 @@ import {
   listPlatformAudit,
   setOrganizationIdentifiers,
   setOrganizationLogo,
-  setFeatureAccess,
-  setOrganizationFeature,
+  setFeatures,
   setOrganizationModules,
   setOrganizationSuspended,
 } from '../../../core/platform/platform.service.js';
@@ -100,11 +100,11 @@ const TYPES = [
 ] as const;
 const STATUSES = ['ACTIVE', 'SUSPENDED', 'DEACTIVATED', 'PENDING_DELETION'] as const;
 
-/** G2: the fresh code that confirms a critical action, sent with the action itself. */
-const VerificationSchema = z.object({
-  challengeId: z.string().uuid(),
-  code: z.string().regex(/^\d{6}$/),
-});
+/**
+ * A3-2: what confirms a critical action, sent with the action itself: a new code of the
+ * authenticator app, or a recovery code.
+ */
+const VerificationSchema = z.object({ code: z.string().trim().min(6).max(20) }).strict();
 
 const ListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -140,6 +140,7 @@ const QuotasBodySchema = z
           .strict(),
       )
       .max(USAGE_KINDS.length),
+    verification: VerificationSchema,
   })
   .strict();
 
@@ -156,7 +157,8 @@ const AppointBodySchema = z
   .object({ email: z.string().trim().email().max(254), verification: VerificationSchema })
   .strict();
 
-const ReactivateBodySchema = z.object({ verification: VerificationSchema }).strict();
+/** An action with nothing to say but its confirmation. */
+const ConfirmBodySchema = z.object({ verification: VerificationSchema }).strict();
 
 /** A03: the module and the functions turned off (the full list: what is not in it is on). */
 const ModulesBodySchema = z
@@ -167,23 +169,36 @@ const ModulesBodySchema = z
     enabledFeatures: z.array(z.enum(SECTOR_FEATURE_IDS)).max(SECTOR_FEATURE_IDS.length).optional(),
     /** The same for the Telegram Mini App, chosen apart. */
     miniAppFeatures: z.array(z.enum(SECTOR_FEATURE_IDS)).max(SECTOR_FEATURE_IDS.length).optional(),
+    verification: VerificationSchema,
   })
   .strict();
 
-/** The console's table of functions: one function, on or off. */
-const FeatureParamsSchema = z.object({
-  id: z.string().uuid(),
+/**
+ * The console's table of functions: the changes chosen there, saved together with one code. Each
+ * turns a function on or off, or says whether the organization's administrator may do it too.
+ */
+const FeatureChangeSchema = z.object({
+  orgId: z.string().uuid(),
   feature: z.enum([...FEATURES, ...SECTOR_FEATURE_IDS] as [string, ...string[]]),
 });
-const FeatureBodySchema = z
+const FeaturesBodySchema = z
   .object({
-    enabled: z.boolean(),
-    /** Functions of a sector only: where (default the dashboard). */
-    channel: z.enum(SECTOR_CHANNELS).optional(),
+    changes: z
+      .array(
+        z.union([
+          FeatureChangeSchema.extend({
+            enabled: z.boolean(),
+            /** Functions of a sector only: where (default the dashboard). */
+            channel: z.enum(SECTOR_CHANNELS).optional(),
+          }).strict(),
+          FeatureChangeSchema.extend({ allowed: z.boolean() }).strict(),
+        ]),
+      )
+      .min(1)
+      .max(50),
+    verification: VerificationSchema,
   })
   .strict();
-
-const FeatureAccessBodySchema = z.object({ allowed: z.boolean() }).strict();
 
 /** AGX-02: identifiers of a company; null removes one, a missing field leaves it as it is. */
 const IdentifiersBodySchema = z
@@ -191,6 +206,7 @@ const IdentifiersBodySchema = z
     taxCode: z.string().max(40).nullable().optional(),
     vatNumber: z.string().max(40).nullable().optional(),
     externalRefs: z.record(z.string().max(32), z.string().max(200)).nullable().optional(),
+    verification: VerificationSchema,
   })
   .strict();
 
@@ -221,8 +237,8 @@ function sendError(reply: FastifyReply, err: unknown) {
 
 /**
  * The platform console (docs/PROGETTO_FRONTEND_V2.md §5-§6, FE7: A1-A3, A6; B13-B15, B18).
- * Reached only with a platform token (see the auth hook); creating and suspending need a fresh
- * confirmation code (G2).
+ * Reached only with a platform token (see the auth hook); what changes who may enter, what an
+ * organization may use or its identity needs a new code of the authenticator app (A3-2).
  */
 export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, deps, done) => {
   const config = { permission: 'platform:shared' as const };
@@ -254,15 +270,17 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
 
   app.post('/platform/staff', { config: ownerOnly }, async (req, reply) => {
     try {
-      const { userId } = requirePlatform(req);
+      const person = requirePlatform(req);
+      const { userId } = person;
       const body = AppointBodySchema.parse(req.body);
-      await deps.login.confirmStepUp(userId, body.verification.challengeId, body.verification.code);
+      await deps.login.confirmWithFactor(person, body.verification.code);
       const named = await appointTechnician(deps.prisma, body.email, { userId });
       const noticeSent = await deps.login.sendPlatformNotice(
         named.email,
         'Sei un Tecnico di SinfonIA',
         'Il Titolare di SinfonIA ti ha nominato Tecnico della piattaforma.\n' +
-          'Per entrare nella console usa questo indirizzo email e il codice che riceverai.',
+          'Per entrare nella console usa questo indirizzo email e il codice che riceverai; la prima ' +
+          'volta attivi anche un’app di autenticazione sul telefono.',
       );
       return reply.status(201).send(ok({ ...named, noticeSent }));
     } catch (err: unknown) {
@@ -272,21 +290,67 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
 
   app.post('/platform/staff/:id/revoke', { config: ownerOnly }, async (req, reply) => {
     try {
-      const { userId } = requirePlatform(req);
+      const person = requirePlatform(req);
+      const { userId } = person;
       const { id } = IdParamsSchema.parse(req.params);
-      const body = ReactivateBodySchema.parse(req.body);
-      await deps.login.confirmStepUp(userId, body.verification.challengeId, body.verification.code);
+      const body = ConfirmBodySchema.parse(req.body);
+      await deps.login.confirmWithFactor(person, body.verification.code);
       return reply.send(ok(await revokeTechnician(deps.prisma, id, { userId })));
     } catch (err: unknown) {
       return sendError(reply, err);
     }
   });
 
-  // A code to the administrator's own email, to confirm the next critical action.
-  app.post('/platform/verification', { config }, async (req, reply) => {
+  // A3-2: a technician without phone and recovery codes sets the app up again at the next login.
+  app.post('/platform/staff/:id/factor-reset', { config: ownerOnly }, async (req, reply) => {
     try {
-      const { userId } = requirePlatform(req);
-      return reply.status(201).send(ok(await deps.login.startStepUp(userId)));
+      const person = requirePlatform(req);
+      const { id } = IdParamsSchema.parse(req.params);
+      const body = ConfirmBodySchema.parse(req.body);
+      await deps.login.confirmWithFactor(person, body.verification.code);
+      const { email } = await technicianEmail(deps.prisma, id);
+      await deps.login.factor.reset(id, person.userId);
+      const noticeSent = await deps.login.sendPlatformNotice(
+        email,
+        'App di autenticazione da attivare di nuovo per la console di SinfonIA',
+        'Il Titolare ha azzerato la tua app di autenticazione: al prossimo ingresso nella console ' +
+          'la attivi di nuovo, con nuovi codici di recupero.',
+      );
+      return reply.send(ok({ email, noticeSent }));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // A3-2: one's own authenticator app: since when, and how many recovery codes are left.
+  app.get('/platform/factor', { config }, async (req, reply) => {
+    try {
+      return reply.send(ok(await deps.login.factor.view(requirePlatform(req).userId)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/platform/factor/recovery-codes', { config }, async (req, reply) => {
+    try {
+      const person = requirePlatform(req);
+      const body = ConfirmBodySchema.parse(req.body);
+      await deps.login.confirmWithFactor(person, body.verification.code);
+      const recoveryCodes = await deps.login.factor.renewRecoveryCodes(person.userId);
+      return reply.status(201).send(ok({ recoveryCodes }));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // A new phone: the old app stops at once, the new one is set up at the next entry.
+  app.post('/platform/factor/reset', { config }, async (req, reply) => {
+    try {
+      const person = requirePlatform(req);
+      const body = ConfirmBodySchema.parse(req.body);
+      await deps.login.confirmWithFactor(person, body.verification.code);
+      await deps.login.factor.reset(person.userId, person.userId);
+      return reply.status(204).send();
     } catch (err: unknown) {
       return sendError(reply, err);
     }
@@ -304,9 +368,10 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
 
   app.post('/platform/organizations', { config }, async (req, reply) => {
     try {
-      const { userId } = requirePlatform(req);
+      const person = requirePlatform(req);
+      const { userId } = person;
       const body = CreateBodySchema.parse(req.body);
-      await deps.login.confirmStepUp(userId, body.verification.challengeId, body.verification.code);
+      await deps.login.confirmWithFactor(person, body.verification.code);
       const created = await createOrganization(
         deps.prisma,
         deps.login,
@@ -340,7 +405,7 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
       const { userId } = person;
       const { id } = IdParamsSchema.parse(req.params);
       const body = SuspendBodySchema.parse(req.body);
-      await deps.login.confirmStepUp(userId, body.verification.challengeId, body.verification.code);
+      await deps.login.confirmWithFactor(person, body.verification.code);
       const done = await setOrganizationSuspended(deps.prisma, id, true, { userId }, body.reason);
       // A3-1: the owner is told when a technician suspends an organization.
       const owner = isPlatformOwner(person) ? null : await platformOwnerEmail(deps.prisma);
@@ -361,10 +426,11 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
 
   app.post('/platform/organizations/:id/reactivate', { config }, async (req, reply) => {
     try {
-      const { userId } = requirePlatform(req);
+      const person = requirePlatform(req);
+      const { userId } = person;
       const { id } = IdParamsSchema.parse(req.params);
-      const body = ReactivateBodySchema.parse(req.body);
-      await deps.login.confirmStepUp(userId, body.verification.challengeId, body.verification.code);
+      const body = ConfirmBodySchema.parse(req.body);
+      await deps.login.confirmWithFactor(person, body.verification.code);
       return reply.send(ok(await setOrganizationSuspended(deps.prisma, id, false, { userId })));
     } catch (err: unknown) {
       return sendError(reply, err);
@@ -374,9 +440,11 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
   // A03 (voce 16): module and functions of an organization.
   app.patch('/platform/organizations/:id/modules', { config }, async (req, reply) => {
     try {
-      const { userId } = requirePlatform(req);
+      const person = requirePlatform(req);
+      const { userId } = person;
       const { id } = IdParamsSchema.parse(req.params);
-      const body = ModulesBodySchema.parse(req.body);
+      const { verification, ...body } = ModulesBodySchema.parse(req.body);
+      await deps.login.confirmWithFactor(person, verification.code);
       return reply.send(ok(await setOrganizationModules(deps.prisma, id, body, { userId })));
     } catch (err: unknown) {
       return sendError(reply, err);
@@ -398,37 +466,18 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
     }
   });
 
-  // One function turned on or off for an organization, from the console's table.
-  app.patch('/platform/organizations/:id/features/:feature', { config }, async (req, reply) => {
+  // The changes of the console's table: all of them or none.
+  app.patch('/platform/features', { config }, async (req, reply) => {
     try {
-      const { userId } = requirePlatform(req);
-      const { id, feature } = FeatureParamsSchema.parse(req.params);
-      const body = FeatureBodySchema.parse(req.body);
-      return reply.send(
-        ok(await setOrganizationFeature(deps.prisma, id, { feature, ...body }, { userId })),
-      );
+      const person = requirePlatform(req);
+      const body = FeaturesBodySchema.parse(req.body);
+      await deps.login.confirmWithFactor(person, body.verification.code);
+      await setFeatures(deps.prisma, body.changes, { userId: person.userId });
+      return reply.status(204).send();
     } catch (err: unknown) {
       return sendError(reply, err);
     }
   });
-
-  // M10b-2: whether the administrator of the organization may turn a function on and off.
-  app.patch(
-    '/platform/organizations/:id/features/:feature/access',
-    { config },
-    async (req, reply) => {
-      try {
-        const { userId } = requirePlatform(req);
-        const { id, feature } = FeatureParamsSchema.parse(req.params);
-        const { allowed } = FeatureAccessBodySchema.parse(req.body);
-        return reply.send(
-          ok(await setFeatureAccess(deps.prisma, id, { feature, allowed }, { userId })),
-        );
-      } catch (err: unknown) {
-        return sendError(reply, err);
-      }
-    },
-  );
 
   // The logo shown in the Telegram Mini App: read, set (SVG, PNG, JPEG or WebP) or removed.
   if (deps.storage) {
@@ -483,9 +532,11 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
   // AGX-02: codice fiscale / CUAA, partita IVA and codes in other systems.
   app.patch('/platform/organizations/:id/identifiers', { config }, async (req, reply) => {
     try {
-      const { userId } = requirePlatform(req);
+      const person = requirePlatform(req);
+      const { userId } = person;
       const { id } = IdParamsSchema.parse(req.params);
-      const body = IdentifiersBodySchema.parse(req.body ?? {});
+      const { verification, ...body } = IdentifiersBodySchema.parse(req.body ?? {});
+      await deps.login.confirmWithFactor(person, verification.code);
       return reply.send(ok(await setOrganizationIdentifiers(deps.prisma, id, body, { userId })));
     } catch (err: unknown) {
       return sendError(reply, err);
@@ -618,9 +669,11 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
 
   app.put('/platform/organizations/:id/quotas', { config }, async (req, reply) => {
     try {
-      const { userId } = requirePlatform(req);
+      const person = requirePlatform(req);
+      const { userId } = person;
       const { id } = IdParamsSchema.parse(req.params);
       const body = QuotasBodySchema.parse(req.body);
+      await deps.login.confirmWithFactor(person, body.verification.code);
       return reply.send(
         ok(
           await setQuotas(deps.prisma, {

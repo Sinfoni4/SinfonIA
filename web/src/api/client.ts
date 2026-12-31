@@ -209,6 +209,11 @@ const EXPLAINED_CODES = new Set([
   // V2: a limited administrator on their own role, and the console without a recent email code.
   'CUSTOM_ROLE_OWN',
   'PLATFORM_REAUTH',
+  // A3-2: the second factor of the console.
+  'PLATFORM_CODE_INVALID',
+  'PLATFORM_CODE_LOCKED',
+  'PLATFORM_FACTOR_ACTIVE',
+  'PLATFORM_FACTOR_UNAVAILABLE',
   // V2: a logout that did not reach the server, and an answer that never came.
   'LOGOUT_FAILED',
   'TIMEOUT',

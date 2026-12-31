@@ -8,15 +8,19 @@
  *   npx tsx scripts/admin/platform-admin.ts --list
  *   npx tsx scripts/admin/platform-admin.ts --owner persona@example.it
  *   npx tsx scripts/admin/platform-admin.ts --owner persona@example.it --replace
+ *   npx tsx scripts/admin/platform-admin.ts --reset-factor persona@example.it
  * Env: DATABASE_URL.
  *
  * --replace is the recovery: who was the owner loses the role and every open session.
+ * --reset-factor is for who lost both the phone and the recovery codes (A3-2): the authenticator
+ * app is set up again at the next login, which still takes the code sent to that address.
  * An account that does not exist is created; to enter it takes the code sent to that address.
  */
 import 'dotenv/config';
 
 import { z } from 'zod';
 
+import { SecondFactorService } from '../../src/core/identity/second-factor.service.js';
 import {
   listPlatformStaff,
   setPlatformOwner,
@@ -32,8 +36,9 @@ async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is required');
   const owner = arg('owner');
-  if (!owner && !process.argv.includes('--list')) {
-    throw new Error('Nothing to do: --list or --owner <email> [--replace]');
+  const reset = arg('reset-factor');
+  if (!owner && !reset && !process.argv.includes('--list')) {
+    throw new Error('Nothing to do: --list, --owner <email> [--replace] or --reset-factor <email>');
   }
   const prisma = createPrismaClient(url);
   try {
@@ -44,12 +49,22 @@ async function main() {
       if (done.replaced) console.log(`${done.replaced}: no longer the owner`);
       console.log(`${done.email}: ${done.changed ? 'now the owner' : 'nothing to change'}`);
     }
+    if (reset) {
+      const address = z.string().email().parse(reset).toLowerCase();
+      const person = (await listPlatformStaff(prisma)).find(
+        (p) => p.email.toLowerCase() === address,
+      );
+      if (!person) throw new Error('No role in the console for that address');
+      await new SecondFactorService(prisma, null).reset(person.userId, null, 'script');
+      console.log(`${person.email}: sets the authenticator app up again at the next login`);
+    }
     const staff = await listPlatformStaff(prisma);
     console.log(`Platform console (${staff.length}):`);
     for (const p of staff) {
       const note =
         p.inOrganization && p.staff === 'TECHNICIAN' ? ' (in an organization: refused)' : '';
-      console.log(`  ${p.staff.toLowerCase()}  ${p.email}${note}`);
+      const app = p.factorActive ? '' : ' (authenticator app not active)';
+      console.log(`  ${p.staff.toLowerCase()}  ${p.email}${app}${note}`);
     }
     if (!staff.some((p) => p.staff === 'OWNER')) console.log('Warning: no owner yet.');
   } finally {

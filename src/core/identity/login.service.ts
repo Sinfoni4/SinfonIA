@@ -12,11 +12,20 @@ import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { sectorFeaturesOn, type ActiveSectorFeature } from '../../modules/registry.js';
 import { ensureMayGive } from '../authz/custom-roles.service.js';
-import { isPlatformAdmin, platformStaffRole, resolvePlatformPrincipal } from '../authz/platform.js';
+import {
+  isPlatformAdmin,
+  PLATFORM_SETUP_LOGIN_MS,
+  PlatformAccessError,
+  platformStaffRole,
+  resolvePlatformPerson,
+  resolvePlatformPrincipal,
+} from '../authz/platform.js';
 
 import { applyInvitedMembership } from './invited-membership.js';
 import { networkOf } from './request-origin.js';
 import { revokeAllSessions } from './revocation.service.js';
+import { SecondFactorService } from './second-factor.service.js';
+import { parseFactorKey } from './totp.js';
 
 import type { PrismaTx } from '../../data/types/prisma.js';
 import type { EmailSender } from '../email/email.sender.js';
@@ -125,6 +134,8 @@ export type LoginServiceOptions = {
    * acceptance page, with the token after `#` so it never reaches server logs or other sites.
    */
   webUrl?: string;
+  /** A3-2 (PLATFORM_FACTOR_KEY): absent, the platform console stays closed. */
+  platformFactorKey?: string;
 };
 
 export type InvitationView = {
@@ -142,6 +153,8 @@ export class LoginService {
   private readonly exposeCodes: boolean;
   private readonly demoLogin: boolean;
   private readonly webUrl?: string;
+  /** A3-2: the authenticator app of who works in the console. */
+  readonly factor: SecondFactorService;
 
   constructor(
     private readonly prisma: PrismaClient,
@@ -154,6 +167,11 @@ export class LoginService {
     this.exposeCodes = options.exposeCodes ?? false;
     this.demoLogin = options.demoLogin ?? false;
     this.webUrl = options.webUrl?.replace(/\/+$/, '');
+    this.factor = new SecondFactorService(
+      prisma,
+      options.platformFactorKey ? parseFactorKey(options.platformFactorKey) : null,
+      this.now,
+    );
   }
 
   private codeHash(challengeId: string, code: string): string {
@@ -193,7 +211,7 @@ export class LoginService {
   }
 
   private async createChallenge(
-    purpose: 'LOGIN' | 'INVITATION' | 'STEP_UP',
+    purpose: 'LOGIN' | 'INVITATION',
     email: string,
     userId: string | null,
     /** The address of a login, asked by who is not known yet; absent: one limit for the email. */
@@ -271,7 +289,7 @@ export class LoginService {
   private async consumeChallenge(
     challengeId: string,
     code: string,
-    purpose: 'LOGIN' | 'INVITATION' | 'STEP_UP',
+    purpose: 'LOGIN' | 'INVITATION',
   ): Promise<{ email: string | null; userId: string | null }> {
     if (!/^[0-9a-f-]{36}$/i.test(challengeId) || !/^\d{6}$/.test(code)) throw new LoginError();
     const counted = await this.prisma.authChallenge.updateMany({
@@ -532,26 +550,73 @@ export class LoginService {
   }
 
   /**
-   * G2: a fresh code to the platform administrator's own email, required by every critical
-   * action of the console (new organization, suspension). Returned in development only.
+   * A3-2: who asks for the second factor, by the cookie of a login that has it still to pass. The
+   * cookie is not renewed: the console token asked right after does it.
    */
-  async startStepUp(userId: string): Promise<{ challengeId: string; devCode?: string }> {
-    const user = await this.prisma.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: { email: true },
+  private async factorCandidate(refreshToken: string) {
+    const session = await this.checkSession(refreshToken);
+    return resolvePlatformPerson(
+      this.prisma,
+      { userId: session.userId, sessionId: session.id, authVersion: session.authVersion },
+      this.now(),
+    );
+  }
+
+  /** Just after a login: an old session alone never puts a phone in the place of another. */
+  private async setupCandidate(refreshToken: string) {
+    const { principal, codeVerifiedAt } = await this.factorCandidate(refreshToken);
+    if (this.now().getTime() - codeVerifiedAt.getTime() > PLATFORM_SETUP_LOGIN_MS) {
+      throw new PlatformAccessError('reauth');
+    }
+    return principal;
+  }
+
+  /** A3-2: the secret for the authenticator app, to show once as a QR. */
+  async setupSecondFactor(refreshToken: string): Promise<{ secret: string; uri: string }> {
+    const { userId, email } = await this.setupCandidate(refreshToken);
+    return this.factor.setup(userId, email);
+  }
+
+  /** A3-2: the first code of the app; the recovery codes are given only here. */
+  async activateSecondFactor(
+    refreshToken: string,
+    code: string,
+  ): Promise<{ recoveryCodes: string[] }> {
+    const { userId, sessionId, email } = await this.setupCandidate(refreshToken);
+    const recoveryCodes = await this.factor.activate(userId, code, sessionId);
+    await this.sendPlatformNotice(
+      email,
+      'App di autenticazione attivata per la console di SinfonIA',
+      'Da ora per entrare nella console serve anche il codice della tua app di autenticazione.\n' +
+        'Se non sei stato tu, avvisa subito il Titolare.',
+    );
+    return { recoveryCodes };
+  }
+
+  /** A3-2: opens the console for 8 hours in this session. */
+  async passSecondFactor(refreshToken: string, code: string): Promise<void> {
+    const { principal, factorConfirmed } = await this.factorCandidate(refreshToken);
+    if (!factorConfirmed) throw new PlatformAccessError('factor-setup');
+    await this.confirmWithFactor(principal, code);
+    await this.prisma.session.update({
+      where: { id: principal.sessionId },
+      data: { secondFactorAt: this.now() },
     });
-    const challenge = await this.createChallenge('STEP_UP', user.email, userId);
-    if (!challenge) throw new InvitationError('Troppi codici richiesti: riprova più tardi');
-    await this.email.send({
-      to: normalizeEmail(user.email),
-      subject: 'Codice di conferma per la console di SinfonIA',
-      text:
-        `Il codice per confermare l'operazione nella console è ${challenge.code}.\n` +
-        'Vale 10 minuti e una sola volta. Se non stai usando la console, avvisa gli altri gestori.',
-    });
-    return this.exposeCodes
-      ? { challengeId: challenge.id, devCode: challenge.code }
-      : { challengeId: challenge.id };
+  }
+
+  /**
+   * A3-2: a new code of the app (or a recovery code) for a critical action of the console. The
+   * person is told when a recovery code is used.
+   */
+  async confirmWithFactor(person: { userId: string; email: string }, code: string): Promise<void> {
+    const { recovery, left } = await this.factor.verify(person.userId, code);
+    if (!recovery) return;
+    await this.sendPlatformNotice(
+      person.email,
+      'Usato un codice di recupero per la console di SinfonIA',
+      `È stato usato uno dei tuoi codici di recupero: te ne restano ${left}.\n` +
+        'Se non sei stato tu, avvisa subito il Titolare.',
+    );
   }
 
   /**
@@ -566,12 +631,6 @@ export class LoginService {
       this.log?.warn({ err, email: emailRef(to) }, 'Platform notice not sent');
       return false;
     }
-  }
-
-  /** Consumes a confirmation code of that same person, or throws LoginError (401). */
-  async confirmStepUp(userId: string, challengeId: string, code: string): Promise<void> {
-    const challenge = await this.consumeChallenge(challengeId, code, 'STEP_UP');
-    if (challenge.userId !== userId) throw new LoginError();
   }
 
   async logout(refreshToken: string): Promise<void> {

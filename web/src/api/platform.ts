@@ -73,6 +73,7 @@ export type PlatformStaffMember = {
   email: string;
   staff: 'OWNER' | 'TECHNICIAN';
   entered: boolean;
+  factorActive: boolean;
   inOrganization: boolean;
 };
 export type PlatformStaff = { people: PlatformStaffMember[]; maxTechnicians: number };
@@ -217,7 +218,8 @@ export type PlatformAuditPage = {
 };
 
 /** A fresh code that confirms a critical action (G2). */
-export type Verification = { challengeId: string; code: string };
+/** A3-2: a new code of the authenticator app, or a recovery code. */
+export type Verification = { code: string };
 
 export function organizationsQuery(filters: {
   page: number;
@@ -370,6 +372,16 @@ export function describePlatformAction(row: PlatformAuditRow): string {
       return `${row.targetEmail ?? 'Una persona'} è ora un Tecnico della piattaforma`;
     case 'PLATFORM_TECHNICIAN_REVOKED':
       return `${row.targetEmail ?? 'Una persona'} non è più un Tecnico della piattaforma`;
+    case 'PLATFORM_FACTOR_ACTIVATED':
+      return `${row.targetEmail ?? 'Una persona'} ha attivato l’app di autenticazione`;
+    case 'PLATFORM_FACTOR_RESET':
+      return `App di autenticazione di ${row.targetEmail ?? 'una persona'} azzerata: va attivata di nuovo`;
+    case 'PLATFORM_FACTOR_LOCKED':
+      return `Troppi codici sbagliati per ${row.targetEmail ?? 'una persona'}: console ferma per 15 minuti`;
+    case 'PLATFORM_RECOVERY_CODE_USED':
+      return `${row.targetEmail ?? 'Una persona'} ha usato un codice di recupero`;
+    case 'PLATFORM_RECOVERY_CODES_RENEWED':
+      return `${row.targetEmail ?? 'Una persona'} ha generato nuovi codici di recupero`;
     // Before A3-1.
     case 'PLATFORM_ADMIN_GRANTED':
       return `${row.targetEmail ?? 'Una persona'} è ora gestore della piattaforma`;

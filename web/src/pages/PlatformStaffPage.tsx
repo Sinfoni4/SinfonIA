@@ -10,6 +10,22 @@ import type { PlatformStaff, PlatformStaffMember, Verification } from '../api/pl
 
 import { useMutation } from '@/hooks/use-mutation';
 
+type Action = 'revoke' | 'factor';
+const FORMS: Record<Action, { title: string; text: string; button: string }> = {
+  revoke: {
+    title: 'Togli il ruolo di Tecnico',
+    text: 'esce subito dalla console, su tutti i dispositivi.',
+    button: 'Togli il ruolo',
+  },
+  factor: {
+    title: 'Azzera l’app di autenticazione',
+    text:
+      'attiverà di nuovo l’app. Prima accertati a voce che la richiesta venga proprio da questa persona. ' +
+      'Esce subito dalla console, su tutti i dispositivi.',
+    button: 'Azzera l’app',
+  },
+};
+
 /**
  * A3-1: who works in the console, only for the owner («Titolare»). The technicians are named and
  * removed here, with a confirmation code; the owner changes only from the server.
@@ -19,7 +35,10 @@ export function PlatformStaffPage() {
   const queryClient = useQueryClient();
   const confirm = useConfirmationCode();
   const [email, setEmail] = useState('');
-  const [leaving, setLeaving] = useState<PlatformStaffMember | null>(null);
+  /** What is being done to which technician; null: naming a new one. */
+  const [target, setTarget] = useState<{ person: PlatformStaffMember; action: Action } | null>(
+    null,
+  );
   const [done, setDone] = useState<string | null>(null);
 
   const query = useQuery({
@@ -30,7 +49,7 @@ export function PlatformStaffPage() {
   const settled = async (message: string) => {
     setDone(message);
     setEmail('');
-    setLeaving(null);
+    setTarget(null);
     confirm.reset();
     await queryClient.invalidateQueries({ queryKey: ['platform'] });
   };
@@ -60,25 +79,43 @@ export function PlatformStaffPage() {
     onError: () => confirm.reset(),
   });
 
+  const resetFactor = useMutation({
+    mutationFn: (input: { userId: string; verification: Verification }) =>
+      api<{ email: string; noticeSent: boolean }>(`/platform/staff/${input.userId}/factor-reset`, {
+        method: 'POST',
+        body: { verification: input.verification },
+      }),
+    onSuccess: (data) =>
+      settled(
+        `${data.email} attiva di nuovo l’app al prossimo ingresso.` +
+          (data.noticeSent ? '' : ' L’email di avviso non è partita: avvisalo tu.'),
+      ),
+    onError: () => confirm.reset(),
+  });
+
   const data = query.data;
   const technicians = data?.people.filter((p) => p.staff === 'TECHNICIAN') ?? [];
   const full = data !== undefined && technicians.length >= data.maxTechnicians;
-  const pending = appoint.isPending || revoke.isPending;
-  const error = appoint.error ?? revoke.error;
+  const pending = appoint.isPending || revoke.isPending || resetFactor.isPending;
+  const error = appoint.error ?? revoke.error ?? resetFactor.error;
 
-  const start = (person: PlatformStaffMember | null) => {
-    setLeaving(person);
+  const start = (next: typeof target) => {
+    setTarget(next);
     setDone(null);
     appoint.reset();
     revoke.reset();
+    resetFactor.reset();
     confirm.reset();
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!confirm.verification || pending) return;
     setDone(null);
-    if (leaving) {
-      revoke.mutate({ userId: leaving.userId, verification: confirm.verification });
+    if (target) {
+      (target.action === 'revoke' ? revoke : resetFactor).mutate({
+        userId: target.person.userId,
+        verification: confirm.verification,
+      });
     } else {
       appoint.mutate(confirm.verification);
     }
@@ -115,21 +152,36 @@ export function PlatformStaffPage() {
                 <td data-label="Stato">
                   {p.staff === 'TECHNICIAN' && p.inOrganization
                     ? 'Console chiusa: fa parte di un’azienda'
-                    : p.entered
-                      ? 'Attivo'
-                      : 'Non è ancora entrato'}
+                    : !p.entered
+                      ? 'Non è ancora entrato'
+                      : p.factorActive
+                        ? 'Attivo'
+                        : 'App di autenticazione da attivare'}
                 </td>
                 <td data-label="Azioni">
                   {p.staff === 'TECHNICIAN' ? (
-                    <button
-                      type="button"
-                      className="secondary"
-                      aria-label={`Togli il ruolo a ${p.email}`}
-                      disabled={pending}
-                      onClick={() => start(p)}
-                    >
-                      Togli il ruolo
-                    </button>
+                    <span className="actions">
+                      {p.factorActive && (
+                        <button
+                          type="button"
+                          className="secondary"
+                          aria-label={`Azzera l’app di ${p.email}`}
+                          disabled={pending}
+                          onClick={() => start({ person: p, action: 'factor' })}
+                        >
+                          Azzera l’app
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="secondary"
+                        aria-label={`Togli il ruolo a ${p.email}`}
+                        disabled={pending}
+                        onClick={() => start({ person: p, action: 'revoke' })}
+                      >
+                        Togli il ruolo
+                      </button>
+                    </span>
                   ) : (
                     '—'
                   )}
@@ -144,12 +196,12 @@ export function PlatformStaffPage() {
           {done}
         </p>
       )}
-      {data && (leaving || !full) && (
+      {data && (target || !full) && (
         <form className="card form" onSubmit={submit} aria-labelledby="staff-form-title">
-          <h2 id="staff-form-title">{leaving ? 'Togli il ruolo di Tecnico' : 'Nuovo Tecnico'}</h2>
-          {leaving ? (
+          <h2 id="staff-form-title">{target ? FORMS[target.action].title : 'Nuovo Tecnico'}</h2>
+          {target ? (
             <p>
-              <strong>{leaving.email}</strong> esce subito dalla console, su tutti i dispositivi.
+              <strong>{target.person.email}</strong> {FORMS[target.action].text}
             </p>
           ) : (
             <>
@@ -171,11 +223,11 @@ export function PlatformStaffPage() {
           <ConfirmationCode confirm={confirm} idPrefix="staff" />
           <button
             type="submit"
-            disabled={!confirm.verification || pending || (!leaving && !email.includes('@'))}
+            disabled={!confirm.verification || pending || (!target && !email.includes('@'))}
           >
-            {leaving ? 'Togli il ruolo' : 'Nomina Tecnico'}
+            {target ? FORMS[target.action].button : 'Nomina Tecnico'}
           </button>
-          {leaving && (
+          {target && (
             <button
               type="button"
               className="secondary"
@@ -192,7 +244,7 @@ export function PlatformStaffPage() {
           )}
         </form>
       )}
-      {full && !leaving && (
+      {full && !target && (
         <p className="muted">
           I Tecnici sono già {data.maxTechnicians}, il massimo. Per nominarne un altro togli prima
           il ruolo a uno di loro.

@@ -10,6 +10,7 @@ import {
   Fuel,
   Grape,
   HeartPulse,
+  KeyRound,
   Landmark,
   LogOut,
   Plus,
@@ -69,6 +70,7 @@ import { PacRulePage, PacRulesPage } from './PacRulesPage';
 import { ConfirmationCode, useConfirmationCode } from './platform-confirmation';
 import { PlatformFeaturesPage } from './PlatformFeaturesPage';
 import { AiUsagePage, HealthPage } from './PlatformHealthPages';
+import { PlatformSecurityPage } from './PlatformSecurityPage';
 import { PlatformStaffPage } from './PlatformStaffPage';
 import { PlatformProductsPage } from './ProductsPage';
 import { PlatformUsagePage } from './UsagePages';
@@ -115,6 +117,7 @@ export function PlatformApp({ admin }: { admin: PlatformAdmin }) {
         <Route path="piattaforma/bandi/:callId" element={<ManagedCallPage {...PLATFORM_CALLS} />} />
         <Route path="piattaforma/registro" element={<AuditPage own={!isOwner(admin)} />} />
         <Route path="piattaforma/salute" element={<HealthPage />} />
+        <Route path="piattaforma/sicurezza" element={<PlatformSecurityPage />} />
         <Route path="piattaforma/consumi-ia" element={<AiUsagePage />} />
         {/* A3-1: the owner's area; the server refuses it to a technician in any case. */}
         {isOwner(admin) && (
@@ -225,6 +228,7 @@ function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
           items: [
             { to: '/piattaforma/salute', label: 'Salute', icon: <HeartPulse aria-hidden /> },
             { to: '/piattaforma/consumi-ia', label: 'Consumi IA', icon: <Sparkles aria-hidden /> },
+            { to: '/piattaforma/sicurezza', label: 'Sicurezza', icon: <KeyRound aria-hidden /> },
           ],
         },
         ...(owner
@@ -845,8 +849,9 @@ function ModulesCard({ org }: { org: OrganizationDetail }) {
   });
   // Only the functions of the chosen sector: changing it hides (and, saved, drops) the others.
   const sectorFeatures = (catalog.data?.sector ?? []).filter((f) => f.modules.includes(module));
+  const confirm = useConfirmationCode();
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (verification: Verification) =>
       api(`/platform/organizations/${org.id}/modules`, {
         method: 'PATCH',
         body: {
@@ -860,11 +865,13 @@ function ModulesCard({ org }: { org: OrganizationDetail }) {
                 miniAppFeatures: sectorFeatures.map((f) => f.id).filter((id) => appOn.includes(id)),
               }
             : {}),
+          verification,
         },
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['platform'] });
     },
+    onSettled: () => confirm.reset(),
   });
   const toggle = (feature: Feature, on: boolean) =>
     setOff((current) => (on ? current.filter((f) => f !== feature) : [...current, feature]));
@@ -938,8 +945,13 @@ function ModulesCard({ org }: { org: OrganizationDetail }) {
           })}
         </fieldset>
       )}
+      <ConfirmationCode confirm={confirm} idPrefix="modules" />
       <span className="actions">
-        <button type="button" disabled={save.isPending} onClick={() => save.mutate()}>
+        <button
+          type="button"
+          disabled={!confirm.verification || save.isPending}
+          onClick={() => confirm.verification && save.mutate(confirm.verification)}
+        >
           Salva settore e funzioni
         </button>
       </span>
@@ -985,19 +997,22 @@ function IdentifiersCard({ orgId, identifiers }: { orgId: string; identifiers: I
   const [vatNumber, setVatNumber] = useState(identifiers.vatNumber ?? '');
   const [refsText, setRefsText] = useState(refsToText(identifiers.externalRefs));
   const refs = textToRefs(refsText);
+  const confirm = useConfirmationCode();
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (verification: Verification) =>
       api(`/platform/organizations/${orgId}/identifiers`, {
         method: 'PATCH',
         body: {
           taxCode: taxCode.trim() || null,
           vatNumber: vatNumber.trim() || null,
           externalRefs: typeof refs === 'string' ? {} : refs,
+          verification,
         },
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['platform'] });
     },
+    onSettled: () => confirm.reset(),
   });
 
   return (
@@ -1047,11 +1062,12 @@ function IdentifiersCard({ orgId, identifiers }: { orgId: string; identifiers: I
           {refs}
         </p>
       )}
+      <ConfirmationCode confirm={confirm} idPrefix="identifiers" />
       <span className="actions">
         <button
           type="button"
-          disabled={save.isPending || typeof refs === 'string'}
-          onClick={() => save.mutate()}
+          disabled={!confirm.verification || save.isPending || typeof refs === 'string'}
+          onClick={() => confirm.verification && save.mutate(confirm.verification)}
         >
           Salva dati identificativi
         </button>

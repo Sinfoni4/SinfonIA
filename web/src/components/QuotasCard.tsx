@@ -3,7 +3,10 @@ import { useEffect, useState, type FormEvent } from 'react';
 
 import { describeError } from '../api/client';
 import { USAGE_LABELS, type QuotaStatus, type UsageKind } from '../api/usage';
+import { ConfirmationCode, useConfirmationCode } from '../pages/platform-confirmation';
 import { useSession } from '../session/session';
+
+import type { Verification } from '../api/platform';
 
 import { useMutation } from '@/hooks/use-mutation';
 
@@ -36,8 +39,9 @@ export function QuotasCard({ orgId }: { orgId: string }) {
     if (!query.data) return;
     setValues(Object.fromEntries(query.data.map((q) => [q.kind, String(q.monthlyLimit)])));
   }, [query.data]);
+  const confirm = useConfirmationCode();
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (verification: Verification) =>
       api<QuotaStatus[]>(`/platform/organizations/${orgId}/quotas`, {
         method: 'PUT',
         body: {
@@ -45,9 +49,11 @@ export function QuotasCard({ orgId }: { orgId: string }) {
             const v = (values[kind] ?? '').trim();
             return { kind, monthlyLimit: v === '' ? null : Number(v) };
           }),
+          verification,
         },
       }),
     onSuccess: (data) => queryClient.setQueryData(key, data),
+    onSettled: () => confirm.reset(),
   });
   if (query.isError) return null;
   const invalid = QUOTA_KINDS.some((k) => {
@@ -58,7 +64,7 @@ export function QuotasCard({ orgId }: { orgId: string }) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    save.mutate();
+    if (confirm.verification) save.mutate(confirm.verification);
   };
 
   return (
@@ -98,7 +104,11 @@ export function QuotasCard({ orgId }: { orgId: string }) {
           Le quote sono numeri interi da 1 in su.
         </p>
       )}
-      <button type="submit" disabled={invalid || save.isPending || !query.data}>
+      <ConfirmationCode confirm={confirm} idPrefix="quotas" />
+      <button
+        type="submit"
+        disabled={!confirm.verification || invalid || save.isPending || !query.data}
+      >
         Salva le quote
       </button>
       {save.isError && (

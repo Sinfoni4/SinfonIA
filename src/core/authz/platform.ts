@@ -3,7 +3,7 @@ import type { PlatformRole, PrismaClient } from '@prisma/client';
 /**
  * Who may use the platform console (docs/PROGETTO_FRONTEND_V2.md §5.2, G1-G4): a person with the
  * platform role, read from the database at every request, in a login session opened with a code
- * in the last 12 hours. Being a platform administrator gives no right in any organization, and an
+ * by email that passed the second factor in the last 8 hours (A3-2). Being a platform administrator gives no right in any organization, and an
  * organization role gives no right on the platform.
  *
  * A3-1 (docs/consolidamento/A3_PIANO.md): two roles. The owner («Titolare», one at most) and the
@@ -22,8 +22,11 @@ export function isPlatformPermission(permission: string | undefined): boolean {
   return permission?.startsWith('platform:') ?? false;
 }
 
-/** G2: the console needs a login code, received by email, entered in the last 12 hours. */
-export const PLATFORM_RECENT_LOGIN_MS = 12 * 60 * 60_000;
+/** A3 (scelta 1): how long the console stays open after a code of the authenticator app. */
+export const PLATFORM_FACTOR_MS = 8 * 60 * 60_000;
+
+/** A3-2: the app is set up only just after a login with the code by email. */
+export const PLATFORM_SETUP_LOGIN_MS = 60 * 60_000;
 
 export type PlatformPrincipal = {
   userId: string;
@@ -62,19 +65,29 @@ export function isPlatformAdmin(role: PlatformRole): boolean {
 }
 
 /** Refused: why, so that the console can ask for a new login instead of an error. */
-export type PlatformRefusal = 'not-admin' | 'reauth';
+export type PlatformRefusal = 'not-admin' | 'reauth' | 'factor' | 'factor-setup';
+
+const REFUSALS = {
+  'not-admin': ['PLATFORM_FORBIDDEN', 'Accesso alla console non consentito'],
+  reauth: [
+    'PLATFORM_REAUTH',
+    'Per la console serve un accesso recente: entra di nuovo con il codice',
+  ],
+  factor: ['PLATFORM_FACTOR_REQUIRED', 'Per la console serve il codice dell’app di autenticazione'],
+  'factor-setup': [
+    'PLATFORM_FACTOR_SETUP',
+    'Per la console serve prima attivare l’app di autenticazione',
+  ],
+} as const;
 
 export class PlatformAccessError extends Error {
   readonly statusCode = 401;
-  readonly code: 'PLATFORM_FORBIDDEN' | 'PLATFORM_REAUTH';
+  readonly code: (typeof REFUSALS)[PlatformRefusal][0];
   constructor(reason: PlatformRefusal) {
-    super(
-      reason === 'reauth'
-        ? 'Per la console serve un accesso recente: entra di nuovo con il codice'
-        : 'Accesso alla console non consentito',
-    );
+    const [code, message] = REFUSALS[reason];
+    super(message);
     this.name = 'PlatformAccessError';
-    this.code = reason === 'reauth' ? 'PLATFORM_REAUTH' : 'PLATFORM_FORBIDDEN';
+    this.code = code;
   }
 }
 
@@ -99,6 +112,32 @@ export async function resolvePlatformPrincipal(
   identity: { userId: string; sessionId: string; authVersion: number },
   now = new Date(),
 ): Promise<PlatformPrincipal> {
+  const { principal, factorConfirmed, secondFactorAt } = await resolvePlatformPerson(
+    prisma,
+    identity,
+    now,
+  );
+  if (!factorConfirmed) throw new PlatformAccessError('factor-setup');
+  if (!secondFactorAt || now.getTime() - secondFactorAt.getTime() > PLATFORM_FACTOR_MS) {
+    throw new PlatformAccessError('factor');
+  }
+  return principal;
+}
+
+/**
+ * Who has a role in the console, in a session opened by an email code, before the second factor:
+ * only to set it up and to enter its code. Every request of the console uses the function above.
+ */
+export async function resolvePlatformPerson(
+  prisma: Pick<PrismaClient, 'user' | 'session'>,
+  identity: { userId: string; sessionId: string; authVersion: number },
+  now = new Date(),
+): Promise<{
+  principal: PlatformPrincipal;
+  factorConfirmed: boolean;
+  codeVerifiedAt: Date;
+  secondFactorAt: Date | null;
+}> {
   const user = await prisma.user.findUnique({
     where: { id: identity.userId },
     select: {
@@ -107,6 +146,7 @@ export async function resolvePlatformPrincipal(
       platformRole: true,
       authVersion: true,
       memberships: { where: { status: 'ACTIVE' }, select: { id: true }, take: 1 },
+      secondFactor: { select: { confirmedAt: true } },
     },
   });
   const staff = user && platformStaffRole(user.platformRole);
@@ -121,16 +161,11 @@ export async function resolvePlatformPrincipal(
       expiresAt: { gt: now },
       authVersion: identity.authVersion,
     },
-    select: { codeVerifiedAt: true },
+    select: { codeVerifiedAt: true, secondFactorAt: true },
   });
   if (!session) throw new PlatformAccessError('not-admin');
   // V2: a session opened by a chat has no code, so it never opens the console.
-  if (
-    !session.codeVerifiedAt ||
-    now.getTime() - session.codeVerifiedAt.getTime() > PLATFORM_RECENT_LOGIN_MS
-  ) {
-    throw new PlatformAccessError('reauth');
-  }
+  if (!session.codeVerifiedAt) throw new PlatformAccessError('reauth');
   // A3, scelta 3: who works on the system of everyone belongs to no organization.
   if (staff === 'TECHNICIAN' && user.memberships.length > 0) {
     throw new PlatformForbiddenError(
@@ -138,5 +173,15 @@ export async function resolvePlatformPrincipal(
       'Il Tecnico entra nella console con un account dedicato, che non fa parte di nessuna azienda',
     );
   }
-  return { userId: identity.userId, sessionId: identity.sessionId, email: user.email, staff };
+  return {
+    principal: {
+      userId: identity.userId,
+      sessionId: identity.sessionId,
+      email: user.email,
+      staff,
+    },
+    factorConfirmed: Boolean(user.secondFactor?.confirmedAt),
+    codeVerifiedAt: session.codeVerifiedAt,
+    secondFactorAt: session.secondFactorAt,
+  };
 }

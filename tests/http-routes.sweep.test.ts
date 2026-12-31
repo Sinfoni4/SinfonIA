@@ -38,6 +38,7 @@ import {
   TEST_AUTH_SECRET,
   testPrincipals,
 } from './helpers/auth.js';
+import { giveFactor, TEST_FACTOR_KEY } from './helpers/second-factor.js';
 
 import type { PrismaClient } from '@prisma/client';
 
@@ -132,12 +133,14 @@ describe.runIf(Boolean(DATABASE_URL))('every console and delegate route over HTT
       where: { id: keeper },
       data: { platformRole: 'PLATFORM_OWNER' },
     });
+    await giveFactor(prisma, keeper);
     const session = await prisma.session.create({
       data: {
         userId: keeper,
         refreshTokenHash: `sweep-${run}`,
         authVersion,
         codeVerifiedAt: new Date(),
+        secondFactorAt: new Date(),
         expiresAt: new Date(Date.now() + DAY_MS),
       },
     });
@@ -164,7 +167,9 @@ describe.runIf(Boolean(DATABASE_URL))('every console and delegate route over HTT
       principals: testPrincipals(prisma),
       prisma,
       // The console is there only with the login by email.
-      login: new LoginService(prisma, new SimulatedEmailSender(), TEST_AUTH_SECRET),
+      login: new LoginService(prisma, new SimulatedEmailSender(), TEST_AUTH_SECRET, {
+        platformFactorKey: TEST_FACTOR_KEY,
+      }),
       storage: new LocalStorageService(path.join(os.tmpdir(), `sinfonia-sweep-${run}`)),
       practiceService: practices,
       interpreterService: new InterpreterService(llm),

@@ -42,7 +42,9 @@ export type SessionState =
   | { status: 'unreachable'; retry: () => void }
   | { status: 'choosing'; organizations: Organization[]; platform?: boolean }
   | { status: 'ready'; me: Me }
-  | { status: 'platform'; admin: PlatformAdmin };
+  | { status: 'platform'; admin: PlatformAdmin }
+  /** A3-2: logged in, but the console asks for the second factor (or for its first setup). */
+  | { status: 'factor'; setup: boolean; back?: () => void };
 
 type TokenGrant = { accessToken: string; expiresIn: number };
 type Opened = { userId?: string; organizations: Organization[]; platform?: boolean };
@@ -65,6 +67,12 @@ type Session = {
   enter: (orgId: string) => Promise<void>;
   /** FE7: the platform console, with its own token (G1). */
   enterPlatform: () => Promise<void>;
+  /** A3-2: the secret for the authenticator app, shown once as a QR. */
+  setupFactor: () => Promise<{ secret: string; uri: string }>;
+  /** A3-2: turns the app on with its first code; the recovery codes, shown once. */
+  activateFactor: (code: string) => Promise<string[]>;
+  /** A3-2: a code of the app, or a recovery code; then the console opens. */
+  passFactor: (code: string) => Promise<void>;
   /** From the console back to the administrator's own organizations. */
   leavePlatform: () => Promise<void>;
   /** Reads again who is logged in (e.g. after the organization changed its name). */
@@ -154,6 +162,14 @@ const unavailable = (err: unknown) =>
 
 const changed = () => new ApiError(0, 'SUPERSEDED', 'La sessione è cambiata');
 
+/** The console waits for the second factor: whether the app is still to set up; null otherwise. */
+const factorAsked = (err: unknown): { setup: boolean } | null => {
+  if (!refused(err)) return null;
+  const { code } = err as ApiError;
+  if (code === 'PLATFORM_FACTOR_SETUP') return { setup: true };
+  return code === 'PLATFORM_FACTOR_REQUIRED' ? { setup: false } : null;
+};
+
 const endedNotice = (err: unknown) =>
   err instanceof ApiError && err.code === 'PLATFORM_REAUTH'
     ? 'Per la console serve un accesso recente: entra di nuovo con il codice.'
@@ -196,6 +212,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setState(notice ? { status: 'anonymous', notice } : { status: 'anonymous' });
     },
     [drop],
+  );
+
+  /** The session is refused: back to the login, or to the second factor when only that is missing. */
+  const ended = useCallback(
+    (err: unknown) => {
+      const factor = factorAsked(err);
+      if (!factor) return forget(endedNotice(err));
+      drop();
+      setState({ status: 'factor', setup: factor.setup });
+    },
+    [drop, forget],
   );
 
   /** A token for an organization, or for the console (`PLATFORM`), with the refresh cookie. */
@@ -252,7 +279,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     timer.current = setTimeout(() => {
       // Without a connection the page stays: the next call finds the token expired and tries again.
       renew(org).catch((err: unknown) => {
-        if (refused(err) && orgId.current === org) forget(endedNotice(err));
+        if (refused(err) && orgId.current === org) ended(err);
       });
     }, delay);
   };
@@ -270,12 +297,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         try {
           return await call(await renew(org));
         } catch (retryErr: unknown) {
-          if (refused(retryErr) && epoch.current === mine) forget(endedNotice(retryErr));
+          if (refused(retryErr) && epoch.current === mine) ended(retryErr);
           throw retryErr;
         }
       }
     },
-    [renew, forget],
+    [renew, ended],
   );
 
   const api = useCallback(
@@ -321,12 +348,60 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [open],
   );
 
-  const enterPlatform = useCallback(
-    () =>
-      open<PlatformAdmin>(PLATFORM, '/platform/me', (admin) =>
+  const enterPlatform = useCallback(async () => {
+    try {
+      await open<PlatformAdmin>(PLATFORM, '/platform/me', (admin) =>
         setState({ status: 'platform', admin }),
-      ),
-    [open],
+      );
+    } catch (err: unknown) {
+      const factor = factorAsked(err);
+      if (!factor) throw err;
+      setState((before) => {
+        // Asked from an organization, or from the choice: nothing has changed there yet.
+        const from = before.status === 'ready' || before.status === 'choosing' ? before : null;
+        if (!from) rememberOrg(PLATFORM);
+        return {
+          status: 'factor',
+          setup: factor.setup,
+          ...(from ? { back: () => setState(from) } : {}),
+        };
+      });
+    }
+  }, [open]);
+
+  /** A step of the second factor, with the cookie of the login; without a login, back to it. */
+  const factorStep = useCallback(
+    async <T,>(step: 'setup' | 'activate' | 'verify', body: object): Promise<T> => {
+      try {
+        return await withCookieLock(() =>
+          request<T>(`/auth/platform-factor/${step}`, { method: 'POST', body }),
+        );
+      } catch (err: unknown) {
+        if (refused(err)) ended(err);
+        // Set up meanwhile in another window: here its code is enough.
+        else if (err instanceof ApiError && err.code === 'PLATFORM_FACTOR_ACTIVE') {
+          setState((s) => (s.status === 'factor' ? { ...s, setup: false } : s));
+        }
+        throw err;
+      }
+    },
+    [ended],
+  );
+  const setupFactor = useCallback(
+    () => factorStep<{ secret: string; uri: string }>('setup', {}),
+    [factorStep],
+  );
+  const activateFactor = useCallback(
+    async (code: string) =>
+      (await factorStep<{ recoveryCodes: string[] }>('activate', { code })).recoveryCodes,
+    [factorStep],
+  );
+  const passFactor = useCallback(
+    async (code: string) => {
+      await factorStep('verify', { code });
+      await enterPlatform();
+    },
+    [factorStep, enterPlatform],
   );
 
   const refreshMe = useCallback(async () => {
@@ -539,6 +614,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       telegramLogin,
       enter,
       enterPlatform,
+      setupFactor,
+      activateFactor,
+      passFactor,
       leavePlatform,
       refreshMe,
       logout,
@@ -555,6 +633,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       telegramLogin,
       enter,
       enterPlatform,
+      setupFactor,
+      activateFactor,
+      passFactor,
       leavePlatform,
       refreshMe,
       logout,

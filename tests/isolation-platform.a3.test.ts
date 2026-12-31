@@ -19,6 +19,7 @@ import { NormalizerService } from '../src/ai/normalization/normalizer.service.js
 import { loadConfig } from '../src/config/config.js';
 import { SimulatedEmailSender } from '../src/core/email/email.sender.js';
 import { LoginService } from '../src/core/identity/login.service.js';
+import { base32Decode, totpCode, totpStep } from '../src/core/identity/totp.js';
 import {
   appointTechnician,
   revokeTechnician,
@@ -38,6 +39,7 @@ import {
   TEST_AUTH_SECRET,
   testPrincipals,
 } from './helpers/auth.js';
+import { factorCode, giveFactor, TEST_FACTOR_KEY } from './helpers/second-factor.js';
 
 import type { PrismaClient } from '@prisma/client';
 
@@ -49,6 +51,7 @@ const OWNER_ONLY = [
   'GET /platform/usage',
   'GET /platform/usage/export',
   'POST /platform/staff',
+  'POST /platform/staff/:id/factor-reset',
   'POST /platform/staff/:id/revoke',
   'POST /platform/usage/:id/reverse',
 ];
@@ -70,15 +73,17 @@ describe.runIf(Boolean(DATABASE_URL))('owner and technicians of the platform (A3
   let technician: Bearer;
   type Bearer = { authorization: string };
 
-  /** A console token, in a session opened with an email code now. */
+  /** A console token, in a session opened now with an email code and the second factor. */
   async function enter(userId: string): Promise<Bearer> {
     const { authVersion } = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    await giveFactor(prisma, userId);
     const session = await prisma.session.create({
       data: {
         userId,
         refreshTokenHash: randomUUID(),
         authVersion,
         codeVerifiedAt: new Date(),
+        secondFactorAt: new Date(),
         expiresAt: new Date(Date.now() + 86_400_000),
       },
     });
@@ -97,12 +102,8 @@ describe.runIf(Boolean(DATABASE_URL))('owner and technicians of the platform (A3
     });
   const codeOf = (res: { json: <T>() => T }) =>
     res.json<{ error?: { code: string } }>().error?.code;
-  /** A confirmation code of who asks (at most 5 an hour: the old ones are forgotten). */
-  async function verification(userId: string) {
-    await prisma.authChallenge.deleteMany({ where: { userId, purpose: 'STEP_UP' } });
-    const { challengeId, devCode } = await login.startStepUp(userId);
-    return { challengeId, code: devCode! };
-  }
+  /** A new code of the app of who asks. */
+  const verification = async (userId: string) => ({ code: await factorCode(prisma, userId) });
   const roleOf = async (id: string) =>
     (await prisma.user.findUniqueOrThrow({ where: { id } })).platformRole;
 
@@ -125,7 +126,10 @@ describe.runIf(Boolean(DATABASE_URL))('owner and technicians of the platform (A3
     prisma = createPrismaClient(DATABASE_URL!);
     await prisma.$connect();
     await clear();
-    login = new LoginService(prisma, mail, TEST_AUTH_SECRET, { exposeCodes: true });
+    login = new LoginService(prisma, mail, TEST_AUTH_SECRET, {
+      exposeCodes: true,
+      platformFactorKey: TEST_FACTOR_KEY,
+    });
     orgId = (await new TenantRepository(prisma).createTenant({ name: `A3 ${run}` })).id;
     // The owner has a company too (scelta 4); the technician has none (scelta 3).
     ownerId = (
@@ -263,6 +267,13 @@ describe.runIf(Boolean(DATABASE_URL))('owner and technicians of the platform (A3
       const { challengeId, devCode } = await login.startLogin(email);
       const session = await login.verifyLogin(challengeId, devCode!);
       expect(session).toMatchObject({ platform: true, organizations: [] });
+      // A3-2: not even the console token before the authenticator app is on.
+      await expect(login.refreshPlatform(session.refreshToken)).rejects.toMatchObject({
+        code: 'PLATFORM_FACTOR_SETUP',
+      });
+      const { secret } = await login.setupSecondFactor(session.refreshToken);
+      const first = totpCode(base32Decode(secret), totpStep(new Date()));
+      await login.activateSecondFactor(session.refreshToken, first);
       const grant = await login.refreshPlatform(session.refreshToken);
       const own = {
         authorization: `Bearer ${issuePlatformToken({ ...grant, ttlSeconds: 3600 }, TEST_AUTH_CONFIG)}`,
@@ -285,6 +296,7 @@ describe.runIf(Boolean(DATABASE_URL))('owner and technicians of the platform (A3
       });
       expect(log).toEqual([
         { action: 'PLATFORM_TECHNICIAN_APPOINTED', actorUserId: ownerId },
+        { action: 'PLATFORM_FACTOR_ACTIVATED', actorUserId: named.userId },
         { action: 'PLATFORM_TECHNICIAN_REVOKED', actorUserId: ownerId },
       ]);
     });
@@ -294,11 +306,12 @@ describe.runIf(Boolean(DATABASE_URL))('owner and technicians of the platform (A3
       const before = await prisma.user.count({ where: { email } });
       const without = await call('POST', '/platform/staff', owner, { email });
       expect(without.statusCode).toBe(400);
-      const ofAnother = await call('POST', '/platform/staff', owner, {
+      const wrong = await call('POST', '/platform/staff', owner, {
         email,
-        verification: await verification(technicianId),
+        verification: { code: '000000' },
       });
-      expect(ofAnother.statusCode).toBe(401);
+      expect(wrong.statusCode).toBe(403);
+      expect(codeOf(wrong)).toBe('PLATFORM_CODE_INVALID');
       const revoke = await call('POST', `/platform/staff/${technicianId}/revoke`, owner, {});
       expect(revoke.statusCode).toBe(400);
       expect(await prisma.user.count({ where: { email } })).toBe(before);

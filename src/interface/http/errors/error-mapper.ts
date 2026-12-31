@@ -36,6 +36,7 @@ import { ChatInviteError } from '../../../core/identity/chat-invite.service.js';
 import { InvitationError, LoginError } from '../../../core/identity/login.service.js';
 import { MemberAccessError } from '../../../core/identity/member-access.service.js';
 import { LastAdminError } from '../../../core/identity/revocation.service.js';
+import { SecondFactorError } from '../../../core/identity/second-factor.service.js';
 import { TelegramWebAppError } from '../../../core/identity/telegram-webapp.js';
 import {
   AttachmentRejectedError,
@@ -115,6 +116,7 @@ function normalize(err: unknown): NormalizedError {
     err instanceof LogoRejectedError ||
     err instanceof AppearanceRejectedError ||
     err instanceof PlatformAccessError ||
+    err instanceof SecondFactorError ||
     err instanceof PlatformForbiddenError ||
     err instanceof PlatformActionError ||
     err instanceof AttachmentValidationError ||

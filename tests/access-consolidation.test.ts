@@ -22,6 +22,7 @@ import { TenantRepository } from '../src/data/repositories/tenant.repository.js'
 import { UserRepository } from '../src/data/repositories/user.repository.js';
 
 import { TEST_AUTH_SECRET } from './helpers/auth.js';
+import { factorCode, giveFactor, TEST_FACTOR_KEY } from './helpers/second-factor.js';
 
 import type { PrismaClient, UserRole } from '@prisma/client';
 
@@ -59,6 +60,7 @@ describe.runIf(Boolean(DATABASE_URL))('access after the audit (V2)', () => {
     await prisma.$connect();
     login = new LoginService(prisma, new SimulatedEmailSender(), TEST_AUTH_SECRET, {
       exposeCodes: true,
+      platformFactorKey: TEST_FACTOR_KEY,
     });
     invites = new ChatInviteService(prisma);
   });
@@ -133,11 +135,18 @@ describe.runIf(Boolean(DATABASE_URL))('access after the audit (V2)', () => {
       PlatformAccessError,
     );
 
+    // A3-2: nor does the code of the authenticator app open it from there.
+    await giveFactor(prisma, manager.id);
+    await expect(
+      login.passSecondFactor(fromChat.refreshToken, await factorCode(prisma, manager.id)),
+    ).rejects.toMatchObject({ code: 'PLATFORM_REAUTH' });
+
     // A3-1: a technician has an account of their own, in no organization.
     await prisma.membership.deleteMany({ where: { userId: manager.id } });
     const { challengeId, devCode } = await login.startLogin(manager.email);
     const byEmail = await login.verifyLogin(challengeId, devCode!);
     expect(byEmail.platform).toBe(true);
+    await login.passSecondFactor(byEmail.refreshToken, await factorCode(prisma, manager.id));
     expect((await login.refreshPlatform(byEmail.refreshToken)).userId).toBe(manager.id);
   });
 

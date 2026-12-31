@@ -28,6 +28,7 @@ import { buildServer } from '../src/interface/http/server.js';
 import { createLogger } from '../src/shared/logger.js';
 
 import { authHeaders, TEST_AUTH_ENV, TEST_AUTH_SECRET, testPrincipals } from './helpers/auth.js';
+import { factorCode, giveFactor, TEST_FACTOR_KEY } from './helpers/second-factor.js';
 
 import type { PrismaClient } from '@prisma/client';
 
@@ -84,6 +85,16 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
 
   /** A console token and the rotated cookie, or the refusal. */
   async function platformToken(refresh: string) {
+    // A3-2: the second factor first; who has none is refused by the token below.
+    const { userId } = await prisma.session.findUniqueOrThrow({
+      where: { id: refresh.split('.')[0] },
+      select: { userId: true },
+    });
+    await post(
+      '/auth/platform-factor/verify',
+      { code: await factorCode(prisma, userId) },
+      { cookie: `sinfonia_refresh=${refresh}` },
+    );
     const res = await post('/auth/platform-token', {}, { cookie: `sinfonia_refresh=${refresh}` });
     return {
       res,
@@ -95,14 +106,8 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
     };
   }
 
-  async function verification(token: string) {
-    const res = await post('/platform/verification', {}, { authorization: `Bearer ${token}` });
-    expect(res.statusCode).toBe(201);
-    const { challengeId, devCode } = res.json<{
-      data: { challengeId: string; devCode: string };
-    }>().data;
-    return { challengeId, code: devCode };
-  }
+  /** A new code of the app of the technician these tests work as. */
+  const verification = async () => ({ code: await factorCode(prisma, platformAdminId) });
 
   let token = '';
   const bearer = () => ({ authorization: `Bearer ${token}` });
@@ -121,7 +126,8 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
     const technician = async (email: string) =>
       (await prisma.user.create({ data: { email, platformRole: 'PLATFORM_ADMIN' } })).id;
     platformAdminId = await technician(platformEmail);
-    await technician(otherPlatformEmail);
+    await giveFactor(prisma, platformAdminId);
+    await giveFactor(prisma, await technician(otherPlatformEmail));
     await prisma.practice.create({
       data: {
         tenantId: orgId,
@@ -148,7 +154,10 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
       principals: testPrincipals(prisma),
       prisma,
       // exposeCodes is set here directly: the configuration allows it only in development.
-      login: new LoginService(prisma, mail, TEST_AUTH_SECRET, { exposeCodes: true }),
+      login: new LoginService(prisma, mail, TEST_AUTH_SECRET, {
+        exposeCodes: true,
+        platformFactorKey: TEST_FACTOR_KEY,
+      }),
       practiceService: practices,
       interpreterService: new InterpreterService(llm),
       executorService: new ExecutorService({ practiceService: practices }),
@@ -213,7 +222,7 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
       expect((await get('/platform/organizations')).statusCode).toBe(401);
     });
 
-    it('asks for a new login after 12 hours, and drops a removed role at once', async () => {
+    it('asks for the second factor again after 8 hours, and drops a removed role at once', async () => {
       const own = await platformToken(await login(otherPlatformEmail));
       const headers = { authorization: `Bearer ${own.token}` };
       expect((await get('/platform/me', headers)).statusCode).toBe(200);
@@ -222,12 +231,13 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
       ) as { sid: string };
       await prisma.session.update({
         where: { id: sessionId.sid },
-        data: { codeVerifiedAt: new Date(Date.now() - 13 * 60 * 60_000) },
+        data: { secondFactorAt: new Date(Date.now() - 9 * 60 * 60_000) },
       });
       const old = await get('/platform/me', headers);
       expect(old.statusCode).toBe(401);
-      expect(old.json<{ error: { code: string } }>().error.code).toBe('PLATFORM_REAUTH');
-      expect((await platformToken(own.refresh)).res.statusCode).toBe(401);
+      expect(old.json<{ error: { code: string } }>().error.code).toBe('PLATFORM_FACTOR_REQUIRED');
+      // A code of the app opens it again, without another login.
+      expect((await platformToken(own.refresh)).res.statusCode).toBe(200);
 
       const fresh = await platformToken(await login(otherPlatformEmail));
       await prisma.user.updateMany({
@@ -257,13 +267,12 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
         (
           await post(
             '/platform/organizations',
-            { ...body, verification: { challengeId: randomUUID(), code: '123456' } },
+            { ...body, verification: { code: '000000' } },
             bearer(),
           )
         ).statusCode,
-      ).toBe(401);
-      const code = await verification(token);
-      expect(mail.lastTo(platformEmail)?.text).toContain(code.code);
+      ).toBe(403);
+      const code = await verification();
       const res = await post('/platform/organizations', { ...body, verification: code }, bearer());
       expect(res.statusCode).toBe(201);
       createdId = res.json<{ data: { orgId: string } }>().data.orgId;
@@ -276,7 +285,7 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
             bearer(),
           )
         ).statusCode,
-      ).toBe(401);
+      ).toBe(403);
 
       const org = await prisma.tenant.findUniqueOrThrow({ where: { id: createdId } });
       expect([org.name, org.type, org.status]).toEqual([
@@ -306,7 +315,7 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
       ]);
       const duplicate = await post(
         '/platform/organizations',
-        { ...body, verification: await verification(token) },
+        { ...body, verification: await verification() },
         bearer(),
       );
       expect(duplicate.statusCode).toBe(409);
@@ -339,21 +348,21 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
       expect((await get('/members', member)).statusCode).toBe(200);
       const res = await post(
         `/platform/organizations/${orgId}/suspend`,
-        { reason: 'Contratto sospeso', verification: await verification(token) },
+        { reason: 'Contratto sospeso', verification: await verification() },
         bearer(),
       );
       expect(res.statusCode).toBe(200);
       expect([401, 403]).toContain((await get('/members', member)).statusCode);
       const again = await post(
         `/platform/organizations/${orgId}/suspend`,
-        { reason: 'Di nuovo', verification: await verification(token) },
+        { reason: 'Di nuovo', verification: await verification() },
         bearer(),
       );
       expect(again.statusCode).toBe(409);
 
       const back = await post(
         `/platform/organizations/${orgId}/reactivate`,
-        { verification: await verification(token) },
+        { verification: await verification() },
         bearer(),
       );
       expect(back.statusCode).toBe(200);
@@ -495,8 +504,13 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
   });
 
   describe('module and functions of an organization (A02, A03)', () => {
-    const patch = (url: string, payload: unknown, headers: Record<string, string>) =>
-      app.inject({ method: 'PATCH', url, payload: payload as object, headers });
+    const patch = async (url: string, payload: object, headers: Record<string, string>) =>
+      app.inject({
+        method: 'PATCH',
+        url,
+        payload: { ...payload, verification: await verification() },
+        headers,
+      });
     let farmId = '';
     let farmAdmin = '';
     const farm = () => authHeaders(farmId, farmAdmin, 'ADMIN');
@@ -566,13 +580,17 @@ describe.runIf(Boolean(DATABASE_URL))('platform console (FE7)', () => {
     });
 
     it('turns single functions on and off from the table, those of a sector only for it', async () => {
-      const put = (feature: string, enabled: unknown, headers = bearer(), channel?: string) =>
-        app.inject({
-          method: 'PATCH',
-          url: `/platform/organizations/${farmId}/features/${feature}`,
-          payload: (channel ? { enabled, channel } : { enabled }) as object,
-          headers,
-        });
+      /** One change of the table; when it is saved, the organization as it is now. */
+      const put = async (
+        feature: string,
+        enabled: unknown,
+        headers = bearer(),
+        channel?: string,
+      ) => {
+        const change = { orgId: farmId, feature, enabled, ...(channel ? { channel } : {}) };
+        const res = await patch('/platform/features', { changes: [change] }, headers);
+        return res.statusCode === 204 ? get(`/platform/organizations/${farmId}`, bearer()) : res;
+      };
       const catalog = await get('/platform/features', bearer());
       expect(catalog.statusCode).toBe(200);
       const { common, sector } = catalog.json<{

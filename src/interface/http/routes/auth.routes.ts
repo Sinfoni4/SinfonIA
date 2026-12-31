@@ -58,6 +58,8 @@ const VerifySchema = z.object({
   challengeId: z.string().uuid(),
   code: z.string().regex(/^\d{6}$/),
 });
+/** A code of the authenticator app, or a recovery code. */
+const FactorCodeSchema = z.object({ code: z.string().trim().min(6).max(20) }).strict();
 const TokenSchema = z.object({ orgId: z.string().uuid() });
 const InvitationStartSchema = z.object({ token: z.string().min(20).max(200) });
 const InvitationAcceptSchema = InvitationStartSchema.extend({
@@ -167,9 +169,40 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesDeps> = (app, deps, don
       };
     }),
   );
-  // The platform console (G1, G2): same session, a token of its own, only for a platform
-  // administrator with a recent login code.
-  // The console needs a recent login code (G2): never from a Mini App session.
+  // A3-2: the authenticator app of who works in the console, set up and asked before its token.
+  if (email) {
+    const withCookie = async <T>(
+      req: FastifyRequest,
+      run: (refreshToken: string) => Promise<T>,
+    ): Promise<T> => {
+      const refreshToken = readRefreshCookie(req);
+      if (!refreshToken) throw new LoginError();
+      return run(refreshToken);
+    };
+    app.post(
+      '/auth/platform-factor/setup',
+      { config: LIMIT },
+      handle(z.object({}).strict(), (_b, req) =>
+        withCookie(req, (t) => deps.login.setupSecondFactor(t)),
+      ),
+    );
+    app.post(
+      '/auth/platform-factor/activate',
+      { config: LIMIT },
+      handle(FactorCodeSchema, (b, req) =>
+        withCookie(req, (t) => deps.login.activateSecondFactor(t, b.code)),
+      ),
+    );
+    app.post(
+      '/auth/platform-factor/verify',
+      { config: LIMIT },
+      handle(FactorCodeSchema, (b, req) =>
+        withCookie(req, (t) => deps.login.passSecondFactor(t, b.code)),
+      ),
+    );
+  }
+  // The platform console (G1, G2): same session, a token of its own, only for who has a role in it
+  // and passed the second factor. It needs a login code by email: never from a Mini App session.
   if (email)
     app.post(
       '/auth/platform-token',

@@ -50,6 +50,7 @@ import { NewPracticePage } from './pages/NewPracticePage';
 import { DelegatedPacPage, PacPage } from './pages/PacPage';
 import { PeoplePage } from './pages/PeoplePage';
 import { PhonePage } from './pages/PhonePage';
+import { PlatformFactorPage } from './pages/PlatformFactorPage';
 import { PlatformApp } from './pages/PlatformPages';
 import { PracticeDetailPage } from './pages/PracticeDetailPage';
 import { PracticesPage } from './pages/PracticesPage';
@@ -93,6 +94,9 @@ export function App() {
   if (state.status === 'unreachable') return <UnreachablePage retry={state.retry} />;
   if (state.status === 'choosing') {
     return <ChooseOrganizationPage organizations={state.organizations} platform={state.platform} />;
+  }
+  if (state.status === 'factor') {
+    return <PlatformFactorPage setup={state.setup} back={state.back} />;
   }
   if (state.status === 'platform') return <PlatformApp admin={state.admin} />;
 

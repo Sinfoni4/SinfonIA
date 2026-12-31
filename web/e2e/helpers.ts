@@ -1,8 +1,11 @@
+import { createHmac } from 'node:crypto';
+
 import { expect, type Page } from '@playwright/test';
 
 export const ADMIN = 'e2e.admin@sinfonia.test';
 export const CONSULTANT = 'e2e.consulente@sinfonia.test';
 export const PLATFORM_ADMIN = 'e2e.piattaforma@sinfonia.test';
+export const TECHNICIAN = 'e2e.tecnico@sinfonia.test';
 export const NETWORK_ADMIN = 'e2e.rete@sinfonia.test';
 
 /** Logs in with the development code shown on screen (the e2e server never sends emails). */
@@ -27,6 +30,18 @@ export async function enterCode(page: Page, email: string): Promise<void> {
   if (!code) throw new Error('No development code on screen');
   await page.getByLabel('Codice').fill(code);
   await page.getByRole('button', { name: 'Accedi' }).click();
+}
+
+/** The secret of the owner's authenticator app, invented in scripts/e2e/mobile-seed.ts. */
+export const OWNER_SECRET = Buffer.alloc(20, 9);
+
+/** What the authenticator app shows now, or `ahead` times thirty seconds from now (RFC 6238). */
+export function appCode(secret: Buffer, ahead = 0): string {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + ahead));
+  const mac = createHmac('sha1', secret).update(counter).digest();
+  const number = mac.readUInt32BE(mac[mac.length - 1] & 15) & 0x7fffffff;
+  return String(number % 1_000_000).padStart(6, '0');
 }
 
 /** Opens a section of the sidebar; on a phone through «Menu». */
