@@ -20,6 +20,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Truck,
+  Users,
   Wheat,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
@@ -65,8 +66,10 @@ import { ExciseRatePage, ExciseRatesPage, ExciseSuppliersPage } from './ExciseCo
 import { MemberImportCard } from './MemberImport';
 import { PlatformPacInterventionsPage } from './PacPage';
 import { PacRulePage, PacRulesPage } from './PacRulesPage';
+import { ConfirmationCode, useConfirmationCode } from './platform-confirmation';
 import { PlatformFeaturesPage } from './PlatformFeaturesPage';
 import { AiUsagePage, HealthPage } from './PlatformHealthPages';
+import { PlatformStaffPage } from './PlatformStaffPage';
 import { PlatformProductsPage } from './ProductsPage';
 import { PlatformUsagePage } from './UsagePages';
 
@@ -86,6 +89,9 @@ const PLATFORM_CALLS = { base: '/piattaforma/bandi', apiPrefix: '/platform/calls
  * FE7: the platform console (docs/PROGETTO_FRONTEND_V2.md §5): organizations, new organization,
  * suspension, platform audit log. It manages organizations and never shows their data (G3).
  */
+/** A3-1: the owner («Titolare»), as the server says; anybody else is a technician («Tecnico»). */
+const isOwner = (admin: PlatformAdmin) => admin.staff === 'OWNER';
+
 export function PlatformApp({ admin }: { admin: PlatformAdmin }) {
   return (
     <Routes>
@@ -107,10 +113,16 @@ export function PlatformApp({ admin }: { admin: PlatformAdmin }) {
         <Route path="piattaforma/fornitori-carburante" element={<ExciseSuppliersPage />} />
         <Route path="piattaforma/bandi" element={<ManagedCallsPage {...PLATFORM_CALLS} />} />
         <Route path="piattaforma/bandi/:callId" element={<ManagedCallPage {...PLATFORM_CALLS} />} />
-        <Route path="piattaforma/registro" element={<AuditPage />} />
+        <Route path="piattaforma/registro" element={<AuditPage own={!isOwner(admin)} />} />
         <Route path="piattaforma/salute" element={<HealthPage />} />
         <Route path="piattaforma/consumi-ia" element={<AiUsagePage />} />
-        <Route path="piattaforma/consumi" element={<PlatformUsagePage />} />
+        {/* A3-1: the owner's area; the server refuses it to a technician in any case. */}
+        {isOwner(admin) && (
+          <>
+            <Route path="piattaforma/tecnici" element={<PlatformStaffPage />} />
+            <Route path="piattaforma/consumi" element={<PlatformUsagePage />} />
+          </>
+        )}
         <Route path="*" element={<Navigate to="/piattaforma" replace />} />
       </Route>
     </Routes>
@@ -122,6 +134,7 @@ export function PlatformApp({ admin }: { admin: PlatformAdmin }) {
  * own sections, «Nuova organizzazione» and the «Console» badge in the bar on top.
  */
 function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
+  const owner = isOwner(admin);
   const { leavePlatform, logout } = useSession();
   const [error, setError] = useState<string | null>(null);
 
@@ -143,7 +156,11 @@ function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
         icon: <ShieldCheck aria-hidden className="size-5!" />,
         name: 'SinfonIA',
       }}
-      context={<span className="truncate text-sm font-medium">Console di piattaforma</span>}
+      context={
+        <span className="truncate text-sm font-medium">
+          {owner ? 'Console del Titolare' : 'Console tecnica'}
+        </span>
+      }
       action={{
         to: '/piattaforma/nuova',
         label: 'Nuova organizzazione',
@@ -208,9 +225,23 @@ function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
           items: [
             { to: '/piattaforma/salute', label: 'Salute', icon: <HeartPulse aria-hidden /> },
             { to: '/piattaforma/consumi-ia', label: 'Consumi IA', icon: <Sparkles aria-hidden /> },
-            { to: '/piattaforma/consumi', label: 'Consumi', icon: <ChartColumn aria-hidden /> },
           ],
         },
+        ...(owner
+          ? [
+              {
+                label: 'Titolare',
+                items: [
+                  { to: '/piattaforma/tecnici', label: 'Tecnici', icon: <Users aria-hidden /> },
+                  {
+                    to: '/piattaforma/consumi',
+                    label: 'Consumi',
+                    icon: <ChartColumn aria-hidden />,
+                  },
+                ],
+              },
+            ]
+          : []),
       ]}
       switcher={
         admin.organizations.length > 0 && (
@@ -222,7 +253,7 @@ function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
       }
       account={{
         email: admin.email,
-        detail: 'Gestore della piattaforma',
+        detail: owner ? 'Titolare' : 'Tecnico',
         menu: (
           <DropdownMenuItem
             onSelect={() => void logout().catch((err: unknown) => setError(describeError(err)))}
@@ -236,79 +267,6 @@ function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
       titles={{ '/piattaforma/nuova': 'Nuova organizzazione' }}
       error={error}
     />
-  );
-}
-
-function useConfirmationCode() {
-  const { api } = useSession();
-  const [challenge, setChallenge] = useState<{ challengeId: string; devCode?: string } | null>(
-    null,
-  );
-  const [code, setCode] = useState('');
-  const request = useMutation({
-    mutationFn: () =>
-      api<{ challengeId: string; devCode?: string }>('/platform/verification', {
-        method: 'POST',
-        body: {},
-      }),
-    onSuccess: (data) => {
-      setChallenge(data);
-      setCode('');
-    },
-  });
-  const verification: Verification | null =
-    challenge && /^\d{6}$/.test(code) ? { challengeId: challenge.challengeId, code } : null;
-  const reset = () => {
-    setChallenge(null);
-    setCode('');
-  };
-  return { request, challenge, code, setCode, verification, reset };
-}
-
-function ConfirmationCode({
-  confirm,
-  idPrefix,
-}: {
-  confirm: ReturnType<typeof useConfirmationCode>;
-  idPrefix: string;
-}) {
-  if (!confirm.challenge) {
-    return (
-      <>
-        <button
-          type="button"
-          className="secondary"
-          disabled={confirm.request.isPending}
-          onClick={() => confirm.request.mutate()}
-        >
-          Invia il codice di conferma alla mia email
-        </button>
-        {confirm.request.isError && (
-          <p className="error" role="alert">
-            {describeError(confirm.request.error)}
-          </p>
-        )}
-      </>
-    );
-  }
-  return (
-    <>
-      <p className="muted">Ti abbiamo inviato un codice di 6 cifre. Vale 10 minuti.</p>
-      {confirm.challenge.devCode && (
-        <p className="dev-code" role="note">
-          Ambiente di sviluppo: il codice è <strong>{confirm.challenge.devCode}</strong>
-        </p>
-      )}
-      <label htmlFor={`${idPrefix}-code`}>Codice di conferma</label>
-      <input
-        id={`${idPrefix}-code`}
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        maxLength={6}
-        value={confirm.code}
-        onChange={(e) => confirm.setCode(e.target.value.replace(/\D/g, ''))}
-      />
-    </>
   );
 }
 
@@ -1387,7 +1345,7 @@ function PlatformMemberImport({ org }: { org: OrganizationDetail }) {
 
 // --- A6 -----------------------------------------------------------------------------------------
 
-function AuditPage() {
+function AuditPage({ own }: { own: boolean }) {
   const { api } = useSession();
   const [page, setPage] = useState(1);
   const query = useQuery({
@@ -1439,8 +1397,11 @@ function AuditPage() {
         />
       )}
       <p className="muted">
-        Ogni azione dei gestori resta qui e non si può modificare. Le azioni su
-        un&apos;organizzazione compaiono anche nel suo registro attività.
+        {own
+          ? 'Vedi solo le tue azioni: il registro completo è del Titolare. '
+          : 'Ogni azione del Titolare e dei Tecnici resta qui. '}
+        Nessuna azione si può modificare. Quelle su un&apos;organizzazione compaiono anche nel suo
+        registro attività.
       </p>
     </>
   );

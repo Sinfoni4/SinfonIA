@@ -35,7 +35,7 @@ Legenda: **✅** fatto · **🟡** in parte o già pianificato · **🔴** nuovo
 | Funzione                                                                          | Stato | Note                                                             |
 | :-------------------------------------------------------------------------------- | :---: | :--------------------------------------------------------------- |
 | Console: organizzazioni, creazione con invito, sospensione, registro immutabile   |  ✅   | FE7 (PR #37)                                                     |
-| Nomina dei gestori solo da script                                                 |  ✅   | `npm run platform:admin` (G4)                                    |
+| Titolare solo da script; Tecnici nominati dal Titolare nella console (A3-1)       |  ✅   | `npm run platform:admin` (G4)                                    |
 | Salute del sistema: scheduler, code, archiviazione, file orfani, ultimo backup    |  🟡   | FE8                                                              |
 | Consumi IA per organizzazione: chiamate, token, latenza, esiti                    |  🟡   | FE8; i dati sono già registrati (tracce IA, senza testo)         |
 | Carico dei server, uptime, stato delle integrazioni esterne (SLA)                 |  🔴   | Fase 5 (OpenTelemetry); richiede l'hosting di produzione (F4)    |

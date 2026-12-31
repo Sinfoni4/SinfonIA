@@ -1,0 +1,146 @@
+# A3 – Titolare, Tecnico, secondo fattore e accesso di assistenza
+
+Stato: **piano approvato il 31/12/2026** con le otto scelte consigliate. Modifiche al database di A3-1 e A3-2 approvate lo stesso giorno.
+
+| Passo | Stato |
+|---|---|
+| A3-1 | Fatto; si installa insieme ad A3-2 |
+| A3-2, A3-3, A3-4 | Da fare |
+
+## Da dove si parte
+
+- Oggi c'è un solo ruolo di piattaforma, con una sola console. Si assegna solo da uno script sul server.
+- La console chiede un codice via email, valido 12 ore. Creare, sospendere e riattivare un'organizzazione chiede un altro codice.
+- La console non apre pratiche né documenti: mostra numeri, impostazioni ed email degli amministratori.
+- Il registro della piattaforma non si può modificare né cancellare dal programma.
+
+## Chi può fare che cosa
+
+| Area | Titolare | Tecnico |
+|---|---|---|
+| Nominare e revocare il Tecnico | Sì | No |
+| Elenco e dettaglio delle organizzazioni | Sì | Sì |
+| Creare, configurare, sospendere, riattivare un'organizzazione | Sì | Sì, con avviso al Titolare per le sospensioni |
+| Moduli, limiti, logo, importazione delle imprese | Sì | Sì |
+| Invitare amministratori di un'azienda | Sì | Sì, mai se stesso; avviso agli amministratori |
+| Cataloghi: regole PAC, prodotti, aliquote, fornitori | Sì | Sì |
+| Salute del sistema e spazio occupato | Sì | Sì |
+| Costi interni, storni dei consumi e relative esportazioni | Sì | No |
+| Registro della piattaforma | Tutto | Solo le proprie azioni |
+| Politiche di sicurezza | Sì | No |
+| Accesso di assistenza ai dati di un'azienda | Solo con consenso | Solo con consenso |
+
+Il controllo è del server, a ogni richiesta. Un'operazione della console non assegnata a un ruolo fa fallire i controlli automatici.
+
+Restano fuori da A3 licenze, abbonamenti e contratti: oggi non esistono e avranno un piano loro.
+
+## I passi
+
+Ogni passo è una PR con le sue prove. Push, unione e installazione si approvano a parte.
+
+### A3-1 Due ruoli, due aree
+- Ruoli Titolare e Tecnico al posto del ruolo unico, con due aree della stessa app.
+- Il Titolare nomina e revoca il Tecnico dalla sua area; la revoca chiude subito le sessioni.
+- Un solo Titolare: si imposta e si recupera solo dal server. Nessuno può cambiarlo dall'app.
+
+### A3-2 Secondo fattore
+- App di autenticazione (Google Authenticator, Microsoft Authenticator o simili), attivata con un codice QR al primo ingresso.
+- Senza il secondo fattore la console non si apre. Sostituisce il codice email anche nelle conferme.
+- Un codice usato non vale una seconda volta; dopo pochi errori ci si ferma.
+- Codici di recupero mostrati una volta sola. Il segreto è cifrato nel database con una chiave che sta solo sul server.
+- Conferma richiesta anche per nomine, moduli, limiti e dati identificativi.
+
+### A3-3 Amministratori delle aziende
+- Dalla console si invita un amministratore anche dopo il primo.
+- Il Tecnico non può invitare se stesso. Ogni nomina avvisa tutti gli amministratori dell'azienda, per email e in chat, e compare nel loro registro.
+
+### A3-4 Accesso di assistenza
+1. Titolare o Tecnico chiede l'accesso: azienda, motivo, parti da vedere, durata.
+2. Un amministratore dell'azienda accetta, riduce o rifiuta.
+3. L'accesso è in sola lettura, con un avviso sempre visibile, e finisce da solo.
+4. L'azienda può chiuderlo in ogni momento e vede chi ha guardato che cosa e quando.
+- Usa lo stesso controllo delle deleghe, già provato in A2. Le prove di isolamento valgono anche per questo accesso.
+
+**Ordine:** A3-1 e A3-2 si installano insieme, così i nuovi ruoli non restano mai senza secondo fattore. Poi A3-3 e A3-4.
+
+## Modifiche al database, da approvare a parte
+
+| Passo | Modifica |
+|---|---|
+| A3-1 | Un valore nuovo per il ruolo di piattaforma; vincolo «un solo Titolare» |
+| A3-2 | Tabella del secondo fattore, tabella dei codici di recupero, data della verifica nella sessione |
+| A3-4 | Tabella delle richieste di assistenza e tabella di ciò che è stato consultato (solo aggiunte) |
+
+Serve anche una nuova chiave segreta sul server. Se si perde, il secondo fattore va attivato di nuovo.
+Nessuna libreria nuova: il calcolo dei codici usa le funzioni del server e per il QR c'è già una libreria nella dashboard.
+
+### Dettaglio di A3-1 e A3-2
+
+```sql
+-- A3-1, prima migrazione: il ruolo del Titolare.
+-- Il valore che c'è già, PLATFORM_ADMIN, diventa il Tecnico: nessuna riga cambia.
+ALTER TYPE "PlatformRole" ADD VALUE 'PLATFORM_OWNER';
+
+-- A3-1, seconda migrazione: un solo Titolare, garantito dal database.
+CREATE UNIQUE INDEX "user_one_platform_owner"
+  ON "user" ("platform_role") WHERE "platform_role" = 'PLATFORM_OWNER';
+
+-- A3-2: il secondo fattore di una persona.
+CREATE TABLE "platform_second_factor" (
+  "user_id"          UUID PRIMARY KEY REFERENCES "user"("id") ON DELETE CASCADE,
+  "secret_encrypted" TEXT NOT NULL,           -- cifrato con la chiave del server
+  "confirmed_at"     TIMESTAMPTZ,             -- vuoto finché non è attivato
+  "last_used_step"   BIGINT,                  -- un codice vale una volta sola
+  "failed_attempts"  INTEGER NOT NULL DEFAULT 0,
+  "locked_until"     TIMESTAMPTZ,
+  "created_at"       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- A3-2: i codici di recupero, solo la loro impronta.
+CREATE TABLE "platform_recovery_code" (
+  "id"         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  "user_id"    UUID NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,
+  "code_hash"  TEXT NOT NULL UNIQUE,
+  "used_at"    TIMESTAMPTZ,
+  "created_at" TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX "platform_recovery_code_user_id_idx" ON "platform_recovery_code" ("user_id");
+
+-- A3-2: quando la sessione ha superato il secondo fattore.
+ALTER TABLE "session" ADD COLUMN "second_factor_at" TIMESTAMPTZ;
+```
+
+Sono solo aggiunte: nessun dato esistente cambia o si cancella, e la versione precedente del programma continua a funzionare finché il Titolare non è impostato. Per tornare indietro si toglie prima il ruolo del Titolare, poi tabelle, indice e colonna. Il valore aggiunto al ruolo resta, senza effetto.
+
+## Passaggio dei gestori di oggi
+
+- Chi oggi è amministratore della piattaforma diventa Tecnico.
+- Il Titolare si imposta sul server, con l'email che indichi tu.
+- Al primo ingresso ognuno attiva l'app di autenticazione.
+- Il recupero dal server resta sempre possibile, quindi nessuno rimane chiuso fuori.
+
+## Scelte approvate
+
+| # | Domanda | Approvato | Alternativa scartata |
+|---|---|---|---|
+| 1 | Quanto dura l'ingresso in console? | 8 ore, poi di nuovo il secondo fattore; un nuovo codice per ogni azione critica | 12 ore come oggi |
+| 2 | Che cosa succede se si perde il telefono? | 10 codici di recupero. Per il Tecnico interviene il Titolare; per il Titolare solo il server | Recupero via email: più comodo, molto più debole |
+| 3 | Il Tecnico può avere un ruolo in un'azienda cliente? | No: account dedicato, senza aziende | Sì, ma non come amministratore |
+| 4 | Il Titolare può avere un ruolo nella propria azienda? | Sì, ma le due aree restano separate | Account dedicato anche per lui |
+| 5 | Quanti Tecnici? | Fino a 3 | Uno solo |
+| 6 | Quanto dura l'assistenza? | 4 ore di base, al massimo 24 | Fino a 7 giorni |
+| 7 | Con l'assistenza si scaricano file? | No: si consultano dati ed elenchi, non si aprono né si scaricano documenti | Documenti solo se l'azienda lo sceglie ogni volta |
+| 8 | Emergenza senza consenso? | Non prevista: si lavora con i log e si chiede il consenso | Accesso del solo Titolare con avviso immediato |
+
+## Quando A3 è finita
+
+- Il Tecnico non entra nell'area del Titolare, nemmeno chiamando il server direttamente.
+- Nessuno può darsi un ruolo da solo né cambiare il Titolare dall'app.
+- Senza secondo fattore la console non risponde.
+- Senza consenso valido nessun dato aziendale è leggibile dalla console. Con il consenso si vede solo la parte scelta e non si cambia nulla.
+- Nomine, accessi e consultazioni sono nei registri.
+- Le prove controllano anche che chi ha il diritto riesca.
+
+## Limite da conoscere
+
+Chi ha le chiavi del server può superare le regole dell'app. Per questo le chiavi restano al Titolare e l'accesso al server va tenuto separato dal ruolo di Tecnico.

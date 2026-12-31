@@ -62,6 +62,7 @@ function api(routes: Record<string, (c: Call) => Answer>) {
       ok({
         userId: 'u-1',
         email: 'gestore@sinfonia.it',
+        staff: 'OWNER',
         organizations: [{ orgId: ORG, name: 'Cooperativa Alfa', role: 'ADMIN' }],
       }),
     'GET /platform/organizations': () => ok({ items: [ROW], total: 1, page: 1, totalPages: 1 }),
@@ -161,7 +162,7 @@ describe('platform console (FE7)', () => {
     api({});
     openAt('/', ORG);
     await userEvent.click(await screen.findByRole('button', { name: 'Console' }));
-    expect(await screen.findByText('Console di piattaforma')).toBeTruthy();
+    expect(await screen.findByText('Console del Titolare')).toBeTruthy();
     expect(posted('/auth/platform-token')).toHaveLength(1);
     const table = await screen.findByRole('table');
     expect(within(table).getByRole('link', { name: 'Cooperativa Alfa' })).toBeTruthy();
@@ -628,5 +629,77 @@ describe('platform console (FE7)', () => {
     openAt('/', ORG);
     await screen.findByRole('heading', { name: 'Cooperativa Alfa' });
     expect(screen.queryByRole('button', { name: 'Console' })).toBeNull();
+  });
+});
+
+describe('owner and technicians (A3-1)', () => {
+  const TECH = 'b0000000-0000-4000-8000-000000000002';
+  const meAs = (staff: 'OWNER' | 'TECHNICIAN') => ({
+    'GET /platform/me': () =>
+      ok({ userId: 'u-1', email: 'gestore@sinfonia.it', staff, organizations: [] }),
+  });
+  const people = [
+    { userId: 'u-1', email: 'gestore@sinfonia.it', staff: 'OWNER', entered: true },
+    { userId: TECH, email: 'tecnico@sinfonia.it', staff: 'TECHNICIAN', entered: false },
+  ].map((p) => ({ ...p, inOrganization: false }));
+  const staff = (maxTechnicians: number) => ({
+    'GET /platform/staff': () => ok({ people, maxTechnicians }),
+  });
+  const code = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: /Invia il codice/ }));
+    await user.type(await screen.findByLabelText('Codice di conferma'), '654321');
+  };
+
+  it('shows a technician their part only, whatever the address', async () => {
+    api(meAs('TECHNICIAN'));
+    openAt('/piattaforma/tecnici', 'platform');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Organizzazioni' })).toBeTruthy();
+    expect(screen.getByText('Console tecnica')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Tecnici' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Consumi' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Consumi IA' })).toBeTruthy();
+    expect(calls.some((c) => c.path === '/platform/staff')).toBe(false);
+  });
+
+  it('lets the owner name a technician with a code', async () => {
+    api({
+      ...meAs('OWNER'),
+      ...staff(3),
+      'POST /platform/staff': () => ok({ email: 'nuovo@sinfonia.it', noticeSent: false }),
+    });
+    openAt('/piattaforma/tecnici', 'platform');
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Email del Tecnico'), 'nuovo@sinfonia.it');
+    const send = screen.getByRole<HTMLButtonElement>('button', { name: 'Nomina Tecnico' });
+    expect(send.disabled).toBe(true);
+    await code(user);
+    await user.click(send);
+    // The email did not leave: the owner is told.
+    expect((await screen.findByRole('status')).textContent).toContain('avvisalo tu');
+    expect(posted('/platform/staff')[0].body).toEqual({
+      email: 'nuovo@sinfonia.it',
+      verification: { challengeId: 'c-1', code: '654321' },
+    });
+    expect(screen.getByText('Console del Titolare')).toBeTruthy();
+  });
+
+  it('removes one, and offers no fourth place', async () => {
+    api({
+      ...meAs('OWNER'),
+      ...staff(1),
+      [`POST /platform/staff/${TECH}/revoke`]: () => ok({ email: 'tecnico@sinfonia.it' }),
+    });
+    openAt('/piattaforma/tecnici', 'platform');
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole('button', { name: 'Togli il ruolo a tecnico@sinfonia.it' }),
+    );
+    expect(screen.queryByLabelText('Email del Tecnico')).toBeNull();
+    await code(user);
+    await user.click(screen.getByRole('button', { name: 'Togli il ruolo' }));
+    expect((await screen.findByRole('status')).textContent).toContain('non è più un Tecnico');
+    expect(posted(`/platform/staff/${TECH}/revoke`)).toHaveLength(1);
+    expect(screen.queryByLabelText('Email del Tecnico')).toBeNull();
+    expect(screen.getByText(/il massimo/)).toBeTruthy();
   });
 });

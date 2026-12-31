@@ -32,6 +32,8 @@ const SECTIONS = [
   ['Registro', 'Registro della piattaforma'],
   ['Salute', 'Salute del sistema'],
   ['Consumi IA', 'Consumi IA'],
+  // A3-1: the part of the owner.
+  ['Tecnici', 'Titolare e Tecnici'],
   ['Consumi', 'Consumi'],
 ] as const;
 

@@ -347,7 +347,7 @@ export const perceptionRoutes: FastifyPluginCallback<PerceptionRoutesDeps> = (ap
   });
 
   // --- the switch of an organization, for the platform administrator ------------------------------
-  const platform = { config: { permission: 'platform' as const } };
+  const platform = { config: { permission: 'platform:shared' as const } };
   app.get('/platform/perception/organizations/:id', platform, async (req, reply) => {
     try {
       requirePlatform(req);

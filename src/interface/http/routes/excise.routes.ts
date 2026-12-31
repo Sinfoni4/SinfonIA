@@ -113,7 +113,7 @@ function sendError(reply: FastifyReply, err: unknown) {
 }
 
 export const platformExciseRoutes: FastifyPluginCallback<ExciseRoutesDeps> = (app, deps, done) => {
-  const platform = { config: { permission: 'platform' as const } };
+  const platform = { config: { permission: 'platform:shared' as const } };
   const db = deps.prisma;
 
   app.get('/platform/excise/rate-tables', platform, async (req, reply) => {

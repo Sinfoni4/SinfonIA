@@ -1218,7 +1218,7 @@ export const pacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done)
 
 /** Fase 5A: the catalog of the interventions of the CAP, kept by the platform from the console. */
 export const platformPacRoutes: FastifyPluginCallback<PacRoutesDeps> = (app, deps, done) => {
-  const platform = { config: { permission: 'platform' as const } };
+  const platform = { config: { permission: 'platform:shared' as const } };
 
   app.get('/platform/pac-interventions', platform, async (req, reply) => {
     try {

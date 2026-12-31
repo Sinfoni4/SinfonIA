@@ -19,6 +19,8 @@ const GROWER = 'e2e.etichette@sinfonia.test';
 /** V3: a person at work, and who changes their access meanwhile (web/e2e/mobile/changes.spec.ts). */
 const BOSS = 'e2e.turno.capo@sinfonia.test';
 const WORKER = 'e2e.turno@sinfonia.test';
+/** The console (web/e2e/console.spec.ts). */
+const PLATFORM = 'e2e.piattaforma@sinfonia.test';
 const SHIFT = 'Azienda Turno E2E (dato di prova)';
 const SHOP = 'Bottega Turno E2E (dato di prova)';
 const FARM = 'Azienda Telefono E2E (dato di prova)';
@@ -46,6 +48,16 @@ async function turnOn(id: string, module: string): Promise<void> {
 }
 
 try {
+  // A3-1: the account of the console (scripts/e2e/server.ts) is the owner of the test platform, so
+  // the browser tests see both parts of it. There is one owner: the last one of a test goes.
+  await prisma.user.updateMany({
+    where: { platformRole: 'PLATFORM_OWNER', email: { not: PLATFORM } },
+    data: { platformRole: 'NONE' },
+  });
+  await prisma.user.updateMany({
+    where: { email: PLATFORM },
+    data: { platformRole: 'PLATFORM_OWNER' },
+  });
   // At most 5 codes per email and hour: a new run starts without those of the previous ones.
   await prisma.authChallenge.deleteMany({
     where: { email: { in: [ADMIN, MEMBER, GROWER, BOSS, WORKER] } },

@@ -97,7 +97,7 @@ Le scelte **G1–G9** (§9) sono state **approvate dal proprietario il 30/10/202
 
 ### 5.2 Accesso e sicurezza della console (proposta, G1–G2)
 
-1. **Area separata della stessa app**: `/app/piattaforma`, visibile solo a chi ha `PLATFORM_ADMIN`.
+1. **Area separata della stessa app**: `/app/piattaforma`, visibile solo a chi ha un ruolo di piattaforma: `PLATFORM_OWNER` (Titolare) o `PLATFORM_ADMIN` (Tecnico), dal 31/12/2026 ([A3](consolidamento/A3_PIANO.md)).
 2. **Token separato**: il token di piattaforma (10 minuti) non è legato a un'organizzazione e non vale sulle rotte delle organizzazioni; un token di organizzazione non vale sulle rotte `/platform/*`. Essere super admin **non** rende membri di alcuna organizzazione.
 3. **Ruolo letto dal database a ogni richiesta**, come per i membri: togliere `PLATFORM_ADMIN` ha effetto subito.
 4. **Verifica recente**: per entrare nella console serve un codice inserito nelle ultime 12 ore; per le azioni critiche (sospensione, nuova organizzazione) se ne chiede uno nuovo. Un secondo fattore (app di autenticazione o passkey) è proposto come tappa successiva (G2), con nuova dipendenza da approvare.

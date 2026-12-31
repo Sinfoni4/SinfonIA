@@ -57,6 +57,8 @@ function vatNumber(): string {
   return `${ten}${(10 - (sum % 10)) % 10}`;
 }
 
+const ONLY_OWNER = { platformRole: 'PLATFORM_OWNER' } as const;
+
 describe.runIf(Boolean(DATABASE_URL))('every console and delegate route over HTTP (V4)', () => {
   const run = randomUUID().slice(0, 8);
   const routes: Route[] = [];
@@ -122,10 +124,13 @@ describe.runIf(Boolean(DATABASE_URL))('every console and delegate route over HTT
     delegate = authHeaders(studio, consultant);
     stranger = authHeaders(studio, await person(studio, 'estraneo'));
 
+    // The owner of the platform, who opens every route of the console (A3-1): there is one in the
+    // whole database, and no other file that runs with this one may need it.
+    await prisma.user.updateMany({ where: ONLY_OWNER, data: { platformRole: 'NONE' } });
     const keeper = await person(studio, 'gestore');
     const { authVersion } = await prisma.user.update({
       where: { id: keeper },
-      data: { platformRole: 'PLATFORM_ADMIN' },
+      data: { platformRole: 'PLATFORM_OWNER' },
     });
     const session = await prisma.session.create({
       data: {
@@ -230,6 +235,7 @@ describe.runIf(Boolean(DATABASE_URL))('every console and delegate route over HTT
   });
 
   afterAll(async () => {
+    await prisma?.user.updateMany({ where: ONLY_OWNER, data: { platformRole: 'NONE' } });
     await app?.close();
     await prisma?.$disconnect();
   });

@@ -1,3 +1,4 @@
+import { authorizePlatform } from '../../../core/authz/platform.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail } from '../errors/http.errors.js';
 import {
@@ -10,7 +11,7 @@ import { AuthError } from './auth.errors.js';
 
 import type { AuthService } from './auth.service.js';
 import type { PrincipalResolver } from '../../../core/authz/authorization.service.js';
-import type { PlatformPrincipal } from '../../../core/authz/platform.js';
+import type { PlatformPermission, PlatformPrincipal } from '../../../core/authz/platform.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 // The WhatsApp webhook authenticates Meta's requests by signature, not by JWT.
@@ -69,6 +70,13 @@ export function createAuthHook(
         const identity = authService.authenticatePlatform(req.headers.authorization);
         if (!platform) throw new AuthError('Platform console not available', 'INVALID_TOKEN');
         const principal = await platform(identity);
+        // A3-1: here once for all, so no route can forget which of the two roles it is for. The
+        // server does not start with a console route that does not say it (server.ts).
+        authorizePlatform(
+          principal,
+          (req.routeOptions.config.permission as PlatformPermission | undefined) ??
+            'platform:shared',
+        );
         attachPlatformContext(req, principal);
         req.log = req.log.child({ platformUserId: principal.userId });
       } catch (err: unknown) {
