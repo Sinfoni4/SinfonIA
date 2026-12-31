@@ -9,6 +9,17 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { StorageService } from '../../src/data/storage/storage.service.js';
 import type { PrismaClient } from '@prisma/client';
 
+/** A small PDF that opens, with a text of its own: the same text gives the same file. */
+export function fileOf(text: string): Buffer {
+  const objects = [
+    '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj',
+    '2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj',
+    '3 0 obj<</Type/Page/MediaBox[0 0 9 9]/Parent 2 0 R>>endobj',
+    'trailer<</Root 1 0 R>>',
+  ];
+  return Buffer.from(['%PDF-1.4', ...objects, `%${text}`].join('\n'));
+}
+
 type Column = { name: string; type: string; needed: boolean; parent: string | null };
 type Row = Record<string, unknown>;
 
@@ -104,7 +115,6 @@ function special(table: string, input: FillInput): Row {
     excise_declaration_row: () => ({ line_ids: [randomUUID()] }),
     excise_invoice: () => ({
       state: 'TO_REVIEW',
-      content_hash: hex(),
       read_by: 'TEXT',
     }),
     excise_invoice_shadow: () => ({ origin: 'UPLOAD' }),
@@ -146,11 +156,10 @@ function special(table: string, input: FillInput): Row {
     pac_check: () => ({ outcome: 'NO_FINDINGS' }),
     pac_nonconformity: () => ({ state: 'OPEN' }),
     pac_rule: () => ({ code: `A2-${letters(12)}` }),
-    pac_rule_version: () => ({ state: 'DRAFT' }),
+    pac_rule_version: () => ({ state: 'DRAFT', evidence: ['Prova'] }),
     perception_check: () => ({ code: 'PROVA' }),
     perception_media: () => ({
       kind: 'IMAGE',
-      content_hash: hex(),
       mime_type: 'image/jpeg',
     }),
     perception_settings: () => ({ enabled: true }),
@@ -202,18 +211,18 @@ export async function fillOrganization(
     if (type === 'uuid')
       return name === 'id' ? randomUUID() : /_org_id$/.test(name) ? orgId : adminId;
     if (name.endsWith('storage_path') || name === 'storage_key') {
-      const saved = await input.storage.save(orgId, 'prova.pdf', Buffer.from(`%PDF-1.4 ${mark}`));
+      const saved = await input.storage.save(orgId, 'prova.pdf', fileOf(mark));
       return saved.storagePath;
     }
     // Every file of the setup has the same content, so its fingerprint is the right one.
     if (/(sha256|content_hash)$/.test(name))
-      return createHash('sha256').update(`%PDF-1.4 ${mark}`).digest('hex');
+      return createHash('sha256').update(fileOf(mark)).digest('hex');
     if (type === 'text' || type === 'varchar') return `${mark} ${table} ${name}`;
     if (type === 'date') return DAY;
     if (type.startsWith('timestamp')) return new Date().toISOString();
     if (type === 'bool') return false;
     if (type === 'jsonb') return name === 'lines' || name === 'rows' ? [] : {};
-    if (type === 'bytea') return `\\x${Buffer.from(`%PDF-1.4 ${mark}`).toString('hex')}`;
+    if (type === 'bytea') return `\\x${fileOf(mark).toString('hex')}`;
     if (type.startsWith('_')) return [];
     if (/^(int|numeric|float)/.test(type)) return 1;
     const labels = await prisma.$queryRaw<Array<{ label: string }>>`

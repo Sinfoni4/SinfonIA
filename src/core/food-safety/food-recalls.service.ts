@@ -158,20 +158,23 @@ function kindOf(value: unknown): FoodRecallKind {
 
 export type RecallLotChoice = { lotId: string; viaLotId?: string | null };
 
-/** The lots chosen, once each, of the company; at most 50. */
+/** The lots chosen, once each, and the ones they come from: all of the company; at most 50. */
 async function lotsChosen(tx: PrismaLike, actor: FoodSafetyActor, lots: RecallLotChoice[]) {
   const unique = new Map<string, string | null>();
   for (const l of lots ?? []) {
     if (l?.lotId && !unique.has(l.lotId)) unique.set(l.lotId, l.viaLotId ?? null);
   }
   if (unique.size > MAX_LOTS) throw new FoodSafetyError(`Al massimo ${MAX_LOTS} lotti alla volta`);
-  const rows = await tx.foodLot.findMany({
-    where: { id: { in: [...unique.keys()] }, orgId: actor.orgId },
+  const vias = [...unique.values()].filter((id): id is string => id !== null);
+  const named = new Set([...unique.keys(), ...vias]);
+  const found = await tx.foodLot.findMany({
+    where: { id: { in: [...named] }, orgId: actor.orgId },
     select: { id: true, code: true },
   });
-  if (rows.length !== unique.size) {
+  if (found.length !== named.size) {
     throw new FoodSafetyError('Lotto non trovato', 404, 'FOOD_SAFETY_NOT_FOUND');
   }
+  const rows = found.filter((r) => unique.has(r.id));
   return rows.map((r) => ({ ...r, viaLotId: unique.get(r.id) ?? null }));
 }
 
@@ -1016,7 +1019,10 @@ export async function getRecall(
   const active = lotRows.filter((l) => !l.voidedAt);
   const activeIds = new Set(active.map((l) => l.lotId));
   const vias = await db.foodLot.findMany({
-    where: { id: { in: lotRows.map((l) => l.viaLotId).filter((x): x is string => Boolean(x)) } },
+    where: {
+      id: { in: lotRows.map((l) => l.viaLotId).filter((x): x is string => Boolean(x)) },
+      orgId: actor.orgId,
+    },
     select: { id: true, code: true },
   });
   const viaOf = new Map(vias.map((v) => [v.id, v]));
