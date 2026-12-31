@@ -1703,7 +1703,7 @@ export class SectorRecordService {
     };
   }
 
-  /** The recorded exports of a reviewed register, the latest first. */
+  /** The recorded exports of a reviewed register, or the caller's own ones, the latest first. */
   async exportsOf(
     principal: Principal,
     input: { feature: string; channel: RecordChannel },
@@ -1720,7 +1720,11 @@ export class SectorRecordService {
   > {
     const access = await this.reviewedRegister(principal, input.feature, input.channel);
     const rows = await this.prisma.registerExport.findMany({
-      where: { orgId: principal.tenantId, feature: access.definition.id },
+      where: {
+        orgId: principal.tenantId,
+        feature: access.definition.id,
+        ...(access.grant.scope === 'tenant' ? {} : { createdBy: principal.userId }),
+      },
       orderBy: { createdAt: 'desc' },
       take: 100,
     });

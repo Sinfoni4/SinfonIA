@@ -50,6 +50,7 @@ Approvata il 30/12/2026. Ricavata dal codice, descrive le regole **in vigore**; 
 | Modulo | Amministratore | Operatore | Collaboratore |
 |---|---|---|---|
 | Registri: quaderno, DVR, carburante, BIO, formazione, abilitazioni, fascicolo PAC, avvio d'impresa | Legge e scrive tutto | Legge e scrive tutto | Legge e scrive i propri |
+| Storico delle esportazioni del quaderno | Tutto | Tutto | Propri |
 | Revisione del quaderno | Sì | Propri (tutto se autorizzato) | No |
 | Riaprire un registro chiuso | Sì | No | No |
 | Terreni | Legge e scrive | Legge e scrive | Legge |
@@ -57,7 +58,7 @@ Approvata il 30/12/2026. Ricavata dal codice, descrive le regole **in vigore**; 
 | Bandi e contributi | Legge e scrive | Legge e scrive | Legge |
 | Rifiuti e RENTRI | Legge e scrive | Legge e scrive | Legge |
 | Cantina e registri | Legge e scrive | Legge e scrive | Legge |
-| HACCP | Legge e scrive | Legge e scrive | Punti assegnati: legge e registra |
+| HACCP | Legge e scrive | Legge e scrive | Vede stabilimenti, punti ed elenco dei lotti; legge e registra le rilevazioni solo dei punti assegnati |
 | Rimborso accise | Legge e scrive | Legge e scrive | Legge |
 | Approvare la dichiarazione accise | Sì | No | No |
 
@@ -119,7 +120,12 @@ I permessi sono gli stessi su ogni canale: li decide il server. Un modulo può e
   - Caricare un file identico a uno dell'altra azienda non rivela che esiste. Un link di caricamento porta i file solo nella sua azienda.
   - Alla fine nei dati di chi ha provato non c'è traccia dell'altra azienda, e i dati di questa sono identici.
   - I campi sono letti dal server: uno nuovo entra da solo e, se la prova non riesce a raggiungerlo, fa fallire i controlli. Le eccezioni sono scritte nella prova con il motivo.
-- Non ancora provati: collega, delega scaduta o revocata, persona rimossa (A2-3); chat, bot e avvisi (A2-4).
+- `tests/isolation-people.a2.test.ts` (A2-3): le persone vicine all'azienda, su ogni operazione letta dal server.
+  - **Collaboratore:** sugli oggetti fatti da altri è fermato, sui propri no. Legge interi solo i moduli in cui la tabella dice «Legge» e non cambia nulla di altri.
+  - **Operatore:** fa tutto tranne ciò che è dell'amministratore.
+  - **Delegato:** non apre nulla con la delega scaduta, revocata, sospesa o non ancora iniziata, con l'azienda sospesa o le deleghe spente, o se la persona non è approvata. Vede solo la parte delegata, con la sola lettura non cambia né esporta, e non mescola due aziende che lo hanno delegato.
+  - **Persona rimossa, account disattivato, azienda sospesa, sessione chiusa o scaduta:** ogni richiesta è respinta subito, anche con la sessione ancora aperta. Un cambio di ruolo vale dalla richiesta successiva.
+- Non ancora provati: chat, bot e avvisi (A2-4).
 
 ## Scelte approvate il 30/12/2026
 

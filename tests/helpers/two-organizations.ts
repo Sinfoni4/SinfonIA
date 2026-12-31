@@ -177,7 +177,10 @@ const NOTE = { note: 'Prova' };
 const EXTRA: Record<string, Record<string, unknown>> = {
   'GET /upload-links': { practiceId: '@' },
   'GET /excise/declarations/:id/export': { format: 'pdf' },
-  'POST /practices/:id/attachments/:attachmentId/validation': { documentType: 'receipt' },
+  'POST /practices/:id/attachments/:attachmentId/validation': {
+    documentType: 'receipt',
+    fields: { documentDate: '2026-06-01', totalAmount: 10 },
+  },
   'POST /network/member-modules/:orgId/features': { feature: 'training_safety' },
   'POST /pac/campaigns/:id/packages': { grantId: '@' },
   'POST /pac/checks/:id/cancel': WHY,
@@ -201,10 +204,12 @@ const EXTRA: Record<string, Record<string, unknown>> = {
   'POST /excise/vehicles/:id/eligibility': WHY,
 };
 // The delegate's twin of a route asks for the same things.
-export const extraOf = (r: Route) =>
-  EXTRA[
-    `${r.method} ${r.url.replace(/^\/grants\/:(grantId|id)(?=\/(pac|waste|food-safety|excise|practices)\/)/, '')}`
-  ];
+export const extraOf = (r: Route) => {
+  const own = r.url
+    .replace(/^\/grants\/:(grantId|id)(?=\/(pac|waste|food-safety|excise|practices)\/)/, '')
+    .replace(/^\/practices\/:practiceId/, '/practices/:id');
+  return EXTRA[`${r.method} ${own}`];
+};
 /** The name of a route without the delegation it goes through. */
 export const withoutGrant = (r: Route) =>
   `${r.method} ${r.url.replace(/^\/grants\/:(grantId|id)(?=\/.)/, '')}`;
@@ -421,14 +426,14 @@ export async function twoOrganizations(databaseUrl: string) {
   const say = (a: Awaited<ReturnType<typeof send>>) =>
     `${a.status} ${a.answer.body.slice(0, 200)} to ${JSON.stringify(a.request).slice(0, 200)}`;
 
-  /** What every table holds of an organization, in one line per table. */
-  const contents = async (side: Side) => {
+  /** What every table holds of an organization, or only the objects of the setup, table by table. */
+  const contents = async (side: Side, whole = true) => {
     const out: Record<string, string> = {};
     for (const [table, columns] of tables) {
       const names = columns.map((c) => c.name);
       const owner = OWNER.find((n) => names.includes(n));
       const where = [
-        ...(owner ? [`t."${owner}" = $1::uuid`] : []),
+        ...(owner && whole ? [`t."${owner}" = $1::uuid`] : []),
         ...(names.includes('id') ? ['t.id::text = ANY ($2::text[])'] : []),
       ];
       if (where.length === 0) continue;
