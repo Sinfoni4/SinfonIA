@@ -50,6 +50,7 @@ export type FillInput = {
   storage: StorageService;
 };
 
+// The history of the migrations holds no organization, and the application may not read it.
 export async function readTables(prisma: PrismaClient): Promise<Map<string, Column[]>> {
   const found = await prisma.$queryRaw<
     Array<{ table: string; name: string; type: string; needed: boolean; parent: string | null }>
@@ -63,7 +64,7 @@ export async function readTables(prisma: PrismaClient): Promise<Map<string, Colu
       JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
       JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
       JOIN pg_type t ON t.oid = a.atttypid
-     WHERE c.relkind = 'r'
+     WHERE c.relkind = 'r' AND c.relname <> '_prisma_migrations'
      ORDER BY c.relname, a.attnum`;
   const tables = new Map<string, Column[]>();
   for (const { table, ...column } of found) {
