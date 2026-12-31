@@ -113,7 +113,13 @@ I permessi sono gli stessi su ogni canale: li decide il server. Un modulo può e
   - chi ne ha diritto, delegato compreso, con le stesse richieste arriva all'oggetto.
   - Operazioni e tabelle sono lette dal server e dal database: una funzione nuova senza il suo oggetto di prova fa fallire i controlli.
   - Una sola operazione mostra apposta qualcosa di un'altra azienda: il nome di chi si sta per delegare, dal codice che ha dato.
-  - Non ancora provati qui: codici dentro le richieste e file (A2-2); collega, delega scaduta o revocata, persona rimossa (A2-3); chat, bot e avvisi (A2-4).
+- `tests/isolation-links.a2.test.ts` (A2-2): la stessa coppia di aziende, con i codici e i file dentro le richieste.
+  - Ogni campo che accetta un codice viene provato con l'oggetto dell'altra azienda: la risposta è la stessa di un codice inesistente. Con l'oggetto proprio la risposta cambia, quindi il controllo è stato davvero raggiunto.
+  - Con più codici nell'indirizzo ne basta uno dell'altra azienda per essere rifiutati.
+  - Caricare un file identico a uno dell'altra azienda non rivela che esiste. Un link di caricamento porta i file solo nella sua azienda.
+  - Alla fine nei dati di chi ha provato non c'è traccia dell'altra azienda, e i dati di questa sono identici.
+  - I campi sono letti dal server: uno nuovo entra da solo e, se la prova non riesce a raggiungerlo, fa fallire i controlli. Le eccezioni sono scritte nella prova con il motivo.
+- Non ancora provati: collega, delega scaduta o revocata, persona rimossa (A2-3); chat, bot e avvisi (A2-4).
 
 ## Scelte approvate il 30/12/2026
 

@@ -7,6 +7,10 @@ import { randomUUID } from 'node:crypto';
 
 import { z } from 'zod';
 
+import { fileOf } from './filled-organization.js';
+
+import type { FastifyInstance } from 'fastify';
+
 type Problem = {
   code?: string;
   path?: PropertyKey[];
@@ -41,7 +45,7 @@ function guess(field: string, problem: Problem, ids: Ids): unknown {
   if (problem.format === 'uuid' || /Ids?$/.test(field)) return ids(field) ?? randomUUID();
   if (problem.format === 'email') return `prova-${randomUUID()}@a2.local`;
   if (problem.format === 'datetime') return '2026-06-02T10:00:00.000Z';
-  if (field === 'contentBase64') return 'JVBERi0xLjQK';
+  if (field === 'contentBase64') return fileOf(randomUUID()).toString('base64');
   if (field === 'fileName') return 'prova.pdf';
   if (/quarter$/i.test(field)) return '2026-Q1';
   if (/^year$/i.test(field)) return 2026;
@@ -110,4 +114,87 @@ export async function sendComplete<T>(
     for (const problem of problems) mend(request, problem, ids);
     if (turn === 12 || JSON.stringify(request) === before) return { answer, request };
   }
+}
+
+let read: Set<string> | null = null;
+
+/** The same value, taking note of every field that is read from it. */
+function watched(value: unknown, at: string[]): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  return new Proxy(value, {
+    get(target, key, self) {
+      const inside: unknown = Reflect.get(target, key, self);
+      if (
+        typeof key !== 'string' ||
+        (key in Object.prototype && key !== 'constructor') ||
+        key in Array.prototype
+      )
+        return inside;
+      const path = [...at, /^\d+$/.test(key) ? '0' : key];
+      read?.add(path.join('.'));
+      return watched(inside, path);
+    },
+    has(target, key) {
+      if (typeof key === 'string') read?.add([...at, key].join('.'));
+      return Reflect.has(target, key);
+    },
+  });
+}
+
+/** Lets `fieldsOf` see which fields a route reads: also the ones it does not require. */
+export function watchFields(app: FastifyInstance): void {
+  app.addHook('preHandler', (request, _reply, done) => {
+    if (read) {
+      request.body = watched(request.body, []);
+      request.query = watched(request.query, []);
+    }
+    done();
+  });
+}
+
+export type Field = { path: string; expected?: string; format?: string };
+
+/** Every field a route reads, asked with values that no field accepts: nothing is written. */
+export async function fieldsOf(
+  send: (request: Record<string, unknown>) => Promise<unknown>,
+  flat: boolean,
+): Promise<Field[]> {
+  const found = new Map<string, Field>();
+  const request: Record<string, unknown> = {};
+  const put = (path: string, value: unknown) => {
+    const steps = path.split('.');
+    let at: Record<string, unknown> = request;
+    for (const step of steps.slice(0, -1)) {
+      if (typeof at[step] !== 'object' || at[step] === null) return;
+      at = at[step] as Record<string, unknown>;
+    }
+    at[steps.at(-1)!] = value;
+  };
+  for (let turn = 0; turn < 8; turn += 1) {
+    heard = [];
+    read = new Set();
+    await send(request);
+    const problems = heard;
+    const seen = read;
+    heard = null;
+    read = null;
+    let news = false;
+    for (const path of seen) {
+      if (found.has(path)) continue;
+      found.set(path, { path });
+      if (!/(^|\.)0$/.test(path)) put(path, flat ? '\u0000' : {});
+      news = true;
+    }
+    for (const problem of problems.flatMap((p) => [p, ...(p.errors?.flat() ?? [])])) {
+      const path = (problem.path ?? []).map(String).join('.');
+      const field = found.get(path);
+      if (!field || field.expected) continue;
+      field.expected = problem.expected ?? problem.code;
+      field.format = problem.format;
+      if (problem.expected === 'array' && !flat) put(path, [{}]);
+      news = true;
+    }
+    if (!news) break;
+  }
+  return [...found.values()];
 }

@@ -814,7 +814,8 @@ export async function createControlPoint(
 ): Promise<{ id: string }> {
   await requireFoodSafety(db, actor.orgId);
   return withTransaction(db, async (tx) => {
-    const est = await establishmentOf(tx, actor, input.establishmentId ?? '');
+    if (!input.establishmentId) throw new FoodSafetyError('Scegli lo stabilimento');
+    const est = await establishmentOf(tx, actor, input.establishmentId);
     if (est.archivedAt) throw new FoodSafetyError('Lo stabilimento è archiviato', 409);
     const count = await tx.foodControlPoint.count({
       where: { establishmentId: est.id, archivedAt: null },

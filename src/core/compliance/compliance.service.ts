@@ -241,6 +241,15 @@ export class ComplianceService {
     }
 
     const created = await withTransaction(this.prisma, async (tx) => {
+      if (input.userId) {
+        const member = await tx.membership.findFirst({
+          where: { orgId: input.tenantId, userId: input.userId, status: 'ACTIVE' },
+          select: { id: true },
+        });
+        if (!member) {
+          throw new ComplianceValidationError('userId must be a person of the organization');
+        }
+      }
       const row = await new ComplianceRepository(tx).create({
         tenantId: input.tenantId,
         createdBy: input.createdBy,
