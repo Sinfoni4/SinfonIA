@@ -754,6 +754,7 @@ function OrganizationPage() {
                 ))}
               </ul>
             )}
+            {org.status === 'ACTIVE' && <InviteAdministrator orgId={org.id} />}
           </section>
 
           {(org.status === 'ACTIVE' || org.status === 'SUSPENDED') && (
@@ -827,6 +828,105 @@ function OrganizationPage() {
         </>
       )}
     </>
+  );
+}
+
+/** A3-3: another administrator of the company; the others are told by the server. */
+function InviteAdministrator({ orgId }: { orgId: string }) {
+  const { api } = useSession();
+  const queryClient = useQueryClient();
+  const confirm = useConfirmationCode();
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const invite = useMutation({
+    mutationFn: (input: { email: string; verification: Verification }) =>
+      api<{ invitationId: string; devToken?: string }>(
+        `/platform/organizations/${orgId}/administrators`,
+        { method: 'POST', body: input },
+      ),
+    onSuccess: async () => {
+      setOpen(false);
+      setEmail('');
+      confirm.reset();
+      await queryClient.invalidateQueries({ queryKey: ['platform'] });
+    },
+    onError: () => confirm.reset(),
+  });
+  const close = () => {
+    setOpen(false);
+    setEmail('');
+    confirm.reset();
+    invite.reset();
+  };
+  return (
+    <div className="form">
+      {invite.isSuccess && (
+        <p className="notice" role="status">
+          Invito inviato a <strong>{invite.variables.email}</strong>.
+        </p>
+      )}
+      {invite.data?.devToken && (
+        <p className="dev-code" role="note">
+          Ambiente di sviluppo: link di accettazione da aprire in una finestra anonima{' '}
+          <code className="dev-link">
+            {invitationLink(window.location.origin, invite.data.devToken)}
+          </code>
+        </p>
+      )}
+      {!open ? (
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            invite.reset();
+            setOpen(true);
+          }}
+        >
+          Invita un amministratore…
+        </button>
+      ) : (
+        <form
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            if (confirm.verification) {
+              invite.mutate({ email: email.trim(), verification: confirm.verification });
+            }
+          }}
+        >
+          <p className="muted">
+            Gli amministratori attuali ricevono un avviso adesso e quando la persona entra, e
+            possono revocare l’invito. L’invito vale 7 giorni.
+          </p>
+          <label htmlFor="invite-admin-email">Email del nuovo amministratore</label>
+          <input
+            id="invite-admin-email"
+            type="email"
+            maxLength={254}
+            autoComplete="off"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <ConfirmationCode confirm={confirm} idPrefix="invite-admin" />
+          <span className="actions">
+            <button
+              type="submit"
+              disabled={!confirm.verification || !email.trim() || invite.isPending}
+            >
+              Invia l’invito
+            </button>
+            <button type="button" className="link" onClick={close}>
+              Annulla
+            </button>
+          </span>
+          {invite.isError && (
+            <p className="error" role="alert">
+              {describeError(invite.error)}
+            </p>
+          )}
+        </form>
+      )}
+    </div>
   );
 }
 

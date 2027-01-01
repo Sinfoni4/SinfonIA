@@ -406,7 +406,7 @@ describe.runIf(Boolean(DATABASE_URL))('owner and technicians of the platform (A3
     it('never lets a technician into a company, not even invited by themselves', async () => {
       const invited = await login.createInvitation(orgId, address('tecnico'), 'ADMIN', {
         userId: technicianId,
-        platform: true,
+        platform: 'ADMIN_INVITED',
       });
       const { challengeId, devCode } = await login.startInvitation(invited.devToken!);
       await expect(

@@ -21,6 +21,11 @@ import {
   resolvePlatformPrincipal,
 } from '../authz/platform.js';
 
+import {
+  queueAdministratorNamed,
+  sentByConsole,
+  type ConsoleInvitation,
+} from './administrator-notice.js';
 import { applyInvitedMembership } from './invited-membership.js';
 import { networkOf } from './request-origin.js';
 import { revokeAllSessions } from './revocation.service.js';
@@ -655,10 +660,13 @@ export class LoginService {
     orgId: string,
     email: string,
     role: UserRole,
-    /** `platform`: sent from the platform console, whose administrator is not a member. */
     actor: {
       userId: string;
-      platform?: boolean;
+      /**
+       * Sent from the platform console, whose administrator is not a member: how the log of the
+       * platform calls it. The administrators of the company hear of it (A3-3).
+       */
+      platform?: ConsoleInvitation;
       /**
        * Fase IMP-2: sent by the import of a network or a CAA, whose administrator is not a member
        * either: the log of the company names the organization, not the person.
@@ -703,6 +711,17 @@ export class LoginService {
           ...(actor.organization ? { organization: actor.organization } : {}),
         },
       });
+      if (actor.platform) {
+        await tx.platformAuditLog.create({
+          data: {
+            actorUserId: actor.userId,
+            action: actor.platform,
+            orgId,
+            payload: { invitationId: created.id },
+          },
+        });
+        await queueAdministratorNamed(tx, orgId, { invitationId: created.id, step: 'invited' });
+      }
       return created;
     });
     await this.email.send({
@@ -941,6 +960,10 @@ export async function acceptInvitationIn(
     eventType: 'INVITATION_ACCEPTED',
     payload: { invitationId: invitation.id, role: invitation.role },
   });
+  if (await sentByConsole(tx, invitation.orgId, invitation.id)) {
+    const notice = { invitationId: invitation.id, step: 'entered' as const };
+    await queueAdministratorNamed(tx, invitation.orgId, notice, id);
+  }
   return id;
 }
 

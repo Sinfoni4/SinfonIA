@@ -90,6 +90,14 @@ test('opens the page of an organization', async () => {
   await page.getByRole('searchbox', { name: 'Cerca' }).fill('Azienda E2E');
   await page.getByRole('link', { name: 'Azienda E2E' }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'Azienda E2E' })).toBeVisible();
+  // A3-3: the form that invites another administrator is part of the page.
+  await page.getByRole('button', { name: 'Invita un amministratore…' }).click();
+  await expect(page.getByLabel('Email del nuovo amministratore')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Invia l’invito' })).toBeDisabled();
+  const fits = await page.evaluate(
+    () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+  );
+  expect(fits).toBe(true);
   expect(await accessibilityProblems(page)).toEqual([]);
 });
 

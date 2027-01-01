@@ -264,6 +264,8 @@ export function describePlatformAction(row: PlatformAuditRow): string {
       }`;
     case 'FIRST_ADMIN_INVITED':
       return `Invitato il primo amministratore di ${org}`;
+    case 'ADMIN_INVITED':
+      return `Invitato un altro amministratore di ${org}`;
     case 'ORGANIZATION_SUSPENDED':
       return row.details.via === 'import' && row.details.organization
         ? `Sospesa ${org}: invito dell'import ritirato da «${row.details.organization}»`

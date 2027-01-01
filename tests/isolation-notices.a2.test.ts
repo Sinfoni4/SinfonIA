@@ -100,6 +100,10 @@ const NOTICES: Record<string, Notice> = {
     payload: (id) => ({ grantId: id('access_grant'), validUntil: '2099-01-01T00:00:00.000Z' }),
     to: ['admin'],
   },
+  ADMINISTRATOR_NAMED: {
+    payload: (id) => ({ invitationId: id('invitation'), step: 'invited' }),
+    to: ['admin'],
+  },
   USAGE_QUOTA_REACHED: {
     payload: () => ({ kind: 'OCR_PAGES', period: '2026-06', threshold: 80, used: 8, quota: 10 }),
     to: ['admin'],
