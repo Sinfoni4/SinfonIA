@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
-import { ApiError, describeError, type Me } from '../api/client';
+import { ApiError, describeError, type Me, allows, allowsAll } from '../api/client';
 import { formatDate, type DocumentRequest } from '../api/practices';
 import { useSession } from '../session/session';
 
@@ -44,18 +44,19 @@ const what = (r: DocumentRequest) => r.expectedLabel ?? r.message;
 export function RequestsPage({ me }: { me: Me }) {
   const { api } = useSession();
   const on = (feature: string) => !(me.current.disabledFeatures ?? []).includes(feature);
-  const staff = me.current.role !== 'MEMBER';
+  const checks = allowsAll(me, 'attachment.validate');
+  const delegated = on('delegations') && allows(me, 'grant.use');
   const [onlyOurs, setOnlyOurs] = useState(false);
 
   const network = useQuery({
     queryKey: ['requests', 'network', me.current.orgId],
     queryFn: () => api<NetworkQueue>('/grants/document-requests'),
-    enabled: on('delegations'),
+    enabled: delegated,
   });
   const own = useQuery({
     queryKey: ['requests', 'own', me.current.orgId],
     queryFn: () => api<OwnRequest[]>('/document-requests'),
-    enabled: staff,
+    enabled: checks,
   });
   const hidden = (err: unknown) =>
     err instanceof ApiError && (err.status === 403 || err.status === 404);
@@ -64,7 +65,7 @@ export function RequestsPage({ me }: { me: Me }) {
   return (
     <>
       <h1>Richieste di documenti</h1>
-      {on('delegations') && !hidden(network.error) && (
+      {delegated && !hidden(network.error) && (
         <section aria-labelledby="network-requests">
           <h2 id="network-requests">Aziende che ti hanno dato una delega</h2>
           {network.isError && (
@@ -128,7 +129,7 @@ export function RequestsPage({ me }: { me: Me }) {
           )}
         </section>
       )}
-      {staff && !hidden(own.error) && (
+      {checks && !hidden(own.error) && (
         <section aria-labelledby="own-requests">
           <h2 id="own-requests">La tua organizzazione</h2>
           {own.isError && (

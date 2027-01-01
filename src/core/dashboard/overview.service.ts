@@ -35,6 +35,8 @@ export async function companyOverview(
     /** Whether the person may see documents for administrators only. */
     confidential: boolean;
     communications: boolean;
+    /** A4-1: whether the person may open a function of the sector. */
+    reads: (feature: string) => boolean;
   },
   now = new Date(),
 ): Promise<CompanyOverview> {
@@ -71,6 +73,7 @@ export async function companyOverview(
     archive,
     communicationsUnread,
     modules: (org?.enabledFeatures ?? [])
+      .filter(input.reads)
       .map((id) => ({ id, label: sectorFeature(id)?.label ?? id }))
       .sort((a, b) => a.label.localeCompare(b.label, 'it')),
   };

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allowsAll } from '../api/client';
 import { type ExportFilter, type ExportResult } from '../api/compliance';
 import { FORMAT_LABELS, saveExport, type ExportFormat } from '../api/exports';
 import { FormatSelect } from '../components/ExportFormat';
@@ -42,7 +42,7 @@ export function ExportPage({ me }: { me: Me }) {
     <>
       <h1>Export</h1>
       <p className="muted">
-        {me.current.role === 'ADMIN'
+        {allowsAll(me, 'practice.export')
           ? "Esporta le pratiche dell'azienda in un file CSV (nome e data di creazione)."
           : "Esporta in un file CSV (nome e data di creazione) le tue pratiche, oppure quelle dell'azienda se un amministratore te lo ha consentito."}{' '}
         Ogni export viene registrato.

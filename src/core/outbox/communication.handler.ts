@@ -104,7 +104,7 @@ export class CommunicationSentHandler implements OutboxEventHandler {
       message.tenantId,
       this.channels,
       (notifier, chatId) => notifier.sendMessage(chatId, text),
-      { roles: ['ADMIN'] },
+      { roles: ['ADMIN'], reads: 'communications.read' },
     );
   }
 }
@@ -150,6 +150,7 @@ export class CommunicationRepliedHandler implements OutboxEventHandler {
       (notifier, chatId) => notifier.sendMessage(chatId, text),
       {
         roles: ['ADMIN'],
+        reads: 'communications.send',
         userIds: reply.communication.createdBy ? [reply.communication.createdBy] : [],
       },
     );

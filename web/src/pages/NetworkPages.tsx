@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allowsAll } from '../api/client';
 import { CATEGORY_LABELS, type DeadlineCategory } from '../api/compliance';
 import {
   KIND_NAMES,
@@ -45,7 +45,7 @@ function NotForThisOrganization({ title, text }: { title: string; text: string }
 export function ImportCompaniesPage({ me }: { me: Me }) {
   const org = me.organizations.find((o) => o.orgId === me.current.orgId);
   const caa = org?.type === 'CAA';
-  if (me.current.role !== 'ADMIN' || !(caa || isNetwork(me))) {
+  if (!allowsAll(me, 'network.manage') || !(caa || isNetwork(me))) {
     return (
       <NotForThisOrganization
         title="Import aziende"
@@ -76,7 +76,7 @@ export function ImportCompaniesPage({ me }: { me: Me }) {
 export function NetworkMembersPage({ me }: { me: Me }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
-  const allowed = me.current.role === 'ADMIN' && isNetwork(me);
+  const allowed = allowsAll(me, 'network.manage') && isNetwork(me);
   const [code, setCode] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [ending, setEnding] = useState<string | null>(null);
@@ -279,7 +279,7 @@ function MemberTable({
 /** P17 (MF9, D4): aggregate statistics of the network, for fixed periods only. */
 export function NetworkStatsPage({ me }: { me: Me }) {
   const { api } = useSession();
-  const allowed = me.current.role !== 'MEMBER' && isNetwork(me);
+  const allowed = allowsAll(me, 'network.stats') && isNetwork(me);
   const [periodIndex, setPeriodIndex] = useState(0);
   const period = PERIODS[periodIndex];
   const query = useQuery({
@@ -438,7 +438,7 @@ function StatCard({ title, rows }: { title: string; rows: string[][] }) {
 export function MembershipsPage({ me }: { me: Me }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
-  const allowed = me.current.role === 'ADMIN';
+  const allowed = allowsAll(me, 'memberships.manage');
   const [notice, setNotice] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
   const query = useQuery({

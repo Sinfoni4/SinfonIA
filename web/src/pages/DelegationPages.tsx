@@ -2,7 +2,13 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Fragment, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { dashboardSectorFeatures, describeError, SECTOR_PAGES, type Me } from '../api/client';
+import {
+  dashboardSectorFeatures,
+  describeError,
+  SECTOR_PAGES,
+  type Me,
+  allowsAll,
+} from '../api/client';
 import {
   BENEFICIARY_NAMES,
   DURATIONS,
@@ -54,8 +60,8 @@ const opsText = (ops: GrantOperation[]) => ops.map((o) => OPERATION_LABELS[o]).j
  * the person received.
  */
 export function DelegationsPage({ me }: { me: Me }) {
-  const isAdmin = me.current.role === 'ADMIN';
-  const [tab, setTab] = useState<'issued' | 'received'>(isAdmin ? 'issued' : 'received');
+  const issues = allowsAll(me, 'grant.issue');
+  const [tab, setTab] = useState<'issued' | 'received'>(issues ? 'issued' : 'received');
   return (
     <>
       <h1>Deleghe</h1>
@@ -66,7 +72,7 @@ export function DelegationsPage({ me }: { me: Me }) {
         qualsiasi momento.
       </p>
       <nav className="tabs" aria-label="Deleghe">
-        {isAdmin && (
+        {issues && (
           <button
             type="button"
             className={`link ${tab === 'issued' ? 'active' : ''}`}
@@ -85,7 +91,7 @@ export function DelegationsPage({ me }: { me: Me }) {
           Ricevute
         </button>
       </nav>
-      {tab === 'issued' && isAdmin ? <IssuedTab me={me} /> : <ReceivedTab me={me} />}
+      {tab === 'issued' && issues ? <IssuedTab me={me} /> : <ReceivedTab me={me} />}
     </>
   );
 }
@@ -569,7 +575,7 @@ function NewGrantForm({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
 function ReceivedTab({ me }: { me: Me }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
-  const isAdmin = me.current.role === 'ADMIN';
+  const proposes = allowsAll(me, 'grant.beneficiaries') && allowsAll(me, 'members.read');
   const [notice, setNotice] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ['grants-received', me.current.orgId],
@@ -578,7 +584,7 @@ function ReceivedTab({ me }: { me: Me }) {
   const members = useQuery({
     queryKey: ['members', me.current.orgId],
     queryFn: () => api<Member[]>('/members'),
-    enabled: isAdmin,
+    enabled: proposes,
   });
   const propose = useMutation({
     mutationFn: ({ grantId, userId }: { grantId: string; userId: string }) =>
@@ -708,7 +714,7 @@ function ReceivedTab({ me }: { me: Me }) {
                       </li>
                     ))}
                   </ul>
-                  {isAdmin && g.state === 'ACTIVE' && (
+                  {proposes && g.state === 'ACTIVE' && (
                     <label>
                       Proponi una persona
                       <select

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
-import { describeError, ROLE_LABELS, type Me } from '../api/client';
+import { describeError, ROLE_LABELS, type Me, allows, allowsAll } from '../api/client';
 import { logoSrc, type OrganizationLogo } from '../api/logo';
 import {
   deadlineWhen,
@@ -54,6 +54,7 @@ export function useSummary(me: Me) {
   return useQuery({
     queryKey: ['miniapp', me.current.orgId, 'summary'],
     queryFn: () => api<MiniAppSummary>('/miniapp/summary'),
+    enabled: allows(me, 'practice.read'),
   });
 }
 
@@ -137,7 +138,8 @@ export function TodayScreen({ me, openSheet }: { me: Me; openSheet: (i: SheetInt
   const s = query.data;
   const today = new Date();
   const org = me.organizations.find((o) => o.orgId === me.current.orgId);
-  const staff = me.current.role !== 'MEMBER';
+  // A4-1: only what the person may do; who reads no practice has the functions of the sector.
+  const practices = allows(me, 'practice.read');
   const aiOn = !(me.current.disabledFeatures ?? []).includes('ai_chat');
   // Fase 1B: deadlines for information only are listed, never counted.
   const counted = (s?.deadlines ?? []).filter((d) => d.certainty !== 'INFORMATIONAL');
@@ -232,69 +234,83 @@ export function TodayScreen({ me, openSheet }: { me: Me; openSheet: (i: SheetInt
       )}
 
       <nav className="ma-grid" aria-label="Comandi">
-        <Card
-          icon={<CameraIcon size={22} />}
-          label="Manda documento"
-          onClick={() => openSheet({ kind: 'upload' })}
-        />
-        <Card
-          icon={<FolderPlusIcon size={22} />}
-          label="Nuova pratica"
-          onClick={() => openSheet({ kind: 'practice' })}
-        />
-        <Card
-          icon={<FolderIcon size={22} />}
-          label="Le mie pratiche"
-          count={s?.practices.length}
-          to="/tg/pratiche"
-        />
-        <Card
-          icon={<CalendarIcon size={22} />}
-          label="Agenda"
-          count={week.length}
-          to="/tg/agenda"
-        />
-        {staff ? (
+        {practices && allows(me, 'attachment.create') && (
+          <Card
+            icon={<CameraIcon size={22} />}
+            label="Manda documento"
+            onClick={() => openSheet({ kind: 'upload' })}
+          />
+        )}
+        {allows(me, 'practice.create') && (
+          <Card
+            icon={<FolderPlusIcon size={22} />}
+            label="Nuova pratica"
+            onClick={() => openSheet({ kind: 'practice' })}
+          />
+        )}
+        {practices && (
+          <>
+            <Card
+              icon={<FolderIcon size={22} />}
+              label="Le mie pratiche"
+              count={s?.practices.length}
+              to="/tg/pratiche"
+            />
+            <Card
+              icon={<CalendarIcon size={22} />}
+              label="Agenda"
+              count={week.length}
+              to="/tg/agenda"
+            />
+          </>
+        )}
+        {allowsAll(me, 'compliance.manage') ? (
           <Card
             icon={<CalendarPlusIcon size={22} />}
             label="Nuova scadenza"
             onClick={() => openSheet({ kind: 'deadline' })}
           />
         ) : (
+          practices && (
+            <Card
+              icon={<InboxIcon size={22} />}
+              label="Documenti richiesti"
+              count={s?.requests.length}
+              to="/tg/agenda"
+            />
+          )
+        )}
+        {allows(me, 'assistance.request') && (
           <Card
-            icon={<InboxIcon size={22} />}
-            label="Documenti richiesti"
-            count={s?.requests.length}
-            to="/tg/agenda"
+            icon={<PersonIcon size={22} />}
+            label="Parla con un operatore"
+            onClick={() => openSheet({ kind: 'operator' })}
           />
         )}
-        <Card
-          icon={<PersonIcon size={22} />}
-          label="Parla con un operatore"
-          onClick={() => openSheet({ kind: 'operator' })}
-        />
       </nav>
 
-      <form className="ma-ask" onSubmit={ask}>
-        <label className="ma-sr-only" htmlFor="ma-ask-text">
-          Domanda per l’assistente
-        </label>
-        <input
-          id="ma-ask-text"
-          value={question}
-          maxLength={2000}
-          autoComplete="off"
-          placeholder={aiOn ? 'Chiedi all’assistente…' : 'Scrivi un comando…'}
-          onChange={(e) => setQuestion(e.target.value)}
-        />
-        <DictateButton
-          variant="miniapp"
-          onText={(heard) => setQuestion((q) => withDictated(q, heard, 2000))}
-        />
-        <button type="submit" aria-label="Invia all’assistente" disabled={!question.trim()}>
-          <SendIcon size={20} />
-        </button>
-      </form>
+      {practices && (
+        <form className="ma-ask" onSubmit={ask}>
+          <label className="ma-sr-only" htmlFor="ma-ask-text">
+            Domanda per l’assistente
+          </label>
+          <input
+            id="ma-ask-text"
+            value={question}
+            maxLength={2000}
+            autoComplete="off"
+            placeholder={aiOn ? 'Chiedi all’assistente…' : 'Scrivi un comando…'}
+            onChange={(e) => setQuestion(e.target.value)}
+          />
+          <DictateButton
+            variant="miniapp"
+            onText={(heard) => setQuestion((q) => withDictated(q, heard, 2000))}
+          />
+          <button type="submit" aria-label="Invia all’assistente" disabled={!question.trim()}>
+            <SendIcon size={20} />
+          </button>
+        </form>
+      )}
     </div>
   );
 }
@@ -534,6 +550,7 @@ export function PracticeScreen({ me, openSheet }: { me: Me; openSheet: (i: Sheet
   const steps = (summary.data?.feed ?? []).filter((f) => f.practiceId === id);
   const done = items.filter((i) => i.state === 'valid').length;
   const closed = p ? isClosed(p.status) : false;
+  const sends = allows(me, 'attachment.create');
 
   return (
     <>
@@ -582,6 +599,7 @@ export function PracticeScreen({ me, openSheet }: { me: Me; openSheet: (i: Sheet
         </section>
       )}
 
+      {/* A4-1: the file goes only from who may attach it. */}
       {open.map((r) => (
         <section key={r.id} className="ma-request" aria-label="Documento richiesto">
           <p className="ma-request-head">
@@ -590,18 +608,20 @@ export function PracticeScreen({ me, openSheet }: { me: Me; openSheet: (i: Sheet
             {r.dueDate && ` · entro il ${shortDate(r.dueDate)}`}
           </p>
           <p>{r.message}</p>
-          <button
-            type="button"
-            className="ma-primary"
-            onClick={() => openSheet({ kind: 'upload', practiceId: id, requestId: r.id })}
-          >
-            <UploadIcon size={18} />
-            Manda il documento
-          </button>
+          {sends && (
+            <button
+              type="button"
+              className="ma-primary"
+              onClick={() => openSheet({ kind: 'upload', practiceId: id, requestId: r.id })}
+            >
+              <UploadIcon size={18} />
+              Manda il documento
+            </button>
+          )}
         </section>
       ))}
 
-      {p && !closed && open.length === 0 && (
+      {sends && p && !closed && open.length === 0 && (
         <button
           type="button"
           className="ma-primary"

@@ -35,6 +35,19 @@ const practice = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+/** What the server says of a collaborator, for the practices (src/core/authz/permissions.ts). */
+const OWN = Object.fromEntries(
+  [
+    'practice.read',
+    'practice.create',
+    'practice.comment',
+    'attachment.read',
+    'attachment.create',
+    'document.read',
+    'document.create',
+  ].map((p) => [p, 'own']),
+);
+
 let calls: Call[];
 
 function api(role: 'ADMIN' | 'MEMBER', routes: Record<string, (c: Call) => Answer>) {
@@ -46,7 +59,11 @@ function api(role: 'ADMIN' | 'MEMBER', routes: Record<string, (c: Call) => Answe
         userId: ME,
         email: 'mario@coop.it',
         organizations: [{ orgId: ORG, name: 'Cooperativa', role }],
-        current: { orgId: ORG, role },
+        current: {
+          orgId: ORG,
+          role,
+          ...(role === 'MEMBER' ? { scopes: OWN, permissions: Object.keys(OWN) } : {}),
+        },
       }),
   };
   vi.stubGlobal(

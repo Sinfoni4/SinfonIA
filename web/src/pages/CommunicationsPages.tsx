@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allowsAll } from '../api/client';
 import {
   choicesOf,
   filterTargets,
@@ -25,11 +25,11 @@ import { useSession } from '../session/session';
 
 import { useMutation } from '@/hooks/use-mutation';
 
-/** Fase 2D: whether the current organization is a network (Fase 6A-2: or a CAA) whose staff may write. */
+/** Fase 2D: whether the current organization is a network (Fase 6A-2: or a CAA) the person writes for. */
 function canSend(me: Me): boolean {
   const current = me.organizations.find((o) => o.orgId === me.current.orgId);
   return (
-    me.current.role !== 'MEMBER' &&
+    allowsAll(me, 'communications.send') &&
     current?.type !== undefined &&
     (NETWORK_TYPES.includes(current.type) || current.type === 'CAA')
   );
@@ -137,7 +137,7 @@ export function CommunicationsInboxPage({ me }: { me: Me }) {
   );
 }
 
-/** One communication received: opening it marks it as read; staff may answer the network. */
+/** One communication received: opening it marks it as read; who may answers the network. */
 export function ReceivedCommunicationPage({ me }: { me: Me }) {
   const { id } = useParams();
   const { api } = useSession();
@@ -166,7 +166,7 @@ export function ReceivedCommunicationPage({ me }: { me: Me }) {
       });
     },
   });
-  const staff = me.current.role !== 'MEMBER';
+  const answers = allowsAll(me, 'communications.reply');
   const c = query.data;
 
   const submit = (event: FormEvent) => {
@@ -200,7 +200,7 @@ export function ReceivedCommunicationPage({ me }: { me: Me }) {
           <section className="card">
             <p style={{ whiteSpace: 'pre-wrap' }}>{c.body}</p>
           </section>
-          {(c.answers.length > 0 || (staff && c.canReply)) && (
+          {(c.answers.length > 0 || (answers && c.canReply)) && (
             <section className="card form" aria-labelledby="answers-title">
               <h2 id="answers-title">Risposte a {c.network}</h2>
               {c.answers.length > 0 && (
@@ -213,7 +213,7 @@ export function ReceivedCommunicationPage({ me }: { me: Me }) {
                   ))}
                 </ul>
               )}
-              {staff && c.canReply && (
+              {answers && c.canReply && (
                 <form onSubmit={submit}>
                   <label htmlFor="reply-text">Rispondi</label>
                   <textarea

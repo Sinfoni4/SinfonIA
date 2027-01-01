@@ -1,5 +1,7 @@
 import { createContext, useContext } from 'react';
 
+import { useReachableArchive } from '@/hooks/use-reachable-archive';
+
 /**
  * Fase 7B-3: where the waste pages read and write. The company itself under /waste; a CAA or a
  * consultant with a delegation that covers «rifiuti» under /grants/:grantId/waste, with the
@@ -30,5 +32,5 @@ export const OWN_WASTE_SCOPE: WasteScope = {
 export const WasteScopeContext = createContext<WasteScope>(OWN_WASTE_SCOPE);
 
 export function useWasteScope(): WasteScope {
-  return useContext(WasteScopeContext);
+  return useReachableArchive(useContext(WasteScopeContext));
 }

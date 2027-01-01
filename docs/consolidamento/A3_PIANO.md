@@ -5,8 +5,7 @@ Stato: **piano approvato il 31/12/2026** con le otto scelte consigliate. Modific
 | Passo | Stato |
 |---|---|
 | A3-1, A3-2, A3-3 | Fatti; sullo staging dal 01/01/2027 |
-| A3-4a | Fatto; non ancora sullo staging |
-| A3-4b | Scritto e provato; si installa insieme ad A3-4a |
+| A3-4a, A3-4b | Fatti; sullo staging dal 01/01/2027 |
 
 ## Da dove si parte
 

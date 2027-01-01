@@ -17,6 +17,7 @@ import { ExecutorService } from '../src/ai/execution/executor.service.js';
 import { InterpreterService } from '../src/ai/interpreter/interpreter.service.js';
 import { NormalizerService } from '../src/ai/normalization/normalizer.service.js';
 import { loadConfig } from '../src/config/config.js';
+import { ROLE_PERMISSIONS } from '../src/core/authz/permissions.js';
 import { SimulatedEmailSender } from '../src/core/email/email.sender.js';
 import { LoginService } from '../src/core/identity/login.service.js';
 import { PracticeApplicationService } from '../src/core/practice/practice.application.service.js';
@@ -243,6 +244,8 @@ describe.runIf(Boolean(DATABASE_URL))('backend for the dashboard (FE0)', () => {
           perception: false,
           // What the person may use: the dashboard shows only these sections.
           permissions: expect.arrayContaining(['practice.read', 'practice.create']) as unknown,
+          // A4-1: and how far each one reaches, here those of the base role.
+          scopes: ROLE_PERMISSIONS.MEMBER,
         },
       },
     });

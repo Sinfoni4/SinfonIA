@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
+import { allowsAll, type Me } from '../api/client';
 import {
   dayLabel,
   describeExciseError,
@@ -20,7 +21,6 @@ import { ExciseCompanies } from './ExciseCompanies';
 import { InvoicesTab } from './ExciseInvoices';
 import { RefundTab } from './ExciseRefund';
 
-import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
 
 import { useMutation } from '@/hooks/use-mutation';
@@ -50,7 +50,11 @@ export function ExcisePage({ me }: { me: Me }) {
   if (type !== undefined && NETWORK_TYPES.includes(type)) return <ExciseCompanies />;
   return (
     <ExciseContent
-      scope={{ base: '/excise', delegatedFor: null, canManage: me.current.role !== 'MEMBER' }}
+      scope={{
+        base: '/excise',
+        delegatedFor: null,
+        canManage: allowsAll(me, 'excise_refund.manage'),
+      }}
     />
   );
 }

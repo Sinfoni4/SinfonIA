@@ -3,7 +3,14 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router';
 
 import { miniAppPalette, type Appearance } from '../api/appearance';
-import { describeError, miniAppSectorFeatures, request, type Me } from '../api/client';
+import {
+  describeError,
+  miniAppSectorFeatures,
+  request,
+  type Me,
+  allows,
+  allowsAll,
+} from '../api/client';
 import { CATEGORY_LABELS, type DeadlineCategory } from '../api/compliance';
 import { useSession, type SessionState } from '../session/session';
 
@@ -261,7 +268,6 @@ function Sheet({
   const navigate = useNavigate();
   const summary = useSummary(me);
   const [done, setDone] = useState<string | null>(null);
-  const staff = me.current.role !== 'MEMBER';
 
   const refresh = () => queryClient.invalidateQueries();
 
@@ -338,33 +344,37 @@ function Sheet({
         ) : intent.kind === 'menu' ? (
           <>
             <h2 id="ma-sheet-title">Cosa vuoi fare?</h2>
-            <button
-              type="button"
-              className="ma-action"
-              onClick={() => onIntent({ kind: 'upload' })}
-            >
-              <span className="ma-tile">
-                <CameraIcon />
-              </span>
-              <span>
-                <strong>Manda un documento</strong>
-                <small>Foto o file: lo leggo e lo collego alla pratica</small>
-              </span>
-            </button>
-            <button
-              type="button"
-              className="ma-action"
-              onClick={() => onIntent({ kind: 'practice' })}
-            >
-              <span className="ma-tile">
-                <FolderPlusIcon size={20} />
-              </span>
-              <span>
-                <strong>Nuova pratica</strong>
-                <small>Per una domanda, un bando, una consulenza</small>
-              </span>
-            </button>
-            {staff && (
+            {allows(me, 'practice.read') && allows(me, 'attachment.create') && (
+              <button
+                type="button"
+                className="ma-action"
+                onClick={() => onIntent({ kind: 'upload' })}
+              >
+                <span className="ma-tile">
+                  <CameraIcon />
+                </span>
+                <span>
+                  <strong>Manda un documento</strong>
+                  <small>Foto o file: lo leggo e lo collego alla pratica</small>
+                </span>
+              </button>
+            )}
+            {allows(me, 'practice.create') && (
+              <button
+                type="button"
+                className="ma-action"
+                onClick={() => onIntent({ kind: 'practice' })}
+              >
+                <span className="ma-tile">
+                  <FolderPlusIcon size={20} />
+                </span>
+                <span>
+                  <strong>Nuova pratica</strong>
+                  <small>Per una domanda, un bando, una consulenza</small>
+                </span>
+              </button>
+            )}
+            {allowsAll(me, 'compliance.manage') && (
               <button
                 type="button"
                 className="ma-action"
@@ -379,36 +389,40 @@ function Sheet({
                 </span>
               </button>
             )}
-            <button
-              type="button"
-              className="ma-action"
-              onClick={() => {
-                onClose();
-                void navigate('/tg/assistente');
-              }}
-            >
-              <span className="ma-tile">
-                <ChatIcon size={20} />
-              </span>
-              <span>
-                <strong>Chiedi all’assistente</strong>
-                <small>Scrivi qui come nella chat del bot</small>
-              </span>
-            </button>
-            <button
-              type="button"
-              className="ma-action"
-              onClick={() => onIntent({ kind: 'operator' })}
-            >
-              <span className="ma-tile">
-                <PersonIcon size={20} />
-              </span>
-              <span>
-                <strong>Parla con un operatore</strong>
-                <small>Una persona della tua organizzazione ti ricontatta</small>
-              </span>
-            </button>
-            {me.current.role === 'ADMIN' && (
+            {allows(me, 'practice.read') && (
+              <button
+                type="button"
+                className="ma-action"
+                onClick={() => {
+                  onClose();
+                  void navigate('/tg/assistente');
+                }}
+              >
+                <span className="ma-tile">
+                  <ChatIcon size={20} />
+                </span>
+                <span>
+                  <strong>Chiedi all’assistente</strong>
+                  <small>Scrivi qui come nella chat del bot</small>
+                </span>
+              </button>
+            )}
+            {allows(me, 'assistance.request') && (
+              <button
+                type="button"
+                className="ma-action"
+                onClick={() => onIntent({ kind: 'operator' })}
+              >
+                <span className="ma-tile">
+                  <PersonIcon size={20} />
+                </span>
+                <span>
+                  <strong>Parla con un operatore</strong>
+                  <small>Una persona della tua organizzazione ti ricontatta</small>
+                </span>
+              </button>
+            )}
+            {allowsAll(me, 'members.manage') && (
               <button
                 type="button"
                 className="ma-action"

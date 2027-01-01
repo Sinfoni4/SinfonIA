@@ -54,6 +54,7 @@ import { fail, ok } from '../errors/http.errors.js';
 import { StatsQuerySchema } from './network.routes.js';
 import { LogoBodySchema } from './platform.routes.js';
 
+import type { Permission } from '../../../core/authz/permissions.js';
 import type { ComplianceService } from '../../../core/compliance/compliance.service.js';
 import type { StorageService } from '../../../data/storage/storage.service.js';
 import type { AppChat } from '../../conversation/app-chat.js';
@@ -195,7 +196,10 @@ function summaryParts(
   deadlineUserId?: string;
   documentsOff: boolean;
 } {
-  const documentsOff = !featureEnabled(principal.disabledFeatures, 'documents');
+  // A4-1: who cannot read the documents of the practices sees no number or name of them either.
+  const documentsOff =
+    !featureEnabled(principal.disabledFeatures, 'documents') ||
+    !permits(principal, 'attachment.read');
   try {
     const deadlineUserId = scopedUserId(authorize(principal, 'compliance.read'));
     return { compliance: service, deadlineUserId, documentsOff };
@@ -284,6 +288,8 @@ export const organizationRoutes: FastifyPluginCallback<OrganizationRoutesDeps> =
               archiveUserId,
               confidential: permits(principal, 'document.confidential'),
               communications: permits(principal, 'communications.read'),
+              // A4-1: a module closed to the person is not named on the home either.
+              reads: (feature) => permits(principal, `${feature}.read` as Permission),
             }),
           ),
         );

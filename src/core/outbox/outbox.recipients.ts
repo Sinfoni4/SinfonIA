@@ -118,7 +118,6 @@ export async function peopleChatDeliveries(
   ];
 }
 
-/** Telegram and WhatsApp deliveries of the same content to the same recipients. */
 /**
  * Messages of a suspended or deactivated organization are held (retried later) instead of being
  * delivered or dropped: if it is reactivated in time they go out (MF5).
@@ -138,19 +137,6 @@ export async function heldForInactiveOrganization(
         ),
     },
   ];
-}
-
-export async function chatDeliveries(
-  prisma: PrismaLike,
-  tenantId: string,
-  channels: OutboxChannels,
-  send: (notifier: ChatNotifier, chatId: string) => Promise<void>,
-  extraUserIds: string[] = [],
-): Promise<OutboxDelivery[]> {
-  return chatDeliveriesTo(prisma, tenantId, channels, send, {
-    roles: ['ADMIN'],
-    userIds: extraUserIds,
-  });
 }
 
 /** Telegram and WhatsApp deliveries to the chosen members only (e.g. the owner of a practice). */

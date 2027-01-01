@@ -130,7 +130,7 @@ export class PacRequestOpenedHandler implements OutboxEventHandler {
       message.tenantId,
       this.channels,
       (notifier, chatId) => notifier.sendMessage(chatId, text),
-      { roles: ['ADMIN'] },
+      { roles: ['ADMIN'], reads: 'pac_campaign.read' },
     );
   }
 }
@@ -162,7 +162,7 @@ export class PacRequestDueHandler implements OutboxEventHandler {
       message.tenantId,
       this.channels,
       (notifier, chatId) => notifier.sendMessage(chatId, text),
-      { roles: ['ADMIN'] },
+      { roles: ['ADMIN'], reads: 'pac_campaign.read' },
     );
   }
 }

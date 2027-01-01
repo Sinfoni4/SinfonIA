@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 
-import { describeError, type Me, type Role } from '../api/client';
+import { describeError, type Me, type Role, allowsAll } from '../api/client';
 import { CATEGORY_LABELS, daysLabel, isoToItalian, type DeadlineCategory } from '../api/compliance';
 import { ROLE_NAMES } from '../api/members';
 import { formatDate, STATE_LABELS, type PracticeState } from '../api/practices';
@@ -75,10 +75,10 @@ export function MemberCardPage({ me }: { me: Me }) {
   const query = useQuery({
     queryKey: ['members', me.current.orgId, 'card', userId],
     queryFn: () => api<MemberCard>(`/members/${userId}`),
-    enabled: me.current.role === 'ADMIN',
+    enabled: allowsAll(me, 'members.read'),
   });
 
-  if (me.current.role !== 'ADMIN') {
+  if (!allowsAll(me, 'members.read')) {
     return (
       <>
         <h1>Persona</h1>
@@ -124,7 +124,9 @@ export function MemberCardPage({ me }: { me: Me }) {
             </dl>
           </section>
 
-          <ChatLinks mode="member" userId={userId} orgId={me.current.orgId} />
+          {allowsAll(me, 'members.manage') && (
+            <ChatLinks mode="member" userId={userId} orgId={me.current.orgId} />
+          )}
 
           <section className="card" aria-labelledby="card-practices">
             <h2 id="card-practices">Pratiche</h2>

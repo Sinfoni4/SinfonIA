@@ -15,6 +15,7 @@ import {
   type OwnedCall,
   type OwnedCallSummary,
 } from '../api/calls';
+import { allowsAll, type Me } from '../api/client';
 import { italianDate } from '../api/land';
 import { saveBlob } from '../api/sector';
 import { useSession } from '../session/session';
@@ -22,7 +23,6 @@ import { useSession } from '../session/session';
 import { ApplicationsList, PrepareButton, useApplications } from './GrantApplicationPages';
 import { ConditionEditor } from './PacRulesPage';
 
-import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
 
 import { useMutation } from '@/hooks/use-mutation';
@@ -130,7 +130,7 @@ function CompanyCallCard({ call, actions }: { call: CompanyCall; actions?: React
 export function CallsPage({ me }: { me: Me }) {
   const { api, download } = useSession();
   const queryClient = useQueryClient();
-  const canFollow = me.current.role !== 'MEMBER';
+  const canFollow = allowsAll(me, 'grants.manage');
   const calls = useQuery({ queryKey: ['calls'], queryFn: () => api<CompanyCall[]>('/calls') });
   const [error, setError] = useState<unknown>(null);
   const follow = useMutation({

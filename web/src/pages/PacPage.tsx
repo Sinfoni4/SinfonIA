@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 
-import { allows, type Me } from '../api/client';
+import { allows, type Me, allowsAll } from '../api/client';
 import { hectares, italianDate, toSquareMetres, type AreaUnit } from '../api/land';
 import {
   describeChecklistEvent,
@@ -46,19 +46,18 @@ import { useMutation } from '@/hooks/use-mutation';
 
 /** Fase 5A: the CAP campaigns of the company. */
 export function PacPage({ me }: { me: Me }) {
-  const staff = me.current.role !== 'MEMBER';
-  const manages = staff && allows(me, 'pac_campaign.manage');
+  const manages = allowsAll(me, 'pac_campaign.manage');
   return (
     <>
       <h1>Campagne PAC</h1>
       <Pac
         apiBase="/pac"
-        documentsPath="/documents"
+        documentsPath={allows(me, 'document.read') ? '/documents' : null}
         canManage={manages}
         owner={null}
         canPrepare={manages}
-        canDownload={staff && allows(me, 'document.read')}
-        canApprove={me.current.role === 'ADMIN'}
+        canDownload={allowsAll(me, 'document.read')}
+        canApprove={allowsAll(me, 'grant.issue')}
       />
     </>
   );

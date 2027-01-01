@@ -17,7 +17,7 @@ import { loadConfig } from '../src/config/config.js';
 import { ComplianceService } from '../src/core/compliance/compliance.service.js';
 import { revokeAllSessions, setUserStatus } from '../src/core/identity/revocation.service.js';
 import { DeliveryError } from '../src/core/outbox/outbox.delivery.js';
-import { chatDeliveries } from '../src/core/outbox/outbox.recipients.js';
+import { chatDeliveriesTo } from '../src/core/outbox/outbox.recipients.js';
 import { PracticeApplicationService } from '../src/core/practice/practice.application.service.js';
 import { SchedulerService } from '../src/core/scheduler/scheduler.service.js';
 import { createPrismaClient } from '../src/data/db/prisma.js';
@@ -247,7 +247,9 @@ describe.runIf(Boolean(DATABASE_URL))('MF5 revocation', () => {
       });
       expect(await prisma.schedulerJob.count({ where: { tenantId: orgB } })).toBe(0);
 
-      const deliveries = await chatDeliveries(prisma, orgB, {}, () => Promise.resolve());
+      const deliveries = await chatDeliveriesTo(prisma, orgB, {}, () => Promise.resolve(), {
+        roles: ['ADMIN'],
+      });
       expect(deliveries.map((d) => d.target)).toEqual(['organization']);
       const error = await deliveries[0].send().catch((err: unknown) => err);
       expect(error).toBeInstanceOf(DeliveryError);
@@ -256,6 +258,8 @@ describe.runIf(Boolean(DATABASE_URL))('MF5 revocation', () => {
     } finally {
       await prisma.tenant.update({ where: { id: orgB }, data: { status: 'ACTIVE' } });
     }
-    expect(await chatDeliveries(prisma, orgB, {}, () => Promise.resolve())).toEqual([]);
+    expect(
+      await chatDeliveriesTo(prisma, orgB, {}, () => Promise.resolve(), { roles: ['ADMIN'] }),
+    ).toEqual([]);
   });
 });

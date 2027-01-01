@@ -9,6 +9,7 @@ import {
   describeError,
   type Me,
   type Role,
+  allowsAll,
 } from '../api/client';
 import {
   exportsWholeOrganization,
@@ -53,9 +54,11 @@ import { useMutation } from '@/hooks/use-mutation';
 type Pending =
   { kind: 'role'; userId: string; role: Role } | { kind: 'revoke'; userId: string } | null;
 
-/** P8: members, roles, revocation and invitations; administrators only (members.manage). */
+/** P8: members, roles, revocation and invitations; to read with members.read, to change with members.manage. */
 export function PeoplePage({ me }: { me: Me }) {
-  if (me.current.role !== 'ADMIN') {
+  // A4-1: who only reads the people sees the list and the invitations, without the actions.
+  const manages = allowsAll(me, 'members.manage');
+  if (!allowsAll(me, 'members.read')) {
     return (
       <>
         <h1>Persone</h1>
@@ -67,9 +70,9 @@ export function PeoplePage({ me }: { me: Me }) {
     <div className="flex flex-col gap-8">
       <h1 className="m-0 text-2xl font-semibold tracking-tight">Persone</h1>
       <Members me={me} />
-      <ChatInvites me={me} />
+      {manages && <ChatInvites me={me} />}
       <Invitations me={me} />
-      <CustomRoles me={me} />
+      {manages && <CustomRoles me={me} />}
     </div>
   );
 }
@@ -110,6 +113,7 @@ function Members({ me }: { me: Me }) {
   // The cells are components for the table: rebuilt only when what they show changes, so a
   // field being filled (the reason of a revocation) keeps its text and focus.
   const busy = act.isPending;
+  const manages = allowsAll(me, 'members.manage');
   const customRoles = roles.data;
   const fieldBook = dashboardSectorFeatures(me).some((f) => f.id === 'field_book');
   const columns = useMemo<Array<DataColumn<Member>>>(
@@ -133,7 +137,7 @@ function Members({ me }: { me: Me }) {
         header: 'Ruolo',
         meta: { label: 'Ruolo' },
         cell: ({ row: { original: m } }) => {
-          const editable = memberState(m).active && m.userId !== me.userId;
+          const editable = manages && memberState(m).active && m.userId !== me.userId;
           const shownRole =
             pending?.kind === 'role' && pending.userId === m.userId ? pending.role : m.role;
           return (
@@ -190,24 +194,28 @@ function Members({ me }: { me: Me }) {
           );
         },
       },
-      {
-        id: 'export',
-        header: 'Export',
-        meta: { label: 'Export' },
-        cell: ({ row: { original: m } }) => (
-          <ExportCell
-            member={m}
-            self={m.userId === me.userId}
-            active={memberState(m).active}
-            busy={busy}
-            onPermission={(granted) =>
-              run(m.userId, 'permissions', { permission: 'practice.export', granted })
-            }
-            onScheduled={(enabled) => run(m.userId, 'scheduled-export', { enabled })}
-          />
-        ),
-      },
-      ...(fieldBook
+      ...(!manages
+        ? []
+        : [
+            {
+              id: 'export',
+              header: 'Export',
+              meta: { label: 'Export' },
+              cell: ({ row: { original: m } }: { row: { original: Member } }) => (
+                <ExportCell
+                  member={m}
+                  self={m.userId === me.userId}
+                  active={memberState(m).active}
+                  busy={busy}
+                  onPermission={(granted) =>
+                    run(m.userId, 'permissions', { permission: 'practice.export', granted })
+                  }
+                  onScheduled={(enabled) => run(m.userId, 'scheduled-export', { enabled })}
+                />
+              ),
+            } satisfies DataColumn<Member>,
+          ]),
+      ...(fieldBook && manages
         ? [
             {
               id: 'review',
@@ -236,63 +244,67 @@ function Members({ me }: { me: Me }) {
             } satisfies DataColumn<Member>,
           ]
         : []),
-      {
-        id: 'actions',
-        header: () => <span className="sr-only">Azioni</span>,
-        enableHiding: false,
-        meta: { label: 'Azioni', className: 'text-right' },
-        cell: ({ row: { original: m } }) => {
-          const self = m.userId === me.userId;
-          return (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {pending?.userId === m.userId && pending.kind === 'role' && (
-                <>
-                  <Button
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => run(m.userId, 'role', { role: pending.role })}
-                  >
-                    Conferma: {ROLE_NAMES[pending.role].toLowerCase()}
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setPending(null)}>
-                    Annulla
-                  </Button>
-                </>
-              )}
-              {pending?.userId === m.userId && pending.kind === 'revoke' && (
-                <RevokeForm
-                  busy={busy}
-                  onConfirm={(reason) => run(m.userId, 'revoke', reason ? { reason } : {})}
-                  onCancel={() => setPending(null)}
-                />
-              )}
-              {pending?.userId !== m.userId && !self && m.status === 'ACTIVE' && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="text-foreground"
-                  onClick={() => setPending({ kind: 'revoke', userId: m.userId })}
-                >
-                  Revoca accesso
-                </Button>
-              )}
-              {!self && m.status === 'REVOKED' && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="text-foreground"
-                  disabled={busy}
-                  onClick={() => run(m.userId, 'reactivate')}
-                >
-                  Riattiva
-                </Button>
-              )}
-            </div>
-          );
-        },
-      },
+      ...(!manages
+        ? []
+        : [
+            {
+              id: 'actions',
+              header: () => <span className="sr-only">Azioni</span>,
+              enableHiding: false,
+              meta: { label: 'Azioni', className: 'text-right' },
+              cell: ({ row: { original: m } }: { row: { original: Member } }) => {
+                const self = m.userId === me.userId;
+                return (
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {pending?.userId === m.userId && pending.kind === 'role' && (
+                      <>
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => run(m.userId, 'role', { role: pending.role })}
+                        >
+                          Conferma: {ROLE_NAMES[pending.role].toLowerCase()}
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setPending(null)}>
+                          Annulla
+                        </Button>
+                      </>
+                    )}
+                    {pending?.userId === m.userId && pending.kind === 'revoke' && (
+                      <RevokeForm
+                        busy={busy}
+                        onConfirm={(reason) => run(m.userId, 'revoke', reason ? { reason } : {})}
+                        onCancel={() => setPending(null)}
+                      />
+                    )}
+                    {pending?.userId !== m.userId && !self && m.status === 'ACTIVE' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-foreground"
+                        onClick={() => setPending({ kind: 'revoke', userId: m.userId })}
+                      >
+                        Revoca accesso
+                      </Button>
+                    )}
+                    {!self && m.status === 'REVOKED' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-foreground"
+                        disabled={busy}
+                        onClick={() => run(m.userId, 'reactivate')}
+                      >
+                        Riattiva
+                      </Button>
+                    )}
+                  </div>
+                );
+              },
+            } satisfies DataColumn<Member>,
+          ]),
     ],
-    [pending, busy, customRoles, me.userId, run, fieldBook],
+    [pending, busy, customRoles, me.userId, run, fieldBook, manages],
   );
 
   return (
@@ -333,10 +345,12 @@ function Members({ me }: { me: Me }) {
           {describeError(act.error)}
         </p>
       )}
-      <p className="m-0 text-sm text-muted-foreground">
-        La revoca e il cambio di ruolo valgono subito, su dashboard, API e chat. Per cambiare il tuo
-        ruolo o revocare te stesso serve un altro amministratore.
-      </p>
+      {manages && (
+        <p className="m-0 text-sm text-muted-foreground">
+          La revoca e il cambio di ruolo valgono subito, su dashboard, API e chat. Per cambiare il
+          tuo ruolo o revocare te stesso serve un altro amministratore.
+        </p>
+      )}
     </section>
   );
 }
@@ -709,6 +723,7 @@ function Invitations({ me }: { me: Me }) {
   const queryClient = useQueryClient();
   const [showClosed, setShowClosed] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
+  const manages = allowsAll(me, 'members.manage');
 
   const query = useQuery({
     queryKey: ['invitations', me.current.orgId],
@@ -792,7 +807,8 @@ function Invitations({ me }: { me: Me }) {
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap items-center justify-end gap-2">
-                      {i.status === 'PENDING' &&
+                      {manages &&
+                        i.status === 'PENDING' &&
                         (revoking === i.id ? (
                           <>
                             <Button
@@ -830,7 +846,7 @@ function Invitations({ me }: { me: Me }) {
           {describeError(revoke.error)}
         </p>
       )}
-      <NewInvitationForm />
+      {manages && <NewInvitationForm />}
     </section>
   );
 }

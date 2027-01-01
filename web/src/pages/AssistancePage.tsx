@@ -11,7 +11,7 @@ import {
   type AssistanceItem,
   type AssistancePage as Page,
 } from '../api/assistance';
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allowsAll } from '../api/client';
 import { formatDateTime } from '../api/organization';
 import { useSession } from '../session/session';
 
@@ -27,13 +27,14 @@ export function AssistancePage({ me }: { me: Me }) {
   const [status, setStatus] = useState<AssistanceFilter>('open');
   const [page, setPage] = useState(1);
   const [notice, setNotice] = useState<string | null>(null);
+  // The requests are of the whole organization (the backend decides anyway).
+  const handles = allowsAll(me, 'assistance.manage');
 
   const query = useQuery({
     queryKey: ['assistance', me.current.orgId, status, page],
     queryFn: () => api<Page>(assistanceQuery(status, page)),
     placeholderData: keepPreviousData,
-    // assistance.manage: ADMIN and OPERATOR (the backend decides anyway).
-    enabled: me.current.role !== 'MEMBER',
+    enabled: handles,
   });
   const act = useMutation({
     mutationFn: ({ id, action }: { id: string; action: 'take' | 'close' }) =>
@@ -55,7 +56,7 @@ export function AssistancePage({ me }: { me: Me }) {
     setNotice(null);
   };
 
-  if (me.current.role === 'MEMBER') {
+  if (!handles) {
     return (
       <>
         <h1>Assistenza</h1>

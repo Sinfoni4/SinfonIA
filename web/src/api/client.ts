@@ -7,6 +7,9 @@ import type { OrganizationType } from './organization';
 
 export type Role = 'ADMIN' | 'OPERATOR' | 'MEMBER';
 
+/** On whose things a permission works: the person's own, those assigned to them, or all. */
+export type PermissionScope = 'own' | 'assigned' | 'tenant';
+
 export type Organization = {
   orgId: string;
   name: string;
@@ -40,6 +43,8 @@ export type Me = {
     perception?: boolean;
     /** What the person may use here, custom role included (absent: older server, all). */
     permissions?: string[];
+    /** A4-1: how far each permission reaches (absent: older server, then the role decides). */
+    scopes?: Record<string, PermissionScope>;
   };
 };
 
@@ -49,6 +54,57 @@ export type Me = {
  */
 export function allows(me: Me, permission: string): boolean {
   return me.current.permissions === undefined || me.current.permissions.includes(permission);
+}
+
+/** The permissions only an administrator has: used only when an older server sends no scopes. */
+const ADMIN_ONLY = new Set([
+  'audit.read',
+  'members.read',
+  'members.manage',
+  'organization.manage',
+  'network.manage',
+  'memberships.manage',
+  'grant.issue',
+  'grant.beneficiaries',
+  'document.confidential',
+  'field_book.review',
+  'excise_refund.approve',
+]);
+
+/**
+ * A4-1: whether the person has a permission on the whole organization. It is what the server asks
+ * to write in a module or to manage the organization: a button or a page that needs it is offered
+ * only then. No page looks at the role by itself (tests/pages-permissions.rules.test.ts).
+ */
+export function allowsAll(me: Me, permission: string): boolean {
+  if (me.current.scopes) return me.current.scopes[permission] === 'tenant';
+  if (!allows(me, permission) || isCollaborator(me)) return false;
+  return me.current.role === 'ADMIN' || !ADMIN_ONLY.has(permission);
+}
+
+/** Whether the person also works on things of others, all or those assigned to them. */
+export function allowsOthers(me: Me, permission: string): boolean {
+  return allowsAll(me, permission) || me.current.scopes?.[permission] === 'assigned';
+}
+
+/**
+ * Whether the open requests for documents are offered: those of the organization, for who checks
+ * the documents of everybody, or those of the companies that gave a delegation.
+ */
+export function seesRequests(me: Me): boolean {
+  const on = (feature: string) => !(me.current.disabledFeatures ?? []).includes(feature);
+  return (
+    (on('documents') && allowsAll(me, 'attachment.validate')) ||
+    (on('delegations') &&
+      allows(me, 'grant.use') &&
+      allows(me, 'document.read') &&
+      !isCollaborator(me))
+  );
+}
+
+/** A collaborator never works for the companies followed, whatever the delegation (as the server). */
+export function isCollaborator(me: Me): boolean {
+  return me.current.role === 'MEMBER';
 }
 
 /** A function of a sector (agriculture, crafts, ...), as the server's catalog describes it. */

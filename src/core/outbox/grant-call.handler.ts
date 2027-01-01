@@ -31,7 +31,7 @@ export class GrantCallPublishedHandler implements OutboxEventHandler {
       message.tenantId,
       this.channels,
       (notifier, chatId) => notifier.sendMessage(chatId, text),
-      { roles: ['ADMIN'] },
+      { roles: ['ADMIN'], reads: 'grants.read' },
     );
   }
 }

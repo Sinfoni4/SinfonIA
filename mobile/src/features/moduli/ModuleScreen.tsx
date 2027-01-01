@@ -7,6 +7,7 @@ import { dashboardLink, moduleHere } from './modules';
 import type { SectorModule } from '@/api/http';
 import type { ReactNode } from 'react';
 
+import { allowsAll } from '@/api/practices';
 import { sectorRecordsQuery, type SectorRegisterPage } from '@/api/sector';
 import { LoadProblem } from '@/design-system/LoadProblem';
 import { OrganizationHeader } from '@/features/aspetto/OrganizationHeader';
@@ -43,7 +44,7 @@ export function ModuleFrame({
   backTo: string;
   children: ReactNode;
 }) {
-  const { orgId, role } = useMe().current;
+  const me = useMe();
   const back = useBack(backTo);
   return (
     <main className="documenti">
@@ -54,10 +55,10 @@ export function ModuleFrame({
       </button>
       <h1 className="documenti__title pratica__title">{title}</h1>
       {children}
-      {role !== 'MEMBER' && module.dashboard !== false && (
+      {allowsAll(me, `${module.id}.read`) && module.dashboard !== false && (
         <a
           className="module__dashboard"
-          href={dashboardLink(`/settore/${module.id}`, orgId)}
+          href={dashboardLink(`/settore/${module.id}`, me.current.orgId)}
           target="_blank"
           rel="noopener"
         >

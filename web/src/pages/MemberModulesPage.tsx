@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allowsAll } from '../api/client';
 import {
   companiesOnLabel,
   isOn,
@@ -44,7 +44,7 @@ export function followsCompanies(me: Me): boolean {
 export function MemberModulesPage({ me }: { me: Me }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
-  const allowed = me.current.role === 'ADMIN' && followsCompanies(me);
+  const allowed = allowsAll(me, 'network.manage') && followsCompanies(me);
   const [change, setChange] = useState<Change | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 

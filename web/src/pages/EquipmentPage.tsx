@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allowsAll } from '../api/client';
 import {
   EMPTY_EQUIPMENT,
   EMPTY_OPERATOR,
@@ -36,7 +36,7 @@ function Problem({ error }: { error: unknown }) {
 
 /** Fase 4A-2: the equipment and the operators of the field book of a company. */
 export function EquipmentPage({ me }: { me: Me }) {
-  const staff = me.current.role !== 'MEMBER';
+  const canManage = allowsAll(me, 'field_book.manage');
   return (
     <>
       <p>
@@ -48,13 +48,13 @@ export function EquipmentPage({ me }: { me: Me }) {
         funzionale diventa una scadenza con i promemoria dell&apos;azienda; il patentino
         dell&apos;operatore è una voce del registro «Abilitazioni e patentini».
       </p>
-      <EquipmentSection staff={staff} />
-      <OperatorsSection staff={staff} />
+      <EquipmentSection canManage={canManage} />
+      <OperatorsSection canManage={canManage} />
     </>
   );
 }
 
-function EquipmentSection({ staff }: { staff: boolean }) {
+function EquipmentSection({ canManage }: { canManage: boolean }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: ['equipment'], queryFn: () => api<Equipment[]>('/equipment') });
@@ -101,7 +101,7 @@ function EquipmentSection({ staff }: { staff: boolean }) {
               <th>Attrezzatura</th>
               <th>Tipo</th>
               <th>Controllo funzionale</th>
-              {staff && <th>Azioni</th>}
+              {canManage && <th>Azioni</th>}
             </tr>
           </thead>
           <tbody>
@@ -117,7 +117,7 @@ function EquipmentSection({ staff }: { staff: boolean }) {
                     ? `${e.checkExpired ? 'scaduto il' : 'valido fino al'} ${italianDate(e.functionalCheckDue)}`
                     : '—'}
                 </td>
-                {staff && (
+                {canManage && (
                   <td data-label="Azioni">
                     <div className="actions">
                       <button
@@ -158,7 +158,7 @@ function EquipmentSection({ staff }: { staff: boolean }) {
         </table>
       )}
       {archive.isError && <Problem error={archive.error} />}
-      {staff && (
+      {canManage && (
         <form
           className="card form"
           aria-labelledby="equipment-form-title"
@@ -235,7 +235,7 @@ function EquipmentSection({ staff }: { staff: boolean }) {
   );
 }
 
-function OperatorsSection({ staff }: { staff: boolean }) {
+function OperatorsSection({ canManage }: { canManage: boolean }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
   const list = useQuery({
@@ -245,7 +245,7 @@ function OperatorsSection({ staff }: { staff: boolean }) {
   const choices = useQuery({
     queryKey: ['operators', 'choices'],
     queryFn: () => api<OperatorChoices>('/operators/choices'),
-    enabled: staff,
+    enabled: canManage,
   });
   const [form, setForm] = useState<OperatorForm>(EMPTY_OPERATOR);
   const [editing, setEditing] = useState<string | null>(null);
@@ -288,7 +288,7 @@ function OperatorsSection({ staff }: { staff: boolean }) {
             <tr>
               <th>Operatore</th>
               <th>Patentino</th>
-              {staff && <th>Azioni</th>}
+              {canManage && <th>Azioni</th>}
             </tr>
           </thead>
           <tbody>
@@ -299,7 +299,7 @@ function OperatorsSection({ staff }: { staff: boolean }) {
                   {o.notes && <span className="muted"> · {o.notes}</span>}
                 </td>
                 <td data-label="Patentino">{licenseText(o)}</td>
-                {staff && (
+                {canManage && (
                   <td data-label="Azioni">
                     <div className="actions">
                       <button
@@ -340,7 +340,7 @@ function OperatorsSection({ staff }: { staff: boolean }) {
         </table>
       )}
       {archive.isError && <Problem error={archive.error} />}
-      {staff && (
+      {canManage && (
         <form
           className="card form"
           aria-labelledby="operator-form-title"

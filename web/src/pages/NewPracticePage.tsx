@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allows } from '../api/client';
 import { FALLBACK_MODULE, fieldValues, type CurrentModule } from '../api/modules';
 import { holderLabel, type HolderCandidate, type Practice } from '../api/practices';
 import { missingRequired, PracticeFieldInputs } from '../components/PracticeFieldInputs';
@@ -24,12 +24,10 @@ export function NewPracticePage({ me }: { me: Me }) {
   const [holder, setHolder] = useState('');
   // Fase 2B: saved as a draft, opened later from its page.
   const [draft, setDraft] = useState(false);
-  const staff = me.current.role !== 'MEMBER';
-  // Refused for a custom role without `practice.assign`: then the choice is simply not shown.
   const holders = useQuery({
     queryKey: ['holders', me.current.orgId],
     queryFn: () => api<HolderCandidate[]>('/practices/holders'),
-    enabled: staff,
+    enabled: allows(me, 'practice.assign'),
     retry: false,
   });
   const others = (holders.data ?? []).filter((c) => c.userId !== me.userId);

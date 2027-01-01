@@ -2,7 +2,7 @@ import { administratorWho, noticeRoleWhere } from '../authz/notice-audience.js';
 import { parseCustomPermissions } from '../authz/permissions.js';
 
 import type { PrismaLike } from '../../data/types/prisma.js';
-import type { CustomPermissions } from '../authz/permissions.js';
+import type { CustomPermissions, Permission } from '../authz/permissions.js';
 import type { ChannelType, UserRole } from '@prisma/client';
 
 /**
@@ -106,8 +106,11 @@ export async function chatRecipients(
   });
 }
 
-/** Who receives a chat message: active members with one of `roles`, and/or the given people. */
-export type ChatAudience = { roles?: UserRole[]; userIds?: string[] };
+/**
+ * Who receives a chat message: active members with one of `roles`, and/or the given people. With
+ * `reads`, only those of the roles who have that permission on the whole organization (A4-1).
+ */
+export type ChatAudience = { roles?: UserRole[]; userIds?: string[]; reads?: Permission };
 
 const OTHER_CHANNEL: Record<ChannelType, ChannelType> = {
   TELEGRAM: 'WHATSAPP',
@@ -162,7 +165,7 @@ export async function chatRecipientsOf(
   audience: ChatAudience,
 ): Promise<string[]> {
   const who = [
-    ...(audience.roles ?? []).map(noticeRoleWhere),
+    ...(audience.roles ?? []).map((role) => noticeRoleWhere(role, audience.reads)),
     ...(audience.userIds?.length ? [{ userId: { in: audience.userIds } }] : []),
   ];
   if (who.length === 0) return [];

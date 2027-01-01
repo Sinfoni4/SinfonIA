@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
 import { describeCallError } from '../api/calls';
+import { allows, allowsAll, type Me } from '../api/client';
 import {
   contributionText,
   inProgress,
@@ -19,7 +20,6 @@ import { useSession } from '../session/session';
 import { ApplicationExpenses, ReportDossier } from './GrantExpenses';
 import { useArchive } from './PacControls';
 
-import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
 
@@ -152,8 +152,8 @@ export function CompanyApplicationPage({ me }: { me: Me }) {
     <ApplicationPage
       apiBase="/grant-applications"
       back="/bandi"
-      documentsPath="/documents"
-      canWrite={me.current.role !== 'MEMBER'}
+      documentsPath={allows(me, 'document.read') ? '/documents' : null}
+      canWrite={allowsAll(me, 'grants.manage')}
       canExport
     />
   );

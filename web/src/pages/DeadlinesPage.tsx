@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allowsAll } from '../api/client';
 import {
   CATEGORY_LABELS,
   CERTAINTY_HINTS,
@@ -49,12 +49,12 @@ function certaintiesFor(d: {
   return now === 'INFORMATIONAL' ? ['TO_VERIFY', 'INFORMATIONAL'] : [now, 'INFORMATIONAL'];
 }
 
-/** P6: compliance deadlines; ADMIN and OPERATOR add and close them, a MEMBER sees their own. */
+/** P6: compliance deadlines; who manages them adds and closes them, a collaborator sees their own. */
 export function DeadlinesPage({ me }: { me: Me }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
-  // compliance.manage: ADMIN and OPERATOR (the backend decides anyway).
-  const canManage = me.current.role !== 'MEMBER';
+  // The deadlines are of the whole organization (the backend decides anyway).
+  const canManage = allowsAll(me, 'compliance.manage');
   const [filters, setFilters] = useState<DeadlineFilters>({
     status: 'OPEN',
     category: '',

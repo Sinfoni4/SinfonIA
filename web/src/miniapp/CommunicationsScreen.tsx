@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { allows, describeError, type Me, allowsAll } from '../api/client';
 import {
   KIND_LABELS,
   MAX_REPLY,
@@ -33,6 +33,7 @@ export function useUnreadCommunications(me: Me): number {
   const query = useQuery({
     queryKey: ['communications', me.current.orgId, 'unread'],
     queryFn: () => api<{ count: number }>('/communications/unread'),
+    enabled: allows(me, 'communications.read'),
     retry: false,
     staleTime: 60 * 1000,
   });
@@ -90,7 +91,7 @@ export function CommunicationsScreen({ me }: { me: Me }) {
   );
 }
 
-/** Fase 2E: one communication; opening it marks it as read; staff may answer the network. */
+/** Fase 2E: one communication; opening it marks it as read; who may answers the network. */
 export function CommunicationScreen({ me }: { me: Me }) {
   const { id } = useParams();
   const { api } = useSession();
@@ -119,7 +120,7 @@ export function CommunicationScreen({ me }: { me: Me }) {
       });
     },
   });
-  const staff = me.current.role !== 'MEMBER';
+  const answers = allowsAll(me, 'communications.reply');
   const c = query.data;
 
   const submit = (event: FormEvent) => {
@@ -156,7 +157,7 @@ export function CommunicationScreen({ me }: { me: Me }) {
               ))}
             </>
           )}
-          {staff && c.canReply && (
+          {answers && c.canReply && (
             <form className="ma-form" onSubmit={submit}>
               <label>
                 Rispondi a {c.network}

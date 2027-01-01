@@ -25,7 +25,7 @@ export class UsageQuotaHandler implements OutboxEventHandler {
       message.tenantId,
       this.channels,
       (notifier, chatId) => notifier.sendMessage(chatId, text),
-      { roles: ['ADMIN'] },
+      { roles: ['ADMIN'], reads: 'audit.read' },
     );
   }
 }

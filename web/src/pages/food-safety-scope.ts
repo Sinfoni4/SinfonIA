@@ -1,5 +1,7 @@
 import { createContext, useContext } from 'react';
 
+import { useReachableArchive } from '@/hooks/use-reachable-archive';
+
 /**
  * Fase 7C-1/7C-2: where the HACCP pages read and write. The company itself under /food-safety; a
  * CAA or a consultant with a delegation that covers «HACCP» under /grants/:grantId/food-safety,
@@ -31,5 +33,5 @@ export const OWN_FOOD_SCOPE: FoodSafetyScope = {
 export const FoodScopeContext = createContext<FoodSafetyScope>(OWN_FOOD_SCOPE);
 
 export function useFoodScope(): FoodSafetyScope {
-  return useContext(FoodScopeContext);
+  return useReachableArchive(useContext(FoodScopeContext));
 }

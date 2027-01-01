@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allows, allowsAll } from '../api/client';
 import {
   cropStartText,
   describeAnomaly,
@@ -52,11 +52,15 @@ const TABS: Array<{ id: Tab; label: string }> = [
 
 /** Fase 3A: the land of the company. */
 export function LandPage({ me }: { me: Me }) {
-  const staff = me.current.role !== 'MEMBER';
   return (
     <>
       <h1>Terreni</h1>
-      <Land apiBase="/land" documentsPath="/documents" canManage={staff} owner={null} />
+      <Land
+        apiBase="/land"
+        documentsPath={allows(me, 'document.read') ? '/documents' : null}
+        canManage={allowsAll(me, 'land.manage')}
+        owner={null}
+      />
     </>
   );
 }
@@ -101,7 +105,8 @@ function Land({
 }: {
   apiBase: string;
   /** Fase 3B: where to choose the contract of a title from. */
-  documentsPath: string;
+  /** Null when the archive is not reachable: no document to choose (A4-1). */
+  documentsPath: string | null;
   canManage: boolean;
   owner: string | null;
 }) {
@@ -178,7 +183,8 @@ function Parcels({
   canManage,
 }: {
   apiBase: string;
-  documentsPath: string;
+  /** Null when the archive is not reachable: no document to choose (A4-1). */
+  documentsPath: string | null;
   canManage: boolean;
 }) {
   const { api } = useSession();
@@ -497,7 +503,8 @@ function Tenures({
   onClose,
 }: {
   apiBase: string;
-  documentsPath: string;
+  /** Null when the archive is not reachable: no document to choose (A4-1). */
+  documentsPath: string | null;
   parcel: Parcel;
   canManage: boolean;
   onClose: () => void;
@@ -515,7 +522,7 @@ function Tenures({
       api<{ items: ArchiveDocument[] }>(
         `${documentsPath}?state=active&limit=100${search.trim() ? `&search=${encodeURIComponent(search.trim())}` : ''}`,
       ),
-    enabled: canManage,
+    enabled: canManage && documentsPath !== null,
     retry: false,
   });
   const area = form.area.trim() ? toSquareMetres(form.area, form.unit) : null;
@@ -710,7 +717,7 @@ function Tenures({
           )}
           {hiddenDocument ? (
             <p className="muted">Il documento collegato è riservato: resta collegato com&apos;è.</p>
-          ) : documents.isError ? (
+          ) : documentsPath === null || documents.isError ? (
             <p className="muted">L&apos;archivio dei documenti non è disponibile.</p>
           ) : (
             <>

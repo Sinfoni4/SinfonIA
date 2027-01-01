@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
+import { allows, allowsAll, type Me } from '../api/client';
 import { daysLabel, deadlinesQuery, type Deadline } from '../api/compliance';
 import {
   describeWasteError,
@@ -16,7 +17,6 @@ import { useSession } from '../session/session';
 
 import { BackIcon, PlusIcon } from './icons';
 
-import type { Me } from '../api/client';
 import type { ArchiveDocumentDetail } from '../api/documents';
 
 import { useMutation } from '@/hooks/use-mutation';
@@ -71,7 +71,7 @@ function Head({
 export function WasteScreen({ me, label }: { me: Me; label: string }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
-  const canManage = me.current.role !== 'MEMBER';
+  const canManage = allowsAll(me, 'waste_records.manage');
   const [view, setView] = useState<View>({ mode: 'home' });
   const key = ['miniapp', 'waste', me.current.orgId];
   const stock = useQuery({
@@ -85,6 +85,7 @@ export function WasteScreen({ me, label }: { me: Me; label: string }) {
   const deadlines = useQuery({
     queryKey: [...key, 'deadlines'],
     queryFn: () => api<Deadline[]>(deadlinesQuery({ status: 'OPEN', category: 'RIFIUTI' })),
+    enabled: allows(me, 'compliance.read'),
     retry: false,
   });
   const home = async () => {
