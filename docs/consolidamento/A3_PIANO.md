@@ -5,8 +5,8 @@ Stato: **piano approvato il 31/12/2026** con le otto scelte consigliate. Modific
 | Passo | Stato |
 |---|---|
 | A3-1, A3-2, A3-3 | Fatti; sullo staging dal 01/01/2027 |
-| A3-4a | Scritto e provato; non ancora sullo staging |
-| A3-4b | Da fare; si installa insieme ad A3-4a |
+| A3-4a | Fatto; non ancora sullo staging |
+| A3-4b | Scritto e provato; si installa insieme ad A3-4a |
 
 ## Da dove si parte
 
@@ -241,6 +241,8 @@ Due tabelle nuove, nessuna riga esistente cambia. La versione precedente del pro
 | A3-4b | Lettura di profilo, terreni, PAC, bandi, rifiuti, HACCP, cantina, accise e registri |
 
 Si installano insieme sullo staging.
+
+In A3-4b ogni parte è un elenco di titoli, colonne e parole scelto a mano nel server: ciò che si aggiungerà a un modulo non compare da solo. Restano fuori anche le note e chi ha fatto che cosa. Il nome di una pratica compare in un'altra parte solo se l'azienda ha aperto anche le pratiche; i titoli dei documenti mai. L'azienda può aprire solo le parti del suo settore che ha accese.
 
 **Scelte di A3-4**
 

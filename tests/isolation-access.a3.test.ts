@@ -15,10 +15,7 @@ import { SimulatedEmailSender } from '../src/core/email/email.sender.js';
 import { LoginService } from '../src/core/identity/login.service.js';
 import { PlatformAccessHandler } from '../src/core/outbox/platform-access.handler.js';
 import { revokeTechnician } from '../src/core/platform/platform-staff.service.js';
-import {
-  ACCESS_PARTS,
-  PLATFORM_ACCESS,
-} from '../src/core/platform-access/platform-access.service.js';
+import { PLATFORM_ACCESS } from '../src/core/platform-access/platform-access.service.js';
 import { PracticeApplicationService } from '../src/core/practice/practice.application.service.js';
 import { createPrismaClient } from '../src/data/db/prisma.js';
 import { TenantRepository } from '../src/data/repositories/tenant.repository.js';
@@ -53,9 +50,10 @@ describe('the routes that read a company (A3-4)', () => {
     ]);
   });
 
-  it('are there for every part that can be asked, and for no other', () => {
+  // The other parts have their own rules and tests (isolation-access-parts.a3.test.ts).
+  it('are written one by one for practices and archive', () => {
     const read = [...source.matchAll(/\n {2}reading\(\s*'[^']+',\s*'([^']+)'/g)].map((m) => m[1]);
-    expect([...new Set(read)].sort()).toEqual(Object.keys(ACCESS_PARTS).sort());
+    expect([...new Set(read)].sort()).toEqual(['documents', 'practices']);
   });
 });
 

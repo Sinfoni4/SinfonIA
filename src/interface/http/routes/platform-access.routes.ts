@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   ACCESS_HOURS,
+  ACCESS_PARTS,
   accessReadings,
   answerAccess,
   closeAccess,
@@ -20,6 +21,7 @@ import {
   readPractice,
   readPractices,
 } from '../../../core/platform-access/platform-readings.js';
+import { readerOf } from '../../../core/platform-access/platform-sections.js';
 import { requirePermission, requirePlatform } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
@@ -35,6 +37,14 @@ const ObjectParams = IdParams.extend({ objectId: z.string().uuid() });
 const PageQuery = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   search: z.string().trim().max(200).optional(),
+});
+const PartQuery = z.object({
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  quarter: z
+    .string()
+    .regex(/^20\d\d-Q[1-4]$/)
+    .optional(),
 });
 const Parts = z
   .array(z.string().regex(/^[a-z_:]{2,60}$/))
@@ -216,6 +226,20 @@ export const platformAccessRoutes: FastifyPluginCallback<PlatformAccessRoutesDep
   reading('documents', 'documents', (a, req) =>
     readDocuments(deps.documents, a, PageQuery.pick({ page: true }).parse(req.query)),
   );
+
+  // A3-4b: the modules and the registers, each read by its own rules (platform-sections.ts).
+  for (const part of Object.keys(ACCESS_PARTS)) {
+    const reader = readerOf(part);
+    if (!reader) continue;
+    const path = `parts/${part.replace(':', '-')}`;
+    reading(path, part, (a, req) => reader.list(deps.prisma, a, PartQuery.parse(req.query)));
+    const { one } = reader;
+    if (one) {
+      reading(`${path}/:objectId`, part, (a, req) =>
+        one(deps.prisma, a, ObjectParams.parse(req.params).objectId),
+      );
+    }
+  }
 
   done();
 };
