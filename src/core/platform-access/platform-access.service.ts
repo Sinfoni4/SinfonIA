@@ -3,6 +3,13 @@ import { Prisma } from '@prisma/client';
 import { NotFoundError } from '../../data/errors/errors.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
+import {
+  hasRegister,
+  profileDefinitionOf,
+  SECTOR_FEATURES,
+  sectorFeatureApplies,
+  type SectorFeature,
+} from '../../modules/registry.js';
 import { permitsAll, type Principal } from '../authz/authorization.service.js';
 import { administratorWho } from '../authz/notice-audience.js';
 import {
@@ -31,10 +38,38 @@ export type PlatformAccessPayload = {
   step: 'requested' | 'accepted' | 'refused';
 };
 
-/** What can be asked; the permission is the one that whoever accepts must have on everything. */
-export const ACCESS_PARTS: Readonly<Record<string, { label: string; permission: Permission }>> = {
+type PartDefinition = {
+  label: string;
+  /** What whoever accepts must have on everything. */
+  permission: Permission;
+  /** The function of the sector that must be on, in the dashboard. */
+  sector?: SectorFeature;
+};
+const ofSector = (sector: SectorFeature, label: string): PartDefinition => ({
+  label,
+  permission: `${sector}.read`,
+  sector,
+});
+
+/** What can be asked: the same parts a delegation opens. */
+export const ACCESS_PARTS: Readonly<Record<string, PartDefinition>> = {
   practices: { label: 'Pratiche', permission: 'practice.read' },
   documents: { label: 'Archivio dei documenti (solo l’elenco)', permission: 'document.read' },
+  profile: { label: 'Profilo aziendale', permission: 'organization.manage' },
+  land: ofSector('land', 'Terreni'),
+  pac: ofSector('pac_campaign', 'Campagne PAC'),
+  calls: ofSector('grants', 'Bandi e contributi'),
+  waste: ofSector('waste_records', 'Rifiuti e RENTRI'),
+  food_safety: ofSector('food_safety', 'HACCP e autocontrollo'),
+  winery: ofSector('winery', 'Cantina'),
+  excise_refund: ofSector('excise_refund', 'Rimborso accise'),
+  // The registers, each on its own.
+  ...Object.fromEntries(
+    SECTOR_FEATURES.filter((f) => hasRegister(f.id)).map((f) => [
+      `sector:${f.id}`,
+      ofSector(f.id, f.label),
+    ]),
+  ),
 };
 
 export const ACCESS_HOURS = { usual: 4, max: 24 } as const;
@@ -73,10 +108,23 @@ export type AccessPart = { id: string; label: string };
 
 const partView = (id: string): AccessPart => ({ id, label: ACCESS_PARTS[id]?.label ?? id });
 
-/** The parts a company has: those of a function turned off are not there. */
-export function partsOffered(org: { disabledFeatures: readonly string[] }): string[] {
+const ORG_PARTS = { module: true, enabledFeatures: true, disabledFeatures: true } as const;
+type OrgParts = {
+  module: string | null;
+  enabledFeatures: readonly string[];
+  disabledFeatures: readonly string[];
+};
+
+/** The parts a company has: those of a function that is off, or of another sector, are not there. */
+export function partsOffered(org: OrgParts): string[] {
   return Object.entries(ACCESS_PARTS)
-    .filter(([, { permission }]) => {
+    .filter(([id, { permission, sector }]) => {
+      if (id === 'profile') return profileDefinitionOf(org.module ?? '') !== undefined;
+      if (sector) {
+        return (
+          org.enabledFeatures.includes(sector) && sectorFeatureApplies(sector, org.module ?? '')
+        );
+      }
       const feature = featureOf(permission);
       return !feature || featureEnabled(org.disabledFeatures, feature);
     })
@@ -216,7 +264,7 @@ export async function consoleAccesses(
 ): Promise<{ parts: AccessPart[]; items: PlatformAccessView[] }> {
   const org = await prisma.tenant.findUnique({
     where: { id: orgId },
-    select: { disabledFeatures: true },
+    select: ORG_PARTS,
   });
   if (!org) throw new NotFoundError('Organization not found');
   const rows = await prisma.platformAccess.findMany({
@@ -259,7 +307,7 @@ export async function requestAccess(
     return await withTransaction(prisma, async (tx) => {
       const org = await tx.tenant.findUnique({
         where: { id: orgId },
-        select: { status: true, disabledFeatures: true },
+        select: { status: true, ...ORG_PARTS },
       });
       if (!org) throw new NotFoundError('Organization not found');
       if (org.status !== 'ACTIVE') {
@@ -513,14 +561,35 @@ export async function accessReadings(
     orderBy: { createdAt: 'desc' },
     take: LISTED_VIEWS,
   });
-  const ids = rows.flatMap((r) => (r.part === 'practices' && r.objectId ? [r.objectId] : []));
-  const practices = await prisma.practice.findMany({
-    where: { tenantId: orgId, id: { in: [...new Set(ids)] } },
-    select: { id: true, payload: true },
+  const opened = (part: string) => ({
+    in: [...new Set(rows.flatMap((r) => (r.part === part && r.objectId ? [r.objectId] : [])))],
   });
-  const names = new Map(
-    practices.map((p) => [p.id, readPracticePayload(p.payload).name ?? 'Pratica senza nome']),
-  );
+  const [practices, campaigns, applications, wineries] = await Promise.all([
+    prisma.practice.findMany({
+      where: { tenantId: orgId, id: opened('practices') },
+      select: { id: true, payload: true },
+    }),
+    prisma.pacCampaign.findMany({
+      where: { orgId, id: opened('pac') },
+      select: { id: true, year: true },
+    }),
+    prisma.grantApplication.findMany({
+      where: { orgId, id: opened('calls') },
+      select: { id: true, version: { select: { title: true } } },
+    }),
+    prisma.winery.findMany({
+      where: { orgId, id: opened('winery') },
+      select: { id: true, name: true },
+    }),
+  ]);
+  const names = new Map([
+    ...practices.map(
+      (p) => [p.id, readPracticePayload(p.payload).name ?? 'Pratica senza nome'] as const,
+    ),
+    ...campaigns.map((c) => [c.id, `Campagna ${c.year}`] as const),
+    ...applications.map((a) => [a.id, a.version.title] as const),
+    ...wineries.map((w) => [w.id, w.name] as const),
+  ]);
   return rows.map((r) => ({
     at: r.createdAt.toISOString(),
     part: partView(r.part),
@@ -531,7 +600,14 @@ export async function accessReadings(
 
 // --- reading --------------------------------------------------------------------------------------
 
-export type OpenAccess = { id: string; orgId: string; userId: string; part: string };
+export type OpenAccess = {
+  id: string;
+  orgId: string;
+  userId: string;
+  part: string;
+  /** All the parts open now: one may name what belongs to another only if that is open too. */
+  parts: readonly string[];
+};
 
 /**
  * Whether who asked may read a part now: accepted, not past its end, the company active, the part
@@ -551,16 +627,18 @@ export async function resolveAccess(
       validUntil: { gt: now },
       org: { status: 'ACTIVE' },
     },
-    select: { orgId: true, grantedParts: true, org: { select: { disabledFeatures: true } } },
+    select: { orgId: true, grantedParts: true, org: { select: ORG_PARTS } },
   });
   if (!row) throw new NotFoundError('Access not found');
-  if (!row.grantedParts.includes(input.part) || !partsOffered(row.org).includes(input.part)) {
+  const offered = partsOffered(row.org);
+  const parts = row.grantedParts.filter((p) => offered.includes(p));
+  if (!parts.includes(input.part)) {
     throw new PlatformAccessRequestError(
       'Questa parte non è compresa nell’accesso concesso dall’azienda',
       'PLATFORM_ACCESS_PART',
     );
   }
-  return { id: input.accessId, orgId: row.orgId, userId: input.userId, part: input.part };
+  return { id: input.accessId, orgId: row.orgId, userId: input.userId, part: input.part, parts };
 }
 
 /** One line for each reading, written before the data is shown: without it nothing is shown. */

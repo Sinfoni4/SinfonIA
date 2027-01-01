@@ -278,4 +278,49 @@ describe('the console (A3-4)', () => {
     expect(await screen.findByRole('heading', { name: 'Accesso non aperto' })).toBeTruthy();
     expect(screen.queryByText('1200')).toBeNull();
   });
+
+  it('reads a module as the server tells it, by year and one object at a time', async () => {
+    const LAND = { id: 'land', label: 'Terreni' };
+    const PAC = { id: 'pac', label: 'Campagne PAC' };
+    const BOOK = { id: 'sector:field_book', label: 'Quaderno di campagna' };
+    open(`/piattaforma/accessi/${ID}/land`, {
+      'GET /platform/access': () => ok([{ ...active, grantedParts: [LAND, PAC, BOOK] }]),
+      [`GET /platform/access/${ID}/parts/land`]: () =>
+        ok({
+          choice: { key: 'year', label: 'Campagna', value: '2027', options: ['2027', '2026'] },
+          sections: [
+            { title: 'Superfici', facts: [{ label: 'In conduzione', value: '12,5 ha' }] },
+            { title: 'Particelle', columns: ['Particella'], rows: [] },
+          ],
+        }),
+      [`GET /platform/access/${ID}/parts/pac`]: () =>
+        ok({
+          sections: [
+            {
+              title: 'Campagne',
+              columns: ['Anno', 'Stato'],
+              rows: [{ id: PRACTICE, cells: ['2027', 'In preparazione'] }],
+            },
+          ],
+        }),
+      [`GET /platform/access/${ID}/parts/pac/${PRACTICE}`]: () =>
+        ok({ title: 'Campagna PAC 2027', sections: [] }),
+      [`GET /platform/access/${ID}/parts/sector-field_book`]: () =>
+        ok({ page: 1, totalPages: 2, sections: [] }),
+    });
+    expect(await screen.findByText('12,5 ha')).toBeTruthy();
+    expect(screen.getByText('Nessuna voce.')).toBeTruthy();
+    await userEvent.selectOptions(screen.getByLabelText('Campagna'), '2026');
+    const landCalls = () => calls.filter((c) => c.path.endsWith('/parts/land'));
+    await waitFor(() => expect(landCalls()).toHaveLength(2));
+    const parts = within(screen.getByRole('navigation', { name: 'Parti concesse' }));
+    await userEvent.click(parts.getByRole('link', { name: 'Campagne PAC' }));
+    await userEvent.click(await screen.findByRole('link', { name: '2027' }));
+    expect(await screen.findByRole('heading', { name: 'Campagna PAC 2027' })).toBeTruthy();
+    await userEvent.click(parts.getByRole('link', { name: 'Quaderno di campagna' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Successiva' }));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.path.endsWith('/sector-field_book'))).toHaveLength(2),
+    );
+  });
 });

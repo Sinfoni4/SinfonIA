@@ -127,7 +127,8 @@ test('reads a company only after its administrator accepts, until it closes (A3-
   await page.getByRole('link', { name: 'Azienda E2E' }).first().click();
   const card = page.getByRole('region', { name: 'Consultare i dati' });
   await card.getByRole('button', { name: 'Chiedi l’accesso…' }).click();
-  await card.getByLabel('Pratiche').check();
+  // A3-4b: every part the company has, so that each page is looked at too.
+  for (const box of await card.getByRole('checkbox').all()) await box.check();
   await card.getByLabel(/^Motivo/).fill('Prova nel browser (dato di prova)');
   await fitsAndPasses(page, 'request');
   // A code works once: when the login used the one of these thirty seconds, the next.
@@ -160,6 +161,13 @@ test('reads a company only after its administrator accepts, until it closes (A3-
     await expect(page.getByRole('region', { name: 'Pratiche' })).toBeVisible();
     await expect(page.getByText(/In tutto: \d+|Pagina 1 di/)).toBeVisible();
     await fitsAndPasses(page, 'reading');
+    const parts = page.getByRole('navigation', { name: 'Parti concesse' }).getByRole('link');
+    for (const name of await parts.allTextContents()) {
+      await parts.filter({ hasText: name }).click();
+      await expect(page.getByText('Caricamento…')).toBeHidden();
+      await expect(page.getByRole('alert')).toBeHidden();
+      await fitsAndPasses(page, name);
+    }
 
     await company.getByRole('button', { name: 'Mostra che cosa è stato letto' }).first().click();
     await expect(company.getByText('Pratiche: elenco').first()).toBeVisible();

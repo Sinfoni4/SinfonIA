@@ -8,11 +8,13 @@ import { formatDateTime } from '../api/organization';
 import {
   ACCESS_REFRESH_MS,
   ACCESS_STATUS_LABELS,
+  choiceText,
   DEFAULT_ACCESS_HOURS,
   hoursText,
   MAX_ACCESS_HOURS,
   partsText,
   type ConsoleAccesses,
+  type PartReading,
   type PlatformAccess,
   type ReadDocument,
   type ReadPage,
@@ -264,11 +266,20 @@ function useReading<T>(accessId: string, path: string) {
   });
 }
 
-/** The pages of the parts, by their id; a part without one is not offered by the server. */
-const PARTS: Record<string, (p: { accessId: string }) => ReactNode> = {
-  practices: PracticesPart,
-  documents: DocumentsPart,
-};
+/** The part shown, and the object opened in it. */
+function partPage(accessId: string, part: string, objectId: string | undefined): ReactNode {
+  if (part === 'practices') {
+    return objectId ? (
+      <PracticePart key={objectId} accessId={accessId} practiceId={objectId} />
+    ) : (
+      <PracticesPart accessId={accessId} />
+    );
+  }
+  if (part === 'documents') return <DocumentsPart accessId={accessId} />;
+  return (
+    <ModulePart key={`${part}/${objectId}`} accessId={accessId} part={part} objectId={objectId} />
+  );
+}
 
 /** The data stays on the screen only while the access is open. */
 export function ConsoleAccessPage() {
@@ -291,7 +302,6 @@ export function ConsoleAccessPage() {
     );
   }
   const current = access.grantedParts.find((p) => p.id === part) ?? access.grantedParts[0];
-  const Part = PARTS[current.id];
   return (
     <>
       <p>
@@ -311,11 +321,7 @@ export function ConsoleAccessPage() {
           </NavLink>
         ))}
       </nav>
-      {current.id === 'practices' && objectId ? (
-        <PracticePart key={objectId} accessId={access.id} practiceId={objectId} />
-      ) : (
-        Part && <Part key={current.id} accessId={access.id} />
-      )}
+      {partPage(access.id, current.id, current.id === part ? objectId : undefined)}
     </>
   );
 }
@@ -533,5 +539,104 @@ function DocumentsPart({ accessId }: { accessId: string }) {
         </>
       )}
     </section>
+  );
+}
+
+/** A3-4b: a module or a register, as the server tells it. */
+function ModulePart({
+  accessId,
+  part,
+  objectId,
+}: {
+  accessId: string;
+  part: string;
+  objectId: string | undefined;
+}) {
+  const [page, setPage] = useState(1);
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  const query = useReading<PartReading>(
+    accessId,
+    `parts/${part.replace(':', '-')}${objectId ? `/${objectId}` : ''}?${new URLSearchParams(
+      objectId ? {} : { page: String(page), ...chosen },
+    )}`,
+  );
+  const { data } = query;
+  const choice = data?.choice;
+  return (
+    <>
+      {objectId && (
+        <p>
+          <Link to={`/piattaforma/accessi/${accessId}/${part}`}>← Elenco</Link>
+        </p>
+      )}
+      {query.isPending && <p className="muted">Caricamento…</p>}
+      <Failure error={query.error} />
+      {data?.title && <h2>{data.title}</h2>}
+      {choice && (
+        <div className="filters">
+          <label>
+            {choice.label}
+            <select
+              value={choice.value}
+              onChange={(e) => setChosen({ [choice.key]: e.target.value })}
+            >
+              {[...new Set([choice.value, ...choice.options])].map((o) => (
+                <option key={o} value={o}>
+                  {choiceText(o)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {data?.sections.map((s) => (
+        <section key={s.title} aria-label={s.title}>
+          <h3>{s.title.replace(/\d{4}-Q\d/, choiceText)}</h3>
+          {s.facts && (
+            <dl className="facts card">
+              {s.facts.map((f) => (
+                <FieldRow key={f.label} label={f.label} value={f.value} />
+              ))}
+            </dl>
+          )}
+          {s.rows?.length === 0 && <p className="muted">Nessuna voce.</p>}
+          {s.rows && s.columns && s.rows.length > 0 && (
+            <div className="w-full overflow-x-auto" data-slot="table-container">
+              <table className="list cards">
+                <thead>
+                  <tr>
+                    {s.columns.map((c) => (
+                      <th key={c} scope="col">
+                        {c}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.rows.map((row, i) => (
+                    <tr key={row.id ?? i}>
+                      {row.cells.map((cell, n) => (
+                        <td key={s.columns![n]} data-label={s.columns![n]}>
+                          {n === 0 && row.id ? (
+                            <Link to={`/piattaforma/accessi/${accessId}/${part}/${row.id}`}>
+                              {cell || 'Apri'}
+                            </Link>
+                          ) : (
+                            cell || null
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ))}
+      {data?.page && data.totalPages && data.totalPages > 1 && (
+        <Pages data={{ page: data.page, totalPages: data.totalPages, total: 0 }} onPage={setPage} />
+      )}
+    </>
   );
 }

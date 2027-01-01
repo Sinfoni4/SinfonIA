@@ -97,3 +97,22 @@ export type ReadDocument = {
   createdAt: string;
 };
 export type ReadPage<T> = { items: T[]; total: number; page: number; totalPages: number };
+
+/** A3-4b: every other part arrives as titles, columns and words already chosen by the server. */
+export type ReadSection = {
+  title: string;
+  facts?: Array<{ label: string; value: string }>;
+  columns?: string[];
+  rows?: Array<{ id?: string; cells: string[] }>;
+};
+export type PartReading = {
+  title?: string;
+  choice?: { key: 'quarter' | 'year'; label: string; value: string; options: string[] };
+  sections: ReadSection[];
+  page?: number;
+  totalPages?: number;
+};
+
+/** «2027-Q1» for people. */
+export const choiceText = (value: string) =>
+  value.replace(/^(\d{4})-Q(\d)$/, (_, year: string, q: string) => `${q}° trimestre ${year}`);

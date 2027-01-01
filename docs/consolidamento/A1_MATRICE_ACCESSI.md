@@ -44,8 +44,8 @@ Per tutti e due serve anche il codice dell'app di autenticazione: per entrare, o
 |---|---|
 | Chi chiede | Titolare o Tecnico, per sé, con motivo e codice dell'app |
 | Chi risponde | Un amministratore dell'azienda che può dare deleghe, mai chi ha chiesto |
-| Che cosa può aprire | Solo parti che l'amministratore vede per intero; oggi pratiche ed elenco dell'archivio |
-| Che cosa resta fuori | File, testo letto dai documenti, esportazioni, note interne, commenti, documenti riservati, persone, ruoli e deleghe |
+| Che cosa può aprire | Solo parti che l'amministratore vede per intero; pratiche, elenco dell'archivio, profilo, terreni, PAC, bandi, rifiuti, HACCP, cantina, accise e registri |
+| Che cosa resta fuori | File, testo letto dai documenti, esportazioni, note, commenti, documenti riservati, persone, ruoli e deleghe |
 | Durata | 4 ore di norma, 24 al massimo; senza risposta la richiesta decade dopo 3 giorni |
 | Chi chiude | Ogni amministratore dell'azienda e chi ha chiesto, in qualsiasi momento |
 | Che cosa resta scritto | Ogni lettura, prima che il dato sia mostrato; la vede l'azienda |
