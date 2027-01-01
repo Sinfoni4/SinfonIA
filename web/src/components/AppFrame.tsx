@@ -75,6 +75,8 @@ export function AppFrame(props: {
   /** Title of the bar for pages outside the sections (e.g. the profile). */
   titles?: Record<string, string>;
   error?: string | null;
+  /** Always on the screen, on every page, while there is something to know (A3-4). */
+  notice?: React.ReactNode;
 }) {
   return (
     <SidebarProvider>
@@ -98,6 +100,7 @@ function Frame({
   badge,
   titles = {},
   error,
+  notice,
 }: React.ComponentProps<typeof AppFrame>) {
   const { setOpenMobile } = useSidebar();
   const { pathname } = useLocation();
@@ -246,6 +249,7 @@ function Frame({
             {error}
           </p>
         )}
+        {notice}
         <main
           className="content w-full max-w-7xl px-4 py-4 md:py-6 lg:px-6"
           id="contenuto"

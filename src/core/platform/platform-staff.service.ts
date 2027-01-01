@@ -114,6 +114,15 @@ async function removeRole(tx: Tx, userId: string, reason: string): Promise<void>
     where: { userId, revokedAt: null },
     data: { revokedAt: new Date(), revocationReason: reason },
   });
+  // A3-4: what a company had opened to them ends here, also if the role comes back.
+  await tx.platformAccess.updateMany({
+    where: { requestedBy: userId, status: 'PENDING' },
+    data: { status: 'WITHDRAWN', closedAt: new Date() },
+  });
+  await tx.platformAccess.updateMany({
+    where: { requestedBy: userId, status: 'ACTIVE', validUntil: { gt: new Date() } },
+    data: { status: 'CLOSED', closedAt: new Date() },
+  });
   await tx.platformSecondFactor.deleteMany({ where: { userId } });
   await tx.platformRecoveryCode.deleteMany({ where: { userId } });
 }

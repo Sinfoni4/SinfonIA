@@ -210,6 +210,11 @@ const EXPLAINED_CODES = new Set([
   'CUSTOM_ROLE_OWN',
   'PLATFORM_REAUTH',
   'PLATFORM_ACTION_NOT_ALLOWED',
+  // A3-4: why an access is not asked, given or open.
+  'PLATFORM_ACCESS_NOT_ALLOWED',
+  'PLATFORM_ACCESS_INVALID',
+  'PLATFORM_ACCESS_PART',
+  'PLATFORM_ACCESS_ENDED',
   // A3-2: the second factor of the console.
   'PLATFORM_CODE_INVALID',
   'PLATFORM_CODE_LOCKED',

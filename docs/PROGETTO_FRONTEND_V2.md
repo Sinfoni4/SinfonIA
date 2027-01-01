@@ -172,7 +172,7 @@ L'ordine proposto (G8) mette prima la console perché sostituisce gli script per
 | :-- | :------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | G1  | Dove sta la console              | area `/app/piattaforma` della stessa app, con token separato. Alternativa: app separata su un indirizzo dedicato e raggiungibile solo da rete fidata             |
 | G2  | Verifica per la console          | v1: codice email recente e nuovo codice per le azioni critiche; dal passo A3-2 app di autenticazione, 8 ore                                                      |
-| G3  | Che cosa vede la console         | conteggi, stati, date e contatto degli amministratori; nessun nome di pratica, documento, scadenza o altro dato delle persone                                    |
+| G3  | Che cosa vede la console         | conteggi, stati, date e contatto degli amministratori; nessun nome di pratica, documento, scadenza o altro dato delle persone. Dal passo A3-4 li legge solo con il consenso dell'azienda, a tempo |
 | G4  | Chi nomina i super admin         | solo uno script sul server, con registrazione; mai dall'interfaccia. Almeno due super admin per non restare senza accesso                                        |
 | G5  | Sezioni per tipo                 | tabella del §4.2, con attivazione «su richiesta» decisa dalla piattaforma                                                                                        |
 | G6  | Tipo «cooperativa»               | aggiungerlo (B19): permette in futuro funzioni e scadenze specifiche delle cooperative; oggi si comporta come un'azienda                                         |

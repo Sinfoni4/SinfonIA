@@ -196,6 +196,7 @@ export const NOTICE_LABELS: Record<string, string> = {
   COMMUNICATION_SENT: 'Comunicazione di una rete',
   COMMUNICATION_REPLIED: 'Risposta a una comunicazione',
   ADMINISTRATOR_NAMED: 'Amministratore nominato dalla piattaforma',
+  PLATFORM_ACCESS: 'Accesso di SinfonIA',
   USAGE_QUOTA_REACHED: 'Quota dei consumi',
   PAC_CHECKLIST_CHANGED: 'Checklist PAC cambiata',
   PAC_REQUEST_OPENED: 'Richiesta su una campagna PAC',

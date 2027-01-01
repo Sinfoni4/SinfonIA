@@ -21,6 +21,7 @@ import {
   SentCommunicationPage,
   SentCommunicationsPage,
 } from './pages/CommunicationsPages';
+import { CompanyAccessPage } from './pages/CompanyAccessPage';
 import { CompanyProfilePage, DelegatedProfilePage } from './pages/CompanyProfilePage';
 import { DeadlinesPage } from './pages/DeadlinesPage';
 import {
@@ -164,6 +165,7 @@ export function App() {
         <Route path="scadenze" element={<DeadlinesPage me={me} />} />
         <Route path="verifica" element={<ReviewPage me={me} />} />
         <Route path="richieste" element={<RequestsPage me={me} />} />
+        <Route path="accesso-sinfonia" element={<CompanyAccessPage me={me} />} />
         <Route path="assistenza" element={<AssistancePage me={me} />} />
         <Route path="export" element={<ExportPage me={me} />} />
         <Route path="persone" element={<PeoplePage me={me} />} />

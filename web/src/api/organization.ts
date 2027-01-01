@@ -157,7 +157,17 @@ export type AuditPage = {
 
 /** Groups of events for the filter of the log; each group lists the stored event types. */
 export const EVENT_GROUPS: Record<string, { label: string; types: string[] }> = {
-  access: { label: 'Accessi', types: ['LOGIN_SUCCEEDED'] },
+  access: {
+    label: 'Accessi',
+    types: [
+      'LOGIN_SUCCEEDED',
+      'PLATFORM_ACCESS_REQUESTED',
+      'PLATFORM_ACCESS_ACCEPTED',
+      'PLATFORM_ACCESS_REFUSED',
+      'PLATFORM_ACCESS_WITHDRAWN',
+      'PLATFORM_ACCESS_CLOSED',
+    ],
+  },
   people: {
     label: 'Persone e permessi',
     types: [
@@ -584,6 +594,17 @@ export function describeEvent(event: AuditEvent): string {
       return typeof d.name === 'string'
         ? `Ruolo su misura «${d.name}» dato a ${target}`
         : `Ruolo su misura tolto a ${target}`;
+    // A3-4: who works on SinfonIA reads the company; what they read is in «Accesso di SinfonIA».
+    case 'PLATFORM_ACCESS_REQUESTED':
+      return 'SinfonIA chiede di consultare i dati: si risponde da «Accesso di SinfonIA»';
+    case 'PLATFORM_ACCESS_ACCEPTED':
+      return 'Accesso di SinfonIA concesso, in sola lettura';
+    case 'PLATFORM_ACCESS_REFUSED':
+      return 'Accesso di SinfonIA rifiutato';
+    case 'PLATFORM_ACCESS_WITHDRAWN':
+      return 'Richiesta di accesso ritirata da SinfonIA';
+    case 'PLATFORM_ACCESS_CLOSED':
+      return 'Accesso di SinfonIA chiuso';
     case 'INVITATION_CREATED':
       return `Invito inviato come ${roleName(d.role)}`;
     // Fase IMP-2: the import of companies from a file, and what it does to a company.

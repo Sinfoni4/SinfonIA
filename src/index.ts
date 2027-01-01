@@ -93,6 +93,7 @@ import {
   PacRequestDueHandler,
   PacRequestOpenedHandler,
 } from './core/outbox/pac-request.handler.js';
+import { PlatformAccessHandler } from './core/outbox/platform-access.handler.js';
 import { PracticeExportHandler } from './core/outbox/practice-export.handler.js';
 import {
   AttachmentRejectedHandler,
@@ -666,6 +667,13 @@ async function main() {
         prisma,
         outboxChannels,
         config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app/persone` : undefined,
+        config.AUTH_EMAIL_LOGIN ? emailSender : undefined,
+      ),
+      // A3-4: someone of the platform asks to read the company, and what it answered.
+      new PlatformAccessHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app/accesso-sinfonia` : undefined,
         config.AUTH_EMAIL_LOGIN ? emailSender : undefined,
       ),
       new PracticeExportHandler(prisma, outboxChannels),

@@ -10,6 +10,7 @@ import {
   appCode,
   enterCode,
   focusPageStart,
+  login,
   openSection,
   OWNER_SECRET,
   PLATFORM_ADMIN,
@@ -99,6 +100,78 @@ test('opens the page of an organization', async () => {
   );
   expect(fits).toBe(true);
   expect(await accessibilityProblems(page)).toEqual([]);
+});
+
+test('reads a company only after its administrator accepts, until it closes (A3-4)', async ({
+  browser,
+  isMobile,
+}, testInfo) => {
+  test.skip(isMobile, 'one request at a time: the small screen is checked here too');
+  test.setTimeout(120_000);
+  const fitsAndPasses = async (p: Page, what: string) => {
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 1280, height: 800 },
+    ]) {
+      await p.setViewportSize(size);
+      await p.mouse.move(0, 0);
+      const overflow = await p.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `${what} ${size.width}`).toBeLessThanOrEqual(0);
+      expect(await accessibilityProblems(p), `${what} ${size.width}`).toEqual([]);
+    }
+  };
+  await openSection(page, 'Organizzazioni', 'Sezioni della console');
+  await page.getByRole('searchbox', { name: 'Cerca' }).fill('Azienda E2E');
+  await page.getByRole('link', { name: 'Azienda E2E' }).first().click();
+  const card = page.getByRole('region', { name: 'Consultare i dati' });
+  await card.getByRole('button', { name: 'Chiedi l’accesso…' }).click();
+  await card.getByLabel('Pratiche').check();
+  await card.getByLabel(/^Motivo/).fill('Prova nel browser (dato di prova)');
+  await fitsAndPasses(page, 'request');
+  // A code works once: when the login used the one of these thirty seconds, the next.
+  const waiting = card.getByText(/in attesa di risposta/);
+  const refused = card.getByRole('alert');
+  for (const ahead of [0, 1]) {
+    await card.getByLabel('Codice di conferma').fill(appCode(OWNER_SECRET, ahead));
+    await card.getByRole('button', { name: 'Invia la richiesta' }).click();
+    await expect(waiting.or(refused)).toBeVisible();
+    if (await waiting.isVisible()) break;
+  }
+  await expect(waiting).toBeVisible();
+
+  const context = await browser.newContext(testInfo.project.use);
+  try {
+    const company = await context.newPage();
+    await login(company);
+    await company.getByRole('link', { name: 'Vedi la richiesta' }).click();
+    const request = company.getByRole('region', { name: 'Richiesta di accesso' });
+    await expect(request.getByText(/Prova nel browser/)).toBeVisible();
+    await fitsAndPasses(company, 'answer');
+    await request.getByLabel('Per quanto').selectOption('1');
+    await request.getByRole('button', { name: 'Accetta' }).click();
+    const open = company.getByRole('region', { name: 'Accesso di SinfonIA', exact: true });
+    await expect(open).toBeVisible();
+
+    await page.reload();
+    const notice = page.getByRole('region', { name: 'Accessi aperti' });
+    await notice.getByRole('link', { name: 'Consulta' }).click();
+    await expect(page.getByRole('region', { name: 'Pratiche' })).toBeVisible();
+    await expect(page.getByText(/In tutto: \d+|Pagina 1 di/)).toBeVisible();
+    await fitsAndPasses(page, 'reading');
+
+    await company.getByRole('button', { name: 'Mostra che cosa è stato letto' }).first().click();
+    await expect(company.getByText('Pratiche: elenco').first()).toBeVisible();
+    await fitsAndPasses(company, 'log');
+    await open.getByRole('button', { name: 'Chiudi l’accesso' }).click();
+    await expect(open).toBeHidden();
+
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: 'Accesso non aperto' })).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });
 
 test('gathers the changes of the functions before asking for a code', async ({ isMobile }) => {

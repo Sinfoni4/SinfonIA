@@ -63,6 +63,7 @@ import { QuotasCard } from '../components/QuotasCard';
 import { useSession } from '../session/session';
 
 import { ManagedCallPage, ManagedCallsPage } from './CallsPages';
+import { ConsoleAccessNotice, ConsoleAccessPage, RequestAccessCard } from './ConsoleAccessPages';
 import { ExciseRatePage, ExciseRatesPage, ExciseSuppliersPage } from './ExciseConsolePages';
 import { MemberImportCard } from './MemberImport';
 import { PlatformPacInterventionsPage } from './PacPage';
@@ -89,7 +90,8 @@ const PLATFORM_CALLS = { base: '/piattaforma/bandi', apiPrefix: '/platform/calls
 
 /**
  * FE7: the platform console (docs/PROGETTO_FRONTEND_V2.md §5): organizations, new organization,
- * suspension, platform audit log. It manages organizations and never shows their data (G3).
+ * suspension, platform audit log. It manages organizations and shows their data only while one of
+ * their administrators lets it (G3, A3-4).
  */
 /** A3-1: the owner («Titolare»), as the server says; anybody else is a technician («Tecnico»). */
 const isOwner = (admin: PlatformAdmin) => admin.staff === 'OWNER';
@@ -101,6 +103,13 @@ export function PlatformApp({ admin }: { admin: PlatformAdmin }) {
         <Route path="piattaforma" element={<OrganizationsPage />} />
         <Route path="piattaforma/nuova" element={<NewOrganizationPage />} />
         <Route path="piattaforma/organizzazioni/:id" element={<OrganizationPage />} />
+        {/* A3-4: what a company lets the platform read, while it does. */}
+        <Route path="piattaforma/accessi/:accessId" element={<ConsoleAccessPage />} />
+        <Route path="piattaforma/accessi/:accessId/:part" element={<ConsoleAccessPage />} />
+        <Route
+          path="piattaforma/accessi/:accessId/:part/:objectId"
+          element={<ConsoleAccessPage />}
+        />
         <Route path="piattaforma/funzioni" element={<PlatformFeaturesPage />} />
         <Route path="piattaforma/prodotti" element={<PlatformProductsPage />} />
         <Route path="piattaforma/interventi-pac" element={<PlatformPacInterventionsPage />} />
@@ -270,6 +279,7 @@ function PlatformLayout({ admin }: { admin: PlatformAdmin }) {
       badge={{ label: 'Console', tone: 'console' }}
       titles={{ '/piattaforma/nuova': 'Nuova organizzazione' }}
       error={error}
+      notice={<ConsoleAccessNotice />}
     />
   );
 }
@@ -756,6 +766,8 @@ function OrganizationPage() {
             )}
             {org.status === 'ACTIVE' && <InviteAdministrator orgId={org.id} />}
           </section>
+
+          <RequestAccessCard orgId={org.id} />
 
           {(org.status === 'ACTIVE' || org.status === 'SUSPENDED') && (
             <section className="card form" aria-labelledby="status-title">

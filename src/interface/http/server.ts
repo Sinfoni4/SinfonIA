@@ -9,6 +9,7 @@ import { createMistralOcr } from '../../ai/ocr/mistral-ocr.js';
 import { perceptionEnabled } from '../../ai/perception/settings.js';
 import { trustedProxies, type AppConfig } from '../../config/config.js';
 import { isPlatformPermission, resolvePlatformPrincipal } from '../../core/authz/platform.js';
+import { CompanyDocumentService } from '../../core/documents/company-document.service.js';
 import { parseUsageRates } from '../../core/usage/usage.service.js';
 import { runtimeState } from '../../runtime/runtime.state.js';
 
@@ -44,6 +45,7 @@ import { organizationRoutes } from './routes/organization.routes.js';
 import { platformPacRuleRoutes } from './routes/pac-rules.routes.js';
 import { pacRoutes, platformPacRoutes } from './routes/pac.routes.js';
 import { perceptionRoutes, type PerceptionRoutesDeps } from './routes/perception.routes.js';
+import { companyAccessRoutes, platformAccessRoutes } from './routes/platform-access.routes.js';
 import { platformRoutes } from './routes/platform.routes.js';
 import { practiceRoutes } from './routes/practice.routes.js';
 import { platformProductRoutes, productRoutes } from './routes/products.routes.js';
@@ -66,7 +68,6 @@ import type { PrincipalResolver } from '../../core/authz/authorization.service.j
 import type { Permission } from '../../core/authz/permissions.js';
 import type { PlatformPermission } from '../../core/authz/platform.js';
 import type { ComplianceService } from '../../core/compliance/compliance.service.js';
-import type { CompanyDocumentService } from '../../core/documents/company-document.service.js';
 import type { EmailIntakeService } from '../../core/email-intake/email-intake.service.js';
 import type { InvoiceReaders } from '../../core/excise/excise-invoice-reader.js';
 import type { ChannelLinkService } from '../../core/identity/channel-link.service.js';
@@ -295,6 +296,7 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
     });
     void app.register(attachmentReviewRoutes, { prisma: deps.prisma });
     void app.register(assistanceRoutes, { prisma: deps.prisma });
+    void app.register(companyAccessRoutes, { prisma: deps.prisma });
     void app.register(networkRoutes, {
       prisma: deps.prisma,
       ...(deps.memberImport ? { memberImport: deps.memberImport } : {}),
@@ -441,6 +443,12 @@ export function buildServer(config: AppConfig, logger: AppLogger, deps: ServerDe
         prisma: deps.prisma,
         maxAttachmentBytes: config.ATTACHMENT_MAX_BYTES,
         ...(storage ? { storage } : {}),
+      });
+      void app.register(platformAccessRoutes, {
+        prisma: deps.prisma,
+        login: deps.login,
+        practices: deps.practiceService,
+        documents: deps.documentService ?? new CompanyDocumentService(deps.prisma),
       });
       void app.register(platformRoutes, {
         prisma: deps.prisma,

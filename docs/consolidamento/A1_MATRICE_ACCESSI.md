@@ -21,7 +21,7 @@ Approvata il 30/12/2026. Ricavata dal codice, descrive le regole **in vigore**; 
 | Collaboratore | Chi inserisce e vede le proprie cose | Come sopra |
 | Delegato | Persona di un'altra organizzazione, o consulente | L'azienda che l'ha delegato, dalla sezione Deleghe |
 
-## Console della piattaforma (A3-1, A3-2, A3-3)
+## Console della piattaforma (A3-1, A3-2, A3-3, A3-4)
 
 Per tutti e due serve anche il codice dell'app di autenticazione: per entrare, ogni 8 ore, e a ogni azione critica.
 
@@ -30,12 +30,25 @@ Per tutti e due serve anche il codice dell'app di autenticazione: per entrare, o
 | Nominare e revocare i Tecnici | Sì | No |
 | Creare, configurare, sospendere e riattivare le organizzazioni | Sì | Sì; se sospende, il Titolare riceve un'email |
 | Invitare amministratori di un'azienda | Sì | Sì, mai un Tecnico; gli amministratori dell'azienda sono avvisati |
+| Leggere i dati di un'azienda | Solo con il consenso dell'azienda | Solo con il consenso dell'azienda |
 | Cataloghi, bandi, regole, aliquote, salute del sistema, consumi dell'IA | Sì | Sì |
 | Consumi con i costi interni, esportazione, storni | Sì | No |
 | Registro della piattaforma | Tutto | Solo le proprie azioni |
 | Cambiare il Titolare | Solo dal server | No |
 | Azzerare l'app di autenticazione di un Tecnico | Sì | No |
 | Azzerare quella del Titolare | Solo dal server | No |
+
+### Lettura con il consenso dell'azienda (A3-4)
+
+| Regola | Valore |
+|---|---|
+| Chi chiede | Titolare o Tecnico, per sé, con motivo e codice dell'app |
+| Chi risponde | Un amministratore dell'azienda che può dare deleghe, mai chi ha chiesto |
+| Che cosa può aprire | Solo parti che l'amministratore vede per intero; oggi pratiche ed elenco dell'archivio |
+| Che cosa resta fuori | File, testo letto dai documenti, esportazioni, note interne, commenti, documenti riservati, persone, ruoli e deleghe |
+| Durata | 4 ore di norma, 24 al massimo; senza risposta la richiesta decade dopo 3 giorni |
+| Chi chiude | Ogni amministratore dell'azienda e chi ha chiesto, in qualsiasi momento |
+| Che cosa resta scritto | Ogni lettura, prima che il dato sia mostrato; la vede l'azienda |
 
 ## Funzioni comuni
 

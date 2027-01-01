@@ -277,6 +277,17 @@ button.link {
   padding: 0 1rem;
 }
 
+/* A3-4: an access of the platform is open: seen on every page. */
+.access-notice {
+  background: var(--notice-bg);
+  border-bottom: 2px solid var(--accent);
+  padding: 0.6rem 1.5rem;
+}
+
+.access-notice p {
+  margin: 0.15rem 0;
+}
+
 .facts {
   display: grid;
   grid-template-columns: max-content 1fr;

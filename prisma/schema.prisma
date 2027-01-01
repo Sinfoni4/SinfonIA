@@ -188,6 +188,7 @@ model Tenant {
   memberImportsManaged          MemberImportCompany[]     @relation("MemberImportCompanyManager")
   perceptionJobs                PerceptionJob[]
   perceptionSettings            PerceptionSettings?
+  platformAccesses              PlatformAccess[]
 
   // Fase IMP-2: the import of member companies finds a company by its partita IVA.
   @@index([vatNumber])
@@ -271,6 +272,9 @@ model User {
   /// Fase 5F-2A: the anomaly cases of CAP campaigns assigned to the person.
   pacCases            PacAnomalyCase[]         @relation("PacCaseAssignee")
   foodControlPoints   FoodControlPoint[]       @relation("FoodControlPointAssignee")
+  accessesRequested   PlatformAccess[]         @relation("PlatformAccessRequester")
+  accessesDecided     PlatformAccess[]         @relation("PlatformAccessDecider")
+  accessesClosed      PlatformAccess[]         @relation("PlatformAccessCloser")
 
   @@map("user")
 }
@@ -906,6 +910,61 @@ model PlatformRecoveryCode {
 
   @@index([userId])
   @@map("platform_recovery_code")
+}
+
+/// A3-4: someone of the platform asks to read a company, for some parts and hours.
+enum PlatformAccessStatus {
+  PENDING
+  ACTIVE
+  REFUSED
+  WITHDRAWN
+  EXPIRED
+  CLOSED
+}
+
+/// Only an administrator of the company accepts, and may only reduce what was asked (checks in
+/// the database too). PENDING after `answerBy` and ACTIVE after `validUntil` are over.
+model PlatformAccess {
+  id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId          String               @map("org_id") @db.Uuid
+  requestedBy    String               @map("requested_by") @db.Uuid
+  reason         String
+  requestedParts String[]             @map("requested_parts")
+  requestedHours Int                  @map("requested_hours")
+  status         PlatformAccessStatus @default(PENDING)
+  answerBy       DateTime             @map("answer_by") @db.Timestamptz(6)
+  decidedBy      String?              @map("decided_by") @db.Uuid
+  decidedAt      DateTime?            @map("decided_at") @db.Timestamptz(6)
+  grantedParts   String[]             @default([]) @map("granted_parts")
+  validUntil     DateTime?            @map("valid_until") @db.Timestamptz(6)
+  closedBy       String?              @map("closed_by") @db.Uuid
+  closedAt       DateTime?            @map("closed_at") @db.Timestamptz(6)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  org       Tenant @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  requester User   @relation("PlatformAccessRequester", fields: [requestedBy], references: [id], onDelete: Cascade)
+  decider   User?  @relation("PlatformAccessDecider", fields: [decidedBy], references: [id], onDelete: SetNull)
+  closer    User?  @relation("PlatformAccessCloser", fields: [closedBy], references: [id], onDelete: SetNull)
+
+  @@index([orgId, status])
+  @@index([requestedBy])
+  @@map("platform_access")
+}
+
+/// What was read during an access: append-only, without foreign keys, never the data read.
+model PlatformAccessView {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accessId  String   @map("access_id") @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  part      String
+  action    String
+  objectId  String?  @map("object_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([accessId, createdAt])
+  @@index([orgId, createdAt])
+  @@map("platform_access_view")
 }
 
 enum AuthChallengePurpose {

@@ -266,6 +266,18 @@ export function describePlatformAction(row: PlatformAuditRow): string {
       return `Invitato il primo amministratore di ${org}`;
     case 'ADMIN_INVITED':
       return `Invitato un altro amministratore di ${org}`;
+    case 'PLATFORM_ACCESS_REQUESTED':
+      return `Chiesto l'accesso in lettura a ${org}`;
+    case 'PLATFORM_ACCESS_ACCEPTED':
+      return `Accesso in lettura concesso da ${org}`;
+    case 'PLATFORM_ACCESS_REFUSED':
+      return `Accesso in lettura rifiutato da ${org}`;
+    case 'PLATFORM_ACCESS_WITHDRAWN':
+      return `Ritirata la richiesta di accesso a ${org}`;
+    case 'PLATFORM_ACCESS_CLOSED':
+      return row.actorEmail
+        ? `Chiuso l'accesso in lettura a ${org}`
+        : `Accesso in lettura chiuso da ${org}`;
     case 'ORGANIZATION_SUSPENDED':
       return row.details.via === 'import' && row.details.organization
         ? `Sospesa ${org}: invito dell'import ritirato da «${row.details.organization}»`
