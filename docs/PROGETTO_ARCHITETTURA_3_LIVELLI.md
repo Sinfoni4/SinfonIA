@@ -37,6 +37,7 @@ Legenda: **✅** fatto · **🟡** in parte o già pianificato · **🔴** nuovo
 | Console: organizzazioni, creazione con invito, sospensione, registro immutabile   |  ✅   | FE7 (PR #37)                                                     |
 | Titolare solo da script; Tecnici nominati dal Titolare nella console (A3-1)       |  ✅   | `npm run platform:admin` (G4)                                    |
 | Altri amministratori invitati dalla console, con avviso a quelli presenti (A3-3)  |  ✅   | Per email e in chat, all'invito e all'ingresso                   |
+| Lettura dei dati di un'azienda solo con il suo consenso, a tempo (A3-4)            |  🟡   | Pratiche e archivio; le altre parti con A3-4b                    |
 | Salute del sistema: scheduler, code, archiviazione, file orfani, ultimo backup    |  🟡   | FE8                                                              |
 | Consumi IA per organizzazione: chiamate, token, latenza, esiti                    |  🟡   | FE8; i dati sono già registrati (tracce IA, senza testo)         |
 | Carico dei server, uptime, stato delle integrazioni esterne (SLA)                 |  🔴   | Fase 5 (OpenTelemetry); richiede l'hosting di produzione (F4)    |

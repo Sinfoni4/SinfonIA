@@ -60,7 +60,7 @@ const NEW_OF_THEIRS =
   /^(POST|PUT) \/(documents|practices|practices\/export|exports\/file|assistance\/requests|ai\/execute|upload-links|me\/channels\/link|me\/notice-channel|v1\/perception\/(jobs|media\/quality-check)|((mobile|miniapp)\/)?sector\/:feature\/records)$|\/verify$/;
 /** Of an administrator: an operator is refused. */
 const ADMIN_ONLY =
-  /^\w+ \/(usage|roles|organization(?!\/(logo|appearance)$)|network\/member|memberships|members|audit|grants$|grants\/(issued|grantee|work-dashboard\/workloads))|^(POST|DELETE) \/(organization\/logo|excise\/declarations)$|packages\/:packageId\/approve$|^POST \/sector\/:feature\/(closures(\/reopen)?|records\/:id\/(approve|send-back))$/;
+  /^\w+ \/(sinfonia-access|usage|roles|organization(?!\/(logo|appearance)$)|network\/member|memberships|members|audit|grants$|grants\/(issued|grantee|work-dashboard\/workloads))|^(POST|DELETE) \/(organization\/logo|excise\/declarations)$|packages\/:packageId\/approve$|^POST \/sector\/:feature\/(closures(\/reopen)?|records\/:id\/(approve|send-back))$/;
 /** Refused to an operator for a reason that is not their role. */
 const NOT_NOW: Record<string, string> = {
   'POST /communications/:id/replies': 'only a member company answers its network',

@@ -57,6 +57,7 @@ import { OwnFeatureError } from '../../../core/organization/own-features.service
 import { PacError } from '../../../core/pac/pac-interventions.js';
 import { PacRuleError } from '../../../core/pac/pac-rule-engine.js';
 import { PlatformActionError } from '../../../core/platform/platform.service.js';
+import { PlatformAccessRequestError } from '../../../core/platform-access/platform-access.service.js';
 import { AttachmentValidationError } from '../../../core/practice/attachment-validation.js';
 import { RejectionError } from '../../../core/practice/document-checklist.js';
 import { DocumentRequestError } from '../../../core/practice/document-request.js';
@@ -119,6 +120,7 @@ function normalize(err: unknown): NormalizedError {
     err instanceof SecondFactorError ||
     err instanceof PlatformForbiddenError ||
     err instanceof PlatformActionError ||
+    err instanceof PlatformAccessRequestError ||
     err instanceof AttachmentValidationError ||
     err instanceof AssistanceError ||
     err instanceof AssignmentError ||

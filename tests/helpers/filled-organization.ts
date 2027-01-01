@@ -166,6 +166,11 @@ function special(table: string, input: FillInput): Row {
     pac_package: () => ({ state: 'APPROVED', approved_at: new Date().toISOString() }),
     plant_product: () => ({ name: `${mark} prodotto` }),
     practice: () => ({ payload: { kind: 'generic', name: `${mark} pratica` } }),
+    platform_access: () => ({
+      requested_parts: ['practices'],
+      requested_hours: 4,
+      answer_by: LATER,
+    }),
     practice_attachment: () => ({ ocr_status: 'FAILED', mime_type: 'application/pdf' }),
     scheduler_job: () => ({ enabled: false }),
     sector_record: () => ({ feature: 'field_book', kind: 'treatment' }),

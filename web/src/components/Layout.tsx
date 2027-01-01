@@ -7,6 +7,7 @@ import {
   CirclePlus,
   ClipboardList,
   Contact,
+  Eye,
   Download,
   FileSearch,
   FileUp,
@@ -51,6 +52,7 @@ import {
 import { followsCompanies, seesCollected } from '../api/collected';
 import { NETWORK_TYPES } from '../api/organization';
 import { hasCompanyProfile } from '../api/profile';
+import { CompanyAccessNotice } from '../pages/CompanyAccessPage';
 import { useSession } from '../session/session';
 
 import { AppFrame, type NavGroup, type NavItem } from './AppFrame';
@@ -222,6 +224,12 @@ function sections(me: Me): NavGroup[] {
         }),
         ...item(admin, { to: '/adesioni', label: 'Adesioni', icon: <Building2 aria-hidden /> }),
         ...item(admin, { to: '/attivita', label: 'Attività', icon: <History aria-hidden /> }),
+        // A3-4: who of SinfonIA may read the company, and what was read.
+        ...item(admin && may('organization.manage'), {
+          to: '/accesso-sinfonia',
+          label: 'Accesso di SinfonIA',
+          icon: <Eye aria-hidden />,
+        }),
         ...item(admin && hasCompanyProfile(current), {
           to: '/profilo-aziendale',
           label: 'Profilo aziendale',
@@ -327,6 +335,7 @@ export function Layout({ me }: { me: Me }) {
       badge={{ label: role }}
       titles={{ '/profilo': 'Profilo' }}
       error={error}
+      notice={<CompanyAccessNotice key={me.current.orgId} me={me} />}
     />
   );
 }

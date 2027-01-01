@@ -104,6 +104,14 @@ const NOTICES: Record<string, Notice> = {
     payload: (id) => ({ invitationId: id('invitation'), step: 'invited' }),
     to: ['admin'],
   },
+  PLATFORM_ACCESS: {
+    // Asked by somebody else than the administrator, who is the one to answer.
+    sql: (p) => [
+      `UPDATE platform_access SET requested_by = '${p.delegate}' WHERE org_id = $1::uuid`,
+    ],
+    payload: (id) => ({ accessId: id('platform_access'), step: 'requested' }),
+    to: ['admin'],
+  },
   USAGE_QUOTA_REACHED: {
     payload: () => ({ kind: 'OCR_PAGES', period: '2026-06', threshold: 80, used: 8, quota: 10 }),
     to: ['admin'],

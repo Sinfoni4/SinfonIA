@@ -89,6 +89,20 @@ export function permits(
 }
 
 /**
+ * Whether a person has a permission on the whole organization, even while its function is off
+ * (A3-4: who opens the data of the company to the platform must see that part entirely).
+ */
+export function permitsAll(
+  who: { role: UserRole; customPermissions: CustomPermissions | null },
+  permission: Permission,
+): boolean {
+  return (
+    ROLE_PERMISSIONS[who.role][permission] === 'tenant' &&
+    (who.customPermissions === null || who.customPermissions[permission] === 'tenant')
+  );
+}
+
+/**
  * Grants the permission with its scope, or throws PermissionDeniedError (role) or
  * FeatureDisabledError (A03: the function is off for the organization, whatever the role).
  */

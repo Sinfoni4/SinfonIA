@@ -34,6 +34,14 @@ const COMMON_FILES = [
 
 const REVIEWED: ReadonlyArray<{ why: string; calls: readonly string[] }> = [
   {
+    why: 'Who works on the platform finds their own requests (A3-4): the company is the one written in the request.',
+    calls: [
+      'core/platform-access/platform-access.service.ts endOwnAccess platformAccess.findFirst',
+      'core/platform-access/platform-access.service.ts openAccesses platformAccess.findMany',
+      'core/platform-access/platform-access.service.ts resolveAccess platformAccess.findFirst',
+    ],
+  },
+  {
     why: 'The id comes from a row already found for the company, by the function that calls this one or a few lines above.',
     calls: [
       'core/calls/call.service.ts lockCall raw',

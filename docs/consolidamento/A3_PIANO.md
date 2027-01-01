@@ -4,9 +4,9 @@ Stato: **piano approvato il 31/12/2026** con le otto scelte consigliate. Modific
 
 | Passo | Stato |
 |---|---|
-| A3-1, A3-2 | Fatti; sullo staging dal 01/01/2027 |
-| A3-3 | Fatto; da installare |
-| A3-4 | Da fare |
+| A3-1, A3-2, A3-3 | Fatti; sullo staging dal 01/01/2027 |
+| A3-4a | Scritto e provato; non ancora sullo staging |
+| A3-4b | Da fare; si installa insieme ad A3-4a |
 
 ## Da dove si parte
 
@@ -133,6 +133,125 @@ ALTER TABLE "session" ADD COLUMN "second_factor_at" TIMESTAMPTZ;
 ```
 
 Sono solo aggiunte: nessun dato esistente cambia o si cancella, e la versione precedente del programma continua a funzionare finché il Titolare non è impostato. Per tornare indietro si toglie prima il ruolo del Titolare, poi tabelle, indice e colonna. Il valore aggiunto al ruolo resta, senza effetto.
+
+### Dettaglio di A3-4
+
+Approvato il 01/01/2027 con le scelte consigliate. Nel menu si chiama «Accesso di SinfonIA»: «Assistenza» è già la pagina delle richieste dei collaboratori agli operatori.
+
+**Come funziona**
+
+1. Dalla pagina dell'organizzazione, in console, il Titolare o un Tecnico sceglie parti e durata, scrive il motivo e conferma con un codice dell'app.
+2. Gli amministratori che possono dare deleghe ricevono un avviso per email e in chat. Uno di loro risponde dalla dashboard: accetta, toglie parti, accorcia o rifiuta.
+3. Le ore partono da quando si accetta. In console appare una fascia sempre visibile con azienda, parti e tempo rimasto; nella dashboard gli amministratori vedono una fascia con «Chiudi l'accesso».
+4. Ogni lettura è scritta prima di mostrare i dati: se non si riesce a scriverla, non si mostra nulla.
+5. Alla fine l'azienda ritrova nella stessa pagina chi ha guardato, che cosa e quando.
+
+**Che cosa si vede**
+
+| Sì | No |
+|---|---|
+| Le parti già previste dalle deleghe: pratiche, archivio (solo l'elenco), profilo, terreni, PAC, bandi, rifiuti, HACCP, cantina, accise, registri | File, foto e testo letto dai documenti |
+| | Esportazioni, dossier e pacchetti |
+| | Note interne e commenti delle pratiche |
+| | Persone dell'azienda, ruoli, deleghe |
+
+I nomi che stanno dentro un dato, per esempio chi ha fatto una rilevazione, restano visibili: l'azienda lo legge prima di accettare.
+
+**Regole del server**
+
+- Il controllo si rifà a ogni richiesta: accesso attivo, ora non passata, parte concessa, organizzazione attiva, ruolo in console ancora valido, secondo fattore nelle ultime 8 ore.
+- Vale solo per chi l'ha chiesto: un altro Tecnico fa la sua richiesta.
+- Le pagine della console sono un elenco scritto a mano di sole letture. Una prova fallisce se ne compare una che scrive, scarica o manca dal registro.
+- La checklist PAC oggi si aggiorna mentre la si apre: con l'assistenza si legge com'è, senza aggiornarla.
+- Nessuno accetta la propria richiesta, nemmeno il Titolare nella sua azienda.
+- Una delega spenta o scaduta non c'entra: l'assistenza non passa dalle deleghe dell'azienda, ne riusa le letture e le prove.
+
+**Tabelle**
+
+```sql
+-- La richiesta di accesso, la risposta dell'azienda e la chiusura.
+CREATE TYPE "PlatformAccessStatus" AS ENUM
+  ('PENDING', 'ACTIVE', 'REFUSED', 'WITHDRAWN', 'EXPIRED', 'CLOSED');
+
+CREATE TABLE "platform_access" (
+  "id"              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  "org_id"          UUID NOT NULL REFERENCES "tenant"("id") ON DELETE CASCADE,
+  "requested_by"    UUID NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,
+  "reason"          TEXT NOT NULL,
+  "requested_parts" TEXT[] NOT NULL,
+  "requested_hours" INTEGER NOT NULL,
+  "status"          "PlatformAccessStatus" NOT NULL DEFAULT 'PENDING',
+  "answer_by"       TIMESTAMPTZ NOT NULL,            -- dopo, la richiesta decade
+  "decided_by"      UUID REFERENCES "user"("id") ON DELETE SET NULL,
+  "decided_at"      TIMESTAMPTZ,
+  "granted_parts"   TEXT[] NOT NULL DEFAULT '{}',
+  "valid_until"     TIMESTAMPTZ,
+  "closed_by"       UUID REFERENCES "user"("id") ON DELETE SET NULL,
+  "closed_at"       TIMESTAMPTZ,
+  "created_at"      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT "platform_access_hours" CHECK ("requested_hours" BETWEEN 1 AND 24),
+  CONSTRAINT "platform_access_parts" CHECK (cardinality("requested_parts") > 0),
+  -- L'azienda può ridurre, mai allargare.
+  CONSTRAINT "platform_access_reduced" CHECK ("granted_parts" <@ "requested_parts"),
+  -- Nessuno accetta la propria richiesta.
+  CONSTRAINT "platform_access_consent" CHECK ("decided_by" IS DISTINCT FROM "requested_by"),
+  -- Attivo solo con una risposta, almeno una parte e una fine entro le ore chieste.
+  CONSTRAINT "platform_access_active" CHECK ("status" <> 'ACTIVE' OR COALESCE(
+    cardinality("granted_parts") > 0
+    AND "valid_until" > "decided_at"
+    AND "valid_until" <= "decided_at" + make_interval(hours => "requested_hours"), false))
+);
+CREATE INDEX "platform_access_org_id_status_idx" ON "platform_access" ("org_id", "status");
+CREATE INDEX "platform_access_requested_by_idx" ON "platform_access" ("requested_by");
+-- Una sola richiesta in attesa per persona e azienda.
+CREATE UNIQUE INDEX "platform_access_one_pending"
+  ON "platform_access" ("org_id", "requested_by") WHERE "status" = 'PENDING';
+
+-- Ciò che è stato consultato: una riga per ogni lettura, mai i dati letti.
+-- Senza chiavi esterne, come il registro della piattaforma: resta anche dopo.
+CREATE TABLE "platform_access_view" (
+  "id"         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  "access_id"  UUID NOT NULL,
+  "org_id"     UUID NOT NULL,
+  "user_id"    UUID NOT NULL,
+  "part"       TEXT NOT NULL,
+  "action"     TEXT NOT NULL,                        -- elenco o scheda
+  "object_id"  UUID,
+  "created_at" TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX "platform_access_view_access_id_idx" ON "platform_access_view" ("access_id", "created_at");
+CREATE INDEX "platform_access_view_org_id_idx" ON "platform_access_view" ("org_id", "created_at");
+
+CREATE FUNCTION platform_access_view_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'platform_access_view: % is not allowed (immutable log)', TG_OP;
+END $$;
+CREATE TRIGGER "platform_access_view_immutable"
+  BEFORE UPDATE OR DELETE ON "platform_access_view"
+  FOR EACH ROW EXECUTE FUNCTION platform_access_view_immutable();
+```
+
+Due tabelle nuove, nessuna riga esistente cambia. La versione precedente del programma continua a funzionare. Per tornare indietro si eliminano le due tabelle, la funzione e il tipo. Le tabelle sono state provate sul database di prova il 01/01/2027, annullando tutto alla fine: le regole scritte nel database rifiutano una parte non chiesta, più ore di quelle chieste, chi si accetta da solo e ogni modifica al registro.
+
+**Due parti, due PR**
+
+| Parte | Contenuto |
+|---|---|
+| A3-4a | Tabelle, richiesta, risposta, chiusura, avvisi, fasce, registro; lettura di pratiche e archivio |
+| A3-4b | Lettura di profilo, terreni, PAC, bandi, rifiuti, HACCP, cantina, accise e registri |
+
+Si installano insieme sullo staging.
+
+**Scelte di A3-4**
+
+| # | Domanda | Approvato | Alternativa scartata |
+|---|---|---|---|
+| 1 | Chi risponde per l'azienda? | Basta un amministratore che può dare deleghe; gli altri sono avvisati | Servono due amministratori |
+| 2 | Quanto resta in attesa una richiesta? | 3 giorni, poi decade | 7 giorni |
+| 3 | L'azienda vede chi chiede? | Sì: email e ruolo, nella richiesta e nel registro | Solo «gestore di SinfonIA» |
+| 4 | Si risponde anche dalla chat? | No: in chat arriva l'avviso, si risponde dalla dashboard | Anche dalla Mini App |
+| 5 | Il Titolare sa degli accessi dei Tecnici? | Sì: email quando un accesso parte, e tutto nel registro | Solo nel registro |
+| 6 | Quanto si conserva il registro delle letture? | Nessuna cancellazione automatica, finché non si decide per tutti i registri | Una durata già adesso |
 
 ## La chiave del secondo fattore
 

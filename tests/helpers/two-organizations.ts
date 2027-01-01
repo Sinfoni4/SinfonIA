@@ -62,6 +62,7 @@ export const OBJECTS: Record<string, string> = {
   'beneficiaries/:': 'user',
   'roles/:': 'org_role',
   'assistance/:': 'assistance_request',
+  'sinfonia-access/:': 'platform_access',
   'network/members/:': 'organization_relation',
   'imported/:': 'member_import_company',
   'member-modules/:': 'organization_relation',
@@ -203,6 +204,8 @@ const EXTRA: Record<string, Record<string, unknown>> = {
     channel: 'PHONE',
   },
   'POST /excise/vehicles/:id/eligibility': WHY,
+  // A3-4: what the setup asks for.
+  'POST /sinfonia-access/:id/accept': { parts: ['practices'], hours: 1 },
 };
 // The delegate's twin of a route asks for the same things.
 export const extraOf = (r: Route) => {

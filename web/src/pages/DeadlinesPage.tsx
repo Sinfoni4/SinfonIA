@@ -330,7 +330,7 @@ function SendLog() {
       {log.isPending && <p className="muted">Caricamento…</p>}
       {log.data && log.data.length === 0 && <p className="muted">Ancora nessun invio.</p>}
       {log.data && log.data.length > 0 && (
-        <table className="list" aria-label="Registro degli invii">
+        <table className="list cards" aria-label="Registro degli invii">
           <thead>
             <tr>
               <th scope="col">Quando</th>
@@ -343,11 +343,11 @@ function SendLog() {
           <tbody>
             {log.data.map((e) => (
               <tr key={e.id}>
-                <td>{WHEN.format(new Date(e.createdAt))}</td>
-                <td>{e.notice}</td>
-                <td>{e.person?.label ?? <span className="muted">—</span>}</td>
-                <td>{CHANNEL_LABELS[e.channel] ?? e.channel}</td>
-                <td>
+                <td data-label="Quando">{WHEN.format(new Date(e.createdAt))}</td>
+                <td data-label="Avviso">{e.notice}</td>
+                <td data-label="Persona">{e.person?.label ?? <span className="muted">—</span>}</td>
+                <td data-label="Canale">{CHANNEL_LABELS[e.channel] ?? e.channel}</td>
+                <td data-label="Esito">
                   <span
                     className={`state ${e.outcome === 'FAILED' ? 'state-failed' : e.outcome === 'SENT' ? 'state-completed' : ''}`}
                   >

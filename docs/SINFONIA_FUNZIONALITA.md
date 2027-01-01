@@ -185,6 +185,7 @@ Caratteristiche generali:
 ### A11. Console di piattaforma
 
 - **Organizzazioni**: creazione, scelta del modulo, funzioni attive, sospensione e riattivazione, legami con le reti.
+- **Consultare i dati**: la console li legge solo se un amministratore dell'azienda accetta, per le parti e le ore che decide. Ogni lettura resta scritta e l'azienda la vede in «Accesso di SinfonIA».
 - **Amministratori**: se ne invitano altri anche dopo il primo; quelli già presenti ricevono un avviso per email e in chat.
 - Per entrare e per le azioni sensibili serve il codice di un'**app di autenticazione**, oltre all'accesso via email.
 - **Registro** delle azioni di piattaforma.

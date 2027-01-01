@@ -80,6 +80,8 @@ export function roleStatements(
     // The audit log is append-only for the application, not just through the trigger.
     `REVOKE UPDATE, DELETE ON public.audit_log FROM ${ident(app)}`,
     `REVOKE UPDATE, DELETE ON public.platform_audit_log FROM ${ident(app)}`,
+    // What the platform read of a company (A3-4): written at each reading, never changed.
+    `REVOKE UPDATE, DELETE ON public.platform_access_view FROM ${ident(app)}`,
     // The history of the register entries: written with each change, never changed or deleted.
     `REVOKE UPDATE, DELETE ON public.sector_record_version FROM ${ident(app)}`,
     // Company profiles and their reviews (Fase 1C): written once, never changed or deleted.
