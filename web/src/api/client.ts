@@ -209,6 +209,7 @@ const EXPLAINED_CODES = new Set([
   // V2: a limited administrator on their own role, and the console without a recent email code.
   'CUSTOM_ROLE_OWN',
   'PLATFORM_REAUTH',
+  'PLATFORM_ACTION_NOT_ALLOWED',
   // A3-2: the second factor of the console.
   'PLATFORM_CODE_INVALID',
   'PLATFORM_CODE_LOCKED',

@@ -4,9 +4,9 @@ Stato: **piano approvato il 31/12/2026** con le otto scelte consigliate. Modific
 
 | Passo | Stato |
 |---|---|
-| A3-1 | Fatto; si installa insieme ad A3-2 |
-| A3-2 | Fatto; da installare |
-| A3-3, A3-4 | Da fare |
+| A3-1, A3-2 | Fatti; sullo staging dal 01/01/2027 |
+| A3-3 | Fatto; da installare |
+| A3-4 | Da fare |
 
 ## Da dove si parte
 
@@ -64,6 +64,17 @@ Com'è stato fatto:
 ### A3-3 Amministratori delle aziende
 - Dalla console si invita un amministratore anche dopo il primo.
 - Il Tecnico non può invitare se stesso. Ogni nomina avvisa tutti gli amministratori dell'azienda, per email e in chat, e compare nel loro registro.
+
+Com'è stato fatto:
+
+- Nella pagina dell'organizzazione, «Invita un amministratore» chiede l'email e un codice dell'app. Serve un'organizzazione attiva.
+- Gli amministratori sono avvisati due volte: quando parte l'invito, così possono ancora revocarlo da «Persone», e quando la persona entra. In chat vale la fascia di silenzio; l'email parte subito.
+- L'avviso dice chi è invitato e che l'invito viene dal gestore di SinfonIA, senza il nome di chi l'ha mandato.
+- L'indirizzo di un Tecnico, proprio o di un collega, è rifiutato. Vale anche per il primo amministratore di un'organizzazione nuova.
+- Un Tecnico potrebbe usare un suo secondo indirizzo: il programma non può saperlo, e per questo c'è l'avviso.
+- Riceve l'avviso chi può gestire l'organizzazione; non un amministratore con un ruolo su misura che glielo toglie. È la regola di tutti gli avvisi.
+- Gli inviti che l'azienda manda da sé restano come prima.
+- Nessuna modifica al database.
 
 ### A3-4 Accesso di assistenza
 1. Titolare o Tecnico chiede l'accesso: azienda, motivo, parti da vedere, durata.

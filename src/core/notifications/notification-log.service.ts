@@ -38,6 +38,9 @@ export function channelOf(target: string): string {
   return (i === -1 ? target : target.slice(0, i)).toLowerCase();
 }
 
+/** A3-3: an email to a person is named by their id, never by the address (`email:<id>`). */
+const PERSON_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 const MAX_ERROR = 300;
 
 export class NotificationLogService implements SendLogWriter {
@@ -76,7 +79,11 @@ export class NotificationLogService implements SendLogWriter {
           outboxMessageId: e.outboxMessageId,
           eventType: e.eventType,
           channel,
-          userId: chat ? (people.get(`${chat}:${id}`) ?? null) : null,
+          userId: chat
+            ? (people.get(`${chat}:${id}`) ?? null)
+            : channel === 'email' && PERSON_ID.test(id)
+              ? id
+              : null,
           outcome: e.outcome,
           error: e.error ? e.error.slice(0, MAX_ERROR) : null,
         };
@@ -188,6 +195,7 @@ export const NOTICE_LABELS: Record<string, string> = {
   GRANT_EXPIRING: 'Delega in scadenza',
   COMMUNICATION_SENT: 'Comunicazione di una rete',
   COMMUNICATION_REPLIED: 'Risposta a una comunicazione',
+  ADMINISTRATOR_NAMED: 'Amministratore nominato dalla piattaforma',
   USAGE_QUOTA_REACHED: 'Quota dei consumi',
   PAC_CHECKLIST_CHANGED: 'Checklist PAC cambiata',
   PAC_REQUEST_OPENED: 'Richiesta su una campagna PAC',

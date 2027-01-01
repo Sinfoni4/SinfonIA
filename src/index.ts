@@ -52,6 +52,7 @@ import {
   getCompanyCard,
   revealCompanyIdentifiers,
 } from './core/organization/company-card.service.js';
+import { AdministratorNamedHandler } from './core/outbox/administrator.handler.js';
 import {
   AssistanceRequestedHandler,
   AssistanceUpdatedHandler,
@@ -660,6 +661,13 @@ async function main() {
       ...(memberImportInvitations
         ? [new MemberImportInvitationHandler(prisma, memberImportInvitations)]
         : []),
+      // A3-3: another administrator named from the platform console.
+      new AdministratorNamedHandler(
+        prisma,
+        outboxChannels,
+        config.WEB_PUBLIC_URL ? `${config.WEB_PUBLIC_URL}/app/persone` : undefined,
+        config.AUTH_EMAIL_LOGIN ? emailSender : undefined,
+      ),
       new PracticeExportHandler(prisma, outboxChannels),
       new ComplianceReminderHandler(prisma, outboxChannels),
       // A3 and H10: chat notices of practice states and of assistance requests.

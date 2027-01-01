@@ -21,7 +21,7 @@ Approvata il 30/12/2026. Ricavata dal codice, descrive le regole **in vigore**; 
 | Collaboratore | Chi inserisce e vede le proprie cose | Come sopra |
 | Delegato | Persona di un'altra organizzazione, o consulente | L'azienda che l'ha delegato, dalla sezione Deleghe |
 
-## Console della piattaforma (A3-1, A3-2)
+## Console della piattaforma (A3-1, A3-2, A3-3)
 
 Per tutti e due serve anche il codice dell'app di autenticazione: per entrare, ogni 8 ore, e a ogni azione critica.
 
@@ -29,6 +29,7 @@ Per tutti e due serve anche il codice dell'app di autenticazione: per entrare, o
 |---|---|---|
 | Nominare e revocare i Tecnici | Sì | No |
 | Creare, configurare, sospendere e riattivare le organizzazioni | Sì | Sì; se sospende, il Titolare riceve un'email |
+| Invitare amministratori di un'azienda | Sì | Sì, mai un Tecnico; gli amministratori dell'azienda sono avvisati |
 | Cataloghi, bandi, regole, aliquote, salute del sistema, consumi dell'IA | Sì | Sì |
 | Consumi con i costi interni, esportazione, storni | Sì | No |
 | Registro della piattaforma | Tutto | Solo le proprie azioni |

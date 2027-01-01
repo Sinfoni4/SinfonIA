@@ -395,6 +395,7 @@ export async function createOrganization(
     where: { name: { equals: name, mode: 'insensitive' } },
   });
   if (exists > 0) throw new PlatformActionError('Esiste già un’organizzazione con questo nome');
+  await refuseTechnician(prisma, input.firstAdminEmail);
   const org = await withTransaction(prisma, async (tx) => {
     const created = await tx.tenant.create({
       data: { name, type: input.type, ...(input.module ? { module: input.module } : {}) },
@@ -412,17 +413,54 @@ export async function createOrganization(
   // The first administrator gets a normal invitation: the platform never creates accounts.
   const invitation = await login.createInvitation(org.id, input.firstAdminEmail, 'ADMIN', {
     userId: actor.userId,
-    platform: true,
-  });
-  await prisma.platformAuditLog.create({
-    data: {
-      actorUserId: actor.userId,
-      action: 'FIRST_ADMIN_INVITED',
-      orgId: org.id,
-      payload: { invitationId: invitation.invitationId },
-    },
+    platform: 'FIRST_ADMIN_INVITED',
   });
   return { orgId: org.id, ...invitation };
+}
+
+/** A3 (scelta 3): a technician never manages a company, nor does one name themself. */
+async function refuseTechnician(prisma: PrismaClient, email: string): Promise<void> {
+  const technicians = await prisma.user.count({
+    where: {
+      email: { equals: email.trim(), mode: 'insensitive' },
+      platformRole: 'PLATFORM_ADMIN',
+    },
+  });
+  if (technicians > 0) {
+    throw new PlatformActionError('Un Tecnico di SinfonIA non può amministrare un’azienda');
+  }
+}
+
+/**
+ * A3-3: another administrator of a company, invited from the console like the first one. The
+ * others hear of it at once and when the person enters; they can withdraw the invitation.
+ */
+export async function inviteAdministrator(
+  prisma: PrismaClient,
+  login: Pick<LoginService, 'createInvitation'>,
+  orgId: string,
+  email: string,
+  actor: PlatformActor,
+): Promise<{ invitationId: string; devToken?: string }> {
+  const org = await prisma.tenant.findUnique({ where: { id: orgId }, select: { status: true } });
+  if (!org) throw new NotFoundError('Organization not found');
+  if (org.status !== 'ACTIVE') {
+    throw new PlatformActionError('Si invita solo in un’organizzazione attiva');
+  }
+  await refuseTechnician(prisma, email);
+  const already = await prisma.membership.count({
+    where: {
+      orgId,
+      role: 'ADMIN',
+      status: 'ACTIVE',
+      user: { email: { equals: email.trim(), mode: 'insensitive' } },
+    },
+  });
+  if (already > 0) throw new PlatformActionError('Questa persona è già amministratore');
+  return login.createInvitation(orgId, email, 'ADMIN', {
+    userId: actor.userId,
+    platform: 'ADMIN_INVITED',
+  });
 }
 
 // --- A3: suspension (G9) ------------------------------------------------------------------------

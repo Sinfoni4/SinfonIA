@@ -321,6 +321,36 @@ describe('platform console (FE7)', () => {
     expect(screen.getByRole('note').textContent).toContain('/app/invito#tok-invito');
   });
 
+  it('invites another administrator only with a code, and says to whom', async () => {
+    let refuse = true;
+    api({
+      [`POST /platform/organizations/${ORG}/administrators`]: () =>
+        refuse
+          ? failure(409, 'PLATFORM_ACTION_NOT_ALLOWED', 'Questa persona è già amministratore')
+          : ok({ invitationId: 'i-2', devToken: 'tok-secondo' }),
+    });
+    openAt(`/piattaforma/organizzazioni/${ORG}`, 'platform');
+    const card = within(await screen.findByRole('region', { name: 'Amministratori' }));
+    await userEvent.click(card.getByRole('button', { name: 'Invita un amministratore…' }));
+    const send = card.getByRole('button', { name: 'Invia l’invito' });
+    await userEvent.type(card.getByLabelText('Email del nuovo amministratore'), 'due@alfa.it');
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(card.getByLabelText('Codice di conferma'), '654321');
+    await userEvent.click(send);
+    expect((await card.findByRole('alert')).textContent).toContain('già amministratore');
+    // A code works once: the next attempt asks for another, and the address stays.
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+    refuse = false;
+    await userEvent.type(card.getByLabelText('Codice di conferma'), '654322');
+    await userEvent.click(send);
+    expect((await card.findByRole('status')).textContent).toContain('due@alfa.it');
+    expect(card.getByRole('note').textContent).toContain('/app/invito#tok-secondo');
+    expect(posted(`/platform/organizations/${ORG}/administrators`)[1]?.body).toEqual({
+      email: 'due@alfa.it',
+      verification: { code: '654322' },
+    });
+  });
+
   it('suspends with a reason and a code, showing only counts and administrators', async () => {
     api({
       [`POST /platform/organizations/${ORG}/suspend`]: () => ok({ status: 'SUSPENDED' }),

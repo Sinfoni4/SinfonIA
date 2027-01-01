@@ -20,6 +20,7 @@ import {
 import {
   createOrganization,
   getOrganization,
+  inviteAdministrator,
   inviteToNetwork,
   listOrganizationLinks,
   listOrganizations,
@@ -153,7 +154,8 @@ const SuspendBodySchema = z
   })
   .strict();
 
-const AppointBodySchema = z
+/** A person named by email: a technician, an administrator of a company. */
+const EmailActionBodySchema = z
   .object({ email: z.string().trim().email().max(254), verification: VerificationSchema })
   .strict();
 
@@ -272,7 +274,7 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
     try {
       const person = requirePlatform(req);
       const { userId } = person;
-      const body = AppointBodySchema.parse(req.body);
+      const body = EmailActionBodySchema.parse(req.body);
       await deps.login.confirmWithFactor(person, body.verification.code);
       const named = await appointTechnician(deps.prisma, body.email, { userId });
       const noticeSent = await deps.login.sendPlatformNotice(
@@ -394,6 +396,23 @@ export const platformRoutes: FastifyPluginCallback<PlatformRoutesDeps> = (app, d
       requirePlatform(req);
       const { id } = IdParamsSchema.parse(req.params);
       return reply.send(ok(await getOrganization(deps.prisma, id)));
+    } catch (err: unknown) {
+      return sendError(reply, err);
+    }
+  });
+
+  // A3-3: an administrator after the first one; the company's administrators hear of it.
+  app.post('/platform/organizations/:id/administrators', { config }, async (req, reply) => {
+    try {
+      const person = requirePlatform(req);
+      const { userId } = person;
+      const { id } = IdParamsSchema.parse(req.params);
+      const body = EmailActionBodySchema.parse(req.body);
+      await deps.login.confirmWithFactor(person, body.verification.code);
+      const invited = await inviteAdministrator(deps.prisma, deps.login, id, body.email, {
+        userId,
+      });
+      return reply.status(201).send(ok(invited));
     } catch (err: unknown) {
       return sendError(reply, err);
     }
