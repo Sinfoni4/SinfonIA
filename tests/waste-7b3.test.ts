@@ -17,6 +17,7 @@ import { ExecutorService } from '../src/ai/execution/executor.service.js';
 import { InterpreterService } from '../src/ai/interpreter/interpreter.service.js';
 import { NormalizerService } from '../src/ai/normalization/normalizer.service.js';
 import { loadConfig } from '../src/config/config.js';
+import { todayInRome } from '../src/core/compliance/compliance.dates.js';
 import { PracticeApplicationService } from '../src/core/practice/practice.application.service.js';
 import { createWasteDossier, verifyWasteFile } from '../src/core/waste/waste-export.service.js';
 import { createPrismaClient } from '../src/data/db/prisma.js';
@@ -54,8 +55,9 @@ function unzip(buf: Buffer): Map<string, Buffer> {
 
 describe.runIf(Boolean(DATABASE_URL))('exports, summary and dossier of waste (Fase 7B-3)', () => {
   const run = randomUUID().slice(0, 8).toUpperCase();
-  // The last full year: every date of the test is in the past.
-  const Y = new Date().getUTCFullYear() - 1;
+  // The last full year: every date of the test is in the past. The year is that of Italy, as in the
+  // program: on New Year's night it changes an hour before the UTC one.
+  const Y = Number(todayInRome().slice(0, 4)) - 1;
   const storage = new LocalStorageService(mkdtempSync(path.join(tmpdir(), 'waste-7b3-')));
   let prisma: PrismaClient;
   let app: ReturnType<typeof buildServer>;
