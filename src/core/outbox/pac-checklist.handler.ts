@@ -28,7 +28,7 @@ export class PacChecklistChangedHandler implements OutboxEventHandler {
       message.tenantId,
       this.channels,
       (notifier, chatId) => notifier.sendMessage(chatId, text),
-      { roles: ['ADMIN'] },
+      { roles: ['ADMIN'], reads: 'pac_campaign.read' },
     );
   }
 }

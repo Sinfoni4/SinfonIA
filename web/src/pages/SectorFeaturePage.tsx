@@ -2,7 +2,14 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Fragment, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 
-import { dashboardSectorFeatures, describeError, SECTOR_PAGES, type Me } from '../api/client';
+import {
+  dashboardSectorFeatures,
+  describeError,
+  SECTOR_PAGES,
+  type Me,
+  allows,
+  allowsAll,
+} from '../api/client';
 import { daysLabel, isoToItalian } from '../api/compliance';
 import { romeDay } from '../api/delegations';
 import {
@@ -461,7 +468,8 @@ function SectorRegister({
       {editing?.mode === 'edit' &&
         register &&
         channel === 'dashboard' &&
-        me.current.role !== 'MEMBER' &&
+        allows(me, 'document.create') &&
+        allowsAll(me, 'document.manage') &&
         !editing.record.voided && (
           <UploadLinksBox
             target={{ kind: 'record', feature: featureId, recordId: editing.record.id }}

@@ -1,6 +1,6 @@
 import { OutboxRepository } from '../../data/repositories/outbox.repository.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
-import { chatDeliveries } from '../outbox/outbox.recipients.js';
+import { chatDeliveriesTo } from '../outbox/outbox.recipients.js';
 
 import { daysLeft } from './delegation.service.js';
 
@@ -118,8 +118,12 @@ ${people === 1 ? 'La usa 1 persona' : `La usano ${people} persone`}.`
         : '') +
       '\nSe serve ancora, rinnovala; altrimenti lasciala scadere.' +
       (this.grantsUrl ? `\n${this.grantsUrl}` : '');
-    return chatDeliveries(this.prisma, message.tenantId, this.channels, (notifier, chatId) =>
-      notifier.sendMessage(chatId, text),
+    return chatDeliveriesTo(
+      this.prisma,
+      message.tenantId,
+      this.channels,
+      (notifier, chatId) => notifier.sendMessage(chatId, text),
+      { roles: ['ADMIN'], reads: 'grant.issue' },
     );
   }
 }

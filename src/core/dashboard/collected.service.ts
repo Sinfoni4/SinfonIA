@@ -95,7 +95,9 @@ export async function collectedAccess(
       .map(label)
       .sort((a, b) => a.localeCompare(b, 'it')),
     confidential: permits(principal, 'document.confidential'),
-    attachments: readsAll(principal, 'attachment.read'),
+    // A4-1: what is to verify is named only to who can verify it.
+    attachments:
+      readsAll(principal, 'attachment.read') && readsAll(principal, 'attachment.validate'),
   };
 }
 

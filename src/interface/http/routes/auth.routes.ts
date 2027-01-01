@@ -1,7 +1,11 @@
 import { z } from 'zod';
 
 import { authorize } from '../../../core/authz/authorization.service.js';
-import { PERMISSIONS, type Permission } from '../../../core/authz/permissions.js';
+import {
+  PERMISSIONS,
+  type Permission,
+  type PermissionScope,
+} from '../../../core/authz/permissions.js';
 import { featureEnabled } from '../../../core/features/features.js';
 import { SESSION_TTL_MS } from '../../../core/identity/login.service.js';
 import { LoginError } from '../../../core/identity/login.service.js';
@@ -229,14 +233,20 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesDeps> = (app, deps, don
     }),
   );
   // The person and the organizations they can switch to, plus the current one (B9).
-  /** Whether the person may use a permission at all in the current organization. */
-  const usable = (auth: ReturnType<typeof requirePrincipal>, permission: Permission): boolean => {
-    try {
-      authorize(auth, permission);
-      return true;
-    } catch {
-      return false;
+  /**
+   * What the person may use in the current organization and on whose things: their own, those
+   * assigned to them or all of them. What they may not use at all is missing.
+   */
+  const scopesOf = (auth: ReturnType<typeof requirePrincipal>) => {
+    const scopes: Partial<Record<Permission, PermissionScope>> = {};
+    for (const permission of PERMISSIONS) {
+      try {
+        scopes[permission] = authorize(auth, permission).scope;
+      } catch {
+        // Not theirs, or the function is off for the organization.
+      }
     }
+    return scopes;
   };
 
   app.get('/auth/me', { config: { permission: 'authenticated' } }, async (req, reply) => {
@@ -246,6 +256,7 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesDeps> = (app, deps, don
       // A03: the functions turned off, so the dashboard hides them (the backend refuses them),
       // and those of the sector turned on, which the dashboard and the Mini App offer.
       const current = profile.organizations.find((o) => o.orgId === auth.tenantId);
+      const scopes = scopesOf(auth);
       return reply.send(
         ok({
           ...profile,
@@ -257,7 +268,9 @@ export const authRoutes: FastifyPluginCallback<AuthRoutesDeps> = (app, deps, don
             sectorFeatures: current?.sectorFeatures ?? [],
             // What the person may use here, with the custom role: the dashboard and the Mini App
             // show only these sections (the backend checks every action anyway).
-            permissions: PERMISSIONS.filter((p) => usable(auth, p)),
+            permissions: Object.keys(scopes),
+            // A4-1: and how far each one reaches, so a page never looks at the role.
+            scopes,
             // Dictation: on the server and with the AI assistant on for the organization.
             voiceInput:
               deps.voiceInput === true && featureEnabled(auth.disabledFeatures, 'ai_chat'),

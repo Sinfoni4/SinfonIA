@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
+import { allowsAll, type Me } from '../api/client';
 import { italianDate } from '../api/land';
 import {
   describeWasteError,
@@ -24,7 +25,6 @@ import { useWasteScope, WasteScopeContext, type WasteScope } from './waste-scope
 import { WasteExportsTab as ExportsTab } from './WasteExports';
 import { DeliveriesTab, FormsTab, RegisterTab, StockTab } from './WasteMovements';
 
-import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
 import type { FactDefinition, FactValue, Facts } from '../api/pacRules';
@@ -139,8 +139,8 @@ export function WastePage({ me }: { me: Me }) {
   const scope = useWasteScope();
   const { base } = scope;
   const { api } = useSession();
-  // A delegate writes with UPDATE in the delegation; in the company, everyone but a member.
-  const canManage = scope.delegatedFor ? scope.canManage : me.current.role !== 'MEMBER';
+  // A delegate writes with UPDATE in the delegation; in the company, who manages all of it.
+  const canManage = scope.delegatedFor ? scope.canManage : allowsAll(me, 'waste_records.manage');
   const [tab, setTab] = useState<Tab>('check');
   const overview = useQuery({
     queryKey: ['waste', base, 'overview'],

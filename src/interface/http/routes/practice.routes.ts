@@ -2,7 +2,6 @@ import { z } from 'zod';
 
 import {
   authorize,
-  can,
   PermissionDeniedError,
   practiceReach,
   scopedUserId,
@@ -571,7 +570,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
 
       // The next states the caller may set (B6): the dashboard shows only valid actions, the
       // transition itself is still checked by the backend.
-      const allowedTransitions = can(auth.role, 'practice.transition')
+      const allowedTransitions = granted(auth, 'practice.transition')
         ? allowedNextStates(practice.status)
         : [];
       // Fase 2B: what else the caller may do on it; each action checks again.

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
+import { allowsAll, type Me } from '../api/client';
 import { italianDate } from '../api/land';
 import {
   litersText,
@@ -29,7 +30,6 @@ import {
 import { ExportsTab } from './WineryExports';
 import { OperationsTab, useLedger } from './WineryOperations';
 
-import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
 
 import { useMutation } from '@/hooks/use-mutation';
@@ -53,7 +53,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
 export function WineryPage({ me }: { me: Me }) {
   const scope = useWineryScope();
   const { api } = useSession();
-  const canManage = scope.delegatedFor ? scope.canManage : me.current.role !== 'MEMBER';
+  const canManage = scope.delegatedFor ? scope.canManage : allowsAll(me, 'winery.manage');
   const [tab, setTab] = useState<Tab>('wineries');
   const [selected, setSelected] = useState('');
   const overview = useQuery({

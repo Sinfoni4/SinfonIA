@@ -21,7 +21,7 @@ import type { Me } from '@/api/http';
 
 import { daysLabel, deadlinesQuery, type Deadline } from '@/api/compliance';
 import { featureOn } from '@/api/http';
-import { allows, dayLabel, momentLabel } from '@/api/practices';
+import { allows, dayLabel, momentLabel, allowsAll } from '@/api/practices';
 import { todayInRome } from '@/api/sector';
 import { fileProblem, isDuplicate, uncertain } from '@/api/send-file';
 import {
@@ -47,7 +47,7 @@ import { useMe, useSession } from '@/session/session';
 const PATH = '/moduli/waste_records';
 
 /** Chi può scrivere: per il server un collaboratore legge soltanto. */
-const canManage = (me: Me) => me.current.role !== 'MEMBER' && allows(me, 'waste_records.manage');
+const canManage = (me: Me) => allowsAll(me, 'waste_records.manage');
 
 const amount = (q: string) => Number(q).toLocaleString('it-IT', { maximumFractionDigits: 3 });
 

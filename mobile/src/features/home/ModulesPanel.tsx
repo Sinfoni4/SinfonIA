@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 
 import type { SectorModule } from '@/api/http';
 
-import { allows } from '@/api/practices';
+import { allows, allowsAll } from '@/api/practices';
 import { ModalDialog } from '@/design-system/ModalDialog';
 import { dashboardLink, opensHere } from '@/features/moduli/modules';
 import { useMe, useSession } from '@/session/session';
@@ -21,9 +21,9 @@ export function ModulesPanel({
 }) {
   const me = useMe();
   const { api } = useSession();
-  const { orgId, role } = me.current;
+  const { orgId } = me.current;
   const modules = (me.current.sectorFeatures ?? []).filter((m) => allows(me, `${m.id}.read`));
-  const decides = role === 'ADMIN' && allows(me, 'organization.manage');
+  const decides = allowsAll(me, 'organization.manage');
   const own = useQuery({
     queryKey: [orgId, 'own-features'],
     queryFn: () => api<OwnFeatures>('/organization/features'),

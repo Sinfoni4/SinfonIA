@@ -2,7 +2,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allows, allowsOthers } from '../api/client';
 import {
   assigneeLabel,
   BOARD_COLUMN_SIZE,
@@ -41,7 +41,9 @@ const FILTERS: Array<{ value: BoardFilter; label: string }> = [
 export function BoardPage({ me }: { me: Me }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
-  const staff = me.current.role !== 'MEMBER';
+  const sees = allowsOthers(me, 'practice.read');
+  const assigns = allows(me, 'practice.assign');
+  const moves = allows(me, 'practice.transition');
   const [filter, setFilter] = useState<BoardFilter>('all');
   const [error, setError] = useState<string | null>(null);
 
@@ -49,13 +51,13 @@ export function BoardPage({ me }: { me: Me }) {
     queries: BOARD_STATES.map((state) => ({
       queryKey: ['board', me.current.orgId, state, filter],
       queryFn: () => api<PracticePage>(boardQuery(state, filter)),
-      enabled: staff,
+      enabled: sees,
     })),
   });
   const assignees = useQuery({
     queryKey: ['assignees', me.current.orgId],
     queryFn: () => api<Assignee[]>('/practices/assignees'),
-    enabled: staff,
+    enabled: sees && assigns,
   });
 
   const refresh = async () => {
@@ -75,7 +77,7 @@ export function BoardPage({ me }: { me: Me }) {
     onError: (err: unknown) => setError(describeError(err)),
   });
 
-  if (!staff) {
+  if (!sees) {
     return (
       <>
         <h1>Bacheca</h1>
@@ -148,14 +150,22 @@ export function BoardPage({ me }: { me: Me }) {
                     practice={p}
                     assignees={assignees.data ?? []}
                     busy={assign.isPending || move.isPending}
-                    onAssign={(userId) => {
-                      setError(null);
-                      assign.mutate({ id: p.id, userId });
-                    }}
-                    onMove={(nextState) => {
-                      setError(null);
-                      move.mutate({ id: p.id, nextState });
-                    }}
+                    onAssign={
+                      assigns
+                        ? (userId) => {
+                            setError(null);
+                            assign.mutate({ id: p.id, userId });
+                          }
+                        : undefined
+                    }
+                    onMove={
+                      moves
+                        ? (nextState) => {
+                            setError(null);
+                            move.mutate({ id: p.id, nextState });
+                          }
+                        : undefined
+                    }
                   />
                 ))}
               </ul>
@@ -183,8 +193,9 @@ function BoardCard({
   practice: Practice;
   assignees: Assignee[];
   busy: boolean;
-  onAssign: (userId: string | null) => void;
-  onMove: (nextState: PracticeState) => void;
+  /** Absent: the person may not assign, or move, the practices (A4-1). */
+  onAssign?: (userId: string | null) => void;
+  onMove?: (nextState: PracticeState) => void;
 }) {
   const [confirm, setConfirm] = useState<PracticeState | null>(null);
   const next = NEXT_STATES[practice.status];
@@ -200,26 +211,28 @@ function BoardCard({
           </CardTitle>
           <CardDescription>Aggiornata il {formatDate(practice.updatedAt)}</CardDescription>
         </CardHeader>
-        <Label className="text-xs text-muted-foreground">
-          Assegnata a
-          <NativeSelect
-            value={practice.assignedTo ?? ''}
-            disabled={busy}
-            onChange={(e) => onAssign(e.target.value || null)}
-            aria-label={`Assegna «${practice.name}»`}
-          >
-            <option value="">Nessuno</option>
-            {practice.assignedTo && !assigned && (
-              <option value={practice.assignedTo}>persona non più attiva</option>
-            )}
-            {assignees.map((a) => (
-              <option key={a.userId} value={a.userId}>
-                {assigneeLabel(a)}
-              </option>
-            ))}
-          </NativeSelect>
-        </Label>
-        {next.length > 0 && (
+        {onAssign && (
+          <Label className="text-xs text-muted-foreground">
+            Assegnata a
+            <NativeSelect
+              value={practice.assignedTo ?? ''}
+              disabled={busy}
+              onChange={(e) => onAssign(e.target.value || null)}
+              aria-label={`Assegna «${practice.name}»`}
+            >
+              <option value="">Nessuno</option>
+              {practice.assignedTo && !assigned && (
+                <option value={practice.assignedTo}>persona non più attiva</option>
+              )}
+              {assignees.map((a) => (
+                <option key={a.userId} value={a.userId}>
+                  {assigneeLabel(a)}
+                </option>
+              ))}
+            </NativeSelect>
+          </Label>
+        )}
+        {onMove && next.length > 0 && (
           <CardFooter>
             {confirm ? (
               <>

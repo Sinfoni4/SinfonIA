@@ -48,6 +48,9 @@ import {
   ROLE_LABELS,
   sectorPath,
   type Me,
+  allowsAll,
+  allowsOthers,
+  seesRequests,
 } from '../api/client';
 import { followsCompanies, seesCollected } from '../api/collected';
 import { NETWORK_TYPES } from '../api/organization';
@@ -67,13 +70,13 @@ function sections(me: Me): NavGroup[] {
   const current = me.organizations.find((o) => o.orgId === me.current.orgId);
   // MF9: the sections of a network (G5); the backend refuses them to other types anyway.
   const isNetwork = current?.type !== undefined && NETWORK_TYPES.includes(current.type);
-  const staff = me.current.role !== 'MEMBER';
-  const admin = me.current.role === 'ADMIN';
   // A03: a function turned off for the organization is not offered (the backend refuses it).
   const on = (feature: string) => !(me.current.disabledFeatures ?? []).includes(feature);
   const item = (show: boolean, i: NavItem) => (show ? [i] : []);
-  // Fase demo: a custom role (e.g. «Ufficio accise») sees only the sections it may open.
+  // A custom role (e.g. «Ufficio accise») sees only the sections it may open; `mayAll` where the
+  // page needs the whole organization (A4-1: never the role).
   const may = (permission: string) => allows(me, permission);
+  const mayAll = (permission: string) => allowsAll(me, permission);
   const groups: NavGroup[] = [
     {
       label: 'Lavoro',
@@ -90,7 +93,7 @@ function sections(me: Me): NavGroup[] {
           label: 'Pratiche',
           icon: <FolderOpen aria-hidden />,
         }),
-        ...item(staff && may('practice.read'), {
+        ...item(allowsOthers(me, 'practice.read'), {
           to: '/bacheca',
           label: 'Bacheca',
           icon: <SquareKanban aria-hidden />,
@@ -106,17 +109,17 @@ function sections(me: Me): NavGroup[] {
           label: 'Archivio',
           icon: <Archive aria-hidden />,
         }),
-        ...item(on('documents') && may('document.read'), {
+        ...item(on('documents') && may('attachment.validate'), {
           to: '/verifica',
           label: 'Da verificare',
           icon: <FileSearch aria-hidden />,
         }),
-        ...item(staff && on('documents') && may('document.read'), {
+        ...item(seesRequests(me), {
           to: '/richieste',
           label: 'Richieste',
           icon: <Inbox aria-hidden />,
         }),
-        ...item(staff && on('assistance') && may('assistance.manage'), {
+        ...item(on('assistance') && mayAll('assistance.manage'), {
           to: '/assistenza',
           label: 'Assistenza',
           icon: <LifeBuoy aria-hidden />,
@@ -164,7 +167,7 @@ function sections(me: Me): NavGroup[] {
           label: 'Export',
           icon: <Download aria-hidden />,
         }),
-        ...item(on('delegations') && (may('grant.use') || may('grant.issue')), {
+        ...item(on('delegations') && (may('grant.use') || mayAll('grant.issue')), {
           to: '/deleghe',
           label: 'Deleghe',
           icon: <Handshake aria-hidden />,
@@ -182,12 +185,12 @@ function sections(me: Me): NavGroup[] {
           icon: <Gauge aria-hidden />,
         }),
         // Fase 7A-1: a network or a CAA publishes calls for its companies.
-        ...item((isNetwork || current?.type === 'CAA') && staff && may('communications.send'), {
+        ...item((isNetwork || current?.type === 'CAA') && mayAll('communications.send'), {
           to: '/bandi-pubblicati',
           label: 'Bandi pubblicati',
           icon: <Landmark aria-hidden />,
         }),
-        ...item(isNetwork && staff && on('network_stats') && may('network.stats'), {
+        ...item(isNetwork && on('network_stats') && may('network.stats'), {
           to: '/rete/statistiche',
           label: 'Statistiche',
           icon: <ChartColumn aria-hidden />,
@@ -203,44 +206,56 @@ function sections(me: Me): NavGroup[] {
     {
       label: 'Amministrazione',
       items: [
-        ...item(admin, { to: '/persone', label: 'Persone', icon: <Users aria-hidden /> }),
-        ...item(admin && isNetwork, {
+        ...item(mayAll('members.read'), {
+          to: '/persone',
+          label: 'Persone',
+          icon: <Users aria-hidden />,
+        }),
+        ...item(mayAll('network.manage') && isNetwork, {
           to: '/rete',
           label: 'Aderenti',
           icon: <Network aria-hidden />,
           end: true,
         }),
         // Fase MOD-2: a network or a CAA switches the modules of the companies it follows.
-        ...item(admin && (isNetwork || current?.type === 'CAA'), {
+        ...item(mayAll('network.manage') && (isNetwork || current?.type === 'CAA'), {
           to: '/moduli-aziende',
           label: 'Moduli delle aziende',
           icon: <Blocks aria-hidden />,
         }),
         // Fase IMP-CAA: the import of companies from a file, a section of its own.
-        ...item(admin && (isNetwork || current?.type === 'CAA'), {
+        ...item(mayAll('network.manage') && (isNetwork || current?.type === 'CAA'), {
           to: '/import-aziende',
           label: 'Import aziende',
           icon: <FileUp aria-hidden />,
         }),
-        ...item(admin, { to: '/adesioni', label: 'Adesioni', icon: <Building2 aria-hidden /> }),
-        ...item(admin, { to: '/attivita', label: 'Attività', icon: <History aria-hidden /> }),
+        ...item(mayAll('memberships.manage'), {
+          to: '/adesioni',
+          label: 'Adesioni',
+          icon: <Building2 aria-hidden />,
+        }),
+        ...item(mayAll('audit.read'), {
+          to: '/attivita',
+          label: 'Attività',
+          icon: <History aria-hidden />,
+        }),
         // A3-4: who of SinfonIA may read the company, and what was read.
-        ...item(admin && may('organization.manage'), {
+        ...item(mayAll('organization.manage'), {
           to: '/accesso-sinfonia',
           label: 'Accesso di SinfonIA',
           icon: <Eye aria-hidden />,
         }),
-        ...item(admin && hasCompanyProfile(current), {
+        ...item(mayAll('organization.manage') && hasCompanyProfile(current), {
           to: '/profilo-aziendale',
           label: 'Profilo aziendale',
           icon: <ClipboardList aria-hidden />,
         }),
-        ...item(admin && hasCompanyProfile(current), {
+        ...item(mayAll('organization.manage') && hasCompanyProfile(current), {
           to: '/moduli-agricoli',
           label: 'Moduli agricoli',
           icon: <Boxes aria-hidden />,
         }),
-        ...item(admin, {
+        ...item(mayAll('organization.manage'), {
           to: '/impostazioni',
           label: 'Impostazioni',
           icon: <Settings aria-hidden />,

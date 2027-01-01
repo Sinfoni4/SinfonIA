@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allowsAll } from '../api/client';
 import { fileToBase64, italianDate } from '../api/land';
 import {
   authorizationText,
@@ -434,7 +434,7 @@ function NewProduct({
 export function ProductsPage({ me }: { me: Me }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
-  const staff = me.current.role !== 'MEMBER';
+  const canManage = allowsAll(me, 'field_book.manage');
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState<'' | ProductKind>('');
   const [all, setAll] = useState(false);
@@ -499,12 +499,12 @@ export function ProductsPage({ me }: { me: Me }) {
         <ProductCard
           key={open}
           path={`/products/${open}`}
-          editable={staff && openRow?.scope === 'company'}
+          editable={canManage && openRow?.scope === 'company'}
           onClose={() => setOpen(null)}
           onChanged={refresh}
         />
       )}
-      {staff && (
+      {canManage && (
         <NewProduct
           path="/products"
           title="Nuovo prodotto dell'azienda"

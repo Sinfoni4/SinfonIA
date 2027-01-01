@@ -120,7 +120,7 @@ export class ExciseInvoicesToReviewHandler implements OutboxEventHandler {
         ),
         miniAppButton(org, this.urls),
       ),
-      { roles: ['ADMIN'] },
+      { roles: ['ADMIN'], reads: 'excise_refund.read' },
     );
     const { delegates } = await exciseDelegates(this.prisma, message.tenantId);
     const delegated = await peopleChatDeliveries(
@@ -174,7 +174,7 @@ export class ExciseKmRequestHandler implements OutboxEventHandler {
         ),
         miniAppButton(org, this.urls),
       ),
-      { roles: ['ADMIN'] },
+      { roles: ['ADMIN'], reads: 'excise_refund.read' },
     );
   }
 }

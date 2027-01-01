@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
+import { allowsAll, type Me } from '../api/client';
 import {
   describeFoodSafetyError,
   limitText,
@@ -23,7 +24,6 @@ import { LotsTab } from './FoodLotsTab';
 import { RecallsTab } from './FoodRecallsTab';
 import { FoodExportsTab, NonConformitiesTab, ReadingsTab } from './FoodSafetyRecords';
 
-import type { Me } from '../api/client';
 import type { ReceivedGrant } from '../api/delegations';
 import type { ArchiveDocument } from '../api/documents';
 import type { FoodRecallStart } from '../api/foodRecalls';
@@ -72,8 +72,8 @@ const orNull = (v: string) => v.trim() || null;
 export function FoodSafetyPage({ me }: { me: Me }) {
   const scope = useScope();
   const { api } = useSession();
-  // A delegate writes with UPDATE in the delegation; in the company, everyone but a member.
-  const canManage = scope.delegatedFor ? scope.canManage : me.current.role !== 'MEMBER';
+  // A delegate writes with UPDATE in the delegation; in the company, who manages all of it.
+  const canManage = scope.delegatedFor ? scope.canManage : allowsAll(me, 'food_safety.manage');
   const [chosen, setTab] = useState<Tab | null>(null);
   const [selected, setSelected] = useState('');
   const [recallStart, setRecallStart] = useState<FoodRecallStart | null>(null);

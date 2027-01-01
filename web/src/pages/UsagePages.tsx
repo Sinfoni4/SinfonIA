@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allowsAll } from '../api/client';
 import { FORMAT_LABELS, saveExport, type ExportFormat } from '../api/exports';
 import { PERIODS, showProtected, type NetworkStats, type StatsPeriodKind } from '../api/network';
 import { formatDateTime } from '../api/organization';
@@ -100,17 +100,17 @@ function PeriodSelect({
 /** AGX-07: what was done for the organization in a period, and what others did through delegations. */
 export function OrganizationUsagePage({ me }: { me: Me }) {
   const { api } = useSession();
-  const isAdmin = me.current.role === 'ADMIN';
+  const sees = allowsAll(me, 'audit.read');
   const [periodIndex, setPeriodIndex] = useState(0);
   const period = PERIODS[periodIndex];
   const query = useQuery({
     queryKey: ['usage', me.current.orgId, period.kind, period.previous],
     queryFn: () => api<OrganizationUsage>(usageQuery('/usage', period.kind, period.previous)),
-    enabled: isAdmin,
+    enabled: sees,
     placeholderData: keepPreviousData,
   });
 
-  if (!isAdmin) {
+  if (!sees) {
     return (
       <>
         <h1>Attività</h1>
@@ -124,7 +124,7 @@ export function OrganizationUsagePage({ me }: { me: Me }) {
   return (
     <>
       <h1>Attività</h1>
-      <ActivityTabs />
+      <ActivityTabs me={me} />
       <PeriodSelect id="usage-period" value={periodIndex} onChange={setPeriodIndex} />
       {query.isError && (
         <p className="error" role="alert">

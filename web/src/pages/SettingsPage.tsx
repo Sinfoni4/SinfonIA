@@ -9,7 +9,7 @@ import {
   miniAppPalette,
   MIN_CONTRAST_WITH_WHITE,
 } from '../api/appearance';
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allowsAll } from '../api/client';
 import {
   daysLabel,
   DEFAULT_QUIET_HOURS,
@@ -46,7 +46,7 @@ const sameDays = (a: number[], b: number[]) =>
 export function SettingsPage({ me }: { me: Me }) {
   const { api, refreshMe } = useSession();
   const queryClient = useQueryClient();
-  const isAdmin = me.current.role === 'ADMIN';
+  const manages = allowsAll(me, 'organization.manage');
   const [name, setName] = useState('');
   const [municipality, setMunicipality] = useState('');
   const [sector, setSector] = useState('');
@@ -60,7 +60,7 @@ export function SettingsPage({ me }: { me: Me }) {
   const query = useQuery({
     queryKey: ['organization', me.current.orgId],
     queryFn: () => api<Settings>('/organization'),
-    enabled: isAdmin,
+    enabled: manages,
   });
 
   // The form starts from what is saved, and again after every save.
@@ -101,7 +101,7 @@ export function SettingsPage({ me }: { me: Me }) {
     },
   });
 
-  if (!isAdmin) {
+  if (!manages) {
     return (
       <>
         <h1>Impostazioni</h1>

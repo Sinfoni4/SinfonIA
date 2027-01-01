@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { NavLink } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allowsAll } from '../api/client';
 import {
   actorLabel,
   auditQuery,
@@ -21,13 +21,13 @@ const OUTCOMES = Object.keys(OUTCOME_LABELS) as TraceOutcome[];
 const TRACE_PAGE = 50;
 
 /** Shared header of the views: activity log (P13), assistant (P14), usage (AGX-07). */
-export function ActivityTabs() {
+export function ActivityTabs({ me }: { me: Me }) {
   return (
     <nav className="tabs" aria-label="Viste dell'attività">
       <NavLink to="/attivita" end>
         Registro
       </NavLink>
-      <NavLink to="/attivita/assistente">Assistente</NavLink>
+      {allowsAll(me, 'ai.traces.read') && <NavLink to="/attivita/assistente">Assistente</NavLink>}
       <NavLink to="/attivita/consumi">Consumi</NavLink>
     </nav>
   );
@@ -45,23 +45,23 @@ function AdminsOnly() {
 /** P13: who did what in the organization; events and people, never document contents. */
 export function ActivityPage({ me }: { me: Me }) {
   const { api } = useSession();
-  const isAdmin = me.current.role === 'ADMIN';
+  const sees = allowsAll(me, 'audit.read');
   const [filters, setFilters] = useState({ page: 1, group: '', from: '', to: '' });
 
   const query = useQuery({
     queryKey: ['audit', me.current.orgId, filters],
     queryFn: () => api<AuditPage>(auditQuery(filters)),
-    enabled: isAdmin,
+    enabled: sees,
     placeholderData: keepPreviousData,
   });
 
-  if (!isAdmin) return <AdminsOnly />;
+  if (!sees) return <AdminsOnly />;
   const data = query.data;
 
   return (
     <>
       <h1>Attività</h1>
-      <ActivityTabs />
+      <ActivityTabs me={me} />
       <div className="filters">
         <label>
           Tipo
@@ -172,7 +172,7 @@ function Pager(props: {
 /** P14: the latest requests to the assistant, by outcome; never the text of the requests. */
 export function AssistantUsagePage({ me }: { me: Me }) {
   const { api } = useSession();
-  const isAdmin = me.current.role === 'ADMIN';
+  const sees = allowsAll(me, 'audit.read') && allowsAll(me, 'ai.traces.read');
   const [outcome, setOutcome] = useState<TraceOutcome | ''>('');
 
   const query = useQuery({
@@ -181,10 +181,10 @@ export function AssistantUsagePage({ me }: { me: Me }) {
       api<Trace[]>(
         `/ai/traces?limit=${TRACE_PAGE}${outcome ? `&outcome=${encodeURIComponent(outcome)}` : ''}`,
       ),
-    enabled: isAdmin,
+    enabled: sees,
   });
 
-  if (!isAdmin) return <AdminsOnly />;
+  if (!sees) return <AdminsOnly />;
   const traces = query.data ?? [];
   const problems = traces.filter((t) => isProblem(t.outcome)).length;
   const tokens = traces.reduce((sum, t) => sum + (t.tokens?.totalTokens ?? 0), 0);
@@ -192,7 +192,7 @@ export function AssistantUsagePage({ me }: { me: Me }) {
   return (
     <>
       <h1>Attività</h1>
-      <ActivityTabs />
+      <ActivityTabs me={me} />
       <div className="filters">
         <label>
           Esito

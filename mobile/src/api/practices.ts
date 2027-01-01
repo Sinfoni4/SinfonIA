@@ -109,6 +109,19 @@ export function allows(me: Me, permission: string): boolean {
   return me.current.permissions?.includes(permission) ?? true;
 }
 
+/** Ciò che solo un amministratore può fare, tra quello che qui si chiede: vale senza `scopes`. */
+const ADMIN_ONLY = new Set(['organization.manage']);
+
+/**
+ * A4-1: il permesso vale su tutta l'organizzazione, non solo sulle proprie cose. Lo dice il
+ * server; con un server più vecchio si guarda il ruolo, qui e in nessun altro posto.
+ */
+export function allowsAll(me: Me, permission: string): boolean {
+  if (me.current.scopes) return me.current.scopes[permission] === 'tenant';
+  if (!allows(me, permission) || me.current.role === 'MEMBER') return false;
+  return me.current.role === 'ADMIN' || !ADMIN_ONLY.has(permission);
+}
+
 /** `15/11/2026` da `2026-11-15`. */
 export function dayLabel(iso: string): string {
   return iso.slice(0, 10).split('-').reverse().join('/');

@@ -49,6 +49,7 @@ export class ComplianceReminderHandler implements OutboxEventHandler {
       (telegram, chatId) => telegram.sendMessage(chatId, text),
       {
         roles: operatorsToo ? ['ADMIN', 'OPERATOR'] : ['ADMIN'],
+        reads: 'compliance.read',
         userIds: payload.userId ? [payload.userId] : [],
       },
     );

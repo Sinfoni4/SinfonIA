@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allowsAll } from '../api/client';
 import { isoToItalian } from '../api/compliance';
 import { type IssuedGrant, romeDay } from '../api/delegations';
 import { formatDate } from '../api/practices';
@@ -33,7 +33,8 @@ import { useMutation } from '@/hooks/use-mutation';
 export function CompanyProfilePage({ me }: { me: Me }) {
   return (
     <div className="flex flex-col gap-3">
-      {!(me.current.disabledFeatures ?? []).includes('delegations') && <DelegatedCaa me={me} />}
+      {allowsAll(me, 'grant.issue') &&
+        !(me.current.disabledFeatures ?? []).includes('delegations') && <DelegatedCaa me={me} />}
       <ProfileEditor key={me.current.orgId} channel="own" />
     </div>
   );

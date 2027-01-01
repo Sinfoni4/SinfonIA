@@ -3,7 +3,7 @@ import { Ban, CircleCheck, CircleDashed, CircleX, Plus, Search } from 'lucide-re
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allowsOthers } from '../api/client';
 import {
   formatDate,
   isMine,
@@ -75,8 +75,8 @@ export function WaitingBadge({ waiting }: { waiting?: boolean }) {
 /** P3: practices, paginated, with search and status filter; the perimeter is the backend's. */
 export function PracticesPage({ me }: { me: Me }) {
   const { api } = useSession();
-  // ADMIN and OPERATOR see the organization; a MEMBER sees only their own anyway.
-  const seesOrganization = me.current.role !== 'MEMBER';
+  // Who sees only their own practices has nothing to tell apart.
+  const seesOrganization = allowsOthers(me, 'practice.read');
   const [filters, setFilters] = useState<PracticeFilters>({
     page: 1,
     search: '',

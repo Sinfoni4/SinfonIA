@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
-import { describeError, type Me } from '../api/client';
+import { describeError, type Me, allowsAll } from '../api/client';
 import {
   type DashboardDeadline,
   type DashboardExport,
@@ -417,7 +417,7 @@ export function WorkDashboardPage({ me }: { me: Me }) {
           </section>
           <Companies data={data} />
           <Times />
-          {me.current.role === 'ADMIN' && <Workloads />}
+          {allowsAll(me, 'members.manage') && <Workloads />}
           <ExportButton data={data} />
         </>
       )}

@@ -17,6 +17,8 @@ import {
   ROLE_LABELS,
   sectorPath,
   type Me,
+  allowsAll,
+  allowsOthers,
 } from '../api/client';
 import { CATEGORY_LABELS, daysLabel, isoToItalian } from '../api/compliance';
 import {
@@ -56,17 +58,21 @@ import { cn } from '@/lib/utils';
 /**
  * P11: the numbers of the organization (G7), in the layout of the dashboard-01 block: four
  * indicators, the chart of the last months, then deadlines, documents to check, latest practices
- * and, for administrators, the latest activity. A MEMBER sees only their own.
+ * and, for who reads the activity log, the latest activity. Who sees only their own things is told.
  */
 export function HomePage({ me }: { me: Me }) {
   const { api } = useSession();
   const current = me.organizations.find((o) => o.orgId === me.current.orgId);
-  const isAdmin = me.current.role === 'ADMIN';
-  const own = me.current.role === 'MEMBER';
+  const activities = allowsAll(me, 'audit.read');
+  const own = !allowsOthers(me, 'practice.read');
   // A custom role without the practices (e.g. «Ufficio accise») has no summary: its sections.
   const practices = allows(me, 'practice.read');
   // M10b-2: a function turned off for the organization has no box either.
   const on = (feature: string) => !(me.current.disabledFeatures ?? []).includes(feature);
+  // A4-1: and no box leads to a page the person may not open.
+  const deadlines = on('deadlines') && allows(me, 'compliance.read');
+  const documents =
+    on('documents') && allows(me, 'attachment.read') && allows(me, 'attachment.validate');
 
   const summary = useQuery({
     queryKey: ['summary', me.current.orgId],
@@ -76,7 +82,7 @@ export function HomePage({ me }: { me: Me }) {
   const activity = useQuery({
     queryKey: ['audit', me.current.orgId, 'home'],
     queryFn: () => api<AuditPage>(auditQuery({ page: 1, group: '', from: '', to: '', limit: 10 })),
-    enabled: isAdmin,
+    enabled: activities,
   });
   const s = summary.data;
 
@@ -116,7 +122,7 @@ export function HomePage({ me }: { me: Me }) {
               note="Create, validate o inviate"
               detail={`${s.practices.byStatus.COMPLETED} completate · ${s.practices.byStatus.FAILED} non riuscite`}
             />
-            {on('deadlines') && (
+            {deadlines && (
               <Kpi
                 to="/scadenze"
                 icon={<CalendarClock aria-hidden />}
@@ -128,7 +134,7 @@ export function HomePage({ me }: { me: Me }) {
                 tone={s.deadlines.overdue > 0 ? 'alert' : undefined}
               />
             )}
-            {on('documents') && (
+            {documents && (
               <Kpi
                 to="/verifica"
                 icon={<FileSearch aria-hidden />}
@@ -165,7 +171,7 @@ export function HomePage({ me }: { me: Me }) {
           {s.activity && <ActivityChart activity={s.activity} />}
 
           <div className="grid items-start gap-4 md:grid-cols-2 @6xl/main:grid-cols-4">
-            {on('deadlines') && (
+            {deadlines && (
               <Panel
                 id="home-deadlines"
                 title="Prossime scadenze"
@@ -195,7 +201,7 @@ export function HomePage({ me }: { me: Me }) {
               </Panel>
             )}
 
-            {on('documents') && (
+            {documents && (
               <Panel
                 id="home-documents"
                 title="Documenti da controllare"
@@ -244,7 +250,7 @@ export function HomePage({ me }: { me: Me }) {
 
             <OverviewPanels me={me} />
 
-            {isAdmin && (
+            {activities && (
               <Panel
                 id="home-activity"
                 title="Ultime attività"
@@ -442,7 +448,7 @@ const HOME_USAGE = ['DOCUMENT_RECEIVED', 'OCR_PAGES', 'AI_CALL', 'NOTIFICATION_S
 function OverviewPanels({ me }: { me: Me }) {
   const { api } = useSession();
   const current = me.organizations.find((o) => o.orgId === me.current.orgId);
-  const isAdmin = me.current.role === 'ADMIN';
+  const usageShown = allowsAll(me, 'audit.read');
   const isNetwork = current?.type !== undefined && NETWORK_TYPES.includes(current.type);
   const overview = useQuery({
     queryKey: ['overview', me.current.orgId],
@@ -452,13 +458,13 @@ function OverviewPanels({ me }: { me: Me }) {
   const usage = useQuery({
     queryKey: ['usage', me.current.orgId, 'month', false],
     queryFn: () => api<OrganizationUsage>('/usage?period=month'),
-    enabled: isAdmin,
+    enabled: usageShown,
     retry: false,
   });
   const network = useQuery({
     queryKey: ['network-overview', me.current.orgId],
     queryFn: () => api<NetworkOverview>('/network/dashboard'),
-    enabled: isNetwork && me.current.role !== 'MEMBER' && allows(me, 'network.stats'),
+    enabled: isNetwork && allowsAll(me, 'network.stats'),
     retry: false,
   });
   const o = overview.data;
@@ -469,7 +475,15 @@ function OverviewPanels({ me }: { me: Me }) {
   return (
     <>
       {n && (
-        <Panel id="home-network" title="La rete" more={{ to: '/rete', label: 'Aziende aderenti' }}>
+        <Panel
+          id="home-network"
+          title="La rete"
+          more={
+            allowsAll(me, 'network.manage')
+              ? { to: '/rete', label: 'Aziende aderenti' }
+              : { to: '/rete/statistiche', label: 'Statistiche della rete' }
+          }
+        >
           <Rows>
             <Line
               label="Aziende aderenti"
@@ -551,7 +565,7 @@ function OverviewPanels({ me }: { me: Me }) {
           id="home-modules"
           title="Funzioni attive"
           more={
-            isAdmin && hasCompanyProfile(current)
+            allowsAll(me, 'organization.manage') && hasCompanyProfile(current)
               ? { to: '/moduli-agricoli', label: 'Moduli agricoli' }
               : { to: sectorPath(o.modules[0].id), label: `Apri ${o.modules[0].label}` }
           }

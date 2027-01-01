@@ -46,7 +46,7 @@ export class AssistanceRequestedHandler implements OutboxEventHandler {
       message.tenantId,
       this.channels,
       (notifier, chatId) => notifier.sendMessage(chatId, text),
-      { roles: ['ADMIN', 'OPERATOR'] },
+      { roles: ['ADMIN', 'OPERATOR'], reads: 'assistance.manage' },
     );
   }
 }

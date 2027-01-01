@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { ApiError, describeError, type Me } from '../api/client';
+import { ApiError, describeError, type Me, allows, allowsAll } from '../api/client';
 import { type CurrentModule, shownFields } from '../api/modules';
 import {
   formatDate,
@@ -53,6 +53,7 @@ export function PracticeDetailPage({ me }: { me: Me }) {
     queryKey: ['practice', id],
     queryFn: () => api<PracticeDetail>(`/practices/${id}`),
   });
+  const seesFiles = allows(me, 'attachment.read');
   // A02/A05: the module says the steps and the documents of this kind of practice.
   const moduleQuery = useQuery({
     queryKey: ['module'],
@@ -70,7 +71,7 @@ export function PracticeDetailPage({ me }: { me: Me }) {
   const holders = useQuery({
     queryKey: ['holders', me.current.orgId],
     queryFn: () => api<HolderCandidate[]>('/practices/holders'),
-    enabled: me.current.role !== 'MEMBER',
+    enabled: allows(me, 'practice.assign'),
     retry: false,
   });
   const setHolder = useMutation({
@@ -98,7 +99,7 @@ export function PracticeDetailPage({ me }: { me: Me }) {
   const attachments = useQuery({
     queryKey: ['attachments', id],
     queryFn: () => api<Attachment[]>(`/practices/${id}/attachments`),
-    enabled: practice.isSuccess,
+    enabled: practice.isSuccess && seesFiles,
   });
 
   const transition = useMutation({
@@ -152,7 +153,10 @@ export function PracticeDetailPage({ me }: { me: Me }) {
   const p = practice.data;
   // Attachments are added only to one's own practices (attachment.create is "own" for everyone):
   // created by the person or opened for them (AGX-03).
-  const canUpload = isMine(p, me.userId);
+  const canUpload = isMine(p, me.userId) && allows(me, 'attachment.create');
+  // Links for external people: for any practice, who keeps the whole archive in order.
+  const canLink =
+    allows(me, 'document.create') && (isMine(p, me.userId) || allowsAll(me, 'document.manage'));
   const holderUserId = p.holderUserId ?? null;
   const holderName =
     holderUserId === me.userId
@@ -387,7 +391,7 @@ export function PracticeDetailPage({ me }: { me: Me }) {
           expected={type?.expectedDocuments ?? []}
           attachments={attachments.data ?? []}
           // The backend refuses it to anyone who does not check the whole organization.
-          canManage={me.current.role !== 'MEMBER'}
+          canManage={allowsAll(me, 'attachment.validate')}
           refreshKeys={[
             ['document-requests', id],
             ['attachments', id],
@@ -398,39 +402,42 @@ export function PracticeDetailPage({ me }: { me: Me }) {
         />
       )}
 
-      <section className="card" aria-labelledby="attachments-title">
-        <h2 id="attachments-title">Allegati</h2>
-        {attachments.isError && (
-          <p className="error" role="alert">
-            {describeError(attachments.error)}
-          </p>
-        )}
-        {attachments.data && attachments.data.length === 0 && (
-          <p className="muted">Nessun allegato.</p>
-        )}
-        <ul className="attachments">
-          {attachments.data?.map((a) => (
-            <AttachmentItem
-              key={a.id}
+      {(seesFiles || canUpload) && (
+        <section className="card" aria-labelledby="attachments-title">
+          <h2 id="attachments-title">Allegati</h2>
+          {attachments.isError && (
+            <p className="error" role="alert">
+              {describeError(attachments.error)}
+            </p>
+          )}
+          {attachments.data && attachments.data.length === 0 && (
+            <p className="muted">Nessun allegato.</p>
+          )}
+          <ul className="attachments">
+            {attachments.data?.map((a) => (
+              <AttachmentItem
+                key={a.id}
+                practiceId={id}
+                attachment={a}
+                expected={type?.expectedDocuments ?? []}
+                // The backend refuses it to anyone who does not check the whole organization.
+                canReject={allowsAll(me, 'attachment.validate')}
+                canValidate={allows(me, 'attachment.validate')}
+              />
+            ))}
+          </ul>
+          {canUpload && (
+            <UploadForm
               practiceId={id}
-              attachment={a}
               expected={type?.expectedDocuments ?? []}
-              // The backend refuses it to anyone who does not check the whole organization.
-              canReject={me.current.role !== 'MEMBER'}
+              openRequests={(requests.data ?? []).filter((r) => r.status === 'OPEN')}
             />
-          ))}
-        </ul>
-        {canUpload && (
-          <UploadForm
-            practiceId={id}
-            expected={type?.expectedDocuments ?? []}
-            openRequests={(requests.data ?? []).filter((r) => r.status === 'OPEN')}
-          />
-        )}
-      </section>
+          )}
+        </section>
+      )}
 
-      {/* Fase b: links for external people; staff for any practice, a member for their own. */}
-      {(canUpload || me.current.role !== 'MEMBER') && (
+      {/* Fase b: links for external people; who manages the archive for any practice, the others for their own. */}
+      {canLink && (
         <UploadLinksBox
           target={{ kind: 'practice', practiceId: id }}
           title={p.name || 'questa pratica'}

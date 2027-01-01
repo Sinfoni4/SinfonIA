@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
-import { allows, describeError, type Me } from '../api/client';
+import { allowsAll, describeError, type Me } from '../api/client';
 import { formatDateTime } from '../api/organization';
 import {
   ACCESS_REFRESH_MS,
@@ -26,7 +26,7 @@ function useCompanyAccesses(me: Me) {
   return useQuery({
     queryKey: keyOf(me.current.orgId),
     queryFn: () => api<CompanyAccesses>('/sinfonia-access'),
-    enabled: me.current.role === 'ADMIN' && allows(me, 'organization.manage'),
+    enabled: allowsAll(me, 'organization.manage'),
     refetchInterval: ACCESS_REFRESH_MS,
     retry: false,
   });

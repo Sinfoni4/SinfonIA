@@ -1,5 +1,6 @@
 import { OutboxRepository } from '../../data/repositories/outbox.repository.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
+import { noticeRoleWhere } from '../authz/notice-audience.js';
 import { todayInRome } from '../compliance/compliance.dates.js';
 import { previousPeriod } from '../food-safety/food-periods.js';
 import {
@@ -58,10 +59,10 @@ async function functionOn(prisma: PrismaLike, tenantId: string): Promise<boolean
   }
 }
 
-/** The members who are administrators: they already hear everything as administrators. */
+/** The administrators who hear everything about HACCP already, as administrators. */
 async function adminIds(prisma: PrismaLike, tenantId: string): Promise<Set<string>> {
   const rows = await prisma.membership.findMany({
-    where: { orgId: tenantId, status: 'ACTIVE', role: 'ADMIN' },
+    where: { orgId: tenantId, status: 'ACTIVE', ...noticeRoleWhere('ADMIN', 'food_safety.read') },
     select: { userId: true },
   });
   return new Set(rows.map((r) => r.userId));
@@ -165,7 +166,7 @@ class FoodNcHandler implements OutboxEventHandler {
       message.tenantId,
       this.channels,
       (notifier, chatId) => notifier.sendMessage(chatId, text),
-      { roles: ['ADMIN'], userIds: assignee ? [assignee] : [] },
+      { roles: ['ADMIN'], reads: 'food_safety.read', userIds: assignee ? [assignee] : [] },
     );
   }
 }
@@ -264,7 +265,7 @@ class FoodRecallHandler implements OutboxEventHandler {
       message.tenantId,
       this.channels,
       (notifier, chatId) => notifier.sendMessage(chatId, text),
-      { roles: ['ADMIN'], userIds: [] },
+      { roles: ['ADMIN'], reads: 'food_safety.read', userIds: [] },
     );
   }
 }
@@ -331,7 +332,7 @@ export class FoodReadingsMissedHandler implements OutboxEventHandler {
       message.tenantId,
       this.channels,
       send(formatReadingsMissed(lines, this.url)),
-      { roles: ['ADMIN'] },
+      { roles: ['ADMIN'], reads: 'food_safety.read' },
     );
     const admins = await adminIds(this.prisma, message.tenantId);
     const byPerson = new Map<string, typeof lines>();

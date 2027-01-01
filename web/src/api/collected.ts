@@ -1,4 +1,11 @@
-import { allows, dashboardSectorFeatures, sectorPath, type Me } from './client';
+import {
+  allows,
+  dashboardSectorFeatures,
+  sectorPath,
+  type Me,
+  allowsAll,
+  isCollaborator,
+} from './client';
 
 /** M10e-1: «Dati raccolti», what is still to complete and what has arrived in the organization. */
 
@@ -83,11 +90,13 @@ export function pendingPath(module: string, key: PendingKey): string {
   return REVIEW_KEYS.includes(key) ? `${path}?revisione=${key}` : path;
 }
 
-/** Whether the page is offered: staff who read at least a module (the server decides anyway). */
+/** Whether the page is offered: who reads all of at least a module (the server decides anyway). */
 export function seesCollected(me: Me): boolean {
-  if (me.current.role === 'MEMBER') return false;
   const documents = !(me.current.disabledFeatures ?? []).includes('documents');
-  return (documents && allows(me, 'document.read')) || dashboardSectorFeatures(me).length > 0;
+  return (
+    (documents && allowsAll(me, 'document.read')) ||
+    dashboardSectorFeatures(me).some((f) => allowsAll(me, `${f.id}.read`))
+  );
 }
 
 /** Where an entry came from, only where it is recorded: the registers and the archive. */
@@ -120,7 +129,7 @@ export type FollowedCompany = {
 
 /** Whether the companies followed are offered: staff who may use the delegations received. */
 export function followsCompanies(me: Me): boolean {
-  if (me.current.role === 'MEMBER') return false;
+  if (isCollaborator(me)) return false;
   return !(me.current.disabledFeatures ?? []).includes('delegations') && allows(me, 'grant.use');
 }
 

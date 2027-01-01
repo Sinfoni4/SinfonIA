@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 
 import { ModuleScreen, registerKey } from './ModuleScreen';
 
-import { dayLabel } from '@/api/practices';
+import { dayLabel, allowsAll } from '@/api/practices';
 import {
   REVIEW_STATE_LABELS,
   sectorRecordsQuery,
@@ -33,7 +33,8 @@ export function RegisterPage() {
 
 function Entries({ register, feature }: { register: SectorRegisterPage; feature: string }) {
   const me = useMe();
-  const { orgId, role } = me.current;
+  const { orgId } = me.current;
+  const seesAll = allowsAll(me, `${feature}.read`);
   const [text, setText] = useState('');
   const search = useSettled(text);
   const list = useList<SectorRecord>(
@@ -71,7 +72,7 @@ function Entries({ register, feature }: { register: SectorRegisterPage; feature:
                     r.kindLabel,
                     whenLabel(r),
                     r.review && REVIEW_STATE_LABELS[r.review.state],
-                    role !== 'MEMBER' && !r.mine && r.author?.email,
+                    seesAll && !r.mine && r.author?.email,
                   ]
                     .filter(Boolean)
                     .join(' · ')}

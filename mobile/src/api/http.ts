@@ -27,6 +27,8 @@ export type Me = {
     orgId: string;
     role: Role;
     permissions?: string[];
+    /** Fin dove arriva ogni permesso: le proprie cose, quelle assegnate o tutte (A4-1). */
+    scopes?: Record<string, 'own' | 'assigned' | 'tenant'>;
     /** Le funzioni comuni spente per l'organizzazione. */
     disabledFeatures?: string[];
     /** I moduli del settore accesi, con dove si usano. */

@@ -3,6 +3,8 @@ import { createContext, useContext } from 'react';
 
 import { describeWineryError } from '../api/winery';
 
+import { useReachableArchive } from '@/hooks/use-reachable-archive';
+
 /**
  * Fase 7D: where the cellar pages read and write. The company itself under /winery; a CAA or a
  * consultant with a delegation that covers «Cantina» under /grants/:grantId/winery, with the
@@ -31,7 +33,8 @@ export const OWN_WINERY_SCOPE: WineryScope = {
 
 export const WineryScopeContext = createContext<WineryScope>(OWN_WINERY_SCOPE);
 
-export const useWineryScope = (): WineryScope => useContext(WineryScopeContext);
+export const useWineryScope = (): WineryScope =>
+  useReachableArchive(useContext(WineryScopeContext));
 
 export const orNull = (v: string): string | null => v.trim() || null;
 
