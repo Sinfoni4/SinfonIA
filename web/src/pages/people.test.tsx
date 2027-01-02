@@ -284,37 +284,124 @@ describe('people (FE4)', () => {
     );
   });
 
-  it('gives the export of a module together with its reading (A4-2)', async () => {
+  it('chooses module by module: not seen, read, written, exported (A4-3)', async () => {
     api('ADMIN', {
       'GET /roles/catalog': () =>
         ok({
           ADMIN: {},
           OPERATOR: {
+            'practice.read': 'tenant',
             'winery.read': 'tenant',
             'winery.manage': 'tenant',
             'winery.export': 'tenant',
+            'field_book.read': 'tenant',
+            'field_book.manage': 'tenant',
+            'field_book.export': 'tenant',
+            'field_book.review': 'own',
+            'land.read': 'tenant',
+            'land.manage': 'tenant',
           },
           MEMBER: {},
         }),
       'POST /roles': () => ({ status: 201, body: { success: true, data: { id: 'r4' } } }),
     });
     openAt('/persone');
-    const box = (what: string) =>
-      screen.findByRole('checkbox', { name: `Cantina e registri vitivinicoli: ${what}` });
-    await userEvent.click(await box('esportare'));
-    expect(await box('leggere')).toHaveProperty('checked', true);
-    expect(await box('scrivere')).toHaveProperty('checked', false);
-    await userEvent.click(await box('leggere'));
-    expect(await box('esportare')).toHaveProperty('checked', false);
-    await userEvent.click(await box('esportare'));
+    const table = await screen.findByRole('table', { name: 'Accesso ai moduli' });
+    const cell = (module: string, what: string) =>
+      within(table).getByLabelText(`${module}: ${what}`);
+    const WINERY = 'Cantina e registri vitivinicoli';
+    const BOOK = 'Quaderno di campagna';
+    // The modules are only in the table; what is not one of its operations stays in the list.
+    expect(screen.queryByLabelText(`${WINERY}: leggere`)).toBeNull();
+    expect(screen.getByLabelText('Revisionare il quaderno di campagna')).toBeTruthy();
+    expect(within(table).queryByLabelText('Terreni: esporta')).toBeNull();
+    for (const m of [WINERY, BOOK, 'Terreni'])
+      expect(cell(m, 'non vede')).toHaveProperty('checked', true);
+
+    // Exporting includes reading; not seeing takes the export away.
+    await userEvent.click(cell(WINERY, 'esporta'));
+    expect(cell(WINERY, 'legge')).toHaveProperty('checked', true);
+    await userEvent.click(cell(WINERY, 'non vede'));
+    expect(cell(WINERY, 'esporta')).toHaveProperty('checked', false);
+    await userEvent.click(cell(WINERY, 'esporta'));
+    await userEvent.click(cell(BOOK, 'legge e scrive'));
+    await userEvent.click(cell(BOOK, 'esporta'));
+    // «Di chi» is of the whole row; the files of the winery are always of the whole company.
+    await userEvent.selectOptions(cell(BOOK, 'di chi'), 'own');
+    await userEvent.selectOptions(cell(WINERY, 'di chi'), 'own');
     await userEvent.type(screen.getByLabelText('Nome'), 'Enologo');
     await userEvent.click(screen.getByRole('button', { name: 'Crea il ruolo' }));
     await waitFor(() =>
       expect(posted('/roles')[0]?.body).toEqual({
         name: 'Enologo',
         baseRole: 'OPERATOR',
-        permissions: { 'winery.read': 'tenant', 'winery.export': 'tenant' },
+        permissions: {
+          'winery.read': 'own',
+          'winery.export': 'tenant',
+          'field_book.read': 'own',
+          'field_book.manage': 'own',
+          'field_book.export': 'own',
+        },
       }),
+    );
+  });
+
+  it('invites with a custom role, by email and by Telegram (A4-3)', async () => {
+    const ROLE = 'r0000000-0000-4000-8000-000000000001';
+    const office = { id: ROLE, name: 'Segreteria' };
+    api('ADMIN', {
+      'GET /roles': () =>
+        ok([
+          { ...office, baseRole: 'OPERATOR', permissions: { 'practice.read': 'own' }, members: 0 },
+        ]),
+      'GET /members/invitations': () =>
+        ok([
+          {
+            id: 'i5',
+            email: 'luca@coop.it',
+            role: 'OPERATOR',
+            customRole: office,
+            status: 'PENDING',
+            expiresAt: '2026-11-06T10:00:00.000Z',
+            createdAt: '2026-10-30T10:00:00.000Z',
+          },
+        ]),
+      'GET /members/chat-invites': () =>
+        ok([
+          {
+            id: 'c5',
+            role: 'OPERATOR',
+            customRole: office,
+            status: 'PENDING',
+            expiresAt: '2026-11-06T10:00:00.000Z',
+            createdAt: '2026-10-30T10:00:00.000Z',
+          },
+        ]),
+      'POST /members/invitations': () => ok({ invitationId: 'i9' }),
+      'POST /members/chat-invites': () =>
+        ok({ token: 'i1', link: 'https://t.me/x?start=i1', expiresAt: '2026-11-18T10:00:00.000Z' }),
+    });
+    openAt('/persone');
+    const row = (await screen.findByText('luca@coop.it')).closest('tr')!;
+    expect(within(row).getByText('Segreteria')).toBeTruthy();
+    expect(await screen.findByText(/Link per operatore\s+«Segreteria»/i)).toBeTruthy();
+
+    await userEvent.type(screen.getByLabelText('Email'), 'anna@coop.it');
+    const byEmail = screen.getByRole('form', { name: 'Invita una persona' });
+    await userEvent.selectOptions(within(byEmail).getByLabelText('Ruolo'), ROLE);
+    await userEvent.click(screen.getByRole('button', { name: 'Invia invito' }));
+    await waitFor(() =>
+      expect(posted('/members/invitations')[0]?.body).toEqual({
+        email: 'anna@coop.it',
+        role: 'OPERATOR',
+        roleId: ROLE,
+      }),
+    );
+    const byChat = screen.getByRole('region', { name: 'Invito con link Telegram' });
+    await userEvent.selectOptions(within(byChat).getByLabelText('Ruolo'), ROLE);
+    await userEvent.click(within(byChat).getByRole('button', { name: 'Crea il link' }));
+    await waitFor(() =>
+      expect(posted('/members/chat-invites')[0]?.body).toEqual({ role: 'OPERATOR', roleId: ROLE }),
     );
   });
 

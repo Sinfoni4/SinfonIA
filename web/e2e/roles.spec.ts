@@ -39,6 +39,51 @@ const ROLES: Array<{ role: string; sees: string[]; hidden: string[] }> = [
   },
   { role: 'sola lettura', sees: ['Pratiche'], hidden: ['Bacheca', 'Persone', 'Assistenza'] },
   {
+    role: 'ufficio amministrativo',
+    sees: ['Pratiche', 'Archivio'],
+    hidden: ['Persone', 'Impostazioni', 'Terreni', 'Assistenza', 'HACCP e autocontrollo'],
+  },
+  {
+    role: 'operatore di reparto',
+    sees: ['Pratiche', 'HACCP e autocontrollo'],
+    hidden: ['Archivio', 'Persone', 'Impostazioni', 'Terreni', 'Assistenza'],
+  },
+  {
+    role: 'lettore',
+    sees: ['Pratiche', 'Archivio', 'Terreni'],
+    hidden: ['Persone', 'Impostazioni', 'Assistenza'],
+  },
+  {
+    role: 'direttore',
+    sees: ['Pratiche', 'Archivio', 'Attività', 'Assistenza'],
+    hidden: ['Persone', 'Impostazioni', 'Adesioni'],
+  },
+  {
+    role: 'socio lavoratore',
+    sees: ['Pratiche', 'Archivio'],
+    hidden: ['Bacheca', 'Persone', 'Assistenza', 'Terreni', 'HACCP e autocontrollo'],
+  },
+  {
+    role: 'socio non lavoratore',
+    sees: ['Archivio'],
+    hidden: ['Pratiche', 'Bacheca', 'Persone', 'Assistenza', 'Terreni', 'Scadenze'],
+  },
+  {
+    role: 'consulente',
+    sees: ['Pratiche'],
+    hidden: ['Archivio', 'Persone', 'Assistenza', 'Terreni', 'Scadenze'],
+  },
+  {
+    role: 'sportello',
+    sees: ['Pratiche', 'Assistenza'],
+    hidden: ['Archivio', 'Persone', 'Terreni', 'Scadenze'],
+  },
+  {
+    role: 'segreteria',
+    sees: ['Archivio', 'Assistenza'],
+    hidden: ['Pratiche', 'Persone', 'Impostazioni', 'Terreni'],
+  },
+  {
     role: 'solo un modulo',
     sees: ['HACCP e autocontrollo'],
     hidden: ['Pratiche', 'Bacheca', 'Archivio', 'Terreni', 'Deleghe', 'Richieste', 'Scadenze'],

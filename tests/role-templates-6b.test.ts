@@ -37,12 +37,6 @@ const WRITES = /\.(create|manage|delete|transition|validate|export|send|reply|is
 
 describe('role templates (Fase 6B)', () => {
   it('are valid custom roles of their base role', () => {
-    expect(ROLE_TEMPLATES.map((t) => t.id)).toEqual([
-      'agronomist',
-      'reviewer',
-      'auditor',
-      'read_only',
-    ]);
     for (const t of ROLE_TEMPLATES) {
       expect(customRoleProblems(t.baseRole, t.permissions), t.id).toEqual([]);
     }
@@ -73,11 +67,13 @@ describe('role templates (Fase 6B)', () => {
   });
 
   it('keep only the permissions shown to the organization', () => {
-    const noSector = roleTemplatesFor((p) => sectorPermissionOf(p) === undefined);
-    const agronomist = noSector.find((t) => t.id === 'agronomist')!;
-    expect(agronomist.permissions['field_book.read']).toBeUndefined();
-    expect(agronomist.permissions['document.read']).toBe('tenant');
-    expect(roleTemplatesFor(() => false)).toEqual([]);
+    const noSector = roleTemplatesFor('COMPANY', (p) => sectorPermissionOf(p) === undefined);
+    // A4-3: without the field book an agronomist has nothing to do.
+    expect(noSector.map((t) => t.id)).not.toContain('agronomist');
+    const office = noSector.find((t) => t.id === 'admin_office')!;
+    expect(office.permissions['waste_records.read']).toBeUndefined();
+    expect(office.permissions['document.read']).toBe('tenant');
+    expect(roleTemplatesFor('COMPANY', () => false)).toEqual([]);
   });
 });
 
@@ -203,7 +199,15 @@ describe.runIf(Boolean(DATABASE_URL))('role templates and consultations with Pos
     const templates = res.json<{
       data: Array<{ id: string; name: string; baseRole: string; permissions: object }>;
     }>().data;
-    expect(templates.map((t) => t.id)).toEqual(['agronomist', 'reviewer', 'auditor', 'read_only']);
+    expect(templates.map((t) => t.id)).toEqual([
+      'admin_office',
+      'department_operator',
+      'reader',
+      'agronomist',
+      'reviewer',
+      'auditor',
+      'read_only',
+    ]);
     const template = templates.find((t) => t.id === 'auditor')!;
     const created = await call('POST', '/roles', asAdmin(), {
       name: template.name,

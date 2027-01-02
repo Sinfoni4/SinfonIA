@@ -58,6 +58,8 @@ export class UserRepository {
     data: {
       email: string;
       role?: UserRole;
+      /** A4-3: the custom role of the invitation, built on `role`. */
+      customRoleId?: string | null;
       telegramId?: string | null;
       emailVerifiedAt?: Date | null;
       invitedBy?: string | null;
@@ -73,7 +75,13 @@ export class UserRepository {
         });
         await tx.membership.upsert({
           where: { userId_orgId: { userId: row.id, orgId } },
-          create: { userId: row.id, orgId, role, invitedBy: data.invitedBy ?? null },
+          create: {
+            userId: row.id,
+            orgId,
+            role,
+            customRoleId: data.customRoleId ?? null,
+            invitedBy: data.invitedBy ?? null,
+          },
           update: { role, status: 'ACTIVE', revokedAt: null, revokedBy: null },
         });
         const telegramId = data.telegramId?.trim();

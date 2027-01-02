@@ -2,9 +2,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 
 import { type IssuedLink, type ChatInvite } from '../api/channels';
-import { ApiError, describeError, ROLE_LABELS, type Me, type Role } from '../api/client';
+import { ApiError, describeError, ROLE_LABELS, type Me } from '../api/client';
 import { formatDate } from '../api/practices';
 import { useSession } from '../session/session';
+
+import { inviteRoleBody, InviteRoleSelect, type InviteRole } from './InviteRoleSelect';
 
 import { useMutation } from '@/hooks/use-mutation';
 
@@ -53,7 +55,7 @@ export function IssuedLinkBox({ issued, validity }: { issued: IssuedLink; validi
 export function ChatInvites({ me }: { me: Me }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
-  const [role, setRole] = useState<Role>('MEMBER');
+  const [role, setRole] = useState<InviteRole>({ role: 'MEMBER', roleId: null });
   const [issued, setIssued] = useState<IssuedLink | null>(null);
   const key = ['chat-invites', me.current.orgId];
   const query = useQuery({
@@ -61,8 +63,8 @@ export function ChatInvites({ me }: { me: Me }) {
     queryFn: () => api<ChatInvite[]>('/members/chat-invites'),
   });
   const create = useMutation({
-    mutationFn: (r: Role) =>
-      api<IssuedLink>('/members/chat-invites', { method: 'POST', body: { role: r } }),
+    mutationFn: (r: InviteRole) =>
+      api<IssuedLink>('/members/chat-invites', { method: 'POST', body: inviteRoleBody(r) }),
     onSuccess: async (link) => {
       setIssued(link);
       await queryClient.invalidateQueries({ queryKey: key });
@@ -95,11 +97,7 @@ export function ChatInvites({ me }: { me: Me }) {
       <form className="filters" onSubmit={submit}>
         <label>
           Ruolo
-          <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-            <option value="MEMBER">{ROLE_LABELS.MEMBER}</option>
-            <option value="OPERATOR">{ROLE_LABELS.OPERATOR}</option>
-            <option value="ADMIN">{ROLE_LABELS.ADMIN}</option>
-          </select>
+          <InviteRoleSelect me={me} id="chat-invite-role" value={role} onChange={setRole} />
         </label>
         <button type="submit" disabled={create.isPending}>
           Crea il link
@@ -115,7 +113,9 @@ export function ChatInvites({ me }: { me: Me }) {
         <ul className="plain">
           {pending.map((i) => (
             <li key={i.id}>
-              Link per {ROLE_LABELS[i.role]}, {STATUS[i.status]} fino al {formatDate(i.expiresAt)}{' '}
+              Link per {ROLE_LABELS[i.role]}
+              {i.customRole ? ` «${i.customRole.name}»` : ''}, {STATUS[i.status]} fino al{' '}
+              {formatDate(i.expiresAt)}{' '}
               <button
                 type="button"
                 className="link"

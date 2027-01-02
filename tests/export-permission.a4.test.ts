@@ -245,6 +245,9 @@ describe.runIf(Boolean(DATABASE_URL))('exporting apart from reading (A4-2)', () 
     expect(await csv('MEMBER')).toContain(mine);
     expect(await csv('MEMBER')).not.toContain(theirs);
     expect(await csv('OPERATOR')).toContain(theirs);
+    // Who reads only their own documents needs the permission as well.
+    left = { 'document.read': 'own' };
+    expect((await get('/documents/export', 'MEMBER')).statusCode).toBe(403);
     // A role that reads everything and exports only its own.
     left = { 'document.read': 'tenant', 'document.export': 'own' };
     expect(await csv('OPERATOR')).not.toContain(mine);

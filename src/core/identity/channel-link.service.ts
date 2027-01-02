@@ -278,7 +278,7 @@ export class ChannelLinkService {
         revokedAt: null,
         expiresAt: { gt: now },
       },
-      select: { id: true, orgId: true, email: true, role: true },
+      select: { id: true, orgId: true, email: true, role: true, customRoleId: true },
       orderBy: { createdAt: 'asc' },
     });
     let userId: string | null = null;

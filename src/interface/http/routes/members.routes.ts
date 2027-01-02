@@ -50,7 +50,13 @@ export type MembersRoutesDeps = {
   chatInvites?: ChatInviteService;
 };
 
-const ChatInviteBodySchema = z.object({ role: z.enum(['ADMIN', 'OPERATOR', 'MEMBER']) }).strict();
+// A4-3: `roleId` is a custom role of the organization, built on `role`.
+const ChatInviteBodySchema = z
+  .object({
+    role: z.enum(['ADMIN', 'OPERATOR', 'MEMBER']),
+    roleId: z.string().uuid().nullable().optional(),
+  })
+  .strict();
 const ChatInviteParamsSchema = z.object({ id: z.string().uuid() });
 
 const ChannelParamsSchema = z.object({ id: z.string().uuid() });
@@ -71,6 +77,7 @@ const ScheduledExportBodySchema = z.object({ enabled: z.boolean() });
 const InvitationBodySchema = z.object({
   email: z.string().trim().email().max(254),
   role: z.enum(['ADMIN', 'OPERATOR', 'MEMBER']),
+  roleId: z.string().uuid().nullable().optional(),
 });
 const InvitationParamsSchema = z.object({ invitationId: z.string().uuid() });
 
@@ -223,9 +230,14 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         try {
           const auth = requirePermission(req, 'members.manage').principal;
           const body = InvitationBodySchema.parse(req.body);
-          const created = await login.createInvitation(auth.tenantId, body.email, body.role, {
-            userId: auth.userId,
-          });
+          const created = await login.createInvitation(
+            auth.tenantId,
+            body.email,
+            body.role,
+            { userId: auth.userId },
+            [],
+            body.roleId ?? null,
+          );
           return reply.status(201).send(ok(created));
         } catch (err: unknown) {
           const mapped = mapErrorToHttp(err, reply.log);
@@ -292,13 +304,18 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
         const auth = requirePermission(req, 'members.manage').principal;
         if (!deps.chatInvites) throw new NotFoundError('Not available');
         const body = ChatInviteBodySchema.parse(req.body);
-        return reply.status(201).send(
-          ok(
-            await deps.chatInvites.createInvite(auth.tenantId, body.role, {
-              userId: auth.userId,
-            }),
-          ),
-        );
+        return reply
+          .status(201)
+          .send(
+            ok(
+              await deps.chatInvites.createInvite(
+                auth.tenantId,
+                body.role,
+                { userId: auth.userId },
+                body.roleId ?? null,
+              ),
+            ),
+          );
       } catch (err: unknown) {
         const mapped = mapErrorToHttp(err, reply.log);
         return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
@@ -447,25 +464,24 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
 
   // Only the permissions of the sector functions built for the organization's sector.
   const shownFor = async (tenantId: string) => {
-    const tenant = await deps.prisma.tenant.findUnique({
+    const tenant = await deps.prisma.tenant.findUniqueOrThrow({
       where: { id: tenantId },
-      select: { module: true },
+      select: { module: true, type: true },
     });
-    return (permission: string) => {
+    const shown = (permission: string) => {
       const sector = sectorPermissionOf(permission);
       if (!sector) return true;
       const definition = sectorFeature(sector.feature);
-      return (
-        definition?.ready === true && sectorFeatureApplies(sector.feature, tenant?.module ?? '')
-      );
+      return definition?.ready === true && sectorFeatureApplies(sector.feature, tenant.module);
     };
+    return { type: tenant.type, shown };
   };
 
   // What each base role allows, to build a custom role from it.
   app.get('/roles/catalog', { config: { permission: 'members.manage' } }, async (req, reply) => {
     try {
       const { principal } = requirePermission(req, 'members.manage');
-      const shown = await shownFor(principal.tenantId);
+      const { shown } = await shownFor(principal.tenantId);
       const catalog = Object.fromEntries(
         Object.entries(ROLE_PERMISSIONS).map(([role, permissions]) => [
           role,
@@ -479,11 +495,20 @@ export const membersRoutes: FastifyPluginCallback<MembersRoutesDeps> = (app, dep
     }
   });
 
-  // Fase 6B: ready-made starting points for «Nuovo ruolo» (agronomo, revisore, auditor, sola lettura).
+  // Fase 6B, A4-3: ready-made starting points for «Nuovo ruolo», those of the organization's type.
   app.get('/roles/templates', { config: { permission: 'members.manage' } }, async (req, reply) => {
     try {
       const { principal } = requirePermission(req, 'members.manage');
-      return reply.send(ok(roleTemplatesFor(await shownFor(principal.tenantId))));
+      const { type, shown } = await shownFor(principal.tenantId);
+      const templates = roleTemplatesFor(type, shown).map((t) => ({
+        id: t.id,
+        name: t.name,
+        description: t.description,
+        baseRole: t.baseRole,
+        permissions: t.permissions,
+        ...(t.note ? { note: t.note } : {}),
+      }));
+      return reply.send(ok(templates));
     } catch (err: unknown) {
       const mapped = mapErrorToHttp(err, reply.log);
       return reply.status(mapped.statusCode).send(fail(mapped.code, mapped.message));
