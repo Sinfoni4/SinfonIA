@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
-import { describeError, type Me, allowsAll } from '../api/client';
+import { describeError, type Me, allowsAll, reaches } from '../api/client';
 import {
   CATEGORY_LABELS,
   CERTAINTY_HINTS,
@@ -53,8 +53,9 @@ function certaintiesFor(d: {
 export function DeadlinesPage({ me }: { me: Me }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
-  // The deadlines are of the whole organization (the backend decides anyway).
-  const canManage = allowsAll(me, 'compliance.manage');
+  // Of everybody, or only those that refer to the person (the backend decides anyway).
+  const canManage = reaches(me, 'compliance.manage', true);
+  const manages = (d: Deadline) => reaches(me, 'compliance.manage', d.userId === me.userId);
   const [filters, setFilters] = useState<DeadlineFilters>({
     status: 'OPEN',
     category: '',
@@ -178,7 +179,7 @@ export function DeadlinesPage({ me }: { me: Me }) {
                   {d.source && <SourceNote source={d.source} />}
                 </td>
                 <td>
-                  {canManage && d.status === 'OPEN' ? (
+                  {manages(d) && d.status === 'OPEN' ? (
                     <select
                       aria-label={`Affidabilità di ${d.title}`}
                       value={d.certainty ?? 'CONFIRMED'}
@@ -204,7 +205,8 @@ export function DeadlinesPage({ me }: { me: Me }) {
                 </td>
                 {canManage && (
                   <td>
-                    {d.status === 'OPEN' &&
+                    {manages(d) &&
+                      d.status === 'OPEN' &&
                       d.certainty === 'TO_VERIFY' &&
                       d.source?.kind !== 'pac' &&
                       d.source?.kind !== 'food_recall' && (
@@ -217,7 +219,8 @@ export function DeadlinesPage({ me }: { me: Me }) {
                           Conferma
                         </button>
                       )}{' '}
-                    {d.status === 'OPEN' &&
+                    {manages(d) &&
+                      d.status === 'OPEN' &&
                       (closing === d.id ? (
                         <span className="actions">
                           <button
@@ -253,7 +256,7 @@ export function DeadlinesPage({ me }: { me: Me }) {
         </p>
       )}
       {canManage && <NewDeadlineForm />}
-      {canManage && <SendLog />}
+      {allowsAll(me, 'compliance.manage') && <SendLog />}
     </>
   );
 }

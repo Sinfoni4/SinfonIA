@@ -90,6 +90,30 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'grant.use': 'Usare le deleghe ricevute',
 };
 
+/**
+ * Permissions on things of the whole organization: given entirely or not at all, never «solo le
+ * proprie». The same list of src/core/authz/permissions.ts (tests/own-scope.a4.test.ts).
+ */
+export const WHOLE_ONLY: ReadonlySet<string> = new Set([
+  'practice.note',
+  'document.confidential',
+  'ai.traces.read',
+  'audit.read',
+  'members.read',
+  'members.manage',
+  'organization.manage',
+  'assistance.manage',
+  'network.manage',
+  'network.stats',
+  'memberships.manage',
+  'grant.issue',
+  'grant.beneficiaries',
+  'communications.send',
+  'communications.read',
+  'communications.reply',
+  'excise_refund.approve',
+]);
+
 export const SCOPE_LABELS: Record<PermissionScope, string> = {
   tenant: "tutta l'organizzazione",
   assigned: 'proprie e assegnate',

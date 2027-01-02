@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { permits } from '../../core/authz/authorization.service.js';
+import { permits, permitsAll } from '../../core/authz/authorization.service.js';
 import { parseCustomPermissions } from '../../core/authz/permissions.js';
 import { InvalidStateTransitionError } from '../../core/errors/workflow.errors.js';
 import { NotFoundError } from '../../data/errors/errors.js';
@@ -97,6 +97,7 @@ export class ExecutorService {
             userId: parsedCtx.userId,
             practiceId: data.data.practiceId,
             nextState: data.data.nextState,
+            ownerUserId: permitsAll(who, 'practice.transition') ? undefined : parsedCtx.userId,
           });
 
           return { success: true, result };

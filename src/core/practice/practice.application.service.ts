@@ -365,6 +365,8 @@ export class PracticeApplicationService {
     userId: string;
     practiceId: string;
     nextState: PracticeState;
+    /** Set when the caller reaches only their own practices. */
+    ownerUserId?: string;
     /** AGX-07: the organization that acts through a delegation, for the usage events. */
     actorOrgId?: string;
   }): Promise<PracticeView> {
@@ -373,6 +375,7 @@ export class PracticeApplicationService {
       userId: input.userId,
       practiceId: input.practiceId,
       nextState: input.nextState,
+      ownerUserId: input.ownerUserId,
       actorOrgId: input.actorOrgId,
     });
     return toView(dto);

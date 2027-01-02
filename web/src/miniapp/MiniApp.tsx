@@ -10,6 +10,7 @@ import {
   type Me,
   allows,
   allowsAll,
+  reaches,
 } from '../api/client';
 import { CATEGORY_LABELS, type DeadlineCategory } from '../api/compliance';
 import { useSession, type SessionState } from '../session/session';
@@ -374,7 +375,7 @@ function Sheet({
                 </span>
               </button>
             )}
-            {allowsAll(me, 'compliance.manage') && (
+            {reaches(me, 'compliance.manage', true) && (
               <button
                 type="button"
                 className="ma-action"

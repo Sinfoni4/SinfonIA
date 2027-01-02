@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
-import { describeError, ROLE_LABELS, type Me, allows, allowsAll } from '../api/client';
+import { describeError, ROLE_LABELS, type Me, allows, reaches } from '../api/client';
 import { logoSrc, type OrganizationLogo } from '../api/logo';
 import {
   deadlineWhen,
@@ -264,7 +264,7 @@ export function TodayScreen({ me, openSheet }: { me: Me; openSheet: (i: SheetInt
             />
           </>
         )}
-        {allowsAll(me, 'compliance.manage') ? (
+        {reaches(me, 'compliance.manage', true) ? (
           <Card
             icon={<CalendarPlusIcon size={22} />}
             label="Nuova scadenza"

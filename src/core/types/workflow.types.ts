@@ -8,6 +8,8 @@ export type TransitionInput = {
   practiceId: string;
   nextState: PracticeState;
   userId: string | null;
+  /** Set when the caller reaches only their own practices. */
+  ownerUserId?: string;
   /** AGX-07: the organization that acts, when not the practice's one (through a delegation). */
   actorOrgId?: string | null;
   /** Fase 2B: saved as a draft, opened later (counted as opened only then). */

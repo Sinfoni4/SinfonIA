@@ -8,7 +8,12 @@ import { practiceDueDate, syncPracticeDeadline } from '../compliance/linked-dead
 import { ConcurrencyError } from '../errors/concurrency.errors.js';
 import { InvalidStateTransitionError } from '../errors/workflow.errors.js';
 import { PRACTICE_STATUS_CHANGED } from '../outbox/practice-status.handler.js';
-import { notifyNewHolder, practiceRecipient, requireHolder } from '../practice/practice-holder.js';
+import {
+  isPersonPractice,
+  notifyNewHolder,
+  practiceRecipient,
+  requireHolder,
+} from '../practice/practice-holder.js';
 import { buildPracticePayload } from '../practice/practice.payload.js';
 import { recordUsage } from '../usage/usage.service.js';
 
@@ -109,6 +114,9 @@ export class PracticeWorkflow {
       const audit = new AuditService(tx);
 
       const practice = await repo.getPracticeById(input.tenantId, input.practiceId);
+      if (input.ownerUserId && !isPersonPractice(practice, input.ownerUserId)) {
+        throw new NotFoundError('Practice not found');
+      }
       const from = practice.status;
       const to = input.nextState;
 

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { ApiError, describeError, type Me, allows, allowsAll } from '../api/client';
+import { ApiError, describeError, type Me, allows, allowsAll, reaches } from '../api/client';
 import { type CurrentModule, shownFields } from '../api/modules';
 import {
   formatDate,
@@ -282,7 +282,7 @@ export function PracticeDetailPage({ me }: { me: Me }) {
             {describeError(subState.error)}
           </p>
         )}
-        {holders.isSuccess && holderChoices.length > 0 && (
+        {reaches(me, 'practice.assign', isMine(p, me.userId)) && holderChoices.length > 0 && (
           <div className="actions">
             <label htmlFor="holder">Aperta per</label>
             <select

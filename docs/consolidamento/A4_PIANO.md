@@ -27,6 +27,11 @@ Ogni passo è una PR con le sue prove. Push, unione, installazione e modifiche a
 - Com'è fatto: `GET /auth/me` dice per ogni permesso fin dove arriva (`scopes`: proprie, assegnate, tutte). Le pagine lo chiedono con `allows`, `allowsOthers` e `allowsAll` in `web/src/api/client.ts` e `mobile/src/api/practices.ts`. Il ruolo resta solo nei nomi da mostrare e con un server più vecchio.
 - Prove: `tests/pages-permissions.rules.test.ts` (divieto), `tests/reduced-roles.a4.test.ts` (Home, riepilogo, avvisi), `web/e2e/roles.spec.ts` (undici ruoli aprono ogni voce del menu e la Mini App: nessun «non permesso»).
 
+### Correzione tra A4-1 e A4-2: «solo le proprie»
+- In un ruolo su misura «solo le proprie» ora vale anche per cambiare stato alle pratiche, assegnarle, scegliere per chi sono aperte e gestire le scadenze: sulle cose degli altri la risposta è «non trovato». Dashboard, bot e assistente seguono la stessa regola. Una scadenza è propria quando riguarda la persona; chi gestisce solo le proprie le aggiunge per sé.
+- Ciò che è di tutta l'organizzazione (persone, impostazioni, registro attività, rete, adesioni, deleghe da concedere, comunicazioni, richieste di assistenza) si dà intero o non si dà: la scheda del ruolo non propone più «solo le proprie» e il server lo rifiuta.
+- Prova: `tests/own-scope.a4.test.ts`. Nessuna modifica al database.
+
 ### A4-2 Esportare è un permesso a parte
 - Un permesso «esporta» per ogni modulo e per l'elenco dell'archivio. Nella scheda del ruolo è una casella accanto a «legge» e «scrive».
 - Conta come esportazione anche il dossier HACCP per i controlli. I pacchetti PAC conservano le loro regole.

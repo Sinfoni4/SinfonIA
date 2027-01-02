@@ -1,5 +1,6 @@
 import { NotFoundError } from '../../data/errors/errors.js';
 import { OutboxRepository } from '../../data/repositories/outbox.repository.js';
+import { personPracticesWhere } from '../../data/repositories/practice.repository.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 
@@ -57,11 +58,17 @@ export async function assignPractice(
     /** null gives the practice back to nobody. */
     assigneeUserId: string | null;
     actorUserId: string;
+    /** Set when the caller reaches only their own practices. */
+    ownerUserId?: string;
   },
 ): Promise<{ assignedTo: string | null; assignedAt: Date | null }> {
   return withTransaction(prisma, async (tx) => {
     const practice = await tx.practice.findFirst({
-      where: { id: input.practiceId, tenantId: input.tenantId },
+      where: {
+        id: input.practiceId,
+        tenantId: input.tenantId,
+        ...(input.ownerUserId ? personPracticesWhere(input.ownerUserId) : {}),
+      },
       select: { assignedTo: true },
     });
     if (!practice) throw new NotFoundError('Practice not found');

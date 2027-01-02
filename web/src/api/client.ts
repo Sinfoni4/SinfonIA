@@ -87,6 +87,12 @@ export function allowsOthers(me: Me, permission: string): boolean {
   return allowsAll(me, permission) || me.current.scopes?.[permission] === 'assigned';
 }
 
+/** Whether the permission covers this thing: all of them, or only the person's own. */
+export function reaches(me: Me, permission: string, mine: boolean): boolean {
+  // An older server does not say who is limited to their own things: then only who has them all.
+  return allowsAll(me, permission) || (mine && me.current.scopes?.[permission] !== undefined);
+}
+
 /**
  * Whether the open requests for documents are offered: those of the organization, for who checks
  * the documents of everybody, or those of the companies that gave a delegation.

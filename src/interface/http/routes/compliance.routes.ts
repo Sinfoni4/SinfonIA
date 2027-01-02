@@ -1,4 +1,4 @@
-import { scopedUserId } from '../../../core/authz/authorization.service.js';
+import { PermissionDeniedError, scopedUserId } from '../../../core/authz/authorization.service.js';
 import { requirePermission } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
@@ -23,13 +23,19 @@ export const complianceRoutes: FastifyPluginCallback<ComplianceRoutesDeps> = (ap
     { config: { permission: 'compliance.manage' } },
     async (req, reply) => {
       try {
-        const auth = requirePermission(req, 'compliance.manage').principal;
+        const grant = requirePermission(req, 'compliance.manage');
+        const auth = grant.principal;
         const body = ComplianceDeadlineCreateBodySchema.parse(req.body);
+        // Who manages only their own deadlines adds them for themselves.
+        const userId = scopedUserId(grant, body.userId ?? undefined) ?? null;
+        if (body.userId && body.userId !== userId) {
+          throw new PermissionDeniedError('compliance.manage');
+        }
 
         const created = await deps.complianceService.createDeadline({
           tenantId: auth.tenantId,
           createdBy: auth.userId,
-          userId: body.userId ?? null,
+          userId,
           category: body.category,
           title: body.title,
           dueDate: body.dueDate,
@@ -82,13 +88,15 @@ export const complianceRoutes: FastifyPluginCallback<ComplianceRoutesDeps> = (ap
     { config: { permission: 'compliance.manage' } },
     async (req, reply) => {
       try {
-        const auth = requirePermission(req, 'compliance.manage').principal;
+        const grant = requirePermission(req, 'compliance.manage');
+        const auth = grant.principal;
         const params = ComplianceDeadlineParamsSchema.parse(req.params);
 
         const closed = await deps.complianceService.closeDeadline({
           tenantId: auth.tenantId,
           idOrPrefix: params.id,
           closedBy: auth.userId,
+          userId: scopedUserId(grant),
         });
 
         return reply.send(ok(closed));
@@ -105,7 +113,8 @@ export const complianceRoutes: FastifyPluginCallback<ComplianceRoutesDeps> = (ap
     { config: { permission: 'compliance.manage' } },
     async (req, reply) => {
       try {
-        const auth = requirePermission(req, 'compliance.manage').principal;
+        const grant = requirePermission(req, 'compliance.manage');
+        const auth = grant.principal;
         const params = ComplianceDeadlineParamsSchema.parse(req.params);
         const body = ComplianceDeadlineCertaintyBodySchema.parse(req.body);
         const changed = await deps.complianceService.setCertainty({
@@ -113,6 +122,7 @@ export const complianceRoutes: FastifyPluginCallback<ComplianceRoutesDeps> = (ap
           id: params.id,
           certainty: body.certainty,
           changedBy: auth.userId,
+          userId: scopedUserId(grant),
         });
         return reply.send(ok(changed));
       } catch (err: unknown) {
