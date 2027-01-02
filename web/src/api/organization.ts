@@ -606,7 +606,7 @@ export function describeEvent(event: AuditEvent): string {
     case 'PLATFORM_ACCESS_CLOSED':
       return 'Accesso di SinfonIA chiuso';
     case 'INVITATION_CREATED':
-      return `Invito inviato come ${roleName(d.role)}`;
+      return `Invito inviato come ${roleName(d.role)}${typeof d.name === 'string' ? ` con il ruolo «${d.name}»` : ''}`;
     // Fase IMP-2: the import of companies from a file, and what it does to a company.
     case 'MEMBER_IMPORT_RUN':
       return `Import aziende dal file ${typeof d.fileName === 'string' ? `«${d.fileName}»` : ''}: ${Number(d.rows ?? 0)} aziende invitate`;

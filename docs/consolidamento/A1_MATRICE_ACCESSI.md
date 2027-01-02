@@ -119,6 +119,8 @@ Aprire un documento, rivedere l'elenco dei file già esportati e verificare l'im
 | Rete: statistiche aggregate | Sì | Sì | No |
 | Rete o CAA: comunicazioni e bandi pubblicati | Sì | Sì | No |
 
+**Inviti (A4-3):** si può scegliere subito anche un ruolo su misura dell'organizzazione; la persona entra già con i suoi limiti. I modelli proposti in «Nuovo ruolo» dipendono dal tipo di organizzazione: l'elenco è in [A4_PIANO.md](A4_PIANO.md).
+
 ## Delegato
 
 - Vede solo l'azienda che ha dato la delega, fino alla scadenza: 12 mesi, 3 se può esportare o annullare.

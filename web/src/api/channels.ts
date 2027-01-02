@@ -22,6 +22,8 @@ export type IssuedLink = { token: string; link: string | null; expiresAt: string
 export type ChatInvite = {
   id: string;
   role: 'ADMIN' | 'OPERATOR' | 'MEMBER';
+  /** A4-3: the custom role the person enters with (missing on an older backend). */
+  customRole?: { id: string; name: string } | null;
   status: 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
   expiresAt: string;
   createdAt: string;

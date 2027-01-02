@@ -4,7 +4,7 @@ import { NotFoundError } from '../../data/errors/errors.js';
 import { UserRepository } from '../../data/repositories/user.repository.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
-import { ensureMayGive } from '../authz/custom-roles.service.js';
+import { roleToInvite } from '../authz/custom-roles.service.js';
 
 import { shortRef } from './channel-link.service.js';
 import { applyInvitedMembership } from './invited-membership.js';
@@ -48,6 +48,8 @@ export class ChatInviteError extends Error {
 export type ChatInviteView = {
   id: string;
   role: UserRole;
+  /** A4-3: the custom role the person enters with. */
+  customRole: { id: string; name: string } | null;
   status: 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
   expiresAt: Date;
   createdAt: Date;
@@ -84,16 +86,19 @@ export class ChatInviteService {
     orgId: string,
     role: UserRole,
     actor: { userId: string },
+    /** A4-3: a custom role of the organization, built on `role`. */
+    customRoleId: string | null = null,
   ): Promise<IssuedLink> {
     const token = newToken();
     const expiresAt = new Date(this.now().getTime() + CHAT_INVITE_TTL_MS);
     await withTransaction(this.prisma, async (tx) => {
-      await ensureMayGive(tx, orgId, actor.userId, role);
+      const custom = await roleToInvite(tx, orgId, actor.userId, role, customRoleId);
       const created = await tx.invitation.create({
         data: {
           orgId,
           email: CHAT_INVITE_EMAIL,
           role,
+          customRoleId: custom?.id ?? null,
           tokenHash: sha256(`i${token}`),
           expiresAt,
           createdBy: actor.userId,
@@ -104,7 +109,12 @@ export class ChatInviteService {
         tenantId: orgId,
         userId: actor.userId,
         eventType: 'INVITATION_CREATED',
-        payload: { invitationId: created.id, role, channel: 'telegram' },
+        payload: {
+          invitationId: created.id,
+          role,
+          ...(custom ? { roleId: custom.id, name: custom.name } : {}),
+          channel: 'telegram',
+        },
       });
     });
     return { token: `i${token}`, link: this.link(`i${token}`), expiresAt };
@@ -118,6 +128,7 @@ export class ChatInviteService {
       select: {
         id: true,
         role: true,
+        customRole: { select: { id: true, name: true } },
         acceptedAt: true,
         revokedAt: true,
         expiresAt: true,
@@ -128,6 +139,7 @@ export class ChatInviteService {
     return rows.map((r) => ({
       id: r.id,
       role: r.role,
+      customRole: r.customRole,
       status: r.acceptedAt
         ? 'ACCEPTED'
         : r.revokedAt
@@ -210,7 +222,7 @@ export class ChatInviteService {
         revokedAt: null,
         expiresAt: { gt: now },
       },
-      select: { id: true, orgId: true, role: true },
+      select: { id: true, orgId: true, role: true, customRoleId: true },
     });
     if (!invitation) throw new ChatInviteError();
     const taken = await tx.invitation.updateMany({
@@ -228,12 +240,18 @@ export class ChatInviteService {
       // Someone already in SinfonIA: one more membership, not a second person.
       if (linked.user.status !== 'ACTIVE') throw new ChatInviteError();
       userId = linked.userId;
-      await applyInvitedMembership(tx, { userId, orgId: invitation.orgId, role: invitation.role });
+      await applyInvitedMembership(tx, {
+        userId,
+        orgId: invitation.orgId,
+        role: invitation.role,
+        customRoleId: invitation.customRoleId,
+      });
     } else {
       userId = (
         await new UserRepository(tx).createUser(invitation.orgId, {
           email: `telegram-${randomUUID()}@local.invalid`,
           role: invitation.role,
+          customRoleId: invitation.customRoleId,
         })
       ).id;
       await tx.channelIdentity.create({

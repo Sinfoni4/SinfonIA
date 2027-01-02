@@ -779,6 +779,7 @@ model OrgRole {
 
   org         Tenant       @relation(fields: [orgId], references: [id], onDelete: Cascade)
   memberships Membership[]
+  invitations Invitation[]
 
   @@unique([orgId, name])
   @@map("org_role")
@@ -1014,9 +1015,14 @@ model Invitation {
   createdBy  String?   @map("created_by") @db.Uuid
   createdAt  DateTime  @default(now()) @map("created_at")
 
-  org Tenant @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  /// A4-3: the custom role the person enters with; null = `role` as is.
+  customRoleId String? @map("custom_role_id") @db.Uuid
+
+  org        Tenant   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  customRole OrgRole? @relation(fields: [customRoleId], references: [id], onDelete: NoAction)
 
   @@index([orgId])
+  @@index([customRoleId])
   @@map("invitation")
 }
 

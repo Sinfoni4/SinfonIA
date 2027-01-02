@@ -11,7 +11,7 @@ import { UserRepository } from '../../data/repositories/user.repository.js';
 import { AuditService } from '../../data/services/audit.service.js';
 import { withTransaction } from '../../data/transactions/transaction.js';
 import { sectorFeaturesOn, type ActiveSectorFeature } from '../../modules/registry.js';
-import { ensureMayGive } from '../authz/custom-roles.service.js';
+import { roleToInvite } from '../authz/custom-roles.service.js';
 import {
   isPlatformAdmin,
   PLATFORM_SETUP_LOGIN_MS,
@@ -147,6 +147,8 @@ export type InvitationView = {
   id: string;
   email: string;
   role: UserRole;
+  /** A4-3: the custom role the person enters with. */
+  customRole: { id: string; name: string } | null;
   status: 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
   expiresAt: Date;
   createdAt: Date;
@@ -675,6 +677,8 @@ export class LoginService {
     },
     /** Fase IMP-2: lines added to the email, after the invitation. */
     note: string[] = [],
+    /** A4-3: a custom role of the organization, built on `role`; only from its own people. */
+    customRoleId: string | null = null,
   ): Promise<{ invitationId: string; devToken?: string }> {
     const normalized = normalizeEmail(email);
     if (!normalized.includes('@') || PLACEHOLDER_EMAIL.test(normalized)) {
@@ -686,14 +690,16 @@ export class LoginService {
       select: { name: true },
     });
     const invitation = await withTransaction(this.prisma, async (tx) => {
-      if (!actor.platform && !actor.organization) {
-        await ensureMayGive(tx, orgId, actor.userId, role);
-      }
+      const custom =
+        actor.platform || actor.organization
+          ? null
+          : await roleToInvite(tx, orgId, actor.userId, role, customRoleId);
       const created = await tx.invitation.create({
         data: {
           orgId,
           email: normalized,
           role,
+          customRoleId: custom?.id ?? null,
           tokenHash: sha256(token),
           expiresAt: new Date(this.now().getTime() + INVITATION_TTL_MS),
           createdBy: actor.userId,
@@ -707,6 +713,7 @@ export class LoginService {
         payload: {
           invitationId: created.id,
           role,
+          ...(custom ? { roleId: custom.id, name: custom.name } : {}),
           ...(actor.platform ? { byPlatform: true } : {}),
           ...(actor.organization ? { organization: actor.organization } : {}),
         },
@@ -763,6 +770,7 @@ export class LoginService {
         orgId: true,
         email: true,
         role: true,
+        customRoleId: true,
         acceptedAt: true,
         revokedAt: true,
         expiresAt: true,
@@ -805,6 +813,7 @@ export class LoginService {
         id: true,
         email: true,
         role: true,
+        customRole: { select: { id: true, name: true } },
         acceptedAt: true,
         revokedAt: true,
         expiresAt: true,
@@ -816,6 +825,7 @@ export class LoginService {
       id: r.id,
       email: r.email,
       role: r.role,
+      customRole: r.customRole,
       status: r.acceptedAt
         ? 'ACCEPTED'
         : r.revokedAt
@@ -914,7 +924,14 @@ export class LoginService {
  */
 export async function acceptInvitationIn(
   tx: PrismaTx,
-  invitation: { id: string; orgId: string; email: string; role: UserRole },
+  invitation: {
+    id: string;
+    orgId: string;
+    email: string;
+    role: UserRole;
+    /** A4-3: required, so that no way in forgets the limits of the invitation. */
+    customRoleId: string | null;
+  },
   now: Date,
 ): Promise<string> {
   const accepted = await tx.invitation.updateMany({
@@ -943,12 +960,14 @@ export async function acceptInvitationIn(
       userId: id,
       orgId: invitation.orgId,
       role: invitation.role,
+      customRoleId: invitation.customRoleId,
     });
   } else {
     // New person, with the membership of the invitation (MF12 step 3).
     const created = await new UserRepository(tx).createUser(invitation.orgId, {
       email: invitation.email,
       role: invitation.role,
+      customRoleId: invitation.customRoleId,
       emailVerifiedAt: now,
     });
     id = created.id;

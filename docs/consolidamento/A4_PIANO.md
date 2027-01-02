@@ -54,6 +54,20 @@ Precisazioni fatte scrivendo il codice:
 - La scelta dei moduli diventa una tabella semplice: modulo per modulo, «non vede», «legge», «scrive», «esporta».
 - Database: una colonna facoltativa nell'invito per il ruolo su misura.
 
+Precisazioni fatte scrivendo il codice:
+- L'invito accetta solo un ruolo della stessa organizzazione, costruito sul ruolo di base scelto. Lo controlla anche il database. Chi ha un ruolo limitato può invitare solo con ruoli che stanno dentro il suo.
+- I limiti valgono in ogni modo di entrare: pagina dell'invito, link Telegram, codice chiesto dalla chat.
+- Chi fa già parte dell'organizzazione con lo stesso ruolo di base, o uno superiore, non perde nulla accettando un invito. Chi sale di ruolo entra con il ruolo su misura dell'invito.
+- Un ruolo non si elimina finché un invito aperto lo assegna: prima si revoca l'invito.
+- Gli inviti mandati dalla console e dagli import restano senza ruolo su misura.
+- Auditor e Sola lettura sono proposti a tutti. Agronomo e Revisore del quaderno solo ad aziende e cooperative che possono avere il quaderno di campagna. Chi ha tipo «altro» vede i modelli dell'azienda. I ruoli già creati non cambiano.
+- Chi lavora, e non solo legge, può anche usare l'assistente e chiedere aiuto. Chi scrive le comunicazioni pubblica anche i bandi: è lo stesso permesso di oggi.
+- Le pratiche assegnate si leggono e si commentano; lo stato si cambia solo su quelle proprie, come già oggi nei ruoli su misura.
+- Il Direttore di cooperativa parte da «Amministratore» senza persone, adesioni, deleghe da concedere e impostazioni.
+- Nella tabella dei moduli «scrive» ed «esporta» comprendono «legge»; «di chi» vale per tutta la riga.
+- Corretto un caso di A4-2: l'elenco dell'archivio chiede «esporta» anche a chi legge solo i propri documenti.
+- Prova: `tests/templates-invites.a4.test.ts`.
+
 ### A4-4 Aree
 Un'area è un nome che l'organizzazione crea da sé: «Sede di Udine», «Settore edilizia», «Reparto produzione», «Carnia».
 

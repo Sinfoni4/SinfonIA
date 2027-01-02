@@ -722,10 +722,9 @@ export class CompanyDocumentService {
   ): Promise<{ fileName: string; mimeType: string; content: Buffer }> {
     // A4-2: exporting is a permission of its own, and never gives more than what one may read.
     const readable = reachOf(who, 'document.read');
-    const reach = {
-      ...readable,
-      onlyOwn: readable.onlyOwn || reachOf(who, 'document.export').onlyOwn,
-    };
+    // Asked before looking at the reach: who reads only their own documents needs it too.
+    const exportable = reachOf(who, 'document.export');
+    const reach = { ...readable, onlyOwn: readable.onlyOwn || exportable.onlyOwn };
     const where = await this.listWhere(reach, query);
     const rows = await this.prisma.companyDocument.findMany({
       where,

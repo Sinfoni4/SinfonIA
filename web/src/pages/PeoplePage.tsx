@@ -18,8 +18,6 @@ import {
   invitationLink,
   memberState,
   permissionLabel,
-  readNeededBy,
-  ROLE_HINTS,
   ROLE_NAMES,
   ROLES,
   WHOLE_ONLY,
@@ -35,6 +33,8 @@ import {
 import { formatDate } from '../api/practices';
 import { ChatInvites } from '../components/ChatInvites';
 import { DataTable, type DataColumn } from '../components/DataTable';
+import { inviteRoleBody, InviteRoleSelect, type InviteRole } from '../components/InviteRoleSelect';
+import { isModulePermission, ModuleAccessTable } from '../components/ModuleAccessTable';
 import { useSession } from '../session/session';
 
 import { Badge } from '@/components/ui/badge';
@@ -470,6 +470,8 @@ function CustomRoles({ me }: { me: Me }) {
   });
 
   const ceiling = catalog.data?.[baseRole] ?? {};
+  // A4-3: the modules have a table of their own.
+  const otherPermissions = Object.entries(ceiling).filter(([p]) => !isModulePermission(p));
   const pickBase = (role: Role) => {
     setBaseRole(role);
     setChosen({});
@@ -490,11 +492,12 @@ function CustomRoles({ me }: { me: Me }) {
       const next = { ...current };
       if (on) {
         next[permission] = ceiling[permission] ?? 'own';
-        const read = readNeededBy(permission);
-        if (read) next[read] ??= ceiling[read] ?? 'own';
+        // A4-2: a file holds what its author may read.
+        if (permission === 'document.export')
+          next['document.read'] ??= ceiling['document.read'] ?? 'own';
       } else {
         delete next[permission];
-        for (const p of Object.keys(next)) if (readNeededBy(p) === permission) delete next[p];
+        if (permission === 'document.read') delete next['document.export'];
       }
       return next;
     });
@@ -621,9 +624,15 @@ function CustomRoles({ me }: { me: Me }) {
             </option>
           ))}
         </select>
+        {Object.keys(ceiling).some(isModulePermission) && (
+          <>
+            <h4>Moduli</h4>
+            <ModuleAccessTable ceiling={ceiling} chosen={chosen} onChange={setChosen} />
+          </>
+        )}
         <fieldset>
           <legend>Permessi</legend>
-          {Object.entries(ceiling).map(([permission, max]) => (
+          {otherPermissions.map(([permission, max]) => (
             <div key={permission}>
               <label className="check">
                 <input
@@ -797,7 +806,12 @@ function Invitations({ me }: { me: Me }) {
               {invitations.map((i) => (
                 <TableRow key={i.id}>
                   <TableCell className="font-medium">{i.email}</TableCell>
-                  <TableCell>{ROLE_NAMES[i.role]}</TableCell>
+                  <TableCell>
+                    {ROLE_NAMES[i.role]}
+                    {i.customRole && (
+                      <div className="text-xs text-muted-foreground">{i.customRole.name}</div>
+                    )}
+                  </TableCell>
                   <TableCell>
                     <div className="flex flex-col items-start gap-1">
                       <Badge variant="outline" className="px-1.5 text-muted-foreground">
@@ -856,23 +870,23 @@ function Invitations({ me }: { me: Me }) {
           {describeError(revoke.error)}
         </p>
       )}
-      {manages && <NewInvitationForm />}
+      {manages && <NewInvitationForm me={me} />}
     </section>
   );
 }
 
-function NewInvitationForm() {
+function NewInvitationForm({ me }: { me: Me }) {
   const { api } = useSession();
   const queryClient = useQueryClient();
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<Role>('MEMBER');
+  const [role, setRole] = useState<InviteRole>({ role: 'MEMBER', roleId: null });
   const [sent, setSent] = useState<{ email: string; devToken?: string } | null>(null);
 
   const create = useMutation({
     mutationFn: () =>
       api<{ invitationId: string; devToken?: string }>('/members/invitations', {
         method: 'POST',
-        body: { email: email.trim(), role },
+        body: { email: email.trim(), ...inviteRoleBody(role) },
       }),
     onSuccess: async (data) => {
       setSent({ email: email.trim(), devToken: data.devToken });
@@ -900,13 +914,11 @@ function NewInvitationForm() {
         onChange={(e) => setEmail(e.target.value)}
       />
       <label htmlFor="invite-role">Ruolo</label>
-      <select id="invite-role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-        {ROLES.map((r) => (
-          <option key={r} value={r}>
-            {ROLE_NAMES[r]} — {ROLE_HINTS[r]}
-          </option>
-        ))}
-      </select>
+      <InviteRoleSelect me={me} id="invite-role" value={role} onChange={setRole} />
+      <p className="muted">
+        Con un ruolo personalizzato la persona entra già con i suoi limiti. Se fa già parte
+        dell&apos;azienda con lo stesso ruolo o uno superiore, l&apos;invito non cambia nulla.
+      </p>
       <button type="submit" disabled={!email.includes('@') || create.isPending}>
         Invia invito
       </button>

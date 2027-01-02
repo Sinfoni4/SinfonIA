@@ -83,6 +83,9 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'organization.manage': "Impostazioni dell'organizzazione",
   'assistance.request': 'Chiedere assistenza',
   'assistance.manage': 'Gestire le richieste di assistenza',
+  'communications.send': 'Scrivere le comunicazioni e pubblicare i bandi',
+  'communications.read': 'Leggere le comunicazioni ricevute',
+  'communications.reply': 'Rispondere alle comunicazioni',
   'network.manage': 'Gestire rete e aderenti',
   'network.stats': 'Vedere le statistiche di rete',
   'memberships.manage': 'Gestire le adesioni alle reti',
@@ -144,16 +147,6 @@ const OPERATION_LABELS: Record<string, string> = {
   export: 'esportare',
 };
 
-/**
- * A4-2: what an export permission needs beside it (a file holds what its author may read); null
- * for the others. The server refuses a role that exports what it does not read.
- */
-export function readNeededBy(permission: string): string | null {
-  return permission.endsWith('.export') && permission !== 'practice.export'
-    ? permission.replace(/export$/, 'read')
-    : null;
-}
-
 export const SCOPE_LABELS: Record<PermissionScope, string> = {
   tenant: "tutta l'organizzazione",
   assigned: 'proprie e assegnate',
@@ -175,6 +168,8 @@ export type Invitation = {
   id: string;
   email: string;
   role: Role;
+  /** A4-3: the custom role the person enters with (missing on an older backend). */
+  customRole?: { id: string; name: string } | null;
   status: InvitationStatus;
   expiresAt: string;
   createdAt: string;

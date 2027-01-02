@@ -141,6 +141,38 @@ export async function ensureMayGive(
   }
 }
 
+/**
+ * A4-3: the custom role an invitation gives, checked in the transaction that creates it: one of
+ * the organization, built on the base role of the invitation, within what who invites has. With no
+ * custom role, the whole base role is given.
+ */
+export async function roleToInvite(
+  tx: PrismaTx,
+  orgId: string,
+  actorUserId: string,
+  role: UserRole,
+  customRoleId: string | null,
+): Promise<{ id: string; name: string } | null> {
+  if (!customRoleId) {
+    await ensureMayGive(tx, orgId, actorUserId, role);
+    return null;
+  }
+  const custom = await tx.orgRole.findFirst({
+    where: { id: customRoleId, orgId },
+    select: { id: true, name: true, baseRole: true, permissions: true },
+  });
+  if (!custom) throw new NotFoundError('Custom role not found');
+  if (custom.baseRole !== role) {
+    throw new CustomRoleError(
+      'Il ruolo su misura deve partire dal ruolo scelto nell’invito',
+      400,
+      'CUSTOM_ROLE_BASE_MISMATCH',
+    );
+  }
+  await ensureMayGive(tx, orgId, actorUserId, parseCustomPermissions(custom.permissions));
+  return { id: custom.id, name: custom.name };
+}
+
 function toView(row: {
   id: string;
   name: string;
@@ -268,40 +300,86 @@ export async function updateCustomRole(
   }
 }
 
-/** Deletes a role no active member has; revoked memberships that had it go back to the base. */
+function isForeignKeyViolation(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'P2003';
+}
+
+function roleInUse(message: string): CustomRoleError {
+  return new CustomRoleError(message, 409, 'CUSTOM_ROLE_IN_USE');
+}
+
+/**
+ * Deletes a role that no active member has and no open invitation gives (A4-3: who accepts it
+ * would enter without limits); revoked memberships that had it go back to the base.
+ */
 export async function deleteCustomRole(
   prisma: PrismaClient,
   orgId: string,
   roleId: string,
   actor: Actor,
 ): Promise<void> {
-  await withTransaction(prisma, async (tx) => {
-    const role = await tx.orgRole.findFirst({
-      where: { id: roleId, orgId },
-      select: { name: true },
-    });
-    if (!role) throw new NotFoundError('Custom role not found');
-    const active = await tx.membership.count({
-      where: { customRoleId: roleId, status: 'ACTIVE' },
-    });
-    if (active > 0) {
-      throw new CustomRoleError(
-        'Il ruolo è assegnato a qualcuno: toglilo prima alle persone',
-        409,
-        'CUSTOM_ROLE_IN_USE',
-      );
-    }
-    await tx.membership.updateMany({
-      where: { customRoleId: roleId },
-      data: { customRoleId: null },
-    });
-    await tx.orgRole.delete({ where: { id: roleId } });
-    await new AuditService(tx).logEvent({
-      tenantId: orgId,
-      userId: actor.userId,
-      eventType: 'CUSTOM_ROLE_DELETED',
-      payload: { roleId, name: role.name },
-    });
+  try {
+    await withTransaction(prisma, (tx) => deleteRoleIn(tx, orgId, roleId, actor));
+  } catch (err: unknown) {
+    // Given to a person or to an invitation at the same moment: the database keeps the role.
+    if (isForeignKeyViolation(err)) throw roleInUse('Il ruolo è appena stato dato a qualcuno');
+    throw err;
+  }
+}
+
+async function deleteRoleIn(
+  tx: PrismaTx,
+  orgId: string,
+  roleId: string,
+  actor: Actor,
+): Promise<void> {
+  const role = await tx.orgRole.findFirst({
+    where: { id: roleId, orgId },
+    select: { name: true },
+  });
+  if (!role) throw new NotFoundError('Custom role not found');
+  const active = await tx.membership.count({
+    where: { customRoleId: roleId, status: 'ACTIVE' },
+  });
+  if (active > 0) {
+    throw roleInUse('Il ruolo è assegnato a qualcuno: toglilo prima alle persone');
+  }
+  const now = new Date();
+  const invited = await tx.invitation.count({
+    where: {
+      orgId,
+      customRoleId: roleId,
+      acceptedAt: null,
+      revokedAt: null,
+      expiresAt: { gt: now },
+    },
+  });
+  if (invited > 0) {
+    throw roleInUse('Il ruolo è in un invito ancora aperto: revoca prima l’invito');
+  }
+  // Only what is closed lets the role go; anything new at this moment stops the deletion.
+  await tx.membership.updateMany({
+    where: { customRoleId: roleId, status: { not: 'ACTIVE' } },
+    data: { customRoleId: null },
+  });
+  await tx.invitation.updateMany({
+    where: {
+      orgId,
+      customRoleId: roleId,
+      OR: [
+        { acceptedAt: { not: null } },
+        { revokedAt: { not: null } },
+        { expiresAt: { lte: now } },
+      ],
+    },
+    data: { customRoleId: null },
+  });
+  await tx.orgRole.delete({ where: { id: roleId } });
+  await new AuditService(tx).logEvent({
+    tenantId: orgId,
+    userId: actor.userId,
+    eventType: 'CUSTOM_ROLE_DELETED',
+    payload: { roleId, name: role.name },
   });
 }
 
