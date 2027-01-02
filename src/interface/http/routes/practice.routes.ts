@@ -437,6 +437,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
             practiceId: id,
             holderUserId: body.userId,
             actorUserId: grant.principal.userId,
+            ownerUserId: scopedUserId(grant),
           });
           return reply.send(ok(result));
         } catch (err: unknown) {
@@ -545,6 +546,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
             practiceId: id,
             assigneeUserId: body.userId,
             actorUserId: grant.principal.userId,
+            ownerUserId: scopedUserId(grant),
           });
           return reply.send(ok(result));
         } catch (err: unknown) {
@@ -568,16 +570,16 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
         ...practiceReach(grant),
       });
 
-      // The next states the caller may set (B6): the dashboard shows only valid actions, the
-      // transition itself is still checked by the backend.
-      const allowedTransitions = granted(auth, 'practice.transition')
-        ? allowedNextStates(practice.status)
-        : [];
       // Fase 2B: what else the caller may do on it; each action checks again.
       const reaches = (permission: Permission) => {
         const g = granted(auth, permission);
         return Boolean(g && (g.scope !== 'own' || isPersonPractice(practice, auth.userId)));
       };
+      // The next states the caller may set (B6): the dashboard shows only valid actions, the
+      // transition itself is still checked by the backend.
+      const allowedTransitions = reaches('practice.transition')
+        ? allowedNextStates(practice.status)
+        : [];
       const actions = {
         cancel: canCancel(practice.status) && reaches('practice.cancel'),
         prioritize: reaches('practice.prioritize'),
@@ -631,7 +633,8 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
     { config: { permission: 'practice.transition' } },
     async (req, reply) => {
       try {
-        const auth = requirePermission(req, 'practice.transition').principal;
+        const grant = requirePermission(req, 'practice.transition');
+        const auth = grant.principal;
 
         const params = PracticeTransitionParamsSchema.parse(req.params);
         const body = PracticeTransitionBodySchema.parse(req.body);
@@ -641,6 +644,7 @@ export const practiceRoutes: FastifyPluginCallback<PracticeRoutesDeps> = (app, d
           practiceId: params.id,
           nextState: body.nextState,
           userId: auth.userId,
+          ownerUserId: scopedUserId(grant),
         });
 
         return reply.status(200).send(ok(updated));

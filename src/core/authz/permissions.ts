@@ -107,6 +107,30 @@ export const ASSIGNABLE: readonly Permission[] = [
   'practice.comment',
 ];
 
+/**
+ * Permissions on things that are of the whole organization: nobody has «their own» part of them,
+ * so a custom role gives them entirely or not at all.
+ */
+export const WHOLE_ONLY: readonly Permission[] = [
+  'practice.note',
+  'document.confidential',
+  'ai.traces.read',
+  'audit.read',
+  'members.read',
+  'members.manage',
+  'organization.manage',
+  'assistance.manage',
+  'network.manage',
+  'network.stats',
+  'memberships.manage',
+  'grant.issue',
+  'grant.beneficiaries',
+  'communications.send',
+  'communications.read',
+  'communications.reply',
+  'excise_refund.approve',
+];
+
 const STAFF: Partial<Record<Permission, PermissionScope>> = {
   ...sectorScopes('tenant'),
   'practice.create': 'own',
@@ -287,6 +311,10 @@ export function customRoleProblems(baseRole: UserRole, permissions: CustomPermis
       problems.push(`«${permission}» non può valere per le pratiche assegnate`);
     } else if (SCOPE_RANK[scope] > SCOPE_RANK[allowed]) {
       problems.push(`«${permission}» vale solo per le proprie pratiche nel ruolo di base`);
+    } else if (scope !== 'tenant' && WHOLE_ONLY.includes(permission)) {
+      problems.push(
+        `«${permission}» vale per tutta l'organizzazione: non si può limitare alle proprie cose`,
+      );
     }
   }
   if (Object.keys(permissions).length === 0) problems.push('Scegli almeno un permesso');

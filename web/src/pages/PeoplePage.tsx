@@ -21,6 +21,7 @@ import {
   ROLE_HINTS,
   ROLE_NAMES,
   ROLES,
+  WHOLE_ONLY,
   SCOPE_LABELS,
   ASSIGNABLE,
   type CustomRole,
@@ -625,21 +626,23 @@ function CustomRoles({ me }: { me: Me }) {
                 />{' '}
                 {permissionLabel(permission)}
               </label>
-              {max === 'tenant' && chosen[permission] !== undefined && (
-                <select
-                  aria-label={`Ambito di ${permissionLabel(permission)}`}
-                  value={chosen[permission]}
-                  onChange={(e) =>
-                    setChosen((c) => ({ ...c, [permission]: e.target.value as PermissionScope }))
-                  }
-                >
-                  <option value="tenant">{SCOPE_LABELS.tenant}</option>
-                  {ASSIGNABLE.includes(permission) && (
-                    <option value="assigned">{SCOPE_LABELS.assigned}</option>
-                  )}
-                  <option value="own">{SCOPE_LABELS.own}</option>
-                </select>
-              )}
+              {max === 'tenant' &&
+                !WHOLE_ONLY.has(permission) &&
+                chosen[permission] !== undefined && (
+                  <select
+                    aria-label={`Ambito di ${permissionLabel(permission)}`}
+                    value={chosen[permission]}
+                    onChange={(e) =>
+                      setChosen((c) => ({ ...c, [permission]: e.target.value as PermissionScope }))
+                    }
+                  >
+                    <option value="tenant">{SCOPE_LABELS.tenant}</option>
+                    {ASSIGNABLE.includes(permission) && (
+                      <option value="assigned">{SCOPE_LABELS.assigned}</option>
+                    )}
+                    <option value="own">{SCOPE_LABELS.own}</option>
+                  </select>
+                )}
             </div>
           ))}
         </fieldset>

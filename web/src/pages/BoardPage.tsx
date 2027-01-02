@@ -2,8 +2,9 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
-import { describeError, type Me, allows, allowsOthers } from '../api/client';
+import { describeError, type Me, allows, allowsOthers, reaches } from '../api/client';
 import {
+  isMine,
   assigneeLabel,
   BOARD_COLUMN_SIZE,
   BOARD_STATES,
@@ -43,7 +44,6 @@ export function BoardPage({ me }: { me: Me }) {
   const queryClient = useQueryClient();
   const sees = allowsOthers(me, 'practice.read');
   const assigns = allows(me, 'practice.assign');
-  const moves = allows(me, 'practice.transition');
   const [filter, setFilter] = useState<BoardFilter>('all');
   const [error, setError] = useState<string | null>(null);
 
@@ -151,7 +151,7 @@ export function BoardPage({ me }: { me: Me }) {
                     assignees={assignees.data ?? []}
                     busy={assign.isPending || move.isPending}
                     onAssign={
-                      assigns
+                      reaches(me, 'practice.assign', isMine(p, me.userId))
                         ? (userId) => {
                             setError(null);
                             assign.mutate({ id: p.id, userId });
@@ -159,7 +159,7 @@ export function BoardPage({ me }: { me: Me }) {
                         : undefined
                     }
                     onMove={
-                      moves
+                      reaches(me, 'practice.transition', isMine(p, me.userId))
                         ? (nextState) => {
                             setError(null);
                             move.mutate({ id: p.id, nextState });

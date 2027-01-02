@@ -5,10 +5,12 @@ import {
   requestAssistance,
   updateAssistanceRequest,
 } from '../../../core/assistance/assistance.service.js';
+import { PermissionDeniedError } from '../../../core/authz/authorization.service.js';
 import { requirePermission } from '../auth/guards.js';
 import { mapErrorToHttp } from '../errors/error-mapper.js';
 import { fail, ok } from '../errors/http.errors.js';
 
+import type { Grant } from '../../../core/authz/authorization.service.js';
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyPluginCallback, FastifyReply } from 'fastify';
 
@@ -34,6 +36,11 @@ function sendError(reply: FastifyReply, err: unknown) {
  * «Parla con un operatore» (H10): the requests from the chat, taken in charge and closed by the
  * ADMINs and OPERATORs of the organization.
  */
+/** The requests are all of other people: who would manage only «their own» manages none. */
+function requireWhole(grant: Grant): void {
+  if (grant.scope !== 'tenant') throw new PermissionDeniedError(grant.permission);
+}
+
 export const assistanceRoutes: FastifyPluginCallback<AssistanceRoutesDeps> = (app, deps, done) => {
   // Telegram Mini App: «Parla con un operatore», as from the chat (one open request at a time).
   app.post(
@@ -59,6 +66,7 @@ export const assistanceRoutes: FastifyPluginCallback<AssistanceRoutesDeps> = (ap
   app.get('/assistance', { config: { permission: 'assistance.manage' } }, async (req, reply) => {
     try {
       const grant = requirePermission(req, 'assistance.manage');
+      requireWhole(grant);
       const query = ListQuerySchema.parse(req.query);
       return reply.send(
         ok(
@@ -80,6 +88,7 @@ export const assistanceRoutes: FastifyPluginCallback<AssistanceRoutesDeps> = (ap
       async (req, reply) => {
         try {
           const grant = requirePermission(req, 'assistance.manage');
+          requireWhole(grant);
           const { id } = ParamsSchema.parse(req.params);
           const result = await updateAssistanceRequest(deps.prisma, {
             tenantId: grant.principal.tenantId,

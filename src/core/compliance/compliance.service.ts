@@ -340,6 +340,8 @@ export class ComplianceService {
     id: string;
     certainty: DeadlineCertainty;
     changedBy: string;
+    /** Restricts the lookup to that person's deadlines, as in closeDeadline. */
+    userId?: string;
   }): Promise<ComplianceDeadlineView> {
     requireDatabase();
     if (!DEADLINE_CERTAINTIES.includes(input.certainty)) {
@@ -348,6 +350,9 @@ export class ComplianceService {
       );
     }
     const existing = await this.repository.getById(input.tenantId, input.id);
+    if (input.userId && existing.userId !== input.userId) {
+      throw new NotFoundError('Compliance deadline not found');
+    }
     if (existing.certainty === input.certainty) {
       return toDeadlineView(existing, todayInRome(this.clock()));
     }

@@ -105,11 +105,14 @@ export async function executeComplianceCommand(
     return 'ℹ️ Le scadenze le gestiscono un operatore o un amministratore della tua organizzazione.';
   }
 
+  // Who manages only their own deadlines adds them for themselves and closes only those.
+  const ownUserId = scopedUserId(authorize(ctx, 'compliance.manage'));
   try {
     if (command.type === 'CREATE_DEADLINE') {
       const created = await ctx.complianceService.createDeadline({
         tenantId: ctx.tenantId,
         createdBy: ctx.userId,
+        ...(ownUserId ? { userId: ownUserId } : {}),
         category: command.payload.category,
         title: command.payload.title,
         dueDate: command.payload.dueDate,
@@ -127,6 +130,7 @@ export async function executeComplianceCommand(
       tenantId: ctx.tenantId,
       idOrPrefix: command.payload.code,
       closedBy: ctx.userId,
+      ...(ownUserId ? { userId: ownUserId } : {}),
     });
     return `✅ Scadenza chiusa: ${closed.title}\nNon riceverai altri promemoria.`;
   } catch (err: unknown) {

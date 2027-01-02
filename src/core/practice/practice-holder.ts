@@ -105,6 +105,8 @@ export async function setPracticeHolder(
     /** null: the practice goes back to its creator. */
     holderUserId: string | null;
     actorUserId: string;
+    /** Set when the caller reaches only their own practices. */
+    ownerUserId?: string;
   },
 ): Promise<{ holderUserId: string | null }> {
   return withTransaction(prisma, async (tx) => {
@@ -112,7 +114,9 @@ export async function setPracticeHolder(
       where: { id: input.practiceId, tenantId: input.tenantId },
       select: { userId: true, holderUserId: true },
     });
-    if (!practice) throw new NotFoundError('Practice not found');
+    if (!practice || (input.ownerUserId && !isPersonPractice(practice, input.ownerUserId))) {
+      throw new NotFoundError('Practice not found');
+    }
     const next = input.holderUserId === practice.userId ? null : input.holderUserId;
     if (next) await requireHolder(tx, input.tenantId, next);
     if (practice.holderUserId === next) return { holderUserId: next };
