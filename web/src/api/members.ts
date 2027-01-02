@@ -71,6 +71,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'document.validate': "Verificare i documenti dell'archivio",
   'document.manage': "Gestire i documenti dell'archivio",
   'document.confidential': 'Vedere i documenti riservati agli amministratori',
+  'document.export': "Esportare l'elenco dell'archivio",
   'excise_refund.approve': 'Approvare la dichiarazione del rimborso accise',
   'ai.execute': "Usare l'assistente IA",
   'ai.traces.read': "Vedere l'uso dell'assistente IA",
@@ -112,7 +113,46 @@ export const WHOLE_ONLY: ReadonlySet<string> = new Set([
   'communications.read',
   'communications.reply',
   'excise_refund.approve',
+  'waste_records.export',
+  'food_safety.export',
+  'winery.export',
+  'excise_refund.export',
 ]);
+
+/** The names of the sector functions (src/modules/sector-features.ts), for their permissions. */
+export const SECTOR_LABELS: Record<string, string> = {
+  risk_assessment: 'Documento di valutazione dei rischi',
+  field_book: 'Quaderno di campagna',
+  cap_file: 'Fascicolo e scadenze PAC',
+  farm_fuel: 'Carburante agricolo',
+  organic_certification: 'Certificazioni BIO',
+  training_safety: 'Formazione e sicurezza',
+  trade_licenses: 'Abilitazioni e patentini',
+  land: 'Terreni',
+  pac_campaign: 'Campagne PAC',
+  grants: 'Bandi e contributi',
+  business_startup: 'Avvio e variazioni d’impresa',
+  waste_records: 'Rifiuti e RENTRI',
+  food_safety: 'HACCP e autocontrollo',
+  winery: 'Cantina e registri vitivinicoli',
+  excise_refund: 'Rimborso accise gasolio',
+};
+
+const OPERATION_LABELS: Record<string, string> = {
+  read: 'leggere',
+  manage: 'scrivere',
+  export: 'esportare',
+};
+
+/**
+ * A4-2: what an export permission needs beside it (a file holds what its author may read); null
+ * for the others. The server refuses a role that exports what it does not read.
+ */
+export function readNeededBy(permission: string): string | null {
+  return permission.endsWith('.export') && permission !== 'practice.export'
+    ? permission.replace(/export$/, 'read')
+    : null;
+}
 
 export const SCOPE_LABELS: Record<PermissionScope, string> = {
   tenant: "tutta l'organizzazione",
@@ -121,7 +161,12 @@ export const SCOPE_LABELS: Record<PermissionScope, string> = {
 };
 
 export function permissionLabel(permission: string): string {
-  return PERMISSION_LABELS[permission] ?? permission;
+  const label = PERMISSION_LABELS[permission];
+  if (label) return label;
+  const [feature, operation] = permission.split('.');
+  const name = SECTOR_LABELS[feature ?? ''];
+  const verb = OPERATION_LABELS[operation ?? ''];
+  return name && verb ? `${name}: ${verb}` : permission;
 }
 
 export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';

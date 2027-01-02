@@ -425,6 +425,7 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
   type Actor = ExciseActor & {
     canManage: boolean;
     canApprove: boolean;
+    canExport: boolean;
     grantId?: string;
     document: DocumentActor;
   };
@@ -434,10 +435,14 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
         ? 'excise_refund.manage'
         : mode === 'approve'
           ? 'excise_refund.approve'
-          : 'excise_refund.read'
+          : mode === 'export'
+            ? 'excise_refund.export'
+            : 'excise_refund.read'
     ) as Permission;
     const grant = requirePermission(req, permission);
-    if ((mode === 'write' || mode === 'approve') && grant.scope !== 'tenant') {
+    // A4-2: a file holds what its author may read, so exporting needs reading too.
+    if (mode === 'export') requirePermission(req, 'excise_refund.read');
+    if (mode !== 'read' && grant.scope !== 'tenant') {
       throw new PermissionDeniedError(permission);
     }
     return {
@@ -446,6 +451,7 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
       canManage: scopeOf(grant.principal, 'excise_refund.manage') === 'tenant',
       // Only an administrator signs the declaration for the company.
       canApprove: scopeOf(grant.principal, 'excise_refund.approve') === 'tenant',
+      canExport: scopeOf(grant.principal, 'excise_refund.export') === 'tenant',
       document: { kind: 'member', principal: grant.principal },
     };
   };
@@ -491,6 +497,7 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
       grantId,
       canManage: access.operations.includes('UPDATE'),
       canApprove: access.operations.includes('APPROVE'),
+      canExport: access.operations.includes('EXPORT'),
       document: {
         kind: 'delegate',
         grantorOrgId: access.grantorOrgId,
@@ -500,13 +507,15 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
     };
   };
   const approve = { config: { permission: 'excise_refund.approve' as Permission } };
+  const exports = { config: { permission: 'excise_refund.export' as Permission } };
   const routes = [
-    { prefix: '/excise', read, write: manage, approve, actor: own },
+    { prefix: '/excise', read, write: manage, approve, export: exports, actor: own },
     {
       prefix: '/grants/:grantId/excise',
       read: delegate,
       write: delegate,
       approve: delegate,
+      export: delegate,
       actor: delegated,
     },
   ] as const;
@@ -820,7 +829,7 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
       }
     });
 
-    app.get(`${r.prefix}/refund/export`, r.read, async (req, reply) => {
+    app.get(`${r.prefix}/refund/export`, r.export, async (req, reply) => {
       try {
         const { quarter, format } = RefundExportQuery.parse(req.query);
         const actor = await r.actor(req, 'export');
@@ -875,7 +884,7 @@ export const exciseRoutes: FastifyPluginCallback<ExciseCompanyRoutesDeps> = (app
       }
     });
 
-    app.get(`${r.prefix}/declarations/:id/export`, r.read, async (req, reply) => {
+    app.get(`${r.prefix}/declarations/:id/export`, r.export, async (req, reply) => {
       try {
         const actor = await r.actor(req, 'export');
         // The declaration of another company is not found before the query is read.

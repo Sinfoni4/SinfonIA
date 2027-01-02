@@ -54,6 +54,7 @@ export function WineryPage({ me }: { me: Me }) {
   const scope = useWineryScope();
   const { api } = useSession();
   const canManage = scope.delegatedFor ? scope.canManage : allowsAll(me, 'winery.manage');
+  const canExport = scope.delegatedFor ? scope.canExport : allowsAll(me, 'winery.export');
   const [tab, setTab] = useState<Tab>('wineries');
   const [selected, setSelected] = useState('');
   const overview = useQuery({
@@ -65,7 +66,7 @@ export function WineryPage({ me }: { me: Me }) {
   const current = active.find((w) => w.id === selected) ?? active[0] ?? null;
 
   return (
-    <WineryScopeContext.Provider value={{ ...scope, canManage }}>
+    <WineryScopeContext.Provider value={{ ...scope, canManage, canExport }}>
       {scope.delegatedFor && (
         <p>
           <Link to="/deleghe">← Deleghe</Link>

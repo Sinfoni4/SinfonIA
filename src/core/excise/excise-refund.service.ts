@@ -170,6 +170,8 @@ export type RefundView = RefundCalc & {
   /** The calculation of today differs from the declaration in force. */
   changed: boolean;
   canApprove: boolean;
+  /** A4-2: whether the caller may download the files of the refund. */
+  canExport: boolean;
   canManage: boolean;
 };
 
@@ -545,7 +547,7 @@ export async function declarationsOf(
 /** The refund of a quarter (default: the current one), with its approved declarations. */
 export async function getRefund(
   db: PrismaClient,
-  actor: ExciseActor & { canApprove?: boolean; canManage?: boolean },
+  actor: ExciseActor & { canApprove?: boolean; canManage?: boolean; canExport?: boolean },
   quarterInput?: string,
 ): Promise<RefundView> {
   const calc = await computeRefund(db, actor, quarterInput);
@@ -557,6 +559,7 @@ export async function getRefund(
     current,
     changed: current !== null && current.fingerprint !== calc.fingerprint,
     canApprove: actor.canApprove ?? false,
+    canExport: actor.canExport ?? false,
     canManage: actor.canManage ?? false,
   };
 }

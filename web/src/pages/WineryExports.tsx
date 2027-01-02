@@ -117,8 +117,9 @@ export function ExportsTab({ winery }: { winery: Winery }) {
       </p>
       {!canExport && (
         <p className="notice" role="note">
-          La delega permette di leggere, non di scaricare: per i file serve l’operazione
-          «Esportare».
+          {delegatedFor
+            ? 'La delega permette di leggere, non di scaricare: per i file serve l’operazione «Esportare».'
+            : 'Il tuo ruolo permette di leggere, non di esportare: i file li scarica chi ha il permesso «Esportare».'}
         </p>
       )}
 
@@ -285,7 +286,7 @@ export function ExportsTab({ winery }: { winery: Winery }) {
         <button
           type="button"
           className="secondary"
-          disabled={!file || !canExport || verify.isPending}
+          disabled={!file || (delegatedFor !== null && !canExport) || verify.isPending}
           onClick={() => file && verify.mutate(file)}
         >
           Verifica

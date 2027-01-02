@@ -1,4 +1,4 @@
-import { SECTOR_FEATURE_IDS, type SectorFeature } from '../../modules/registry.js';
+import { SECTOR_FEATURE_IDS, sectorFeature, type SectorFeature } from '../../modules/registry.js';
 
 import type { UserRole } from '@prisma/client';
 
@@ -30,6 +30,8 @@ const CORE_PERMISSIONS = [
   'document.validate',
   'document.manage',
   'document.confidential',
+  // A4-2: the list of the archive as a file; opening a document stays with reading it.
+  'document.export',
   'ai.execute',
   'ai.traces.read',
   'compliance.read',
@@ -63,11 +65,27 @@ const CORE_PERMISSIONS = [
  * register and changing it. They are checked by the register itself, together with whether the
  * function is on for the organization and the channel (dashboard or Mini App).
  */
-export type SectorPermission = `${SectorFeature}.read` | `${SectorFeature}.manage`;
+export type SectorPermission =
+  `${SectorFeature}.read` | `${SectorFeature}.manage` | ExportPermission;
 
-export const SECTOR_PERMISSIONS: readonly SectorPermission[] = SECTOR_FEATURE_IDS.flatMap(
-  (f) => [`${f}.read`, `${f}.manage`] as const,
-);
+/**
+ * A4-2: taking the data of a function out of SinfonIA (its register, its dossier) is a permission
+ * apart from reading it. The functions with a register and the pages that make files have it; the
+ * packages of the CAP campaigns keep the rules of their own.
+ */
+const PAGES_WITH_EXPORT = ['grants', 'waste_records', 'food_safety', 'winery', 'excise_refund'];
+
+export type ExportPermission = `${SectorFeature}.export`;
+
+export const EXPORT_PERMISSIONS: readonly ExportPermission[] = SECTOR_FEATURE_IDS.filter(
+  (f) => PAGES_WITH_EXPORT.includes(f) || Boolean(sectorFeature(f)?.records?.length),
+).map((f) => `${f}.export` as const);
+
+export const SECTOR_PERMISSIONS: readonly SectorPermission[] = SECTOR_FEATURE_IDS.flatMap((f) => [
+  `${f}.read` as const,
+  `${f}.manage` as const,
+  ...EXPORT_PERMISSIONS.filter((p) => p === `${f}.export`),
+]);
 
 export const PERMISSIONS = [...CORE_PERMISSIONS, ...SECTOR_PERMISSIONS] as [
   Permission,
@@ -79,18 +97,23 @@ export type Permission = (typeof CORE_PERMISSIONS)[number] | SectorPermission;
 /** The sector function and the operation of a sector permission; undefined for the others. */
 export function sectorPermissionOf(
   permission: string,
-): { feature: SectorFeature; operation: 'read' | 'manage' } | undefined {
+): { feature: SectorFeature; operation: 'read' | 'manage' | 'export' } | undefined {
   if (!(SECTOR_PERMISSIONS as readonly string[]).includes(permission)) return undefined;
   const dot = permission.lastIndexOf('.');
   return {
     feature: permission.slice(0, dot) as SectorFeature,
-    operation: permission.slice(dot + 1) as 'read' | 'manage',
+    operation: permission.slice(dot + 1) as 'read' | 'manage' | 'export',
   };
 }
 
 /** The sector permissions at one scope: staff work on the whole register, members on their own. */
-function sectorScopes(scope: PermissionScope): Partial<Record<Permission, PermissionScope>> {
-  return Object.fromEntries(SECTOR_PERMISSIONS.map((p) => [p, scope]));
+function sectorScopes(
+  scope: PermissionScope,
+  without: readonly Permission[] = [],
+): Partial<Record<Permission, PermissionScope>> {
+  return Object.fromEntries(
+    SECTOR_PERMISSIONS.filter((p) => !without.includes(p)).map((p) => [p, scope]),
+  );
 }
 
 /**
@@ -105,6 +128,14 @@ export const ASSIGNABLE: readonly Permission[] = [
   'practice.read',
   'attachment.read',
   'practice.comment',
+];
+
+/** A4-2: the files of these functions are always of the whole company, never one's own part. */
+export const WHOLE_EXPORTS: readonly ExportPermission[] = [
+  'waste_records.export',
+  'food_safety.export',
+  'winery.export',
+  'excise_refund.export',
 ];
 
 /**
@@ -129,6 +160,8 @@ export const WHOLE_ONLY: readonly Permission[] = [
   'communications.read',
   'communications.reply',
   'excise_refund.approve',
+  // A4-2: these files always hold the data of the whole company.
+  ...WHOLE_EXPORTS,
 ];
 
 const STAFF: Partial<Record<Permission, PermissionScope>> = {
@@ -149,6 +182,7 @@ const STAFF: Partial<Record<Permission, PermissionScope>> = {
   'document.create': 'own',
   'document.validate': 'tenant',
   'document.manage': 'tenant',
+  'document.export': 'tenant',
   // The AI works on the caller's own practices, whatever the role.
   'ai.execute': 'own',
   'ai.traces.read': 'tenant',
@@ -207,8 +241,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, Partial<Record<Permission, Permi
   },
   MEMBER: {
     // A member fills in the registers of the sector functions (e.g. a treatment from the field)
-    // and sees only the entries they wrote.
-    ...sectorScopes('own'),
+    // and sees only the entries they wrote; A4-2: they export those, never the files of the whole
+    // company.
+    ...sectorScopes('own', WHOLE_EXPORTS),
     'practice.create': 'own',
     'practice.read': 'own',
     'practice.export': 'own',
@@ -222,6 +257,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Partial<Record<Permission, Permi
     // check them.
     'document.read': 'own',
     'document.create': 'own',
+    'document.export': 'own',
     'ai.execute': 'own',
     'compliance.read': 'own',
     'assistance.request': 'own',
@@ -315,6 +351,13 @@ export function customRoleProblems(baseRole: UserRole, permissions: CustomPermis
       problems.push(
         `«${permission}» vale per tutta l'organizzazione: non si può limitare alle proprie cose`,
       );
+    }
+  }
+  // A4-2: a file holds what its author may read. Pratiche keep their older rule.
+  for (const permission of ['document.export', ...EXPORT_PERMISSIONS] as const) {
+    const read = permission.replace(/export$/, 'read') as Permission;
+    if (permissions[permission] && !permissions[read]) {
+      problems.push(`«${permission}» richiede anche «${read}»`);
     }
   }
   if (Object.keys(permissions).length === 0) problems.push('Scegli almeno un permesso');

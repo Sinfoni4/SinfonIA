@@ -308,8 +308,14 @@ export const callRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, deps, don
 
   // --- Fase 7A-2a: the applications, of the company and through a delegation -----------------------
 
-  const ownApplications = (req: FastifyRequest, write: boolean): ApplicationActor => {
+  const ownApplications = (
+    req: FastifyRequest,
+    write: boolean,
+    exporting = false,
+  ): ApplicationActor => {
     const c = company(req, write);
+    // A4-2: the reporting dossier leaves SinfonIA.
+    if (exporting) requirePermission(req, 'grants.export');
     const grant = requirePermission(req, write ? 'grants.manage' : 'grants.read');
     return { ...c, ...reachOf(grant.principal) };
   };
@@ -359,6 +365,7 @@ export const callRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, deps, don
     prefix: string;
     read: { config: { permission: Permission } };
     write: { config: { permission: Permission } };
+    export: { config: { permission: Permission } };
     actor: (
       req: FastifyRequest,
       write: boolean,
@@ -370,6 +377,7 @@ export const callRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, deps, don
       prefix: '/grant-applications',
       read,
       write: manage,
+      export: { config: { permission: 'grants.export' } },
       actor: ownApplications,
       idOf: (req) => ApplicationParams.parse(req.params).applicationId,
     },
@@ -377,6 +385,7 @@ export const callRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, deps, don
       prefix: '/grants/:grantId/grant-applications',
       read: { config: { permission: 'grant.use' } },
       write: { config: { permission: 'grant.use' } },
+      export: { config: { permission: 'grant.use' } },
       actor: delegatedApplications,
       idOf: (req) => GrantApplicationParams.parse(req.params).applicationId,
     },
@@ -491,8 +500,8 @@ export const callRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, deps, don
         }
       },
     );
-    // The dossier: whoever reads the applications, a delegation with EXPORT.
-    app.get(`${r.prefix}/:applicationId/report-dossier`, r.read, async (req, reply) => {
+    // The dossier: who may export the calls (A4-2), a delegation with EXPORT.
+    app.get(`${r.prefix}/:applicationId/report-dossier`, r.export, async (req, reply) => {
       try {
         const a = await r.actor(req, false, true);
         const file = await createReportDossier(db, storage, a, r.idOf(req));
@@ -525,7 +534,8 @@ export const callRoutes: FastifyPluginCallback<CallRoutesDeps> = (app, deps, don
       { ...r.read, bodyLimit: attachmentBodyLimit(deps.maxAttachmentBytes ?? DEFAULT_MAX_BYTES) },
       async (req, reply) => {
         try {
-          const a = await r.actor(req, false, true);
+          // Comparing a file one already has: reading, or EXPORT through a delegation.
+          const a = await r.actor(req, false, r.prefix.startsWith('/grants/'));
           const upload = await readAttachmentUpload(req);
           return reply.send(ok(await verifyReportFile(db, a.orgId, r.idOf(req), upload.content)));
         } catch (err: unknown) {

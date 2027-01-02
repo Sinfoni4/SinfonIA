@@ -74,6 +74,7 @@ export function FoodSafetyPage({ me }: { me: Me }) {
   const { api } = useSession();
   // A delegate writes with UPDATE in the delegation; in the company, who manages all of it.
   const canManage = scope.delegatedFor ? scope.canManage : allowsAll(me, 'food_safety.manage');
+  const canExport = scope.delegatedFor ? scope.canExport : allowsAll(me, 'food_safety.export');
   const [chosen, setTab] = useState<Tab | null>(null);
   const [selected, setSelected] = useState('');
   const [recallStart, setRecallStart] = useState<FoodRecallStart | null>(null);
@@ -100,7 +101,7 @@ export function FoodSafetyPage({ me }: { me: Me }) {
   );
 
   return (
-    <ScopeContext.Provider value={{ ...scope, canManage }}>
+    <ScopeContext.Provider value={{ ...scope, canManage, canExport }}>
       {scope.delegatedFor && (
         <p>
           <Link to="/deleghe">← Deleghe</Link>

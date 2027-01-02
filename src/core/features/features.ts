@@ -41,6 +41,7 @@ export const FEATURE_PERMISSIONS: Record<Feature, readonly Permission[]> = {
     'document.validate',
     'document.manage',
     'document.confidential',
+    'document.export',
   ],
   deadlines: ['compliance.read', 'compliance.manage'],
   assistance: ['assistance.request', 'assistance.manage'],

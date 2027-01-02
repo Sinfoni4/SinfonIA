@@ -157,24 +157,26 @@ export function RefundTab({
               arrotondamento {view.rounding} · solo le fatture validate · riepilogo di lavoro, non è
               la dichiarazione.
             </p>
-            <div className="actions">
-              <button
-                type="button"
-                className="secondary"
-                disabled={exporting !== null}
-                onClick={() => void save('pdf')}
-              >
-                {exporting === 'pdf' ? 'Preparo il PDF…' : 'Scarica il PDF'}
-              </button>
-              <button
-                type="button"
-                className="secondary"
-                disabled={exporting !== null}
-                onClick={() => void save('xlsx')}
-              >
-                {exporting === 'xlsx' ? 'Preparo l’Excel…' : 'Scarica l’Excel'}
-              </button>
-            </div>
+            {view.canExport !== false && (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={exporting !== null}
+                  onClick={() => void save('pdf')}
+                >
+                  {exporting === 'pdf' ? 'Preparo il PDF…' : 'Scarica il PDF'}
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={exporting !== null}
+                  onClick={() => void save('xlsx')}
+                >
+                  {exporting === 'xlsx' ? 'Preparo l’Excel…' : 'Scarica l’Excel'}
+                </button>
+              </div>
+            )}
             {error !== null && <Problem error={error} />}
           </section>
           <DeclarationSection base={base} view={view} />
@@ -420,14 +422,20 @@ function DeclarationSection({ base, view }: { base: string; view: RefundView }) 
             {numberLabel(current.totalLiters)} litri, {current.modeLabel}.
             {current.reason ? ` Motivo della nuova versione: ${current.reason}.` : ''}
           </p>
-          <div className="actions">
-            <button type="button" className="secondary" onClick={() => void file(current, 'pdf')}>
-              Scarica il PDF approvato
-            </button>
-            <button type="button" className="secondary" onClick={() => void file(current, 'xlsx')}>
-              Scarica l’Excel approvato
-            </button>
-          </div>
+          {view.canExport !== false && (
+            <div className="actions">
+              <button type="button" className="secondary" onClick={() => void file(current, 'pdf')}>
+                Scarica il PDF approvato
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => void file(current, 'xlsx')}
+              >
+                Scarica l’Excel approvato
+              </button>
+            </div>
+          )}
           <SentPart base={base} declaration={current} canManage={view.canManage} />
         </>
       ) : (
@@ -463,9 +471,11 @@ function DeclarationSection({ base, view }: { base: string; view: RefundView }) 
               <li key={d.id}>
                 Versione {d.version} · approvata il {timeLabel(d.approvedAt)} da {d.approvedBy} ·{' '}
                 {numberLabel(d.totalRefund)} € · sostituita il {timeLabel(d.supersededAt ?? '')}{' '}
-                <button type="button" className="link" onClick={() => void file(d, 'pdf')}>
-                  {`Scarica il PDF della versione ${d.version}`}
-                </button>
+                {view.canExport !== false && (
+                  <button type="button" className="link" onClick={() => void file(d, 'pdf')}>
+                    {`Scarica il PDF della versione ${d.version}`}
+                  </button>
+                )}
               </li>
             ))}
           </ul>

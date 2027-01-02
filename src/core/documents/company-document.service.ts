@@ -213,7 +213,14 @@ export type DocumentPage = {
   total: number;
   totalPages: number;
   categories: DocumentCategory[];
-  can: { upload: boolean; manage: boolean; validate: boolean; confidential: boolean };
+  can: {
+    upload: boolean;
+    manage: boolean;
+    validate: boolean;
+    confidential: boolean;
+    /** A4-2: the list as a file. */
+    export: boolean;
+  };
 };
 
 export type DocumentPatch = {
@@ -314,7 +321,12 @@ function canUse(principal: Principal, permission: Permission): Grant | null {
 /** The reach of an actor for one permission; throws when it is not granted. */
 function reachOf(
   who: DocumentActor,
-  permission: 'document.read' | 'document.create' | 'document.manage' | 'document.validate',
+  permission:
+    | 'document.read'
+    | 'document.create'
+    | 'document.manage'
+    | 'document.validate'
+    | 'document.export',
 ): Reach {
   if (who.kind === 'delegate') {
     return {
@@ -608,6 +620,7 @@ export class CompanyDocumentService {
         manage: can('document.manage'),
         validate: can('document.validate'),
         confidential: reach.confidential,
+        export: can('document.export'),
       },
     };
   }
@@ -707,7 +720,12 @@ export class CompanyDocumentService {
     who: DocumentActor,
     query: DocumentListQuery = {},
   ): Promise<{ fileName: string; mimeType: string; content: Buffer }> {
-    const reach = reachOf(who, 'document.read');
+    // A4-2: exporting is a permission of its own, and never gives more than what one may read.
+    const readable = reachOf(who, 'document.read');
+    const reach = {
+      ...readable,
+      onlyOwn: readable.onlyOwn || reachOf(who, 'document.export').onlyOwn,
+    };
     const where = await this.listWhere(reach, query);
     const rows = await this.prisma.companyDocument.findMany({
       where,

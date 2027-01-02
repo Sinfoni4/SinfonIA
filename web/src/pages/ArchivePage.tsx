@@ -77,7 +77,7 @@ function abilitiesOf(page: ArchiveList | undefined): Abilities {
       export: ops.includes('EXPORT'),
     };
   }
-  return { ...page.can, export: true };
+  return { ...page.can, export: page.can.export !== false };
 }
 
 function Archive({ grantId, base, me }: { grantId?: string; base: string; me?: Me }) {

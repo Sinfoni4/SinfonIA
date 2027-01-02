@@ -79,7 +79,7 @@ export type WasteRoutesDeps = {
   maxAttachmentBytes?: number;
 };
 
-type Mode = 'read' | 'write' | 'export';
+type Mode = 'read' | 'write' | 'export' | 'verify';
 const DEFAULT_MAX_BYTES = 20 * 1024 * 1024;
 const GrantParams = z.object({ grantId: z.string().uuid() });
 
@@ -286,15 +286,23 @@ function documentsOf(principal: Principal): WasteActor['documents'] {
 export const wasteRoutes: FastifyPluginCallback<WasteRoutesDeps> = (app, deps, done) => {
   const db = deps.prisma;
   const read = { config: { permission: 'waste_records.read' as Permission } };
+  const exports = { config: { permission: 'waste_records.export' as Permission } };
   const manage = { config: { permission: 'waste_records.manage' as Permission } };
   const storage = deps.storage ?? defaultStorageService;
   const uploadLimit = attachmentBodyLimit(deps.maxAttachmentBytes ?? DEFAULT_MAX_BYTES);
   const own = (req: FastifyRequest, mode: Mode): WasteActor => {
-    const permission = (
-      mode === 'write' ? 'waste_records.manage' : 'waste_records.read'
-    ) as Permission;
+    const permission: Permission =
+      mode === 'write'
+        ? 'waste_records.manage'
+        : mode === 'export'
+          ? 'waste_records.export'
+          : 'waste_records.read';
     const grant = requirePermission(req, permission);
-    if (mode === 'write' && grant.scope !== 'tenant') throw new PermissionDeniedError(permission);
+    // A4-2: a file holds what its author may read, so exporting needs reading too.
+    if (mode === 'export') requirePermission(req, 'waste_records.read');
+    if ((mode === 'write' || mode === 'export') && grant.scope !== 'tenant') {
+      throw new PermissionDeniedError(permission);
+    }
     return {
       orgId: grant.principal.tenantId,
       userId: grant.principal.userId,
@@ -312,7 +320,8 @@ export const wasteRoutes: FastifyPluginCallback<WasteRoutesDeps> = (app, deps, d
       grantId,
       userId: grant.principal.userId,
       currentOrgId: grant.principal.tenantId,
-      operation: mode === 'export' ? 'EXPORT' : mode === 'write' ? 'UPDATE' : 'READ',
+      operation:
+        mode === 'export' || mode === 'verify' ? 'EXPORT' : mode === 'write' ? 'UPDATE' : 'READ',
     });
     if (!access.waste) {
       throw new DelegationError(
@@ -325,7 +334,11 @@ export const wasteRoutes: FastifyPluginCallback<WasteRoutesDeps> = (app, deps, d
       db,
       access,
       grant.principal.userId,
-      mode === 'export' ? 'waste.export' : mode === 'write' ? 'waste.update' : 'waste',
+      mode === 'export' || mode === 'verify'
+        ? 'waste.export'
+        : mode === 'write'
+          ? 'waste.update'
+          : 'waste',
     );
     return {
       orgId: access.grantorOrgId,
@@ -339,10 +352,17 @@ export const wasteRoutes: FastifyPluginCallback<WasteRoutesDeps> = (app, deps, d
     prefix: string;
     read: { config: { permission: Permission } };
     write: { config: { permission: Permission } };
+    export: { config: { permission: Permission } };
     actor: (req: FastifyRequest, mode: Mode) => WasteActor | Promise<WasteActor>;
   }> = [
-    { prefix: '/waste', read, write: manage, actor: own },
-    { prefix: '/grants/:grantId/waste', read: delegate, write: delegate, actor: delegated },
+    { prefix: '/waste', read, write: manage, export: exports, actor: own },
+    {
+      prefix: '/grants/:grantId/waste',
+      read: delegate,
+      write: delegate,
+      export: delegate,
+      actor: delegated,
+    },
   ];
   const idOf = (req: FastifyRequest) => IdParams.parse(req.params).id;
   /** The function must be on before the body is read: another company gets 403, not 400. */
@@ -637,7 +657,7 @@ export const wasteRoutes: FastifyPluginCallback<WasteRoutesDeps> = (app, deps, d
 
     // --- Fase 7B-3: what leaves SinfonIA (a delegation needs EXPORT) -----------------------------
 
-    app.get(`${r.prefix}/register/export`, r.read, async (req, reply) => {
+    app.get(`${r.prefix}/register/export`, r.export, async (req, reply) => {
       try {
         const a = await r.actor(req, 'export');
         const q = ExportQuery.parse(req.query);
@@ -656,7 +676,7 @@ export const wasteRoutes: FastifyPluginCallback<WasteRoutesDeps> = (app, deps, d
       }
     });
 
-    app.get(`${r.prefix}/summary/export`, r.read, async (req, reply) => {
+    app.get(`${r.prefix}/summary/export`, r.export, async (req, reply) => {
       try {
         const a = await r.actor(req, 'export');
         const q = ExportQuery.omit({ siteId: true }).parse(req.query);
@@ -666,7 +686,7 @@ export const wasteRoutes: FastifyPluginCallback<WasteRoutesDeps> = (app, deps, d
       }
     });
 
-    app.get(`${r.prefix}/dossier`, r.read, async (req, reply) => {
+    app.get(`${r.prefix}/dossier`, r.export, async (req, reply) => {
       try {
         const a = await r.actor(req, 'export');
         const { year } = YearQuery.parse(req.query);
@@ -690,7 +710,7 @@ export const wasteRoutes: FastifyPluginCallback<WasteRoutesDeps> = (app, deps, d
       { ...r.read, bodyLimit: uploadLimit },
       async (req, reply) => {
         try {
-          const a = await r.actor(req, 'export');
+          const a = await r.actor(req, 'verify');
           const upload = await readAttachmentUpload(req);
           return reply.send(ok(await verifyWasteFile(db, a, upload.content)));
         } catch (err: unknown) {

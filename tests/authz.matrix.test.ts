@@ -13,6 +13,7 @@ import {
 } from '../src/core/authz/authorization.service.js';
 import {
   PERMISSIONS,
+  type ExportPermission,
   type Permission,
   type SectorPermission,
 } from '../src/core/authz/permissions.js';
@@ -54,9 +55,21 @@ const SECTOR_EXPECTED = Object.fromEntries(
     ]),
   ),
 ) as Record<SectorPermission, Record<UserRole, Expected>>;
+// A4-2: exporting apart from reading. Members take out the entries they wrote, never the files of
+// the whole company; «Terreni» and the CAP campaigns have no permission of this kind.
+const EXPORTS_EXPECTED = Object.fromEntries(
+  [
+    ...SECTOR_FUNCTIONS.slice(0, 7).map((f) => [f, 'own'] as const),
+    ['grants', 'own'] as const,
+    ...(['waste_records', 'food_safety', 'winery', 'excise_refund'] as const).map(
+      (f) => [f, 'denied'] as const,
+    ),
+  ].map(([f, member]) => [`${f}.export`, { ADMIN: 'tenant', OPERATOR: 'tenant', MEMBER: member }]),
+) as Record<ExportPermission, Record<UserRole, Expected>>;
 
 const EXPECTED: Record<Permission, Record<UserRole, Expected>> = {
   ...SECTOR_EXPECTED,
+  ...EXPORTS_EXPECTED,
   'practice.create': { ADMIN: 'own', OPERATOR: 'own', MEMBER: 'own' },
   'practice.read': { ADMIN: 'tenant', OPERATOR: 'tenant', MEMBER: 'own' },
   'practice.export': { ADMIN: 'tenant', OPERATOR: 'own', MEMBER: 'own' },
@@ -70,6 +83,7 @@ const EXPECTED: Record<Permission, Record<UserRole, Expected>> = {
   'document.validate': { ADMIN: 'tenant', OPERATOR: 'tenant', MEMBER: 'denied' },
   'document.manage': { ADMIN: 'tenant', OPERATOR: 'tenant', MEMBER: 'denied' },
   'document.confidential': { ADMIN: 'tenant', OPERATOR: 'denied', MEMBER: 'denied' },
+  'document.export': { ADMIN: 'tenant', OPERATOR: 'tenant', MEMBER: 'own' },
   'ai.execute': { ADMIN: 'own', OPERATOR: 'own', MEMBER: 'own' },
   'ai.traces.read': { ADMIN: 'tenant', OPERATOR: 'tenant', MEMBER: 'denied' },
   'compliance.read': { ADMIN: 'tenant', OPERATOR: 'tenant', MEMBER: 'own' },

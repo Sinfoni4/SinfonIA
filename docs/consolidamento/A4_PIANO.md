@@ -41,6 +41,13 @@ Ogni passo è una PR con le sue prove. Push, unione, installazione e modifiche a
 - Non sono esportazioni, e restano con la lettura: aprire un singolo documento o il PDF di una singola scheda.
 - Database: nessuna tabella; si aggiungono i nuovi permessi ai ruoli su misura già salvati.
 
+Precisazioni fatte scrivendo il codice:
+- Il permesso vale insieme alla lettura: un ruolo che esporta ciò che non legge è rifiutato, e un'esportazione non contiene mai più di ciò che la persona legge.
+- Il dossier di rendicontazione dei bandi ha il suo permesso; i collaboratori lo conservano, perché la scelta 3 riguarda solo rifiuti, cantina e accise.
+- Un ruolo su misura costruito su «Collaboratore» segue la scelta 3: non riceve l'esportazione di rifiuti, cantina e accise.
+- Modelli: l'Agronomo esporta il quaderno; Revisore del quaderno, Auditor e Sola lettura non esportano. I ruoli già creati da un modello restano come sono.
+- Prova: `tests/export-permission.a4.test.ts`.
+
 ### A4-3 Modelli per tipo di organizzazione e ruolo nell'invito
 - Nell'invito, per email o Telegram, si sceglie subito anche il ruolo su misura: la persona entra già con i suoi limiti.
 - «Nuovo ruolo» propone i modelli del proprio tipo di organizzazione. Un modello si può rinominare e cambiare; nessuno è assegnato da solo.

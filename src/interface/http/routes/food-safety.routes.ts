@@ -103,7 +103,7 @@ export type FoodSafetyRoutesDeps = {
 };
 
 /** `record`: a reading (the assignee of the point may too); `export`: a file that leaves. */
-type Mode = 'read' | 'write' | 'record' | 'export';
+type Mode = 'read' | 'write' | 'record' | 'export' | 'verify';
 const DEFAULT_MAX_BYTES = 20 * 1024 * 1024;
 const GrantParams = z.object({ grantId: z.string().uuid() });
 const IdParams = z.object({ id: z.string().uuid() });
@@ -402,13 +402,23 @@ function documentsOf(principal: Principal): FoodSafetyActor['documents'] {
 export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (app, deps, done) => {
   const db = deps.prisma;
   const read = { config: { permission: 'food_safety.read' as Permission } };
+  const exports = { config: { permission: 'food_safety.export' as Permission } };
   const manage = { config: { permission: 'food_safety.manage' as Permission } };
   const uploadLimit = attachmentBodyLimit(deps.maxAttachmentBytes ?? DEFAULT_MAX_BYTES);
   const storage = deps.storage ?? defaultStorageService;
   const own = (req: FastifyRequest, mode: Mode): FoodSafetyActor => {
-    const permission = (mode === 'write' ? 'food_safety.manage' : 'food_safety.read') as Permission;
+    const permission: Permission =
+      mode === 'write'
+        ? 'food_safety.manage'
+        : mode === 'export'
+          ? 'food_safety.export'
+          : 'food_safety.read';
     const grant = requirePermission(req, permission);
-    if (mode === 'write' && grant.scope !== 'tenant') throw new PermissionDeniedError(permission);
+    // A4-2: a file holds what its author may read, so exporting needs reading too.
+    if (mode === 'export') requirePermission(req, 'food_safety.read');
+    if ((mode === 'write' || mode === 'export') && grant.scope !== 'tenant') {
+      throw new PermissionDeniedError(permission);
+    }
     return {
       orgId: grant.principal.tenantId,
       userId: grant.principal.userId,
@@ -426,7 +436,11 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
       userId: grant.principal.userId,
       currentOrgId: grant.principal.tenantId,
       operation:
-        mode === 'export' ? 'EXPORT' : mode === 'write' || mode === 'record' ? 'UPDATE' : 'READ',
+        mode === 'export' || mode === 'verify'
+          ? 'EXPORT'
+          : mode === 'write' || mode === 'record'
+            ? 'UPDATE'
+            : 'READ',
     });
     if (!access.foodSafety) {
       throw new DelegationError(
@@ -439,7 +453,7 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
       db,
       access,
       grant.principal.userId,
-      mode === 'export'
+      mode === 'export' || mode === 'verify'
         ? 'food_safety.export'
         : mode === 'write' || mode === 'record'
           ? 'food_safety.update'
@@ -459,13 +473,15 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
     prefix: string;
     read: { config: { permission: Permission } };
     write: { config: { permission: Permission } };
+    export: { config: { permission: Permission } };
     actor: (req: FastifyRequest, mode: Mode) => FoodSafetyActor | Promise<FoodSafetyActor>;
   }> = [
-    { prefix: '/food-safety', read, write: manage, actor: own },
+    { prefix: '/food-safety', read, write: manage, export: exports, actor: own },
     {
       prefix: '/grants/:grantId/food-safety',
       read: delegate,
       write: delegate,
+      export: delegate,
       actor: delegated,
     },
   ];
@@ -926,7 +942,7 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
 
     // --- Fase 7C-2: the registers that leave SinfonIA (a delegation needs EXPORT) ----------------
 
-    app.get(`${r.prefix}/readings/export`, r.read, async (req, reply) => {
+    app.get(`${r.prefix}/readings/export`, r.export, async (req, reply) => {
       try {
         const actor = await r.actor(req, 'export');
         return sendFile(
@@ -938,7 +954,7 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
       }
     });
 
-    app.get(`${r.prefix}/non-conformities/export`, r.read, async (req, reply) => {
+    app.get(`${r.prefix}/non-conformities/export`, r.export, async (req, reply) => {
       try {
         const actor = await r.actor(req, 'export');
         return sendFile(
@@ -951,7 +967,7 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
     });
 
     // Fase 7C-3b-2: the dossier for an audit of a plant in a period (a ZIP with the PDF).
-    app.get(`${r.prefix}/dossier`, r.read, async (req, reply) => {
+    app.get(`${r.prefix}/dossier`, r.export, async (req, reply) => {
       try {
         const actor = await r.actor(req, 'export');
         const q = DossierQuery.parse(req.query);
@@ -975,7 +991,7 @@ export const foodSafetyRoutes: FastifyPluginCallback<FoodSafetyRoutesDeps> = (ap
       { ...r.read, bodyLimit: uploadLimit },
       async (req, reply) => {
         try {
-          const actor = await r.actor(req, 'export');
+          const actor = await r.actor(req, 'verify');
           const upload = await readAttachmentUpload(req);
           return reply.send(ok(await verifyFoodFile(db, actor, upload.content)));
         } catch (err: unknown) {

@@ -28,6 +28,7 @@ function stub(
   role: 'ADMIN' | 'MEMBER',
   routes: Record<string, (c: Call) => Answer>,
   type: 'COMPANY' | 'CAA' = 'COMPANY',
+  scopes?: Record<string, string>,
 ) {
   calls = [];
   const base: Record<string, (c: Call) => Answer> = {
@@ -41,6 +42,7 @@ function stub(
         current: {
           orgId: ORG,
           role,
+          ...(scopes ? { scopes, permissions: Object.keys(scopes) } : {}),
           sectorFeatures: [
             {
               id: 'waste_records',
@@ -233,6 +235,33 @@ describe('Export e fascicolo (Fase 7B-3)', () => {
     await user.click(screen.getByRole('button', { name: 'Scarica il fascicolo (ZIP)' }));
     await waitFor(() => expect(calls.some((c) => c.path === '/waste/dossier')).toBe(true));
     await waitFor(() => expect(created).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows the data but no download to who may not export, who still checks a file (A4-2)', async () => {
+    stub(
+      'ADMIN',
+      {
+        'GET /waste': () => ok(overview()),
+        'GET /waste/summary': () => ok(summary),
+        'GET /waste/exports': () => ok([]),
+        'POST /waste/exports/verify': () => ok({ sha256: 'x', match: null }),
+      },
+      'COMPANY',
+      { 'waste_records.read': 'tenant' },
+    );
+    openAt('/rifiuti');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Export e fascicolo' }));
+    expect(await screen.findByText('Olio esausto')).toBeTruthy();
+    expect(screen.getByText(/Il tuo ruolo permette di leggere, non di esportare/)).toBeTruthy();
+    for (const name of ['Scarica il registro', 'Scarica il fascicolo (ZIP)'])
+      expect(screen.getByRole('button', { name })).toHaveProperty('disabled', true);
+    await user.upload(
+      document.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File(['x'], 'registro.pdf', { type: 'application/pdf' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Verifica' }));
+    await waitFor(() => expect(calls.some((c) => c.path === '/waste/exports/verify')).toBe(true));
   });
 
   it('opens the waste of an assisted company for a CAA, read only without UPDATE and EXPORT', async () => {
