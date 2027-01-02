@@ -92,8 +92,9 @@ export function WasteExportsTab({ data }: { data: WasteOverview }) {
       <h2>Export e fascicolo</h2>
       {!canExport && (
         <p className="notice" role="note">
-          La delega permette di leggere, non di scaricare: per gli export e il fascicolo serve
-          l’operazione «Esportare».
+          {delegatedFor
+            ? 'La delega permette di leggere, non di scaricare: per gli export e il fascicolo serve l’operazione «Esportare».'
+            : 'Il tuo ruolo permette di leggere, non di esportare: i file li scarica chi ha il permesso «Esportare».'}
         </p>
       )}
       <div className="actions">
@@ -280,7 +281,7 @@ export function WasteExportsTab({ data }: { data: WasteOverview }) {
         <button
           type="button"
           className="secondary"
-          disabled={!file || !canExport || verify.isPending}
+          disabled={!file || (delegatedFor !== null && !canExport) || verify.isPending}
           onClick={() => file && verify.mutate(file)}
         >
           Verifica

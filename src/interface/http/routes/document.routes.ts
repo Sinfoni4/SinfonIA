@@ -152,13 +152,17 @@ export const documentRoutes: FastifyPluginCallback<DocumentRoutesDeps> = (app, d
     }
   });
 
-  app.get('/documents/export', { config: { permission: 'document.read' } }, async (req, reply) => {
-    try {
-      return sendFile(reply, await service.exportCsv(member(req), ExportQuery.parse(req.query)));
-    } catch (err: unknown) {
-      return sendError(reply, err);
-    }
-  });
+  app.get(
+    '/documents/export',
+    { config: { permission: 'document.export' } },
+    async (req, reply) => {
+      try {
+        return sendFile(reply, await service.exportCsv(member(req), ExportQuery.parse(req.query)));
+      } catch (err: unknown) {
+        return sendError(reply, err);
+      }
+    },
+  );
 
   // Every file the person may see, wherever it is kept (archive, practices, registers).
   app.get(

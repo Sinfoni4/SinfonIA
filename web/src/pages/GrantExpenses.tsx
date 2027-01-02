@@ -566,11 +566,13 @@ export function ApplicationExpenses({
 export function ReportDossier({
   apiBase,
   applicationId,
+  canExport,
   draft,
   onChanged,
 }: {
   apiBase: string;
   applicationId: string;
+  canExport: boolean;
   draft: boolean;
   onChanged: () => Promise<unknown>;
 }) {
@@ -608,15 +610,17 @@ export function ReportDossier({
         {draft && ' Finché la domanda non è rendicontata, il dossier è una bozza.'} SinfonIA non
         invia la rendicontazione: il dossier serve a prepararla e a conservarla.
       </p>
-      <span className="actions">
-        <button type="button" disabled={make.isPending} onClick={() => make.mutate()}>
-          {make.isPending
-            ? 'Preparo il dossier…'
-            : draft
-              ? 'Scarica la bozza del dossier (ZIP)'
-              : 'Scarica il dossier (ZIP)'}
-        </button>
-      </span>
+      {canExport && (
+        <span className="actions">
+          <button type="button" disabled={make.isPending} onClick={() => make.mutate()}>
+            {make.isPending
+              ? 'Preparo il dossier…'
+              : draft
+                ? 'Scarica la bozza del dossier (ZIP)'
+                : 'Scarica il dossier (ZIP)'}
+          </button>
+        </span>
+      )}
       {make.isError && <Problem error={make.error} />}
       {list.isError && <Problem error={list.error} />}
       {list.data && list.data.length > 0 && (

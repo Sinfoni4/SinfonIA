@@ -284,6 +284,40 @@ describe('people (FE4)', () => {
     );
   });
 
+  it('gives the export of a module together with its reading (A4-2)', async () => {
+    api('ADMIN', {
+      'GET /roles/catalog': () =>
+        ok({
+          ADMIN: {},
+          OPERATOR: {
+            'winery.read': 'tenant',
+            'winery.manage': 'tenant',
+            'winery.export': 'tenant',
+          },
+          MEMBER: {},
+        }),
+      'POST /roles': () => ({ status: 201, body: { success: true, data: { id: 'r4' } } }),
+    });
+    openAt('/persone');
+    const box = (what: string) =>
+      screen.findByRole('checkbox', { name: `Cantina e registri vitivinicoli: ${what}` });
+    await userEvent.click(await box('esportare'));
+    expect(await box('leggere')).toHaveProperty('checked', true);
+    expect(await box('scrivere')).toHaveProperty('checked', false);
+    await userEvent.click(await box('leggere'));
+    expect(await box('esportare')).toHaveProperty('checked', false);
+    await userEvent.click(await box('esportare'));
+    await userEvent.type(screen.getByLabelText('Nome'), 'Enologo');
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il ruolo' }));
+    await waitFor(() =>
+      expect(posted('/roles')[0]?.body).toEqual({
+        name: 'Enologo',
+        baseRole: 'OPERATOR',
+        permissions: { 'winery.read': 'tenant', 'winery.export': 'tenant' },
+      }),
+    );
+  });
+
   it('creates a personal Telegram invitation link with a role', async () => {
     const link = 'https://t.me/sinfonia_coop_bot?start=iABCDEFGHIJKLMNOPQRSTUVWXYZ012345';
     api('ADMIN', {

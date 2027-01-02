@@ -375,6 +375,8 @@ export type SectorRegisterPage = {
   feature: { id: string; label: string; description: string };
   kinds: readonly SectorRecordKind[];
   canManage: boolean;
+  /** A4-2: whether the register may be downloaded; older APIs: not said. */
+  canExport?: boolean;
   /** Whether entries may be voided (through a delegation: with its DELETE); older APIs: none. */
   canVoid?: boolean;
   /** Who may be named as the person to remind (all people for staff, oneself for a member). */

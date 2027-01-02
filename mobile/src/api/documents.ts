@@ -104,7 +104,14 @@ export type ArchivePage = {
   total: number;
   totalPages: number;
   categories: DocumentCategory[];
-  can: { upload: boolean; manage: boolean; validate: boolean; confidential: boolean };
+  can: {
+    upload: boolean;
+    manage: boolean;
+    validate: boolean;
+    confidential: boolean;
+    /** A4-2: the list as a file; older APIs: not said. */
+    export?: boolean;
+  };
   delegation?: { grantorName: string; operations: string[]; validUntil: string };
 };
 

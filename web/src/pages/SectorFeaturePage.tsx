@@ -179,7 +179,7 @@ function SectorRegister({
     edit: ops ? ops.includes('UPDATE') : register?.canManage === true,
     void: register?.canVoid === true,
     removeFile: ops ? false : register?.canManage === true,
-    export: ops ? ops.includes('EXPORT') : true,
+    export: ops ? ops.includes('EXPORT') : register?.canExport !== false,
     review: register?.review?.canReview === true,
   };
   const open = (

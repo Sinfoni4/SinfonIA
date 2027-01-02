@@ -72,7 +72,7 @@ export type WineryRoutesDeps = {
 
 const DEFAULT_MAX_BYTES = 20 * 1024 * 1024;
 
-type Mode = 'read' | 'write' | 'export';
+type Mode = 'read' | 'write' | 'export' | 'verify';
 const GrantParams = z.object({ grantId: z.string().uuid() });
 const IdParams = z.object({ id: z.string().uuid() });
 const text = (max: number) => z.string().max(max).nullable().optional();
@@ -248,11 +248,17 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
   const uploadLimit = attachmentBodyLimit(deps.maxAttachmentBytes ?? DEFAULT_MAX_BYTES);
   const storage = deps.storage ?? defaultStorageService;
   const read = { config: { permission: 'winery.read' as Permission } };
+  const exports = { config: { permission: 'winery.export' as Permission } };
   const manage = { config: { permission: 'winery.manage' as Permission } };
   const own = (req: FastifyRequest, mode: Mode): WineryActor => {
-    const permission = (mode === 'write' ? 'winery.manage' : 'winery.read') as Permission;
+    const permission: Permission =
+      mode === 'write' ? 'winery.manage' : mode === 'export' ? 'winery.export' : 'winery.read';
     const grant = requirePermission(req, permission);
-    if (mode === 'write' && grant.scope !== 'tenant') throw new PermissionDeniedError(permission);
+    // A4-2: a file holds what its author may read, so exporting needs reading too.
+    if (mode === 'export') requirePermission(req, 'winery.read');
+    if ((mode === 'write' || mode === 'export') && grant.scope !== 'tenant') {
+      throw new PermissionDeniedError(permission);
+    }
     return {
       orgId: grant.principal.tenantId,
       userId: grant.principal.userId,
@@ -269,7 +275,8 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
       grantId,
       userId: grant.principal.userId,
       currentOrgId: grant.principal.tenantId,
-      operation: mode === 'write' ? 'UPDATE' : mode === 'export' ? 'EXPORT' : 'READ',
+      operation:
+        mode === 'write' ? 'UPDATE' : mode === 'export' || mode === 'verify' ? 'EXPORT' : 'READ',
     });
     if (!access.winery) {
       throw new DelegationError(
@@ -282,7 +289,11 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
       db,
       access,
       grant.principal.userId,
-      mode === 'write' ? 'winery.update' : mode === 'export' ? 'winery.export' : 'winery',
+      mode === 'write'
+        ? 'winery.update'
+        : mode === 'export' || mode === 'verify'
+          ? 'winery.export'
+          : 'winery',
     );
     return {
       orgId: access.grantorOrgId,
@@ -298,10 +309,17 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
     prefix: string;
     read: { config: { permission: Permission } };
     write: { config: { permission: Permission } };
+    export: { config: { permission: Permission } };
     actor: (req: FastifyRequest, mode: Mode) => WineryActor | Promise<WineryActor>;
   }> = [
-    { prefix: '/winery', read, write: manage, actor: own },
-    { prefix: '/grants/:grantId/winery', read: delegate, write: delegate, actor: delegated },
+    { prefix: '/winery', read, write: manage, export: exports, actor: own },
+    {
+      prefix: '/grants/:grantId/winery',
+      read: delegate,
+      write: delegate,
+      export: delegate,
+      actor: delegated,
+    },
   ];
   const idOf = (req: FastifyRequest) => IdParams.parse(req.params).id;
   /** The function must be on before the body is read: another company gets 403, not 400. */
@@ -497,7 +515,7 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
       }
     });
 
-    app.get(`${r.prefix}/wineries/:id/register/export`, r.read, async (req, reply) => {
+    app.get(`${r.prefix}/wineries/:id/register/export`, r.export, async (req, reply) => {
       try {
         const actor = await r.actor(req, 'export');
         const q = RegisterExportQuery.parse(req.query);
@@ -507,7 +525,7 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
       }
     });
 
-    app.get(`${r.prefix}/wineries/:id/stock/export`, r.read, async (req, reply) => {
+    app.get(`${r.prefix}/wineries/:id/stock/export`, r.export, async (req, reply) => {
       try {
         const actor = await r.actor(req, 'export');
         const q = StockExportQuery.parse(req.query);
@@ -517,7 +535,7 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
       }
     });
 
-    app.get(`${r.prefix}/wineries/:id/harvest/export`, r.read, async (req, reply) => {
+    app.get(`${r.prefix}/wineries/:id/harvest/export`, r.export, async (req, reply) => {
       try {
         const actor = await r.actor(req, 'export');
         const q = HarvestExportQuery.parse(req.query);
@@ -528,7 +546,7 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
     });
 
     // Fase 7D-3b: the dossier of a cellar in a period (a ZIP with the PDF and the documents).
-    app.get(`${r.prefix}/wineries/:id/dossier`, r.read, async (req, reply) => {
+    app.get(`${r.prefix}/wineries/:id/dossier`, r.export, async (req, reply) => {
       try {
         const actor = await r.actor(req, 'export');
         const q = DossierQuery.parse(req.query);
@@ -552,7 +570,7 @@ export const wineryRoutes: FastifyPluginCallback<WineryRoutesDeps> = (app, deps,
       { ...r.read, bodyLimit: uploadLimit },
       async (req, reply) => {
         try {
-          const actor = await r.actor(req, 'export');
+          const actor = await r.actor(req, 'verify');
           const upload = await readAttachmentUpload(req);
           return reply.send(ok(await verifyWineFile(db, actor, upload.content)));
         } catch (err: unknown) {

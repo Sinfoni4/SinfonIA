@@ -18,6 +18,7 @@ import {
   invitationLink,
   memberState,
   permissionLabel,
+  readNeededBy,
   ROLE_HINTS,
   ROLE_NAMES,
   ROLES,
@@ -487,8 +488,14 @@ function CustomRoles({ me }: { me: Me }) {
   const toggle = (permission: string, on: boolean) =>
     setChosen((current) => {
       const next = { ...current };
-      if (on) next[permission] = ceiling[permission] ?? 'own';
-      else delete next[permission];
+      if (on) {
+        next[permission] = ceiling[permission] ?? 'own';
+        const read = readNeededBy(permission);
+        if (read) next[read] ??= ceiling[read] ?? 'own';
+      } else {
+        delete next[permission];
+        for (const p of Object.keys(next)) if (readNeededBy(p) === permission) delete next[p];
+      }
       return next;
     });
 

@@ -418,6 +418,8 @@ export type RefundView = {
   changed: boolean;
   canApprove: boolean;
   canManage: boolean;
+  /** A4-2: the files of the refund may be downloaded; older APIs: not said. */
+  canExport?: boolean;
   /** ART-A5: the ADM window of the quarter (to be checked on the ADM notice). */
   window?: { opens: string; closes: string };
   /** ART-A5: the end of the delegation used, when the page is opened through one. */

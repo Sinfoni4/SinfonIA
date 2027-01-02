@@ -24,11 +24,13 @@ import {
   type SectorRecordKind,
 } from '../../modules/registry.js';
 import {
+  permits,
   authorize,
   PermissionDeniedError,
   type Grant,
   type Principal,
 } from '../authz/authorization.service.js';
+import { narrowerScope, type Permission, type PermissionScope } from '../authz/permissions.js';
 import { daysUntil, parseIsoDate, toIsoDate, todayInRome } from '../compliance/compliance.dates.js';
 import { FeatureDisabledError, featureEnabled } from '../features/features.js';
 import { registryChoices, registryForEntry } from '../field-book/equipment-operators.js';
@@ -163,6 +165,8 @@ export type SectorRegisterPage = {
   feature: { id: string; label: string; description: string };
   kinds: readonly SectorRecordKind[];
   canManage: boolean;
+  /** A4-2: whether the caller may download the register (their own entries, for a member). */
+  canExport: boolean;
   /** Whether the caller may void entries (through a delegation: only with its DELETE operation). */
   canVoid: boolean;
   /**
@@ -254,6 +258,19 @@ export async function authorizeSector(
     definition: { ...definition, records: definition.records },
     module: getModule(tenant.module),
   };
+}
+
+/**
+ * A4-2: how much of a register a person may take out of SinfonIA: never more than they read. Null
+ * without the permission; through a delegation the route checked its EXPORT operation.
+ */
+function exportScope(principal: Principal, access: Access): PermissionScope | null {
+  if (principal.delegation) {
+    return principal.delegation.operations.includes('EXPORT') ? access.grant.scope : null;
+  }
+  const permission = `${access.definition.id}.export` as Permission;
+  if (!permits(principal, permission)) return null;
+  return narrowerScope(access.grant.scope, authorize(principal, permission).scope);
 }
 
 /** Fase 4B: whether a person reopens a closed register: an administrator, never by delegation. */
@@ -756,6 +773,7 @@ export class SectorRecordService {
       },
       kinds: access.definition.records,
       canManage,
+      canExport: exportScope(principal, access) !== null,
       canVoid: principal.delegation
         ? principal.delegation.operations.includes('DELETE')
         : canManage,
@@ -1326,13 +1344,16 @@ export class SectorRecordService {
       format: RegisterExportFormat;
     },
   ): Promise<TableFile & { count: number; sha256: string | null }> {
-    const access = await authorizeSector(
+    const readable = await authorizeSector(
       this.prisma,
       principal,
       input.feature,
       'read',
       input.channel,
     );
+    const scope = exportScope(principal, readable);
+    if (!scope) throw new PermissionDeniedError(`${readable.definition.id}.export` as Permission);
+    const access: Access = { ...readable, grant: { ...readable.grant, scope } };
     if (!featureEnabled(principal.disabledFeatures, 'exports')) {
       throw new FeatureDisabledError('exports', access.grant.permission);
     }

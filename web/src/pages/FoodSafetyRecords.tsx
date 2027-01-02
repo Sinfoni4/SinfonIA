@@ -826,7 +826,7 @@ export function NonConformitiesTab({
 type Format = 'csv' | 'pdf';
 
 export function FoodExportsTab({ est }: { est: FoodEstablishment }) {
-  const { base, canExport } = useFoodScope();
+  const { base, canExport, delegatedFor } = useFoodScope();
   const { api, download } = useSession();
   const queryClient = useQueryClient();
   const today = romeToday();
@@ -874,8 +874,9 @@ export function FoodExportsTab({ est }: { est: FoodEstablishment }) {
       <h2>Registri ed export</h2>
       {!canExport && (
         <p className="notice" role="note">
-          La delega permette di leggere, non di scaricare: per i registri serve l’operazione
-          «Esportare».
+          {delegatedFor
+            ? 'La delega permette di leggere, non di scaricare: per i registri serve l’operazione «Esportare».'
+            : 'Il tuo ruolo permette di leggere, non di esportare: i file li scarica chi ha il permesso «Esportare».'}
         </p>
       )}
       <p className="muted">
@@ -1021,7 +1022,7 @@ export function FoodExportsTab({ est }: { est: FoodEstablishment }) {
         <button
           type="button"
           className="secondary"
-          disabled={!file || !canExport || verify.isPending}
+          disabled={!file || (delegatedFor !== null && !canExport) || verify.isPending}
           onClick={() => file && verify.mutate(file)}
         >
           Verifica

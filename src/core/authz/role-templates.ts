@@ -53,11 +53,12 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
     id: 'agronomist',
     name: 'Agronomo',
     description:
-      'Legge e scrive il quaderno di campagna; legge terreni, campagne PAC, documenti e scadenze. Niente pratiche, comunicazioni, persone o deleghe.',
+      'Legge, scrive ed esporta il quaderno di campagna; legge terreni, campagne PAC, documenti e scadenze. Niente pratiche, comunicazioni, persone o deleghe.',
     baseRole: 'OPERATOR',
     permissions: pick('OPERATOR', [
       'field_book.read',
       'field_book.manage',
+      'field_book.export',
       'land.read',
       'pac_campaign.read',
       'document.read',
@@ -71,7 +72,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
     id: 'reviewer',
     name: 'Revisore del quaderno',
     description:
-      'Legge il quaderno di campagna e conferma o rimanda indietro le voci; legge terreni, documenti e scadenze. Non scrive.',
+      'Legge il quaderno di campagna e conferma o rimanda indietro le voci; legge terreni, documenti e scadenze. Non scrive e non esporta.',
     baseRole: 'OPERATOR',
     permissions: pick('OPERATOR', [
       'field_book.read',
@@ -87,7 +88,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
     id: 'auditor',
     name: 'Auditor',
     description:
-      'Vede tutto in sola lettura, compresi il registro attività, i consumi e i documenti riservati; non cambia nulla e non esporta in blocco. Non riceve gli avvisi per gli amministratori.',
+      'Vede tutto in sola lettura, compresi il registro attività, i consumi e i documenti riservati; non cambia nulla e non esporta. Non riceve gli avvisi per gli amministratori.',
     baseRole: 'ADMIN',
     permissions: readsOf('ADMIN', ['audit.read', 'network.stats', 'document.confidential']),
   },

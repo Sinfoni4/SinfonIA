@@ -41,9 +41,9 @@ const DATABASE_URL = process.env.DATABASE_URL;
 describe('what «only their own» may be chosen for', () => {
   it("refuses it where nothing is one's own", () => {
     for (const permission of WHOLE_ONLY)
-      expect(customRoleProblems('ADMIN', { [permission]: 'own' }), permission).toEqual([
+      expect(customRoleProblems('ADMIN', { [permission]: 'own' }), permission).toContain(
         `«${permission}» vale per tutta l'organizzazione: non si può limitare alle proprie cose`,
-      ]);
+      );
     expect(
       customRoleProblems('OPERATOR', {
         'practice.transition': 'own',

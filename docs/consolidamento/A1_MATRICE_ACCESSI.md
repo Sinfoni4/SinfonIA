@@ -92,7 +92,16 @@ Per tutti e due serve anche il codice dell'app di autenticazione: per entrare, o
 | Rimborso accise | Legge e scrive | Legge e scrive | Legge |
 | Approvare la dichiarazione accise | Sì | No | No |
 
-Nei moduli l'esportazione del registro segue la lettura; un permesso separato è previsto in A4.
+**Esportare i moduli (A4-2)** è un permesso a parte, che richiede anche la lettura:
+
+| Esportazione | Amministratore | Operatore | Collaboratore |
+|---|---|---|---|
+| Registri | Tutto | Tutto | Propri |
+| Elenco dell'archivio | Tutto | Tutto | Propri |
+| Rifiuti, HACCP, cantina, rimborso accise | Sì | Sì | No |
+| Dossier di rendicontazione di una domanda | Sì | Sì | Sì |
+
+Aprire un documento, rivedere l'elenco dei file già esportati e verificare l'impronta di un file restano con la lettura. Le campagne PAC conservano le loro regole.
 
 **Pacchetti PAC per il delegato:** li prepara chi gestisce le campagne, li scarica chi legge tutto l'archivio, li approva l'amministratore.
 

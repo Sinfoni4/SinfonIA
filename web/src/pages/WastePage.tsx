@@ -141,6 +141,7 @@ export function WastePage({ me }: { me: Me }) {
   const { api } = useSession();
   // A delegate writes with UPDATE in the delegation; in the company, who manages all of it.
   const canManage = scope.delegatedFor ? scope.canManage : allowsAll(me, 'waste_records.manage');
+  const canExport = scope.delegatedFor ? scope.canExport : allowsAll(me, 'waste_records.export');
   const [tab, setTab] = useState<Tab>('check');
   const overview = useQuery({
     queryKey: ['waste', base, 'overview'],
@@ -195,7 +196,11 @@ export function WastePage({ me }: { me: Me }) {
       {overview.data && tab === 'deliveries' && (
         <DeliveriesTab data={overview.data} canManage={canManage} archive={archive} />
       )}
-      {overview.data && tab === 'exports' && <ExportsTab data={overview.data} />}
+      {overview.data && tab === 'exports' && (
+        <WasteScopeContext.Provider value={{ ...scope, canExport }}>
+          <ExportsTab data={overview.data} />
+        </WasteScopeContext.Provider>
+      )}
     </>
   );
 }

@@ -145,6 +145,8 @@ type PageProps = {
   canWrite: boolean;
   /** Fase 7A-2b: the reporting dossier leaves SinfonIA (a delegation needs EXPORT). */
   canExport: boolean;
+  /** A4-2: the dossiers already made can be seen and checked; of the company, by who reads. */
+  canVerify: boolean;
 };
 
 export function CompanyApplicationPage({ me }: { me: Me }) {
@@ -154,7 +156,8 @@ export function CompanyApplicationPage({ me }: { me: Me }) {
       back="/bandi"
       documentsPath={allows(me, 'document.read') ? '/documents' : null}
       canWrite={allowsAll(me, 'grants.manage')}
-      canExport
+      canExport={allows(me, 'grants.export')}
+      canVerify
     />
   );
 }
@@ -175,11 +178,19 @@ export function DelegatedApplicationPage() {
       documentsPath={grant.documents ? `/grants/${grantId}/documents` : null}
       canWrite={grant.operations.includes('UPDATE')}
       canExport={grant.operations.includes('EXPORT')}
+      canVerify={grant.operations.includes('EXPORT')}
     />
   );
 }
 
-function ApplicationPage({ apiBase, back, documentsPath, canWrite, canExport }: PageProps) {
+function ApplicationPage({
+  apiBase,
+  back,
+  documentsPath,
+  canWrite,
+  canExport,
+  canVerify,
+}: PageProps) {
   const { applicationId = '' } = useParams();
   const { api } = useSession();
   const queryClient = useQueryClient();
@@ -261,8 +272,9 @@ function ApplicationPage({ apiBase, back, documentsPath, canWrite, canExport }: 
               onChanged={() => queryClient.invalidateQueries({ queryKey: key })}
             />
           )}
-          {canExport && (
+          {canVerify && (
             <ReportDossier
+              canExport={canExport}
               apiBase={apiBase}
               applicationId={a.id}
               draft={a.reportedOn === null}
